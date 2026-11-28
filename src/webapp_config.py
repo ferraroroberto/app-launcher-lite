@@ -26,7 +26,7 @@ import os
 from dataclasses import MISSING, asdict, dataclass, field, replace
 from dataclasses import fields as dataclass_fields
 from pathlib import Path
-from typing import Any, Callable, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar, Dict, List, Optional, Tuple
 from urllib.parse import urlencode, urlparse, urlunparse
 
 from src._json_io import atomic_write_json
@@ -35,12 +35,12 @@ from src.app_config import resolve_session_host_port, resolve_webapp_port
 
 # isort: off
 # Grid layout: one name per line would push this module past the structure ratchet's file-size cap.
-from src.launching.presets import load_launch_presets
-from src import request_timing, runtime_files
+from src import runtime_files
 from src.chief import copilot_state
 from src.chief import timings as chief_timings
 from src.webapp_settings import performance
 from src.webapp_settings.config_file import read_json, refuse_unreadable
+from src.webapp_settings.loaders import CUSTOM_LOADERS
 from src.webapp_settings.values import (  # noqa: F401 — re-exported for webapp_config.<name> callers
     CREDENTIAL_KEYS,
     DEFAULT_CHIEF_AUTO_COMPACT_THRESHOLD, DEFAULT_CHIEF_FALLBACK_MINUTES, DEFAULT_CHIEF_MODEL, DEFAULT_CHIEF_WORKER_CAP,
@@ -482,77 +482,6 @@ def _finish_load(cfg: WebappConfig, apply_env_override: bool, validate: bool = F
     return cfg
 
 
-def _load_secrets(raw: dict) -> Dict[str, str]:
-    """``secrets``, honouring the legacy ``webhook_secrets`` key.
-
-    The block holds every ``Job.env`` value, but it began as webhook secrets
-    only, and old config files in the wild still spell it that way.
-    """
-    return {
-        str(key): str(value)
-        for key, value in (
-            raw.get("secrets") or raw.get("webhook_secrets") or {}
-        ).items()
-    }
-
-
-def _load_api_tokens(raw: dict) -> list:
-    """``api_tokens`` — a list of *records*, not of strings, and a malformed
-    entry is dropped rather than stringified: a half-written token record can
-    only ever fail closed."""
-    return [
-        dict(token)
-        for token in (raw.get("api_tokens") or [])
-        if isinstance(token, dict)
-    ]
-
-
-def _load_documents(raw: dict) -> list:
-    """``documents`` — a list of *records*; a non-object entry is dropped here
-    and ``src.documents`` checks each record's fields when it is used."""
-    return [
-        dict(entry)
-        for entry in (raw.get("documents") or [])
-        if isinstance(entry, dict)
-    ]
-
-
-def _load_team_mirrors(raw: dict) -> list:
-    """``team_mirrors`` — a list of records, like ``documents``; ``src.team_mirror.links`` checks each one."""
-    return [dict(entry) for entry in (raw.get("team_mirrors") or []) if isinstance(entry, dict)]
-
-
-def _load_chief_lane_models(raw: dict) -> Dict[str, str]:
-    """``chief_lane_models`` — tier to model id; anything that is not an object maps nothing."""
-    value = raw.get("chief_lane_models")
-    if not isinstance(value, dict):
-        return {}
-    return {str(tier): model.strip() for tier, model in value.items() if isinstance(model, str)}
-
-
-def _load_request_budgets(raw: dict) -> Dict[str, List[float]]:
-    """``request_budgets`` — only the usable classes; a dropped one is logged, never fatal."""
-    kept, dropped = request_timing.clean_overrides(raw.get("request_budgets"))
-    for reason in dropped:
-        logger.warning(f"⚠️  request_budgets ignored: {reason}")
-    return kept
-
-
-#: Fields whose on-disk shape can't be derived from the annotation alone.
-#: Everything else is handled by the generic loop in
-#: :func:`load_webapp_config`, so a new setting is declared once — on
-#: :class:`WebappConfig` — and both directions follow it.
-_CUSTOM_LOADERS: Dict[str, Callable[[dict], Any]] = {
-    "secrets": _load_secrets,
-    "api_tokens": _load_api_tokens,
-    "documents": _load_documents,
-    "team_mirrors": _load_team_mirrors,
-    "launch_presets": load_launch_presets,
-    "request_budgets": _load_request_budgets,
-    "chief_lane_models": _load_chief_lane_models,
-}
-
-
 def _coerce(value: Any, annotation: Any, default: Any) -> Any:
     """Cast one raw JSON value to the type its dataclass field declares.
 
@@ -562,7 +491,7 @@ def _coerce(value: Any, annotation: Any, default: Any) -> Any:
     goes away. An unusable number falls back to the declared default rather
     than raising — a hand-edited config with a null in an int field
     shouldn't take the whole webapp down. Unknown annotations pass through
-    untouched; those are the ones that belong in ``_CUSTOM_LOADERS``.
+    untouched; those are the ones that belong in ``CUSTOM_LOADERS``.
     """
     if annotation in (str, "str"):
         return str(value)
@@ -609,7 +538,7 @@ def _load_field(spec, raw: dict) -> Any:
     the old per-field block turned it into ``"None"`` or a ``TypeError``
     depending on the field.
     """
-    custom = _CUSTOM_LOADERS.get(spec.name)
+    custom = CUSTOM_LOADERS.get(spec.name)
     if custom is not None:
         return custom(raw)
     if spec.default_factory is not MISSING:  # type: ignore[misc]
@@ -798,7 +727,7 @@ def append_auth_token(url: str, token: Optional[str]) -> str:
 
 #: Enum-valued settings validated by plain membership — a new
 #: enum field is one row here instead of a hand-written ``not in`` check, the
-#: same declarative-table shape ``_CUSTOM_LOADERS`` above and
+#: same declarative-table shape ``CUSTOM_LOADERS`` above and
 #: ``middleware._TERMINAL_GUARD_RULES`` already use.
 _ENUM_VALIDATIONS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("copilot_context", VALID_COPILOT_CONTEXTS),
