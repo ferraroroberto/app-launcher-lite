@@ -85,6 +85,21 @@ def test_each_way_the_connection_fails_is_its_own_state(client, monkeypatch, ans
     assert body["state"] == state and body["detail"]
 
 
+def test_a_user_namespace_as_the_group_is_told_a_group_is_needed(client, monkeypatch):
+    assert client.post("/api/config", json={"gitlab_group": "someone"}).status_code == 200
+
+    def answer(args):
+        if args[1] == "user":
+            return 0, '{"username": "someone"}', ""
+        if args[1].startswith("users?"):
+            return 0, '[{"username": "someone"}]', ""
+        return 1, "", "glab: 404 Group Not Found (HTTP 404)"
+
+    body, _fake = _test_with(client, monkeypatch, answer)
+    assert body["state"] == "group_unreadable"
+    assert "personal (user) namespace" in body["detail"] and "needs a GitLab group" in body["detail"]
+
+
 def test_a_missing_token_location_is_reported_and_asks_gitlab_nothing(client, tmp_path, monkeypatch):
     assert client.post("/api/config", json={"gitlab_token_location": str(tmp_path / "gone")}).status_code == 200
     body, fake = _test_with(client, monkeypatch, None)

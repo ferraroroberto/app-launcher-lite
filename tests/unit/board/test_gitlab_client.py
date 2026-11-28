@@ -19,6 +19,7 @@ import pytest
 
 from src.clients import gitlab as forge
 from src.clients import glab_cli
+from tests._fake_glab import FakeGlab
 
 _ISSUE = {
     "iid": 2323,
@@ -131,6 +132,25 @@ def test_a_failed_refresh_keeps_the_previous_data(monkeypatch):
     snap = forge.refresh("grp")
     assert "401 Unauthorized" in snap["error"]
     assert snap["issues"] == good["issues"] and snap["fetched_at"] == good["fetched_at"]
+
+
+@pytest.mark.parametrize(("group", "lookup", "says", "reads"), [
+    # gitlab.com answers a user namespace and an unknown group with the same 404.
+    ("someone", (0, '[{"username": "someone"}]', ""), "'someone' is a personal (user) namespace", 2),
+    ("nobody", (0, "[]", ""), "no group 'nobody' is visible", 2),
+    ("someone", (1, "", "glab: 500 (HTTP 500)"), "it may be a personal (user) namespace", 2),
+    # A path with a slash is never a user, so none is looked up.
+    ("grp/gone", None, "no group 'grp/gone' is visible", 1),
+])
+def test_a_group_gitlab_does_not_know_says_the_board_needs_a_group(monkeypatch, group, lookup, says, reads):
+    def answer(args):
+        return lookup if args[1].startswith("users?") else (1, "", "glab: 404 Group Not Found (HTTP 404)")
+
+    fake = FakeGlab(monkeypatch, answer)
+    forge.reset_cache()
+    snap = forge.refresh(group)
+    assert says in snap["error"] and "needs a GitLab group" in snap["error"]
+    assert snap["fetched_at"] is None and len(fake.calls) == reads
 
 
 def test_a_missing_glab_is_an_error_not_a_crash(monkeypatch):

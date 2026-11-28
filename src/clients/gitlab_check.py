@@ -14,6 +14,7 @@ from typing import Any, Dict
 from urllib.parse import quote
 
 from src.clients import glab_cli, glab_signin
+from src.clients.gitlab import group_error
 from src.clients.glab_cli import GlabError
 
 logger = logging.getLogger(__name__)
@@ -104,6 +105,7 @@ def check_connection(group: str, host: str = "") -> Dict[str, str]:
         try:
             _read(f"groups/{quote(group, safe='')}?with_projects=false", host)
         except GlabError as exc:
-            return verdict(GROUP_UNREADABLE, f"signed in, but the group did not read: {exc}", user)
+            why = group_error(group, exc, host)
+            return verdict(GROUP_UNREADABLE, f"signed in, but the group did not read: {why}", user)
     read = "the user and the group" if group else "the user (no group is set)"
     return verdict(OK, f"{name} answered; read {read}", user)

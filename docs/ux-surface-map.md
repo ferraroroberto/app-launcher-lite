@@ -1650,6 +1650,7 @@ flowchart LR
 - **Reach:** GitLab in Board
 - **Holds:**
   - the GitLab group and the GitLab host, blank meaning gitlab.com
+  - help saying a personal (user) namespace does not work as the group
   - Token location, a glab config folder or config.yml or a token file, blank meaning glab's own sign-in then .env
   - Test GitLab connection, with its result line
   - Done

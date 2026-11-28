@@ -41,7 +41,7 @@ The client in `src/clients/gitlab.py` ran against gitlab.com with `glab` 1.131 (
 | Settings' Test GitLab connection | `ok` verified on gitlab.com with glab's own sign-in; the failure states follow messages read from glab 1.131 and are unit-tested |
 | The Settings location naming glab's config folder or its `config.yml`, passed as `GLAB_CONFIG_DIR` | verified on gitlab.com with this PC's own glab folder (token in the keyring); a missing path reports its own state |
 | A token from a token file or `.env`, passed as `GITLAB_TOKEN`, against a real GitLab, and any of this against a self-hosted instance | `unknown`: unit-tested with a fake glab |
-| A personal (user) namespace as `gitlab_group` | verified **not readable**: `groups/<user>` answers `404`, so the Board needs a group |
+| A personal (user) namespace as `gitlab_group` | verified **not readable**: every group read of a user namespace answers `404 Group Not Found`, the same as a group that does not exist, and `users?username=<name>` tells them apart (one row against `[]`); the Board refuses it ([The group](#the-group)) |
 
 ## Setup
 
@@ -49,6 +49,10 @@ The client in `src/clients/gitlab.py` ran against gitlab.com with `glab` 1.131 (
 2. In Settings (or `config/webapp_config.json`) set `gitlab_group`, the group whose projects the Board reads (subgroups included), and `gitlab_host` for a self-hosted instance. `gitlab_host` rides glab's `GITLAB_HOST` environment variable on the Board's reads and on every chief and owner-check call; empty takes the host of the checkout's `origin` when that is not GitHub, else gitlab.com. `glab` needs a sign-in for that host (`glab auth status` lists glab's own per host). A `glab` failure from the chief ends with `(tried host <host>, project <path>)`, so a 404 from a wrong host or group names both. The chief's argv and environment are pinned by `copilot/tests/test_gitlab_host.py`; a live self-hosted instance is `unknown`. With no group set the Board's issue columns stay dormant and show a Settings hint.
 3. Press **Test GitLab connection** in Settings > GitLab.
 4. Check one real response against the fixtures when you add a new kind of read: `glab api "groups/<group>/issues?state=opened&per_page=1"`. The client relies on `references.full`, `closed_at` and `web_url`. If the instance answers differently, fix the fixtures and the client together.
+
+## The group
+
+`gitlab_group` must name a GitLab group (`group` or `group/subgroup`). A personal (user) namespace has no group endpoint, so the Board does not read it. When a group read answers `404 Group Not Found`, `group_error` in `src/clients/gitlab.py` looks a name without a slash up with `GET users?username=<name>` and the Board's error and **Test GitLab connection** say which case it is: a personal namespace, no group visible to this sign-in, or (when the lookup itself fails) that it did not read as a group. All three end by saying the Board needs a GitLab group.
 
 ## Sign-in
 
