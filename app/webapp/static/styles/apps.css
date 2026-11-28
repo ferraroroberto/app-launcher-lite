@@ -195,6 +195,7 @@
 .team-mirror-scan[data-state="clear"] .team-mirror-scan-head { color: var(--muted); }
 .team-mirror-findings li { justify-content: flex-start; overflow-wrap: anywhere; }
 .team-mirror-term-list { margin: 0 0 4px; font-size: var(--font-label); overflow-wrap: anywhere; }
+.team-mirror-term-list a { color: var(--accent); }
 .team-mirror-why { margin: 0; font-size: var(--font-label); color: var(--muted); text-align: center; }
 .team-mirror-files { max-height: 30vh; }
 .team-mirror-switch-row {
