@@ -78,7 +78,7 @@ What is verified live against GitLab is listed in [GitLab](gitlab.md#verified-li
 | Key | Default | Effect |
 | --- | --- | --- |
 | `copilot_models` | `["gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "mai-code-2-flash"]` | Model ids the pickers offer. Edited here or in Settings > Agents > GitHub Copilot. A saved list replaces this default, so Settings offers an Add button for any default id the saved list lacks. **Explicit ids are tenant-gated**: which ids an account may use depends on its plan, so edit the list per install; Copilot falls back to its own pick and prints one line when an id is unavailable. |
-| `copilot_model` | `gpt-6-luna` | Saved `--model`. `""` or `"default"` means let Copilot pick (auto) and omits the flag. |
+| `copilot_model` | `mai-code-2-flash` | Saved `--model`. `""` or `"default"` means let Copilot pick (auto) and omits the flag. |
 | `copilot_effort` | `xhigh` | `--effort` (`""`, `none` … `max`; `""` omits it). Emitted **only alongside an explicit model**: the auto model rejects it, so an empty or default model drops both flags. |
 | `copilot_context` | `long_context` | `--context` for `default` or `long_context`; `""` omits it. |
 | `copilot_autopilot` | `true` | Adds `--autopilot`. |
@@ -101,7 +101,7 @@ Settings > Chief, plus the chief's state files. The behaviour behind each switch
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `chief_model` | `gpt-6-luna` | The chief's Copilot model; the chief needs the helpers in `copilot/` ([README](../README.md#status)). A value outside `copilot_models` shows as not offered in Settings > Chief, and a start uses Copilot's own pick and returns a `warning`. |
+| `chief_model` | `mai-code-2-flash` | The chief's Copilot model; the chief needs the helpers in `copilot/` ([README](../README.md#status)). A value outside `copilot_models` shows as not offered in Settings > Chief, and a start uses Copilot's own pick and returns a `warning`. |
 | `chief_context` | `""` | The chief's `--context` (`""`, `default`, `long_context`). `""` follows `copilot_context`, so an install that never sets it launches the chief as before. |
 | `chief_effort` | `""` | The chief's `--effort` (`""`, `none` … `max`), with the same only-beside-an-explicit-model rule as `copilot_effort`. `""` follows `copilot_effort`. |
 | `chief_worker_cap` | `3` | The most worker sessions the chief runs at once, 1–10. The chief itself never counts. |

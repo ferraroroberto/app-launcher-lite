@@ -114,9 +114,8 @@ MAX_COPILOT_MONTHLY_CREDITS = 100_000
 
 # --- Fleet chief ---------------------------------------
 # The standing conversational orchestrator the Board's chat mode talks to.
-# `chief_model` must be a dispatchable Claude tier; the worker cap is read
-# by the /chief skill over loopback as its dispatch rail — it caps how many
-# worker sessions the chief may have running at once. The
+# The worker cap is read by the /chief skill over loopback as its dispatch
+# rail — it caps how many worker sessions the chief may have running at once. The
 # daily-respawn setting is retired: fleet-config shipped compact-and-continue
 # (chief hands its own handover log back to itself on every session start),
 # so an unattended daily respawn would now discard a live batch's context
@@ -125,7 +124,7 @@ MAX_COPILOT_MONTHLY_CREDITS = 100_000
 # a schedule that fires unattended.
 # The chief runs on Copilot like every lane: its model is one of the
 # per-install `copilot_models` (checked at launch).
-DEFAULT_CHIEF_MODEL = "gpt-6-luna"
+DEFAULT_CHIEF_MODEL = "mai-code-2-flash"
 DEFAULT_CHIEF_WORKER_CAP = 3
 MIN_CHIEF_WORKER_CAP = 1
 MAX_CHIEF_WORKER_CAP = 10
@@ -155,7 +154,7 @@ MAX_CHIEF_FALLBACK_MINUTES = 1440
 DEFAULT_COPILOT_MODELS = [
     "gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "mai-code-2-flash",
 ]
-DEFAULT_COPILOT_MODEL = "gpt-6-luna"
+DEFAULT_COPILOT_MODEL = "mai-code-2-flash"
 # `--context` values the CLI accepts; "" omits the flag.
 VALID_COPILOT_CONTEXTS = ("", "default", "long_context")
 DEFAULT_COPILOT_CONTEXT = "long_context"
