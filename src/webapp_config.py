@@ -170,9 +170,9 @@ class WebappConfig:
     # directory the event goes into. Read by the session-host process only.
     chief_managed_file: str = field(default_factory=_default_chief_managed_file)
     chief_inbox_dir: str = field(default_factory=_default_chief_inbox_dir)
-    # GitLab group (or user namespace) whose projects the Board's glab reads
-    # span: backlog, merge requests and done-today. Empty is valid; the
-    # Board then says to set it.
+    # GitLab group whose projects the Board's glab reads span: backlog, merge
+    # requests and done-today. A personal (user) namespace has no group
+    # endpoint and is refused. Empty is valid; the Board then says to set it.
     gitlab_group: str = ""
     # glab's GITLAB_HOST (empty: its own default) and the path its token comes from (Settings > GitLab).
     gitlab_host: str = ""

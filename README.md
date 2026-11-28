@@ -117,7 +117,7 @@ The only `.env` setting is an optional `GITLAB_TOKEN` ([sign-in](docs/gitlab.md#
 | `config.json` | `task_namespace` | `AppLauncherLite` | Task Scheduler folder the Jobs tab registers under, read at startup. |
 | `webapp_config.json` | `projects_dir` | repo's parent | Folder whose child dirs the Coding tab lists. |
 | `webapp_config.json` | `team_os_dir` | sibling `../team-os` | Team OS checkout root. |
-| `webapp_config.json` | `gitlab_group` | `""` | GitLab group the Board reads (subgroups included). Empty keeps the panel dormant with a Settings hint. |
+| `webapp_config.json` | `gitlab_group` | `""` | GitLab group the Board reads (subgroups included); a personal (user) namespace does not work. Empty keeps the panel dormant with a Settings hint. |
 | `webapp_config.json` | `speech_enabled` | `false` | Shows the record button in every message box. Off, no record button shows anywhere. |
 | `webapp_config.json` | `speech_base_url` | `""` | Base URL of any OpenAI-shaped speech server, e.g. `http://127.0.0.1:8000/v1`; audio goes to `<base>/audio/transcriptions` as 16 kHz mono 16-bit WAV, which every such server reads. Live dictation records the WAV as PCM straight from the microphone (so iPhone Safari, whose own recording it cannot decode, still sends WAV), falling back to converting the recorded take; Settings > Recent recordings converts a kept take in the browser; and only an upload that still arrives in another shape is converted with ffmpeg when it is on PATH, else refused as an unsupported format. Settings' Test connection sends a short test recording and reports Transcribes only when it comes back transcribed. |
 | `webapp_config.json` | `speech_model` | `""` | Model name sent with each upload; omitted when empty. |

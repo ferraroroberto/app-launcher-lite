@@ -129,15 +129,49 @@ def _is_actionable(labels: Sequence[str]) -> bool:
     return not any(str(lab).lower() in _NON_ACTIONABLE_LABELS for lab in labels)
 
 
+def group_error(group: str, exc: GlabError, host: str = "") -> GlabError:
+    """``exc`` from a ``groups/<group>`` read, in words that say a group is needed.
+
+    A user namespace has no group endpoint, and GitLab answers it with the same
+    404 as a group it does not know, so a name without a slash is looked up as a
+    user. Any other failure comes back unchanged.
+    """
+    if "404 group not found" not in str(exc).lower():
+        return exc
+    name = group.strip("/")
+    users: Any = []
+    if "/" not in name:
+        try:
+            users = _api_json(f"users?username={_enc(name)}", host)
+        except GlabError as lookup:
+            logger.warning("⚠️ glab user lookup for the group setting failed: %s", lookup)
+            users = None
+    if users == []:
+        why = f"no group '{name}' is visible to this sign-in"
+    elif isinstance(users, list):
+        why = f"'{name}' is a personal (user) namespace"
+    else:
+        why = f"'{name}' did not read as a group (it may be a personal (user) namespace)"
+    return GlabError(f"{why}: the Board needs a GitLab group, set in Settings > GitLab", kind=exc.kind)
+
+
+def _group_list(group: str, tail: str, host: str) -> List[Dict[str, Any]]:
+    """One ``groups/<group>/<tail>`` page."""
+    try:
+        return _api_list(f"groups/{_enc(group)}/{tail}", host)
+    except GlabError as exc:
+        raise group_error(group, exc, host) from exc
+
+
 def _group_issues(group: str, query: str, host: str) -> List[Dict[str, Any]]:
-    return _api_list(f"groups/{_enc(group)}/issues?{query}&per_page={_PAGE}", host)
+    return _group_list(group, f"issues?{query}&per_page={_PAGE}", host)
 
 
 def search_open_prs(group: str, host: str = "") -> List[Dict[str, Any]]:
     """Open merge requests across the group, most recently updated first."""
-    rows = _api_list(
-        f"groups/{_enc(group)}/merge_requests?state=opened&order_by=updated_at"
-        f"&sort=desc&per_page={_PAGE}",
+    rows = _group_list(
+        group,
+        f"merge_requests?state=opened&order_by=updated_at&sort=desc&per_page={_PAGE}",
         host,
     )
     prs = [_norm_pr(r) for r in rows]
@@ -195,9 +229,9 @@ def search_merged_on(
     checked here. Where two MRs close one issue the later one wins.
     """
     start, end = local_day_window(day, tz)
-    rows = _api_list(
-        f"groups/{_enc(group)}/merge_requests?state=merged&updated_after={_stamp(start)}"
-        f"&per_page={_PAGE}",
+    rows = _group_list(
+        group,
+        f"merge_requests?state=merged&updated_after={_stamp(start)}&per_page={_PAGE}",
         host,
     )
     closers: Dict[Tuple[str, int], Dict[str, Any]] = {}
@@ -415,10 +449,7 @@ def read_pipelines(group: str, host: str = "") -> Dict[str, Any]:
     project-list failure raises :class:`GlabError`. A project with CI switched
     off is left out: it has no pipelines to read.
     """
-    rows = _api_list(
-        f"groups/{_enc(group)}/projects?include_subgroups=true&archived=false&per_page={_PAGE}",
-        host,
-    )
+    rows = _group_list(group, f"projects?include_subgroups=true&archived=false&per_page={_PAGE}", host)
     projects = [
         r for r in rows
         if isinstance(r.get("id"), int) and r.get("builds_access_level") != "disabled"

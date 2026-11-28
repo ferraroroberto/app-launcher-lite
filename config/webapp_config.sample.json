@@ -35,7 +35,7 @@
   "team_os_dir": "",
   "_comment_sessions_state_file": "The sessions-state.json written by the session_state Copilot hook in copilot/hooks/: the Board reads it for each session's status (working / needs-you / ...). Defaults to ~/.copilot/app-launcher-lite-state/sessions-state.json. Absent, corrupt or stale degrades to unknown status, never an error.",
   "sessions_state_file": "",
-  "_comment_gitlab": "The Board's forge: gitlab_group is the GitLab group or user namespace (subgroups included) whose projects the Board's glab reads span; empty keeps the panel dormant with a Settings hint. gitlab_host targets a self-hosted instance through glab's GITLAB_HOST; empty means glab's default (gitlab.com). glab must be installed; it signs in with glab auth login, or with a personal access token (gitlab_token_location, or GITLAB_TOKEN in .env).",
+  "_comment_gitlab": "The Board's forge: gitlab_group is the GitLab group (subgroups included) whose projects the Board's glab reads span; a personal (user) namespace is not a group and the Board refuses it; empty keeps the panel dormant with a Settings hint. gitlab_host targets a self-hosted instance through glab's GITLAB_HOST; empty means glab's default (gitlab.com). glab must be installed; it signs in with glab auth login, or with a personal access token (gitlab_token_location, or GITLAB_TOKEN in .env).",
   "gitlab_group": "",
   "gitlab_host": "",
   "_comment_gitlab_token_location": "Where glab's token comes from (Settings > GitLab): a glab config folder or its config.yml (passed as GLAB_CONFIG_DIR), or a file holding only the token (passed as GITLAB_TOKEN). Only the path is stored. Empty uses glab's own sign-in, then GITLAB_TOKEN in the .env file of this checkout. Detail: docs/gitlab.md.",

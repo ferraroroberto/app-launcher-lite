@@ -221,7 +221,7 @@ GitLab data is fetched **server-side via `glab`** into a lock-guarded module-lev
 | `false` | `null` | Never fetched in this process: unknown. |
 | `false` | set | Never fetched successfully; the first attempt failed: unknown. |
 
-An empty `gitlab_group` keeps the panel dormant with a Settings hint; `glab` missing from `PATH` or not signed in surfaces as the same `error` badge.
+An empty `gitlab_group` keeps the panel dormant with a Settings hint; a personal (user) namespace, or a group the sign-in cannot see, puts an `error` badge that says the Board needs a GitLab group ([gitlab.md](gitlab.md#the-group)); `glab` missing from `PATH` or not signed in surfaces as the same `error` badge.
 
 The cache is refreshed by exactly two things:
 
