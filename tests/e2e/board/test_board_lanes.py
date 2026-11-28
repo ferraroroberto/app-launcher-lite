@@ -96,7 +96,11 @@ def test_desktop_project_filter_is_as_wide_as_the_backlog_column(
     line up with the Backlog column's, at every wide layout (700 and 1100px
     switch the pane's padding, so both sides of each are measured). The ↻
     button stays beside it. Chromium only: the iPhone projection is a coarse
-    pointer, which the desktop block never applies to."""
+    pointer, which the desktop block never applies to.
+
+    With GitLab failing and no session waiting, only the Bot's turn cell is
+    left on the grid, so "one lane wide" is the whole row: the filter gives way
+    to Refresh and fold-all and the page never scrolls sideways."""
     if browser_name != "chromium":
         pytest.skip("desktop grid needs a fine pointer; the WebKit projection is the iPhone")
     _mock_board(authed_page)
@@ -121,6 +125,30 @@ def test_desktop_project_filter_is_as_wide_as_the_backlog_column(
             f"{width}px: filter right edge {f} vs Backlog {b}"
         )
         assert r["x"] >= f["x"] + f["w"], f"{width}px: ↻ not beside the filter: {boxes}"
+
+    failing = _board_payload()
+    failing["github"] = {"available": False, "fetched_at": None, "error": "no GitLab group"}
+    for col in failing["columns"]:
+        failing["columns"][col] = []
+    _mock_board(authed_page, failing)
+    # The rail layout starts at 1100px; 1099px is the full-bleed one below it.
+    for width in (1280, 1100, 1099):
+        authed_page.set_viewport_size({"width": width, "height": 900})
+        _open_board(authed_page, base_url)
+        expect(authed_page.locator("#boardStatus")).to_contain_text("no GitLab group")
+        expect(authed_page.locator("#boardColDone")).to_have_class(re.compile(r"\bis-empty\b"))
+        assert_layout_clean(authed_page, allow={
+            "main.app": "below 1100px the Board pane breaks out of the .app column by design"})
+        # A squeezed Refresh wraps its glyph over its label, which the lint
+        # (width only) does not see.
+        drop = stable_eval(authed_page.locator("#boardRefresh"), """el => {
+            const mid = r => r.y + r.height / 2;
+            const label = document.createRange();
+            label.selectNodeContents(el.lastChild);
+            return Math.abs(mid(label.getBoundingClientRect())
+                            - mid(el.querySelector('.icon').getBoundingClientRect()));
+        }""")
+        assert drop <= 4, f"{width}px: Refresh wraps, its label sits {drop}px below its glyph"
 
 
 def _refresh_pair(page: Page, base_url: str, held: list):
@@ -356,40 +384,6 @@ def test_desktop_empty_lane_is_a_one_line_strip(
     f = boxes["filter"]
     assert abs(f["x"] - b["x"]) <= 1 and abs((f["x"] + f["w"]) - (b["x"] + b["w"])) <= 1, (
         f"filter is not one lane wide: {f} vs {b}")
-
-
-def test_desktop_toolbar_fits_when_one_lane_holds_rows(
-    authed_page: Page, base_url: str, browser_name: str
-) -> None:
-    """With GitLab failing and no session waiting, only the Bot's turn cell is
-    left on the desktop grid, so "one lane wide" is the whole row: the project
-    filter gives way to Refresh and fold-all and the page never scrolls
-    sideways. Chromium only: the desktop block needs a fine pointer."""
-    if browser_name != "chromium":
-        pytest.skip("desktop grid needs a fine pointer; the WebKit projection is the iPhone")
-    payload = _board_payload()
-    payload["github"] = {"available": False, "fetched_at": None, "error": "no GitLab group"}
-    for col in payload["columns"]:
-        payload["columns"][col] = []
-    _mock_board(authed_page, payload)
-    # The rail layout starts at 1100px; 1099px is the full-bleed one below it.
-    for width in (1280, 1100, 1099):
-        authed_page.set_viewport_size({"width": width, "height": 900})
-        _open_board(authed_page, base_url)
-        expect(authed_page.locator("#boardStatus")).to_contain_text("no GitLab group")
-        expect(authed_page.locator("#boardColDone")).to_have_class(re.compile(r"\bis-empty\b"))
-        assert_layout_clean(authed_page, allow={
-            "main.app": "below 1100px the Board pane breaks out of the .app column by design"})
-        # The filter is what gives way: a squeezed Refresh wraps its glyph over
-        # its label, which the lint (width only) does not see.
-        drop = stable_eval(authed_page.locator("#boardRefresh"), """el => {
-            const mid = r => r.y + r.height / 2;
-            const label = document.createRange();
-            label.selectNodeContents(el.lastChild);
-            return Math.abs(mid(label.getBoundingClientRect())
-                            - mid(el.querySelector('.icon').getBoundingClientRect()));
-        }""")
-        assert drop <= 4, f"{width}px: Refresh wraps, its label sits {drop}px below its glyph"
 
 
 def test_folded_lanes_show_their_exception_in_tone(
