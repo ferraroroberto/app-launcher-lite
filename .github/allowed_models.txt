@@ -1,4 +1,4 @@
-fallback: gpt-6-luna
+fallback: mai-code-2-flash
 gpt-6-luna
 claude-haiku-5.5
 gemini-4-carbon
