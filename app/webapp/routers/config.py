@@ -155,6 +155,8 @@ async def get_config(request: Request) -> Dict[str, Any]:
         # instance, its host.
         "gitlab_group": cfg.gitlab_group,
         "gitlab_host": cfg.gitlab_host,
+        # Settings > Folders: where the Team Mirror privacy scan reads its term list.
+        "mirror_term_list_path": cfg.mirror_term_list_path,
         # Settings > Local hub: the saved address (empty = no hub) and the one
         # the "Use the local hub" button fills.
         "llm_hub_url": cfg.llm_hub_url,
@@ -294,6 +296,7 @@ _PATCH_KEYS = frozenset({
     "skills_dir",
     "gitlab_group",
     "gitlab_host",
+    "mirror_term_list_path",
     "llm_hub_url",
     "speech_enabled",
     "speech_base_url",
@@ -418,6 +421,10 @@ async def patch_config(request: Request) -> Any:
     ):
         if key in patch:
             patch[key] = str(patch[key] or "").strip()
+    if "mirror_term_list_path" in patch:
+        # Explorer's "Copy as path" wraps the path in quotes. A path with no
+        # file behind it is saved as typed: the scan then blocks and names it.
+        patch["mirror_term_list_path"] = str(patch["mirror_term_list_path"] or "").strip().strip('"').strip()
     if "llm_hub_url" in patch:
         patch["llm_hub_url"] = await _checked_hub_url(patch["llm_hub_url"])
     _checked_whole_number(patch, "chief_auto_compact_threshold", "an integer percent")

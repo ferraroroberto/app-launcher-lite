@@ -5,6 +5,7 @@
 ``DELETE /api/team-mirror/links/{project}``     -> remove it
 ``POST   /api/team-mirror/test-access``         -> ``{ok, error}`` from a read-only ``ls-remote``
 ``POST   /api/team-mirror/{project}/preview``   -> what a publish would do, nothing written
+``GET    /api/team-mirror/{project}/preview-step`` -> ``{step}``: what the running preview is doing
 ``POST   /api/team-mirror/{project}/publish``   -> ``{result, ...}`` (``mode``, ``confirm_team_changes``, ``pr_body``)
 
 The list serves each linked project's status from a 30-minute cache unless
@@ -40,7 +41,8 @@ def _project_dirs(cfg: WebappConfig) -> Dict[str, Path]:
 
 
 def _context(cfg: WebappConfig, project: str, project_dir: Path, link: links.MirrorLink) -> publish.Context:
-    return publish.Context(project, project_dir, link, scan.clean_terms(cfg.mirror_scan_terms), cfg.llm_hub_url)
+    return publish.Context(project, project_dir, link, scan.clean_terms(cfg.mirror_scan_terms), cfg.llm_hub_url,
+                           term_list=cfg.mirror_term_list_path)
 
 
 async def _linked(request: Request, project: str) -> publish.Context:
@@ -134,6 +136,11 @@ async def preview(project: str, request: Request) -> Dict[str, Any]:
         return await run_on(OUTBOUND, publish.preview, ctx)
     except snapshot.SnapshotError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.get("/api/team-mirror/{project}/preview-step")
+async def preview_step(project: str) -> Dict[str, str]:
+    return {"step": publish.preview_step(project)}
 
 
 @router.post("/api/team-mirror/{project}/publish")

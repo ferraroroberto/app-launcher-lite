@@ -6,9 +6,10 @@ never writes to it) and the team main from the team URL, builds the snapshot
 tree in its own index, and commits it with ``commit-tree``. The live app
 folder is never checked out, committed to or pushed from.
 
-The scratch repo's work tree holds exactly the snapshot's files, so the scan
-reads them from disk. ``read-tree -u --reset`` keeps it in step with each new
-tree and ``git rm`` takes the leave-out paths out of both index and disk.
+Nothing is checked out: the snapshot lives in the scratch index alone, and
+the scan reads the tree's own blobs through ``cat-file``, which are the very
+bytes a push sends. Writing thousands of files and opening each one again is
+what made a first preview slow.
 """
 
 from __future__ import annotations
@@ -16,10 +17,10 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Iterator, List, Optional, Sequence, Tuple
 
 from src import runtime_files
-from src.git_utils import resolve_default_ref, run_git, run_git_proc
+from src.git_utils import resolve_default_ref, run_git, run_git_bytes, run_git_proc
 from src.runtime_data import runtime_data_dir
 from src.team_mirror.links import Identity
 
@@ -33,13 +34,16 @@ TEAM_REF = "refs/mirror/team"
 NETWORK_TIMEOUT = 120.0
 LOCAL_TIMEOUT = 60.0
 
+# One ``cat-file`` batch holds its blobs in memory, so a large repo is read in slices.
+BLOB_BATCH_BYTES = 32 * 1024 * 1024
+
 # The personal main as Lite pulls it: the remote-tracking main first, so an
 # unpushed local commit is never published, then the local branch for a repo
 # with no remote.
 _PERSONAL_REFS = ("origin/main", "origin/master", "main", "master")
 
-# Fixed scratch config: no line-ending conversion, so the scanned files are
-# the blobs' own bytes, and no background GC in a repo Lite owns.
+# Fixed scratch config: no line-ending conversion, and no background GC in a
+# repo Lite owns.
 _SCRATCH_CONFIG = (
     ("core.autocrlf", "false"),
     ("core.safecrlf", "false"),
@@ -55,6 +59,13 @@ class SnapshotError(RuntimeError):
 class Change:
     status: str  # A, M or D
     path: str
+
+
+@dataclass(frozen=True)
+class TreeFile:
+    path: str
+    sha: str  # "" for an entry that holds no blob (a submodule)
+    size: int
 
 
 def scratch_root() -> Path:
@@ -118,16 +129,68 @@ def tree_of(repo: Path, commit: str) -> str:
 
 
 def build_tree(repo: Path, personal_sha: str, leave_out: Sequence[str]) -> str:
-    """The personal tree minus ``leave_out``, checked out in the scratch work tree; its tree id."""
-    _git(repo, ["read-tree", "-u", "--reset", personal_sha], "laying out the personal tree")
+    """The personal tree minus ``leave_out``, built in the scratch index; its tree id."""
+    _git(repo, ["read-tree", "--reset", personal_sha], "laying out the personal tree")
     if leave_out:
-        _git(repo, ["rm", "-r", "-q", "-f", "--ignore-unmatch", "--", *leave_out], "dropping the leave-out paths")
+        _git(repo, ["rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", *leave_out],
+             "dropping the leave-out paths")
     return _git(repo, ["write-tree"], "writing the snapshot tree")
 
 
-def tracked_files(repo: Path) -> List[str]:
-    out = _git(repo, ["ls-files", "-z"], "listing the snapshot's files")
-    return [p for p in out.split("\0") if p]
+def tree_files(repo: Path, tree: str) -> List[TreeFile]:
+    out = _git(repo, ["ls-tree", "-r", "-l", "-z", "--full-tree", tree], "listing the snapshot's files")
+    files = []
+    for entry in filter(None, out.split("\0")):
+        meta, path = entry.split("\t", 1)
+        _mode, kind, sha, size = meta.split()
+        files.append(TreeFile(path, sha, int(size)) if kind == "blob" else TreeFile(path, "", 0))
+    return files
+
+
+def read_files(repo: Path, files: Sequence[TreeFile]) -> Iterator[Tuple[str, Optional[bytes]]]:
+    """Each file's path and published bytes, in order; None where there is no blob to read."""
+    batch: List[TreeFile] = []
+    held = 0
+    for entry in files:
+        batch.append(entry)
+        held += entry.size
+        if held >= BLOB_BATCH_BYTES:
+            yield from _read_batch(repo, batch)
+            batch, held = [], 0
+    yield from _read_batch(repo, batch)
+
+
+def _read_batch(repo: Path, batch: Sequence[TreeFile]) -> Iterator[Tuple[str, Optional[bytes]]]:
+    wanted = "".join(f"{f.sha}\n" for f in batch if f.sha)
+    out = b""
+    if wanted:
+        got = run_git_bytes(repo, ["cat-file", "--batch"], stdin=wanted.encode("ascii"), timeout=LOCAL_TIMEOUT,
+                            log=logger.warning)
+        if got is None:
+            raise SnapshotError("reading the snapshot's files: git did not answer")
+        out = got
+    cut_short = "reading the snapshot's files: git's answer was cut short"
+    at = 0
+    for entry in batch:
+        if not entry.sha:
+            yield entry.path, None
+            continue
+        # "<sha> blob <size>\n<bytes>\n"; "<sha> missing\n" has no size.
+        end = out.find(b"\n", at)
+        if end < 0:
+            raise SnapshotError(cut_short)
+        header = out[at:end].split()
+        at = end + 1
+        if len(header) != 3:
+            yield entry.path, None
+            continue
+        size = int(header[2])
+        data = out[at:at + size]
+        # A short slice would scan part of a file and pass the rest unread.
+        if len(data) != size:
+            raise SnapshotError(cut_short)
+        at += size + 1
+        yield entry.path, data
 
 
 def changes(repo: Path, team_sha: str, tree: str) -> List[Change]:

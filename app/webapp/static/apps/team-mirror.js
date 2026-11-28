@@ -12,7 +12,7 @@ import { actionRow } from '../action-rows.js';
 import { chip } from '../glance.js';
 import { setAsyncState } from '../async-state.js';
 import { plural, agoText } from '../shared/format.js';
-import { terminalJsonApi } from '../webauthn.js';
+import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
 
@@ -20,6 +20,9 @@ const LIST_PATH = '/api/team-mirror';
 // The server serves a row from its cache for 30 minutes; asking more often
 // than that only re-reads the cache.
 const POLL_MS = 30 * 60 * 1000;
+// How often a running preview is asked which step it is in.
+const STEP_POLL_MS = 2000;
+const TERM_LIST_DOC = 'https://github.com/ferraroroberto/app-launcher-lite/blob/main/docs/team-mirror.md#the-term-list';
 
 const view = { rows: [], identity: null, refreshMinutes: 30, loaded: false, busy: false };
 
@@ -175,7 +178,9 @@ async function removeLink() {
 
 // ---------------------------------------------------------- Publish sheet
 
-const pub = { row: null, preview: null, merge: true, confirm: false, mergeSwitch: null, confirmSwitch: null };
+// `why` is what keeps Publish off while there is no preview to read it from;
+// `opened` counts the sheet's openings, so a late answer for an earlier one is dropped.
+const pub = { row: null, preview: null, why: '', opened: 0, merge: true, confirm: false, mergeSwitch: null, confirmSwitch: null };
 
 function fileLine(change) {
   const li = document.createElement('li');
@@ -189,6 +194,22 @@ function fileLine(change) {
   return li;
 }
 
+// A missing or unreadable term list: the server's one line, and where its format is described.
+function termListLine(message) {
+  const p = document.createElement('p');
+  p.className = 'team-mirror-term-list';
+  p.appendChild(chip('blocked', 'danger'));
+  p.appendChild(document.createTextNode(' ' + message + ' '));
+  const a = document.createElement('a');
+  a.href = TERM_LIST_DOC;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.dataset.track = 'team-mirror-preview.term-list-doc';
+  a.textContent = 'How to write the list';
+  p.appendChild(a);
+  return p;
+}
+
 function renderScan(host, scan) {
   host.replaceChildren();
   host.dataset.state = scan.state;
@@ -199,10 +220,17 @@ function renderScan(host, scan) {
     host.appendChild(head);
     return;
   }
-  head.appendChild(chip('blocked', 'danger'));
-  head.appendChild(document.createTextNode(scan.state === 'unknown'
-    ? ' Privacy scan could not run, so nothing is published.'
-    : ' Privacy scan found personal data. Fix these in the app, then preview again.'));
+  const unknown = scan.unknown || {};
+  const others = Object.keys(unknown).filter(function (k) { return k !== 'term-list'; });
+  if (unknown['term-list']) {
+    host.appendChild(termListLine(unknown['term-list']));
+    if (!scan.findings.length && !others.length) return;
+  }
+  // The term list's line already carries the chip.
+  if (!unknown['term-list']) head.appendChild(chip('blocked', 'danger'));
+  head.appendChild(document.createTextNode(scan.findings.length
+    ? ' Privacy scan found personal data. Fix these in the app, then preview again.'
+    : ' Privacy scan could not run, so nothing is published.'));
   host.appendChild(head);
   const list = document.createElement('ul');
   list.className = 'git-sync-body team-mirror-findings';
@@ -211,19 +239,51 @@ function renderScan(host, scan) {
     li.textContent = f.path + ':' + f.line + ' · ' + f.rule;
     list.appendChild(li);
   });
-  Object.keys(scan.unknown || {}).forEach(function (k) {
+  others.forEach(function (k) {
     const li = document.createElement('li');
-    li.textContent = k + ' · ' + scan.unknown[k];
+    li.textContent = k + ' · ' + unknown[k];
     list.appendChild(li);
   });
   host.appendChild(list);
 }
 
+// Every reason Publish is off, each in its own words; '' when it can be pressed.
+function blockedReason() {
+  const p = pub.preview;
+  if (!p) return pub.why;
+  if (p.up_to_date) return 'there is nothing to publish';
+  const why = [];
+  if (p.scan.findings.length) why.push('the privacy scan found personal data');
+  if (Object.keys(p.scan.unknown || {}).length) why.push('the privacy scan could not run in full');
+  if (!p.identity) why.push('no commit author is set on this computer');
+  if (p.needs_confirmation && !pub.confirm) why.push('the team\'s changes are not confirmed');
+  if (!why.length && !p.can_publish) why.push('the preview did not allow it');
+  return why.join(' · ');
+}
+
+function showWhy(text) {
+  const line = document.getElementById('teamMirrorPublishWhy');
+  line.textContent = text ? 'Publish is off: ' + text + '.' : '';
+  line.hidden = !text;
+}
+
 function syncPublishButton() {
   const btn = document.getElementById('teamMirrorPublish');
-  const p = pub.preview;
+  const why = blockedReason();
   btn.textContent = pub.merge ? 'Publish and merge' : 'Open PR only';
-  btn.disabled = !p || !p.can_publish || (p.needs_confirmation && !pub.confirm);
+  btn.disabled = !!why;
+  showWhy(why);
+}
+
+function renderTeamChanges(p) {
+  document.getElementById('teamMirrorTeamChanges').hidden = !p.needs_confirmation;
+  const list = document.getElementById('teamMirrorTeamList');
+  list.replaceChildren();
+  (p.team_changes || []).forEach(function (c) {
+    const li = document.createElement('li');
+    li.textContent = c.sha + ' · ' + c.subject;
+    list.appendChild(li);
+  });
 }
 
 function renderPreview(p) {
@@ -245,22 +305,25 @@ function renderPreview(p) {
   files.replaceChildren();
   p.changes.forEach(function (c) { files.appendChild(fileLine(c)); });
   renderScan(document.getElementById('teamMirrorScan'), p.scan);
-  const team = document.getElementById('teamMirrorTeamChanges');
-  team.hidden = !p.needs_confirmation;
-  const teamList = document.getElementById('teamMirrorTeamList');
-  teamList.replaceChildren();
-  (p.team_changes || []).forEach(function (c) {
-    const li = document.createElement('li');
-    li.textContent = c.sha + ' · ' + c.subject;
-    teamList.appendChild(li);
-  });
+  renderTeamChanges(p);
   document.getElementById('teamMirrorPrBody').value = p.pr_body || '';
   syncPublishButton();
 }
 
+// Names the step the running preview is in on the sheet's loading line.
+function followSteps(row, state, live) {
+  const sheet = document.getElementById('teamMirrorPreviewSheet');
+  return startPoll(async function () {
+    const r = await terminalJsonApi(projectPath(row.project, '/preview-step'));
+    if (live() && r.step) setAsyncState(state, 'loading', { message: r.step + '…' });
+  }, STEP_POLL_MS, { activeWhile: function () { return live() && sheet.open; } });
+}
+
 async function openPreview(row) {
   pub.row = row;
+  const opened = ++pub.opened;
   pub.preview = null;
+  pub.why = 'the preview is still running';
   pub.confirm = false;
   pub.merge = true;
   setSwitch(pub.mergeSwitch, true);
@@ -272,13 +335,28 @@ async function openPreview(row) {
   setAsyncState(state, 'loading', { message: 'Comparing with the team repo…' });
   syncPublishButton();
   document.getElementById('teamMirrorPreviewSheet').showModal();
+  let running = true;
+  let steps = null;
+  const current = function () { return pub.opened === opened; };
   try {
+    // The passkey first, so a step read never starts a second ceremony.
+    await ensureTerminalToken();
+    steps = followSteps(row, state, function () { return running && current(); });
     const p = await terminalJsonApi(projectPath(row.project, '/preview'), { method: 'POST' });
+    running = false;
+    if (!current()) return;
     setAsyncState(state, 'ready');
     renderPreview(p);
   } catch (exc) {
+    running = false;
+    if (!current()) return;
+    pub.why = 'the preview failed';
+    syncPublishButton();
     setAsyncState(state, 'error', { message: exc.message || 'Could not compare with the team repo.',
       retry: function () { openPreview(row); } });
+  } finally {
+    running = false;
+    if (steps) steps.stop();
   }
 }
 
@@ -315,6 +393,8 @@ async function publishNow() {
   if (!row) return;
   btn.disabled = true;
   btn.textContent = 'Publishing…';
+  showWhy('a publish is running');
+  const opened = pub.opened;
   try {
     const r = await terminalJsonApi(projectPath(row.project, '/publish'), {
       method: 'POST',
@@ -325,12 +405,26 @@ async function publishNow() {
       },
     });
     const o = outcome(r);
-    showResult(o);
-    if (r.result === 'blocked' && r.scan) renderScan(document.getElementById('teamMirrorScan'), r.scan);
     toast(row.project + ': ' + o.text, o.done ? 'ok' : 'warn');
-    if (o.done) { pub.preview = null; load(true); }
+    if (o.done) load(true);
+    if (pub.opened !== opened) return;
+    showResult(o);
+    // The publish's own checks outrank the preview's: keep what they found.
+    if (r.result === 'blocked' && r.scan) {
+      renderScan(document.getElementById('teamMirrorScan'), r.scan);
+      pub.preview = { ...pub.preview, scan: r.scan, can_publish: false };
+    }
+    if (r.result === 'no_identity') pub.preview = { ...pub.preview, identity: null };
+    if (r.result === 'needs_confirmation') {
+      pub.preview = { ...pub.preview, needs_confirmation: true, team_changes: r.team_changes };
+      renderTeamChanges(pub.preview);
+    }
+    if (o.done) {
+      pub.preview = null;
+      pub.why = 'this preview is already published';
+    }
   } catch (exc) {
-    showResult({ text: exc.message || 'The publish failed.' });
+    if (pub.opened === opened) showResult({ text: exc.message || 'The publish failed.' });
     apiFailToast('Publish failed', exc);
   } finally {
     syncPublishButton();
