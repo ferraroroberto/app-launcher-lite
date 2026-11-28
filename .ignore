@@ -41,6 +41,7 @@
 /scripts/instruction_frontmatter.py
 /scripts/instruction_ratchet.py
 /scripts/instruction_repeats.py
+/scripts/personal_data_ratchet.py
 /scripts/port_host_ratchet.py
 /scripts/probe_fake_ratchet.py
 /scripts/ratchet_baseline.py

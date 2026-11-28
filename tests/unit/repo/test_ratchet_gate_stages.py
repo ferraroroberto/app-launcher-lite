@@ -35,7 +35,7 @@ _EXTRA_KEYS = {
 _BASELINES = {"clean_tree": '{"version": 1, "paths": []}\n',
               "install_standard": '{"version": 1, "hits": []}\n',
               "probe_fake": '{"version": 1, "hits": []}\n'}
-# A throwaway repo that meets the install standard, bar the four installer modules copied in below.
+# A throwaway repo that meets the install standard, bar setup.bat and the installer modules copied in below.
 _INSTALLABLE = {
     "docs/install.md": "## Install\n\n## Update\n\n## Migrate\n",
     ".fleet.toml": "port = 8099\n[install.migrate]\ncopy = []\n[install.endpoint]\n[vendored]\n" + "".join(
@@ -128,7 +128,8 @@ def test_stage_verdict(tmp_path, name: str, files: dict[str, str], code: int, ex
         (tmp_path / "src").mkdir()
         for module in REPO_ROOT.glob("src/installer*.py"):
             shutil.copy2(module, tmp_path / "src")
-    baseline = _BASELINES.get(name, '{"version": 1, "entries": []}\n')
+        shutil.copy2(REPO_ROOT / "setup.bat", tmp_path)
+    baseline =_BASELINES.get(name, '{"version": 1, "entries": []}\n')
     files = {f".{name.replace('_', '-')}-ratchet-baseline.json": baseline, **files}
     files[".fleet.toml"] = files.get(".fleet.toml", "") + f"[{name}_ratchet]\nenabled = true\n{_EXTRA_KEYS.get(name, '')}"
     for path, text in files.items():
