@@ -1,8 +1,8 @@
 """The Team mirrors card on the Code tab and its Link and Publish sheets.
 
-/api/team-mirror and its POSTs are mocked before goto() (#510), so the rows,
-the preview and the publish answer are fixed; the server side has its own
-tests against real throwaway repos. Every name here is invented.
+/api/team-mirror, the row checks and the POSTs are mocked before goto() (#510),
+so the rows, the preview and the publish answer are fixed; the server side has
+its own tests against real throwaway repos. Every name here is invented.
 """
 
 from __future__ import annotations
@@ -19,12 +19,12 @@ CHECKED = "2026-01-01T10:00:00Z"
 LINK = {"team_url": "https://github.com/team-org/beta.git", "branch": "main", "leave_out": ["private"]}
 
 
-def _row(project, state, link=True, **status):
+def _row(project, state, link=True, stale=False, **status):
     return {
         "project": project,
         "link": dict(LINK) if link else None,
         "host": "github" if link else None,
-        "status": {"project": project, "state": state, "checked_at": CHECKED, **status},
+        "status": {"project": project, "state": state, "checked_at": CHECKED, "stale": stale, **status},
     }
 
 
@@ -35,10 +35,8 @@ LIST = {
         _row("alpha", "not_linked", link=False),
         _row("beta", "behind", behind=3, team_changes=1, published_before=True,
              scan={"state": "clear", "findings": [], "unknown": {}, "scanned": 12}),
-        _row("gamma", "up_to_date", behind=0),
-        _row("delta", "blocked", behind=None, team_changes=0,
-             scan={"state": "blocked", "findings": [{"path": "docs/guide.md", "line": 3, "rule": "term-app"}],
-                   "unknown": {}, "scanned": 4}),
+        _row("gamma", "up_to_date", stale=True, behind=0),
+        _row("delta", "behind", stale=True, behind=1, team_changes=0),
     ],
 }
 
@@ -54,8 +52,10 @@ PREVIEW_BETA = {
 
 PREVIEW_DELTA = {
     **PREVIEW_BETA, "project": "delta", "team_changes": [], "needs_confirmation": False, "can_publish": False,
-    "scan": LIST["projects"][3]["status"]["scan"],
+    "scan": {"state": "blocked", "findings": [{"path": "docs/guide.md", "line": 3, "rule": "term-app"}],
+             "unknown": {}, "scanned": 4},
 }
+CHECKED_DELTA = {**LIST["projects"][3]["status"], "stale": False, "behind": 2}
 
 
 NO_LIST = "This computer has no privacy term list, so nothing is published."
@@ -110,17 +110,44 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     held: list = []
     page.route("**/api/team-mirror/gamma/preview", lambda r: held.append(r))  # answered later, by hand
     page.route("**/api/team-mirror/gamma/preview-step", lambda r: _json(r, {"step": "Privacy scan of 12 files"}))
+    # gamma's check is slow and delta's first one fails.
+    slow: list = []
+    delta_checks: list = []
+
+    def check_delta(route: Route):
+        delta_checks.append(route.request.url)
+        if len(delta_checks) == 1:
+            _json(route, {"detail": "boom"}, status=500)
+        else:
+            _json(route, CHECKED_DELTA)
+
+    page.route("**/api/team-mirror-status/gamma*", lambda r: slow.append(r))
+    page.route("**/api/team-mirror-status/delta*", check_delta)
     _open_card(page, base_url)
 
-    # The rows: each state in words; beta needs a confirmation and delta is
-    # blocked, so nothing is safe to publish in bulk.
+    # Every row shows its saved state and age at once, with gamma's check still
+    # out; the failed one keeps its words, and the others are untouched.
     expect(_row_loc(page, "alpha")).to_contain_text("Not linked")
-    expect(_row_loc(page, "beta")).to_contain_text("3 commits behind")
+    expect(_row_loc(page, "beta")).to_contain_text("3 behind")
     expect(_row_loc(page, "beta")).to_contain_text("team changed")
+    expect(_row_loc(page, "beta")).to_contain_text(re.compile(r"\d+ d ago"))
     expect(_row_loc(page, "gamma")).to_contain_text("Up to date")
-    expect(_row_loc(page, "delta")).to_contain_text("blocked")
+    expect(_row_loc(page, "gamma")).to_contain_text("checking")
+    expect(_row_loc(page, "delta")).to_contain_text("1 behind")
+    expect(_row_loc(page, "delta")).to_contain_text("check failed")
+    refresh = _row_loc(page, "gamma").locator(".team-mirror-row-refresh")
+    expect(refresh).to_be_disabled()
     expect(page.locator("#teamMirrorPublishAll")).to_be_disabled()
-    expect(page.locator("#teamMirrorFooter")).to_contain_text("refreshes every 30 min")
+    expect(page.locator("#teamMirrorFooter")).to_contain_text("checked again after 30 min")
+    _json(slow[0], {**LIST["projects"][2]["status"], "stale": False})
+    expect(refresh).to_be_enabled()
+    expect(_row_loc(page, "gamma")).not_to_contain_text("checking")
+
+    # A row's own refresh checks that row past the saved one.
+    _row_loc(page, "delta").locator(".team-mirror-row-refresh").click()
+    expect(_row_loc(page, "delta")).to_contain_text("2 behind")
+    expect(page.locator("#teamMirrorPublishAll")).to_have_text("Publish all (1)")
+    assert delta_checks[-1].endswith("/delta?refresh=1")
 
     # A blocked preview names file, line and rule and cannot publish.
     sheet = page.locator("#teamMirrorPreviewSheet")

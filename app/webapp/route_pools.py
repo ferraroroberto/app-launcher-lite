@@ -27,7 +27,9 @@ fills only the pool of its kind:
   hub), which can each take seconds to minutes, kept apart so a long call never
   starves the short subprocess and ``glab`` calls on :data:`OUTBOUND`;
 * :data:`MISC_FILES`: the smaller views' own files (Settings, Documents,
-  progress, the Copilot usage log, diagnostics).
+  progress, the Copilot usage log, diagnostics);
+* :data:`MIRROR_CHECKS`: one Team Mirror row check each, a fetch of a team
+  repo that may hang, so a slow one holds its own thread and no one else's.
 
 The pools are :class:`TimedExecutor`, so a request's ``Server-Timing``
 names the pool its time went to. A pool's threads start on first use.
@@ -60,6 +62,8 @@ APP_PROBES = TimedExecutor("app-probes", max_workers=8)
 SERVICE_CALLS = TimedExecutor("service-calls", max_workers=6)
 # Settings and the smaller sheets read a file or two per open, never in bulk.
 MISC_FILES = TimedExecutor("misc-files", max_workers=4)
+# As many as the card asks for at once (apps/team-mirror.js), plus one.
+MIRROR_CHECKS = TimedExecutor("mirror-checks", max_workers=4)
 
 
 async def run_on(pool: TimedExecutor, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:

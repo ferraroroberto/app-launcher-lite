@@ -4,7 +4,7 @@ Team Mirror publishes an app from its personal repo to a team repo as one clean 
 
 ## The card
 
-The **Team mirrors** card on the Code tab, after Projects and closed by default, lists every git project under the projects folder with its state and reads only while it is open. A row with no link opens **Link team repo**: the team URL, the branch, leave-out paths one per line, the commit author read from this computer's git config, and **Test access**. A linked row opens **Publish**: the files that change, the scan result, any team-side commits with a switch to replace them, the editable PR text and a **Merge after opening the PR** switch that turns the button into **Open PR only**. While the preview runs, the sheet names the step it is in. A line under a disabled button says every reason it is off, which holds for both of its labels. A linked row's kebab reopens the link to edit or remove it. **Publish all** publishes and merges, one at a time, every app that is behind with nothing to confirm.
+The **Team mirrors** card on the Code tab, after Projects and closed by default, lists every git project under the projects folder with its state and reads only while it is open. It opens at once: every row shows its last saved state and how long ago that was checked, then the rows that are due are checked one by one. Each linked row has its own refresh, and **Refresh** on the card checks them all. A row with no link opens **Link team repo**: the team URL, the branch, leave-out paths one per line, the commit author read from this computer's git config, and **Test access**. A linked row opens **Publish**: the files that change, the scan result, any team-side commits with a switch to replace them, the editable PR text and a **Merge after opening the PR** switch that turns the button into **Open PR only**. While the preview runs, the sheet names the step it is in. A line under a disabled button says every reason it is off, which holds for both of its labels. A linked row's kebab reopens the link to edit or remove it. **Publish all** publishes and merges, one at a time, every app that a current check found behind with nothing to confirm; a row still being checked waits.
 
 ## What a publish does
 
@@ -57,19 +57,23 @@ Each preview and publish logs every phase with its duration at info level: fetch
 
 ## Status
 
-Each app under the projects folder is Not linked, Up to date, N commits behind, or Blocked. Up to date means the snapshot tree equals the team main's tree, worked out fresh, so neither repo carries any bookkeeping. N counts personal commits since the last recorded publish; before the first publish the count is not known and the page says so. Blocked means the scan matched or could not run. A row is reused for 30 minutes unless the page asks for a refresh.
+Each app under the projects folder is Not linked, Up to date, N behind, Not published, or not yet checked; a check that fails says Could not check. A row check fetches both mains and compares the two commits: it builds no tree and runs no privacy scan, so it never says whether a publish would be blocked. Preview and publish do, and they stay the only things that decide. Up to date means the snapshot tree would equal the team main's tree (no difference outside the leave-out paths and no team file under them), worked out from the commits, so neither repo carries any bookkeeping. N counts personal commits since the last recorded publish; before the first publish the count is not known and the row says Not published.
+
+The list itself never fetches: it shows each row's last saved answer, which survives a restart. A row is checked again once that answer is 30 minutes old, when its link changes, after a publish, or when the owner refreshes the row or the card. At most three rows are checked at once, so one slow team repo does not hold up the others. Each check logs its result and duration at info level (`team mirror: check <app>: <state> after N s`), so a slow repo shows in the log.
 
 ## Where state lives
 
 - Links (`team_mirrors`: team URL, branch, leave-out paths), `mirror_scan_terms` and `mirror_term_list_path`: the machine-local `config/webapp_config.json`, never committed.
 - The last publish per app: `team-mirror-state.json` in the runtime data root.
+- The last status row per app: `team-mirror-status.json` in the runtime data root, safe to delete. It holds a hash of the link, the state, the counts and the check time: no file content, no term and no git message.
 - The scratch repos: `team-mirror/<app>` in the runtime data root, safe to delete; the next check rebuilds them.
 
 ## API
 
 | Route | Gate | What it does |
 |---|---|---|
-| `GET /api/team-mirror` | token | every app's row and the work identity; `?refresh=1` skips the cache |
+| `GET /api/team-mirror` | token | every app's row from its saved status, with no fetch, and the work identity |
+| `GET /api/team-mirror-status/{app}` | token | one linked app's row, checked now when the saved one is due; `?refresh=1` checks regardless |
 | `PUT /api/team-mirror/links/{app}` | passkey | saves `team_url`, `branch`, `leave_out` |
 | `DELETE /api/team-mirror/links/{app}` | passkey | removes the link |
 | `POST /api/team-mirror/test-access` | passkey | a read-only `ls-remote`, with a distinct message for a wrong URL, a refused sign-in, an unreachable host or a missing branch |

@@ -464,18 +464,23 @@ surfaces:
       - the card after Projects on the Code tab, closed by default
     holds:
       - Publish all, counting the apps it would publish, and Refresh
-      - one row per git project folder, saying Not linked, Up to date, N commits behind or Blocked
-      - when the team repos were last checked, and that the check repeats every 30 minutes
+      - one row per git project folder, saying Not linked, Up to date, N behind, Not published, Could not check or Not checked yet
+      - on each linked row, how long ago it was checked and its own refresh button
+      - a footer saying a row is checked again after 30 minutes
     does:
-      - it reads only while open; Refresh checks every linked team repo now
+      - rows show at once from their last saved state, then the due ones are checked one by one; it reads only while open
+      - Refresh checks every linked team repo now, a row's refresh button checks that one
       - a linked row opens the Publish sheet, a row with no link opens the Link sheet
       - a linked row's kebab reopens the Link sheet to edit or remove the link
-      - Publish all publishes and merges every app that is behind with nothing to confirm, one at a time
+      - Publish all publishes and merges every app just found behind with nothing to confirm, one at a time
     states:
-      - loading - Checking the team repos
+      - loading - Reading the team mirrors
       - empty - No git projects in the projects folder
-      - error - Could not check the team repos, with Retry
-      - a row whose check failed says Could not check the team repo with an unknown chip
+      - error - Could not read the team mirrors, with Retry
+      - stale - a later read failed, Last read failed, showing the previous one
+      - a row being checked says checking in place of its age, its refresh off
+      - a row whose team repo could not be checked says so with an unknown chip
+      - a row whose check request got no answer keeps its last state, with a check failed chip
     links:
       - to: code.team-mirror-link
         via: an unlinked row, or a linked row's kebab
