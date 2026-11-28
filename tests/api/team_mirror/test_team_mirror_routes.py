@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from src.middleware.routes import terminal_guard_level
-from src.team_mirror import publish
+from src.team_mirror import snapshot
 from src.webapp_config import update_webapp_config
 from tests._team_mirror_repos import expected_files, files_at, make_world
 
@@ -29,8 +29,6 @@ def mirror_env(webapp_client, tmp_path, monkeypatch):
     # Saved, not only set, because a link save reloads the config from its file.
     app.state.webapp_config = update_webapp_config(projects_dir=str(projects), team_mirrors=[])
     yield client, app, world
-    for name in ("shared-app", "other-app"):
-        publish.forget_status(name)
 
 
 def _link(client, world, **over):
@@ -45,17 +43,37 @@ def test_a_bad_link_is_refused_with_its_field(mirror_env):
     assert app.state.webapp_config.team_mirrors == []
 
 
-def test_the_list_shows_linked_and_not_linked_apps(mirror_env):
+def _rows(client):
+    return {r["project"]: r for r in client.get("/api/team-mirror").json()["projects"]}
+
+
+def test_the_list_fetches_nothing_and_each_row_is_checked_on_its_own(mirror_env, monkeypatch):
     client, app, world = mirror_env
     assert _link(client, world).status_code == 200
     assert app.state.webapp_config.team_mirrors[0]["team_url"] == str(world["team"])
 
-    body = client.get("/api/team-mirror").json()
-
+    with monkeypatch.context() as no_git:
+        no_git.setattr(snapshot, "run_git_proc", lambda *a, **k: pytest.fail("the list ran git"))
+        body = client.get("/api/team-mirror").json()
     rows = {r["project"]: r for r in body["projects"]}
     assert rows["other-app"]["status"]["state"] == "not_linked"
-    assert rows["shared-app"]["status"]["state"] == "behind" and rows["shared-app"]["host"] == "local"
+    assert rows["shared-app"]["status"]["state"] == "unchecked" and rows["shared-app"]["host"] == "local"
     assert body["refresh_minutes"] == 30 and body["identity"]["name"] == "Work Robot"
+
+    checked = client.get("/api/team-mirror-status/shared-app").json()
+    assert checked["state"] == "behind" and not checked["stale"]
+    assert _rows(client)["shared-app"]["status"] == checked
+    assert client.get("/api/team-mirror-status/other-app").status_code == 404
+
+    # A team repo that has gone away is that row's own error, and it is kept.
+    monkeypatch.setattr(snapshot, "fetch_team", _unreachable)
+    assert client.get("/api/team-mirror-status/shared-app").json() == checked
+    assert client.get("/api/team-mirror-status/shared-app?refresh=1").json()["state"] == "error"
+    assert _rows(client)["shared-app"]["status"]["state"] == "error"
+
+
+def _unreachable(*_args):
+    raise snapshot.SnapshotError("fetching the team repo's main: gone")
 
 
 def test_publish_through_the_api_mirrors_the_files(mirror_env):
@@ -68,8 +86,8 @@ def test_publish_through_the_api_mirrors_the_files(mirror_env):
 
     assert done["result"] == "merged"
     assert files_at(world["team"], "main") == expected_files(world["personal"])
-    rows = {r["project"]: r for r in client.get("/api/team-mirror").json()["projects"]}
-    assert rows["shared-app"]["status"]["state"] == "up_to_date"
+    assert _rows(client)["shared-app"]["status"]["state"] == "unchecked"
+    assert client.get("/api/team-mirror-status/shared-app").json()["state"] == "up_to_date"
 
 
 def test_the_saved_term_list_path_reaches_the_preview(mirror_env):
@@ -104,6 +122,7 @@ def test_an_unlinked_or_unknown_app_is_404_and_a_bad_mode_400(mirror_env):
 
 def test_every_route_but_the_list_is_passkey_gated():
     assert terminal_guard_level("/api/team-mirror") is None
+    assert terminal_guard_level("/api/team-mirror-status/app") is None
     for path in ("/api/team-mirror/links/app", "/api/team-mirror/test-access", "/api/team-mirror/app/preview",
                  "/api/team-mirror/app/preview-step", "/api/team-mirror/app/publish"):
         assert terminal_guard_level(path) == "passkey"

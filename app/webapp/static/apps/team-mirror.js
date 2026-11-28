@@ -3,28 +3,39 @@
  * The server owns every rule (src/team_mirror/): the card lists what
  * GET /api/team-mirror says, the Link sheet saves a link, and the Publish
  * sheet shows a preview and publishes. A publish re-runs every check on the
- * server, so nothing the page shows is trusted there. The card reads only
- * while it is open: each check fetches every linked team repo.
+ * server, so nothing the page shows is trusted there. The list is what the
+ * server has saved, so every row shows at once; the rows that are due are then
+ * checked one by one, each fetching its team repo. The card reads only while
+ * it is open.
  */
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import { actionRow } from '../action-rows.js';
 import { chip } from '../glance.js';
 import { setAsyncState } from '../async-state.js';
+import { icon } from '../_vendored/icons/icons.js';
 import { plural, agoText } from '../shared/format.js';
 import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
 
 const LIST_PATH = '/api/team-mirror';
-// The server serves a row from its cache for 30 minutes; asking more often
-// than that only re-reads the cache.
-const POLL_MS = 30 * 60 * 1000;
+// The list read fetches nothing, so a short spacing only keeps the ages current
+// and picks up a row soon after it falls due.
+const POLL_MS = 5 * 60 * 1000;
+// Row checks out at once: a slow team repo holds one and the others go on.
+const CHECKS_AT_ONCE = 3;
 // How often a running preview is asked which step it is in.
 const STEP_POLL_MS = 2000;
 const TERM_LIST_DOC = 'https://github.com/ferraroroberto/app-launcher-lite/blob/main/docs/team-mirror.md#the-term-list';
 
 const view = { rows: [], identity: null, refreshMinutes: 30, loaded: false, busy: false };
+// project -> its queued or running check; `failed` names the rows whose last
+// check request got no answer.
+const checks = new Map();
+const failed = new Set();
+const queue = [];
+let running = 0;
 
 function projectPath(name, tail) {
   return '/api/team-mirror/' + encodeURIComponent(name) + (tail || '');
@@ -34,65 +45,136 @@ function linkPath(name) {
   return '/api/team-mirror/links/' + encodeURIComponent(name);
 }
 
-// The row's state as its context line and its one exception chip.
+// The row's state as its context line, its exception chip and its age. The words
+// are short so a phone keeps them whole beside the age, a chip and two buttons.
 function describe(row) {
-  const s = row.status || {};
   if (!row.link) return { meta: 'Not linked · tap to link a team repo', chips: [] };
-  if (s.state === 'up_to_date') return { meta: 'Up to date', chips: [] };
-  if (s.state === 'error') return { meta: 'Could not check the team repo', chips: [chip('unknown', 'danger')] };
-  if (s.state === 'blocked') {
-    const unknown = s.scan && s.scan.state === 'unknown';
-    return { meta: unknown ? 'Privacy scan could not run' : 'Privacy scan found personal data', chips: [chip('blocked', 'danger')] };
+  const s = row.status || {};
+  const checking = checks.has(row.project);
+  const chips = failed.has(row.project) ? [chip('check failed', 'danger')] : [];
+  if (s.state === 'unchecked') return { meta: checking ? 'Checking…' : 'Not checked yet', chips: chips };
+  const age = checking ? 'checking…' : agoText(s.checked_at);
+  if (s.state === 'up_to_date') return { meta: 'Up to date', chips: chips, tail: age };
+  if (s.state === 'error') {
+    return { meta: 'Could not check', chips: chips.length ? chips : [chip('unknown', 'danger')], tail: age };
   }
-  const behind = s.behind == null ? 'Not published yet' : plural(s.behind, 'commit', 'commits') + ' behind';
-  const team = s.team_changes ? [chip('team changed', 'attention')] : [];
-  return { meta: behind, chips: team };
+  const behind = s.behind == null ? 'Not published' : s.behind + ' behind';
+  if (s.team_changes) chips.push(chip('team changed', 'attention'));
+  return { meta: behind, chips: chips, tail: age };
 }
 
+// Only a row just checked is publishable in bulk: a saved or unanswered one may
+// no longer be true.
 function publishable(row) {
-  return row.link && row.status && row.status.state === 'behind' && !row.status.team_changes;
+  const s = row.status;
+  return !!row.link && !!s && s.state === 'behind' && !s.team_changes && !s.stale &&
+    !checks.has(row.project) && !failed.has(row.project);
 }
 
-function render() {
-  const list = document.getElementById('teamMirrorList');
+function refreshVerb(row) {
+  const btn = document.createElement('button');
+  btn.dataset.track = 'team-mirror.refresh-row';
+  btn.type = 'button';
+  btn.className = 'icon-button action-row-verb team-mirror-row-refresh';
+  btn.innerHTML = icon('refresh-cw');
+  btn.title = 'Check ' + row.project + ' now';
+  btn.setAttribute('aria-label', btn.title);
+  btn.disabled = checks.has(row.project);
+  btn.setAttribute('aria-busy', String(btn.disabled));
+  btn.addEventListener('click', function () { checkRow(row.project, true); });
+  return btn;
+}
+
+function rowItem(row) {
+  const d = describe(row);
+  const built = actionRow({
+    id: row.project,
+    className: 'team-mirror-item',
+    title: row.project,
+    meta: d.meta,
+    chips: d.chips,
+    tail: d.tail,
+    label: row.link ? 'Preview the publish of ' + row.project : 'Link ' + row.project + ' to a team repo',
+    onMain: function () { if (row.link) openPreview(row); else openLink(row); },
+    trailing: row.link ? refreshVerb(row) : null,
+    kebabLabel: row.link ? 'Edit the link of ' + row.project : '',
+  });
+  if (built.kebab) {
+    built.kebab.dataset.track = 'team-mirror.edit-link';
+    built.kebab.addEventListener('click', function () { openLink(row); });
+  }
+  return built.li;
+}
+
+// The count, Publish all and the footer, which every row's answer can move.
+function renderSummary() {
   const meta = document.getElementById('teamMirrorSummaryMeta');
   const footer = document.getElementById('teamMirrorFooter');
   const all = document.getElementById('teamMirrorPublishAll');
-  list.replaceChildren();
-  view.rows.forEach(function (row) {
-    const d = describe(row);
-    const built = actionRow({
-      id: row.project,
-      className: 'team-mirror-item',
-      title: row.project,
-      meta: d.meta,
-      chips: d.chips,
-      label: row.link ? 'Preview the publish of ' + row.project : 'Link ' + row.project + ' to a team repo',
-      onMain: function () { if (row.link) openPreview(row); else openLink(row); },
-      kebabLabel: row.link ? 'Edit the link of ' + row.project : '',
-    });
-    if (built.kebab) {
-      built.kebab.dataset.track = 'team-mirror.edit-link';
-      built.kebab.addEventListener('click', function () { openLink(row); });
-    }
-    list.appendChild(built.li);
-  });
   const ready = view.rows.filter(publishable);
-  const behind = view.rows.filter(function (r) { return r.status && (r.status.state === 'behind' || r.status.state === 'blocked'); });
+  const behind = view.rows.filter(function (r) { return r.status && r.status.state === 'behind'; });
   meta.hidden = !behind.length;
   meta.textContent = behind.length ? String(behind.length) : '';
   all.disabled = view.busy || !ready.length;
   all.textContent = ready.length ? 'Publish all (' + ready.length + ')' : 'Publish all';
-  const checked = view.rows.map(function (r) { return r.status && r.status.checked_at; }).filter(Boolean).sort()[0];
-  footer.hidden = !checked;
-  if (checked) footer.textContent = 'Checked ' + agoText(checked) + ' · refreshes every ' + view.refreshMinutes + ' min';
+  footer.hidden = !view.rows.some(function (r) { return r.link; });
+  footer.textContent = 'A row is checked again after ' + view.refreshMinutes + ' min';
 }
 
-async function load(refresh) {
-  const state = document.getElementById('teamMirrorState');
-  if (!view.loaded) setAsyncState(state, 'loading', { message: 'Checking the team repos…' });
+function render() {
+  document.getElementById('teamMirrorList').replaceChildren(...view.rows.map(rowItem));
+  renderSummary();
+}
+
+// One row redrawn in place, so another row's answer never moves the one being tapped.
+function updateRow(name) {
+  const row = view.rows.find(function (r) { return r.project === name; });
+  const old = document.querySelector('#teamMirrorList [data-id="' + CSS.escape(name) + '"]');
+  if (row && old) old.replaceWith(rowItem(row));
+  renderSummary();
+}
+
+// Queue one row's check; `refresh` asks past the server's saved row.
+function checkRow(name, refresh) {
+  if (checks.has(name)) return;
+  const job = { name: name, refresh: refresh };
+  checks.set(name, job);
+  failed.delete(name);
+  queue.push(job);
+  updateRow(name);
+  pump();
+}
+
+function pump() {
+  while (running < CHECKS_AT_ONCE && queue.length) {
+    const job = queue.shift();
+    if (checks.get(job.name) !== job) continue;
+    running += 1;
+    runCheck(job).finally(function () { running -= 1; pump(); });
+  }
+}
+
+async function runCheck(job) {
+  let status = null;
   try {
-    const body = await jsonApi(LIST_PATH + (refresh ? '?refresh=1' : ''));
+    status = await jsonApi('/api/team-mirror-status/' + encodeURIComponent(job.name) + (job.refresh ? '?refresh=1' : ''));
+  } catch (_) {
+    // Said on the row itself; its last known status stays.
+  }
+  // A link saved or removed meanwhile dropped this job: its answer is for the old link.
+  if (checks.get(job.name) !== job) return;
+  checks.delete(job.name);
+  const row = view.rows.find(function (r) { return r.project === job.name; });
+  if (!status) failed.add(job.name);
+  else if (row) row.status = status;
+  updateRow(job.name);
+}
+
+async function load() {
+  const state = document.getElementById('teamMirrorState');
+  if (!view.loaded) setAsyncState(state, 'loading', { message: 'Reading the team mirrors…' });
+  try {
+    const body = await jsonApi(LIST_PATH);
     view.rows = body.projects || [];
     view.identity = body.identity;
     view.refreshMinutes = body.refresh_minutes || 30;
@@ -100,10 +182,18 @@ async function load(refresh) {
     if (!view.rows.length) setAsyncState(state, 'empty', { message: 'No git projects in the projects folder.' });
     else setAsyncState(state, 'ready');
     render();
+    // Not under Publish all: a check would hold the project it publishes next.
+    if (!view.busy) view.rows.forEach(function (r) { if (r.link && r.status && r.status.stale) checkRow(r.project, false); });
   } catch (exc) {
-    if (view.loaded) setAsyncState(state, 'stale', { message: 'Last check failed · showing the previous one' });
-    else setAsyncState(state, 'error', { message: 'Could not check the team repos.', retry: function () { load(true); } });
+    if (view.loaded) setAsyncState(state, 'stale', { message: 'Last read failed · showing the previous one' });
+    else setAsyncState(state, 'error', { message: 'Could not read the team mirrors.', retry: load });
   }
+}
+
+// The card's Refresh: the list again, then every linked row past its saved status.
+async function refreshAll() {
+  await load();
+  view.rows.forEach(function (r) { if (r.link) checkRow(r.project, true); });
 }
 
 // ------------------------------------------------------------- Link sheet
@@ -158,7 +248,8 @@ async function saveLink(event) {
     await terminalJsonApi(linkPath(linkRow.project), { method: 'PUT', body: linkBody() });
     document.getElementById('teamMirrorLinkSheet').close();
     toast('Linked ' + linkRow.project, 'ok');
-    load(true);
+    checks.delete(linkRow.project);
+    load();
   } catch (exc) {
     apiFailToast('Could not save the link', exc);
   }
@@ -170,7 +261,8 @@ async function removeLink() {
     await terminalJsonApi(linkPath(linkRow.project), { method: 'DELETE' });
     document.getElementById('teamMirrorLinkSheet').close();
     toast('Removed the link of ' + linkRow.project, 'ok');
-    load(true);
+    checks.delete(linkRow.project);
+    load();
   } catch (exc) {
     apiFailToast('Could not remove the link', exc);
   }
@@ -406,7 +498,7 @@ async function publishNow() {
     });
     const o = outcome(r);
     toast(row.project + ': ' + o.text, o.done ? 'ok' : 'warn');
-    if (o.done) load(true);
+    if (o.done) load();
     if (pub.opened !== opened) return;
     showResult(o);
     // The publish's own checks outrank the preview's: keep what they found.
@@ -452,7 +544,7 @@ async function publishAll() {
   view.busy = false;
   toast('Published ' + merged + ' of ' + ready.length + (stopped.length ? ' · open ' + stopped.join(', ') + ' to see why' : ''),
     stopped.length ? 'warn' : 'ok');
-  load(true);
+  load();
 }
 
 // Called once, on the card's first open (apps-coding.js loads this module then).
@@ -478,17 +570,19 @@ export function wireTeamMirror(card) {
   document.getElementById('teamMirrorRemove').addEventListener('click', removeLink);
   document.getElementById('teamMirrorPreviewClose').addEventListener('click', function () { previewSheet.close(); });
   document.getElementById('teamMirrorPublish').addEventListener('click', publishNow);
-  document.getElementById('teamMirrorRefresh').addEventListener('click', function () { load(true); });
+  document.getElementById('teamMirrorRefresh').addEventListener('click', refreshAll);
   document.getElementById('teamMirrorPublishAll').addEventListener('click', publishAll);
 
   let poll = null;
   function follow() {
     if (card.open && !poll) {
-      load(false);
-      poll = startPoll(function () { return load(false); }, POLL_MS, { activeWhile: function () { return card.open; } });
+      load();
+      poll = startPoll(load, POLL_MS, { activeWhile: function () { return card.open; } });
     } else if (!card.open && poll) {
       poll.stop();
       poll = null;
+      // A closed card starts no further check.
+      queue.splice(0).forEach(function (job) { checks.delete(job.name); });
     }
   }
   card.addEventListener('toggle', follow);

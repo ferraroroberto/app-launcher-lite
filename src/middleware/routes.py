@@ -212,8 +212,9 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "passkey",
         "Team Mirror: saving a link, testing access, the preview and the "
         "publish, which pushes to a team repo with this computer's git "
-        "sign-in. The list at /api/team-mirror stays token-gated so the "
-        "Coding card can draw its rows without a passkey.",
+        "sign-in. The list at /api/team-mirror and one row's check at "
+        "/api/team-mirror-status/ stay token-gated so the Coding card can "
+        "draw its rows without a passkey.",
     ),
     (
         lambda p: p == "/api/team-os/file" or p.startswith("/api/team-os/file/"),

@@ -1,15 +1,19 @@
 """Status, preview and publish for one linked project.
 
-All three start the same way (:func:`_prepare`): fetch both mains into the
-scratch repo and build the snapshot tree. Up to date means that tree equals the
-team main's tree, worked out fresh every time, so neither repo needs any
-bookkeeping. Publish re-runs every check itself and trusts nothing a preview
+All three start by fetching both mains into the scratch repo (:func:`_fetch`).
+Up to date means the snapshot tree equals the team main's tree, worked out from
+the fetched commits, so neither repo needs any bookkeeping. A status row stops
+there: it builds no tree and scans nothing, and its last answer is saved so the
+list shows it without a fetch. Preview and publish build the tree and scan every
+file of it; publish re-runs every check itself and trusts nothing a preview
 returned to the browser. A preview and a publish log each phase with its
 duration, and :func:`preview_step` names the one a preview is in.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import threading
 import time
@@ -29,9 +33,13 @@ logger = logging.getLogger(__name__)
 MODE_MERGE, MODE_PR_ONLY = "merge", "pr_only"
 MODES = (MODE_MERGE, MODE_PR_ONLY)
 
-# How long a computed status row is served before a fetch is due again; the
-# page says "refreshes every 30 min".
+# How long a saved status row is served before a fetch is due again; the page
+# names it.
 STATUS_TTL_SECONDS = 30 * 60
+# The row fields that are saved. A git error message is not one: it can carry
+# the team URL.
+_SAVED_FIELDS = ("state", "behind", "published_before", "team_changes", "checked_at")
+_STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 _PR_TEXT_TIMEOUT = 30.0
 _PR_TEXT_MAX_TOKENS = 600
 _PR_TEXT_PROMPT = (
@@ -45,7 +53,6 @@ _PR_TEXT_PROMPT = (
 # same project take turns on it.
 _LOCKS: Dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
-_STATUS_CACHE: Dict[str, Tuple[float, Tuple[Any, ...], Dict[str, Any]]] = {}
 # Project -> what its running preview is doing, in the sheet's words.
 _STEPS: Dict[str, str] = {}
 
@@ -66,16 +73,21 @@ class Context:
     scratch_root: Optional[Path] = None
     state_path: Optional[Path] = None
     term_list: str = ""  # the term list's path from Settings; empty is the default lookup
+    status_path: Optional[Path] = None
 
 
 @dataclass
-class _Prepared:
+class _Fetched:
     repo: Path
     personal_sha: str
     team_sha: str
+    last: Dict[str, Any]
+
+
+@dataclass
+class _Prepared(_Fetched):
     tree: str
     team_tree: str
-    last: Dict[str, Any]
 
     @property
     def up_to_date(self) -> bool:
@@ -94,7 +106,7 @@ def _step(ctx: Context, run: str, step: str) -> None:
 
 @contextmanager
 def _phase(ctx: Context, run: str, phase: str, step: str = "") -> Iterator[None]:
-    """Time one phase of ``run`` (``preview`` or ``publish``) into the log; a status check (no ``run``) logs nothing."""
+    """Time one phase of ``run`` (``preview`` or ``publish``) into the log; a status check logs one line of its own."""
     if step:
         _step(ctx, run, step)
     started = time.monotonic()
@@ -108,19 +120,24 @@ def _phase(ctx: Context, run: str, phase: str, step: str = "") -> Iterator[None]
                         time.monotonic() - started)
 
 
-def _prepare(ctx: Context, run: str = "") -> _Prepared:
+def _fetch(ctx: Context, run: str = "") -> _Fetched:
     repo = snapshot.scratch_repo(ctx.project, ctx.scratch_root)
     with _phase(ctx, run, "fetching the app's main", "Reading the app's main"):
         personal_sha = snapshot.fetch_personal(repo, ctx.project_dir)
     with _phase(ctx, run, "fetching the team main", "Fetching the team repo"):
         team_sha = snapshot.fetch_team(repo, ctx.link.team_url, ctx.link.branch)
+    return _Fetched(repo, personal_sha, team_sha, state.last_publish(ctx.project, ctx.state_path))
+
+
+def _prepare(ctx: Context, run: str) -> _Prepared:
+    got = _fetch(ctx, run)
     with _phase(ctx, run, "building the tree", "Building the snapshot"):
-        tree = snapshot.build_tree(repo, personal_sha, ctx.link.leave_out)
-    last = state.last_publish(ctx.project, ctx.state_path)
-    return _Prepared(repo, personal_sha, team_sha, tree, snapshot.tree_of(repo, team_sha), last)
+        tree = snapshot.build_tree(got.repo, got.personal_sha, ctx.link.leave_out)
+    return _Prepared(got.repo, got.personal_sha, got.team_sha, got.last, tree,
+                     snapshot.tree_of(got.repo, got.team_sha))
 
 
-def _since_last(prep: _Prepared) -> Optional[str]:
+def _since_last(prep: _Fetched) -> Optional[str]:
     """The last published personal commit when it is still in the personal history, else None."""
     sha = str(prep.last.get("personal_sha") or "")
     if sha and snapshot.has_commit(prep.repo, sha) and snapshot.is_ancestor(prep.repo, sha, prep.personal_sha):
@@ -128,7 +145,7 @@ def _since_last(prep: _Prepared) -> Optional[str]:
     return None
 
 
-def _behind(prep: _Prepared) -> Optional[int]:
+def _behind(prep: _Fetched) -> Optional[int]:
     since = _since_last(prep)
     return snapshot.count_between(prep.repo, since, prep.personal_sha) if since else None
 
@@ -173,7 +190,7 @@ def _draft_and_scan(ctx: Context, prep: _Prepared, run: str, title: str,
     return body, source, result
 
 
-def _team_changes(prep: _Prepared) -> List[Dict[str, str]]:
+def _team_changes(prep: _Fetched) -> List[Dict[str, str]]:
     recorded = str(prep.last.get("team_sha") or "") or None
     return [{"sha": sha, "subject": subject}
             for sha, subject in snapshot.team_commits_since(prep.repo, recorded, prep.team_sha)]
@@ -198,37 +215,64 @@ def draft_pr_text(ctx: Context, subjects: List[str]) -> Tuple[str, str]:
 
 
 def status(ctx: Context) -> Dict[str, Any]:
-    """One Mirrors-list row: ``up_to_date``, ``behind``, ``blocked`` or ``error``."""
+    """One Mirrors-list row, worked out now: ``up_to_date``, ``behind`` or ``error``."""
+    with _lock(ctx.project):
+        return _status(ctx)
+
+
+def _status(ctx: Context) -> Dict[str, Any]:
+    started = time.monotonic()
     row: Dict[str, Any] = {"project": ctx.project, "checked_at": _stamp(datetime.now(timezone.utc))}
     try:
-        with _lock(ctx.project):
-            prep = _prepare(ctx)
-            if prep.up_to_date:
-                return {**row, "state": "up_to_date", "behind": 0}
-            result = _scan(ctx, prep)
-            behind = _behind(prep)
-            team = _team_changes(prep)
+        got = _fetch(ctx)
+        if snapshot.mirrors(got.repo, got.team_sha, got.personal_sha, ctx.link.leave_out):
+            row.update(state="up_to_date", behind=0)
+        else:
+            row.update(state="behind", behind=_behind(got), published_before=bool(got.last),
+                       team_changes=len(_team_changes(got)))
     except snapshot.SnapshotError as exc:
-        return {**row, "state": "error", "error": str(exc)}
-    out = {**row, "behind": behind, "published_before": bool(prep.last), "team_changes": len(team),
-           "scan": result.as_dict()}
-    return {**out, "state": "behind" if result.state == scan.CLEAR else "blocked"}
-
-
-def cached_status(ctx: Context, *, refresh: bool = False) -> Dict[str, Any]:
-    """:func:`status`, reused for :data:`STATUS_TTL_SECONDS` while the link is unchanged."""
-    hit = _STATUS_CACHE.get(ctx.project)
-    # What the row was worked out from: a changed link or scan setting makes it stale at once.
-    key = (ctx.link, ctx.extra_terms, ctx.term_list)
-    if hit and not refresh and hit[1] == key and time.monotonic() - hit[0] < STATUS_TTL_SECONDS:
-        return hit[2]
-    row = status(ctx)
-    _STATUS_CACHE[ctx.project] = (time.monotonic(), key, row)
+        row.update(state="error", error=str(exc))
+    logger.info("ℹ️ team mirror: check %s: %s after %.2fs", ctx.project, row["state"], time.monotonic() - started)
     return row
 
 
-def forget_status(project: str) -> None:
-    _STATUS_CACHE.pop(project, None)
+def _link_key(link: MirrorLink) -> str:
+    """What a saved row was worked out from: a changed link makes it nobody's."""
+    return hashlib.sha256(json.dumps(link.as_row(), sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _is_stale(checked_at: Any) -> bool:
+    try:
+        then = datetime.strptime(str(checked_at), _STAMP_FORMAT).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return True
+    return not 0 <= (datetime.now(timezone.utc) - then).total_seconds() < STATUS_TTL_SECONDS
+
+
+def last_row(ctx: Context) -> Dict[str, Any]:
+    """The saved row, with no git and no network; ``stale`` says a check is due."""
+    entry = state.saved_status(ctx.project, ctx.status_path)
+    row = entry.get("row")
+    if entry.get("link") != _link_key(ctx.link) or not isinstance(row, dict) or not row.get("state"):
+        return {"project": ctx.project, "state": "unchecked", "stale": True}
+    return {**row, "project": ctx.project, "stale": _is_stale(row.get("checked_at"))}
+
+
+def cached_status(ctx: Context, *, refresh: bool = False) -> Dict[str, Any]:
+    """:func:`last_row` while it is younger than :data:`STATUS_TTL_SECONDS`, else a fresh :func:`status`."""
+    # Saved under the project's lock, so a publish can never be followed by the row it replaced.
+    with _lock(ctx.project):
+        saved = last_row(ctx)
+        if not refresh and not saved["stale"]:
+            return saved
+        row = _status(ctx)
+        kept = {key: row[key] for key in _SAVED_FIELDS if key in row}
+        state.save_status(ctx.project, {"link": _link_key(ctx.link), "row": kept}, ctx.status_path)
+    return {**row, "stale": False}
+
+
+def forget_status(project: str, path: Optional[Path] = None) -> None:
+    state.save_status(project, None, path)
 
 
 def preview(ctx: Context, *, now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -300,7 +344,7 @@ def publish(
     try:
         return _publish(ctx, mode, confirm_team_changes, pr_body, now or datetime.now(timezone.utc))
     finally:
-        forget_status(ctx.project)
+        forget_status(ctx.project, ctx.status_path)
         lock.release()
 
 
@@ -349,4 +393,4 @@ def _recorded(ctx: Context, prep: _Prepared, team_sha: str, now: datetime, out: 
 
 
 def _stamp(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return moment.astimezone(timezone.utc).strftime(_STAMP_FORMAT)

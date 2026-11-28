@@ -1,6 +1,7 @@
 """Team Mirror: publish a project to its team repo as one snapshot commit.
 
 ``GET    /api/team-mirror``                     -> ``{identity, projects: [{project, link, status}]}``
+``GET    /api/team-mirror-status/{project}``    -> one linked project's status row (``?refresh=1``)
 ``PUT    /api/team-mirror/links/{project}``     -> save the link (``team_url``, ``branch``, ``leave_out``)
 ``DELETE /api/team-mirror/links/{project}``     -> remove it
 ``POST   /api/team-mirror/test-access``         -> ``{ok, error}`` from a read-only ``ls-remote``
@@ -8,16 +9,16 @@
 ``GET    /api/team-mirror/{project}/preview-step`` -> ``{step}``: what the running preview is doing
 ``POST   /api/team-mirror/{project}/publish``   -> ``{result, ...}`` (``mode``, ``confirm_team_changes``, ``pr_body``)
 
-The list serves each linked project's status from a 30-minute cache unless
-``?refresh=1``; every other call works it out afresh. Links are saved to the
-machine-local webapp config, never to either repo. Everything but the list is
-passkey-gated (``src/middleware/routes.py``): a publish pushes with this
-computer's git sign-in.
+The list never fetches: it serves each linked project's last saved status, so
+the card opens at once, and the page then asks for the rows that are due one by
+one. A saved row is reused for 30 minutes unless ``?refresh=1``. Links are
+saved to the machine-local webapp config, never to either repo. Everything but
+the list and the row status is passkey-gated (``src/middleware/routes.py``): a
+publish pushes with this computer's git sign-in.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -25,7 +26,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from app.webapp.route_pools import OUTBOUND, run_on
+from app.webapp.route_pools import MIRROR_CHECKS, OUTBOUND, run_on
 from app.webapp.routers._helpers import maybe_json
 from src.scanner import scan_project_dirs
 from src.team_mirror import forge, links, publish, scan, snapshot
@@ -56,17 +57,9 @@ async def _linked(request: Request, project: str) -> publish.Context:
     return _context(cfg, project, dirs[project], link)
 
 
-@router.get("/api/team-mirror")
-async def list_mirrors(request: Request, refresh: bool = False) -> Dict[str, Any]:
-    cfg: WebappConfig = request.app.state.webapp_config
-    dirs = await run_on(OUTBOUND, _project_dirs, cfg)
+def _rows(cfg: WebappConfig, dirs: Dict[str, Path]) -> List[Dict[str, Any]]:
+    """Every project's row from the saved links and statuses: no fetch, no network."""
     saved = links.parse_links(cfg.team_mirrors)
-    linked = [name for name in dirs if name in saved]
-    statuses = await asyncio.gather(*(
-        run_on(OUTBOUND, publish.cached_status, _context(cfg, name, dirs[name], saved[name]), refresh=refresh)
-        for name in linked
-    ))
-    by_name = dict(zip(linked, statuses, strict=True))
     rows: List[Dict[str, Any]] = []
     for name in dirs:
         link: Optional[links.MirrorLink] = saved.get(name)
@@ -74,14 +67,30 @@ async def list_mirrors(request: Request, refresh: bool = False) -> Dict[str, Any
             "project": name,
             "link": link.as_row() if link else None,
             "host": forge.remote_of(link.team_url).kind if link else None,
-            "status": by_name.get(name, {"project": name, "state": "not_linked"}),
+            "status": publish.last_row(_context(cfg, name, dirs[name], link)) if link
+            else {"project": name, "state": "not_linked"},
         })
+    return rows
+
+
+@router.get("/api/team-mirror")
+async def list_mirrors(request: Request) -> Dict[str, Any]:
+    cfg: WebappConfig = request.app.state.webapp_config
+    dirs = await run_on(OUTBOUND, _project_dirs, cfg)
+    rows = await run_on(OUTBOUND, _rows, cfg, dirs)
     identity = await run_on(OUTBOUND, links.work_identity, Path(cfg.projects_dir))
     return {
         "identity": identity.__dict__ if identity else None,
         "refresh_minutes": publish.STATUS_TTL_SECONDS // 60,
         "projects": rows,
     }
+
+
+# Outside the passkey-gated /api/team-mirror/ prefix: it only reads, as the list does.
+@router.get("/api/team-mirror-status/{project}")
+async def row_status(project: str, request: Request, refresh: bool = False) -> Dict[str, Any]:
+    ctx = await _linked(request, project)
+    return await run_on(MIRROR_CHECKS, publish.cached_status, ctx, refresh=refresh)
 
 
 @router.put("/api/team-mirror/links/{project}")

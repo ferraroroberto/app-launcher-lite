@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import threading
 from pathlib import Path
@@ -33,7 +34,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     w = make_world(tmp_path, monkeypatch)
     link = MirrorLink("shared-app", str(w["team"]), "main", LEAVE_OUT)
     w["ctx"] = publish.Context("shared-app", w["personal"], link, scratch_root=tmp_path / "scratch",
-                               state_path=tmp_path / "state.json")
+                               state_path=tmp_path / "state.json", status_path=tmp_path / "status.json")
     return w
 
 
@@ -87,7 +88,8 @@ def test_a_privacy_match_blocks_and_names_file_and_line(world):
     assert {"path": "docs/guide.md", "line": 3, "rule": "term-app"} in out["scan"]["findings"]
     assert TERM not in str(out)
     assert g(team, "rev-parse", "main") == before
-    assert publish.status(ctx)["state"] == "blocked"
+    shown = publish.preview(ctx)
+    assert shown["scan"]["state"] == "blocked" and not shown["can_publish"]
 
 
 @pytest.mark.parametrize("content", [None, "apps = [unclosed"])
@@ -165,7 +167,50 @@ def test_a_preview_logs_each_phase_and_scans_while_the_text_is_drafted(world, mo
     caplog.clear()
     with caplog.at_level(logging.INFO, logger="src.team_mirror.publish"):
         publish.status(world["ctx"])
-    assert caplog.text == ""
+    assert [r.getMessage().split(" after ")[0] for r in caplog.records] == [
+        "ℹ️ team mirror: check shared-app: behind"]
+
+
+def test_a_status_row_builds_no_tree_scans_nothing_and_agrees_with_the_tree(world, monkeypatch):
+    personal, ctx = world["personal"], world["ctx"]
+    publish.publish(ctx, confirm_team_changes=True)
+    # A link edit alone must show: the team still holds what is now left out, or lacks what no longer is.
+    links = [dataclasses.replace(ctx.link, leave_out=paths) for paths in
+             (LEAVE_OUT, (*LEAVE_OUT, "app/util.py"), ("local.cfg",), (*LEAVE_OUT, "*.bin"), ())]
+    repo = snapshot.scratch_repo("shared-app", ctx.scratch_root)
+    team_tree = g(world["team"], "rev-parse", "main^{tree}")
+    built = [snapshot.build_tree(repo, g(personal, "rev-parse", "main"), l.leave_out) == team_tree for l in links]
+
+    for name in ("build_tree", "tree_files", "read_files"):
+        monkeypatch.setattr(snapshot, name, lambda *a, **k: pytest.fail("a status row built or read the tree"))
+    monkeypatch.setattr(publish.scan, "scan", lambda *a, **k: pytest.fail("a status row ran the privacy scan"))
+
+    states = [publish.status(dataclasses.replace(ctx, link=l))["state"] for l in links]
+    assert states == ["up_to_date" if same else "behind" for same in built]
+    assert built == [True, False, False, False, False]
+
+
+def test_the_saved_row_outlives_the_process_until_it_is_due_or_the_link_changes(world, monkeypatch):
+    ctx = world["ctx"]
+    assert publish.last_row(ctx) == {"project": "shared-app", "state": "unchecked", "stale": True}
+    first = publish.cached_status(ctx)
+
+    # Only the file is left to answer from, as after a restart: no git may run.
+    with monkeypatch.context() as no_git:
+        no_git.setattr(snapshot, "run_git_proc", lambda *a, **k: pytest.fail("the saved row ran git"))
+        assert publish.last_row(ctx) == first == publish.cached_status(ctx)
+        other = dataclasses.replace(ctx, link=dataclasses.replace(ctx.link, branch="release"))
+        assert publish.last_row(other)["state"] == "unchecked"
+    saved = json.loads(ctx.status_path.read_text(encoding="utf-8"))
+    assert str(world["team"]) not in json.dumps(saved) and TERM not in json.dumps(saved)
+
+    saved["shared-app"]["row"]["checked_at"] = "2020-01-01T00:00:00Z"
+    ctx.status_path.write_text(json.dumps(saved), encoding="utf-8")
+    assert publish.last_row(ctx)["stale"] and publish.last_row(ctx)["checked_at"] == "2020-01-01T00:00:00Z"
+    assert publish.cached_status(ctx)["checked_at"] > "2020-01-01T00:00:00Z"
+
+    publish.publish(ctx, confirm_team_changes=True)
+    assert publish.last_row(ctx)["state"] == "unchecked"
 
 
 def test_a_submodule_entry_is_unknown_never_clear(world):

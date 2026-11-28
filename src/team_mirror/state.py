@@ -1,10 +1,15 @@
-"""The last publish per project, kept in the runtime data root and never in either repo.
+"""What Lite remembers per project, kept in the runtime data root and never in either repo.
 
-``{project: {personal_sha, team_sha, published_at, pr_url}}``. ``personal_sha``
+The last publish, ``{project: {personal_sha, team_sha, published_at, pr_url}}``. ``personal_sha``
 is where the next PR text starts; ``team_sha`` is the team main the publish
 left behind, so a later team commit on top of it is a team-side change. An
 unreadable file reads as empty: the next publish then treats every team commit
 as unknown and asks for the second confirmation, which is the safe side.
+
+The last status row, ``{project: {link, row}}``, in a file of its own: a cache
+the list shows until a fresh check replaces it. It holds a hash of the link and
+the row's state, counts and time, never a file's content, a term or a git
+message. An unreadable or unwritable file only means the row is checked again.
 """
 
 from __future__ import annotations
@@ -28,8 +33,19 @@ def state_file() -> Path:
     return runtime_data_dir("app-launcher-lite") / "team-mirror-state.json"
 
 
+def status_file() -> Path:
+    return runtime_data_dir("app-launcher-lite") / "team-mirror-status.json"
+
+
 def _read(path: Path) -> Dict[str, Any]:
     return read_json_or(path, {}, "team mirror state", expect=dict)
+
+
+def _write(target: Path, data: Dict[str, Any]) -> None:
+    runtime_files.make_dirs(target.parent)
+    tmp = target.with_suffix(".tmp")
+    runtime_files.save_text(tmp, json.dumps(data, indent=2, sort_keys=True))
+    runtime_files.replace(tmp, target)
 
 
 def last_publish(project: str, path: Optional[Path] = None) -> Dict[str, Any]:
@@ -42,8 +58,29 @@ def record_publish(project: str, row: Dict[str, Any], path: Optional[Path] = Non
     with _LOCK:
         data = _read(target)
         data[project] = row
-        runtime_files.make_dirs(target.parent)
-        tmp = target.with_suffix(".tmp")
-        runtime_files.save_text(tmp, json.dumps(data, indent=2, sort_keys=True))
-        runtime_files.replace(tmp, target)
+        _write(target, data)
     logger.info("✅ team mirror: recorded the publish of %s", project)
+
+
+def saved_status(project: str, path: Optional[Path] = None) -> Dict[str, Any]:
+    # Under the lock: Windows refuses to replace a file another thread holds open.
+    with _LOCK:
+        entry = _read(path or status_file()).get(project)
+    return entry if isinstance(entry, dict) else {}
+
+
+def save_status(project: str, entry: Optional[Dict[str, Any]], path: Optional[Path] = None) -> None:
+    """Keep ``project``'s last status row; None drops it. A failed write is logged, never raised."""
+    target = path or status_file()
+    try:
+        with _LOCK:
+            data = _read(target)
+            if entry is None and project not in data:
+                return
+            if entry is None:
+                del data[project]
+            else:
+                data[project] = entry
+            _write(target, data)
+    except OSError as exc:
+        logger.warning("⚠️ team mirror: the status of %s was not saved (%s)", project, exc.__class__.__name__)

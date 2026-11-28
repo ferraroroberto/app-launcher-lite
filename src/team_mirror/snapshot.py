@@ -34,6 +34,9 @@ TEAM_REF = "refs/mirror/team"
 NETWORK_TIMEOUT = 120.0
 LOCAL_TIMEOUT = 60.0
 
+# git's empty tree: diffing a commit against it lists the commit's files under a pathspec.
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 # One ``cat-file`` batch holds its blobs in memory, so a large repo is read in slices.
 BLOB_BATCH_BYTES = 32 * 1024 * 1024
 
@@ -135,6 +138,25 @@ def build_tree(repo: Path, personal_sha: str, leave_out: Sequence[str]) -> str:
         _git(repo, ["rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", *leave_out],
              "dropping the leave-out paths")
     return _git(repo, ["write-tree"], "writing the snapshot tree")
+
+
+def mirrors(repo: Path, team_sha: str, personal_sha: str, leave_out: Sequence[str]) -> bool:
+    """Whether the team commit already equals :func:`build_tree` of ``personal_sha``, with no tree built.
+
+    Equal means no difference outside the leave-out paths and none of the team's
+    files under them. ``diff-tree`` matches these pathspecs as the ``git rm`` in
+    :func:`build_tree` does.
+    """
+    what = "comparing with the team main"
+    outside = [f":(exclude){path}" for path in leave_out]
+    proc = run_git_proc(repo, ["diff-tree", "-r", "--quiet", team_sha, personal_sha, "--", *outside],
+                        timeout=LOCAL_TIMEOUT, log=logger.warning)
+    if proc is None or proc.returncode not in (0, 1):
+        raise SnapshotError(f"{what}: git could not compare the two commits")
+    if proc.returncode:
+        return False
+    return not leave_out or not _git(
+        repo, ["diff-tree", "-r", "--no-renames", "--name-only", EMPTY_TREE, team_sha, "--", *leave_out], what)
 
 
 def tree_files(repo: Path, tree: str) -> List[TreeFile]:

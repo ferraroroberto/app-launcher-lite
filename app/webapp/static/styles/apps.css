@@ -186,6 +186,9 @@
 
 /* Team mirrors: the card's toolbar, and the Link and Publish sheets. */
 .team-mirror-toolbar { display: flex; justify-content: flex-end; gap: 8px; }
+/* A row's state stays whole: on a narrow phone its chip takes a second line. */
+.team-mirror-item .action-row-meta { flex-wrap: wrap; }
+.team-mirror-item .action-row-meta-text { flex: none; max-width: 100%; }
 .team-mirror-access { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
 .team-mirror-access-result { min-width: 0; font-size: var(--font-label); color: var(--muted); }
 .team-mirror-access-result[data-tone="danger"] { color: var(--danger-text); }
