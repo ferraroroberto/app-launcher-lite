@@ -38,7 +38,8 @@ The client in `src/clients/gitlab.py` ran against gitlab.com with `glab` 1.131 (
 | `glab mr create` consults the git remotes of its working directory even with `--repo`, and reads a bare `host/group/project` with an unknown host as a gitlab.com group | verified (glab 1.131), so every webapp call runs in an empty folder and a publish names the project by its full URL |
 | Team Mirror's `glab mr create` then `mr merge --squash` from a GitHub-only checkout | verified on a throwaway gitlab.com project with glab's own sign-in: opened and read back `merged` |
 | Settings' Test GitLab connection | `ok` verified on gitlab.com with glab's own sign-in; the failure states follow messages read from glab 1.131 and are unit-tested |
-| A token from the Settings location or `.env`, and a config folder passed as `GLAB_CONFIG_DIR`, against a real GitLab | `unknown`: unit-tested with a fake glab |
+| The Settings location naming glab's config folder or its `config.yml`, passed as `GLAB_CONFIG_DIR` | verified on gitlab.com with this PC's own glab folder (token in the keyring); a missing path reports its own state |
+| A token from a token file or `.env`, passed as `GITLAB_TOKEN`, against a real GitLab, and any of this against a self-hosted instance | `unknown`: unit-tested with a fake glab |
 | A personal (user) namespace as `gitlab_group` | verified **not readable**: `groups/<user>` answers `404`, so the Board needs a group |
 
 ## Setup
