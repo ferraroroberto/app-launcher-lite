@@ -84,7 +84,7 @@ UPLOAD_MARKER = "e2e-stub-"
 # The `glab` the disposable webapp runs. Any test that opens the Board
 # without mocking it sets off the GitLab refresh (a never-filled cache heals
 # on the first poll), and a gate run must never reach real GitLab.
-# `src.clients.gitlab` honours `LAUNCHER_GLAB_CMD` for exactly this; the
+# `src.clients.glab_cli` honours `LAUNCHER_GLAB_CMD` for exactly this; the
 # synthetic `glab` answers every read with an empty page.
 SYNTHETIC_GLAB_CMD = json.dumps([sys.executable, str(REPO_ROOT / "tests" / "e2e" / "_synthetic_glab.py")])
 AUTOBOOT_ENV = "LAUNCHER_E2E_AUTOBOOT"

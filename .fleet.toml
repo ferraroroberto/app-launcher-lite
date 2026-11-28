@@ -88,6 +88,7 @@ copy = [
   "config/jobs.json",
   "config/app_password.json",
   "config/webauthn_devices.json",
+  ".env",
   # certificates, tunnel and theme overrides
   "webapp/certificates",
   "webapp/cloudflared.yml",
@@ -110,6 +111,7 @@ copy = [
 ]
 secrets = [
   "config/webapp_config.json",
+  ".env",
   "config/app_password.json",
   "config/webauthn_devices.json",
   "webapp/certificates/key.pem",

@@ -42,6 +42,6 @@ Sign in once, as the owner, in a terminal on the machine that runs the launcher:
 glab auth login
 ```
 
-Pick your GitLab host (gitlab.com or a self-hosted instance) and follow the prompts. The token stays in glab's own credential store; nothing in this repo holds it, and none belongs in a config file, an issue or a commit.
+Pick your GitLab host (gitlab.com or a self-hosted instance) and follow the prompts. The token stays in glab's own credential store, and none belongs in a config file, an issue or a commit. A personal access token in a file or `.env` works for the webapp too ([gitlab.md](gitlab.md#sign-in)).
 
 Then set `gitlab_group` (and `gitlab_host` for a self-hosted instance) in Settings. [gitlab.md](gitlab.md#verified-live-and-not) lists what the Board does with GitLab as verified live or not.

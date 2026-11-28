@@ -11,8 +11,8 @@ reads only when the user asks (or once on a stale Board activation), while
 
 Every read and write goes through ``glab api`` against the REST v4 API, so
 the shapes pinned in the unit fixtures are GitLab's documented JSON rather
-than any one ``glab`` subcommand's text output. A non-empty ``host`` rides
-``GITLAB_HOST`` (glab's own self-hosted selector).
+than any one ``glab`` subcommand's text output. Where glab runs and which
+sign-in it gets is :mod:`src.clients.glab_cli`'s one rule.
 
 Errors degrade, never break the board: a failed refresh keeps the previous
 snapshot's data and surfaces ``error`` so the UI can badge it. The cache is
@@ -24,82 +24,26 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
-import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 
-from src.subprocess_flags import NO_WINDOW
+from src.clients import glab_cli
+from src.clients.glab_cli import GlabError
 
 logger = logging.getLogger(__name__)
 
 _GLAB_TIMEOUT_SECONDS = 20.0
-# The command a throwaway instance runs instead of the real ``glab``: a JSON
-# list of argv. Unset everywhere real.
-GLAB_CMD_ENV = "LAUNCHER_GLAB_CMD"
 # GitLab's largest ``per_page``. The reads do not paginate: a full page means
 # the group may hold more, and ``refresh`` records that as ``truncated``.
 _PAGE = 100
 
 
-class GlabError(RuntimeError):
-    """``glab`` missing, timed out, unauthenticated, or non-zero exit."""
-
-
-def _glab_argv() -> List[str]:
-    """``["glab"]``, or the argv :data:`GLAB_CMD_ENV` names.
-
-    A malformed value is a :class:`GlabError`, never a quiet fall-back to the
-    real ``glab``: the instance that set it meant to stay off real GitLab.
-    """
-    raw = os.environ.get(GLAB_CMD_ENV, "").strip()
-    if not raw:
-        return ["glab"]
-    try:
-        argv = json.loads(raw)
-    except ValueError:
-        argv = None
-    if not (isinstance(argv, list) and argv and all(isinstance(a, str) and a for a in argv)):
-        raise GlabError(f"{GLAB_CMD_ENV} must be a JSON list of strings")
-    return argv
-
-
-def _run_glab(
-    args: Sequence[str],
-    *,
-    host: str = "",
-    timeout: float = _GLAB_TIMEOUT_SECONDS,
-    stdin_text: Optional[str] = None,
-) -> str:
-    """Run ``glab <args>`` and return stdout; :class:`GlabError` on any failure."""
-    env = {**os.environ, "GITLAB_HOST": host} if host else None
-    try:
-        proc = subprocess.run(
-            [*_glab_argv(), *args],
-            input=stdin_text,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            env=env,
-            creationflags=NO_WINDOW,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise GlabError(f"glab {' '.join(args[:2])}: {exc}") from exc
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        first = detail[0] if detail else "no output"
-        raise GlabError(f"glab {' '.join(args[:2])} exited {proc.returncode}: {first}")
-    return proc.stdout
-
-
-def _api_json(path: str, host: str = "", **kwargs: Any) -> Any:
-    out = _run_glab(["api", path], host=host, **kwargs)
+def _api_json(path: str, host: str = "", timeout: float = _GLAB_TIMEOUT_SECONDS) -> Any:
+    out = glab_cli.run(["api", path], host=host, timeout=timeout)
     try:
         return json.loads(out or "null")
     except ValueError as exc:
@@ -113,10 +57,11 @@ def _api_list(path: str, host: str = "") -> List[Dict[str, Any]]:
 
 def _send(method: str, path: str, payload: Dict[str, Any], host: str = "") -> Dict[str, Any]:
     """One write: the JSON body travels on stdin, never the command line."""
-    out = _run_glab(
+    out = glab_cli.run(
         ["api", path, "--method", method, "--header", "Content-Type: application/json",
          "--input", "-"],
         host=host,
+        timeout=_GLAB_TIMEOUT_SECONDS,
         stdin_text=json.dumps(payload),
     )
     try:

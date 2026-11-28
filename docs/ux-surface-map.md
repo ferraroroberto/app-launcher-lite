@@ -1649,8 +1649,12 @@ flowchart LR
 - **Reach:** GitLab in Board
 - **Holds:**
   - the GitLab group and the GitLab host, blank meaning gitlab.com
+  - Token location, a glab config folder or config.yml or a token file, blank meaning glab's own sign-in then .env
+  - Test GitLab connection, with its result line
   - Done
-- **Does:** glab must be signed in to the host on this PC
+- **Does:**
+  - the fields save as they change (on leaving the field or Enter); only the token's path is saved
+  - Test GitLab connection reports one state and the sign-in used, never the token
 
 ### `settings.hub` Local hub sheet
 

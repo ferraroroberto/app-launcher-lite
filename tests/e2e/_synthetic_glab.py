@@ -1,6 +1,6 @@
 """A stand-in ``glab`` for the disposable e2e webapp: no network, no rows.
 
-``src.clients.gitlab`` runs the argv ``LAUNCHER_GLAB_CMD`` names instead of the
+``src.clients.glab_cli`` runs the argv ``LAUNCHER_GLAB_CMD`` names instead of the
 real ``glab``. Any test that opens the Board without mocking ``/api/board``
 sets off the GitLab refresh, and a gate run must never reach real GitLab, so
 this answers every ``glab api`` read with an empty page: an issue or merge

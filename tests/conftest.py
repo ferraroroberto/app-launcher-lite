@@ -460,6 +460,16 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     monkeypatch.setattr(chief_router, "_last_noted_chief_conversation", "")
 
 
+@pytest.fixture(autouse=True)
+def _isolated_gitlab_sign_in(tmp_path, monkeypatch):
+    """No test reads this machine's ``.env`` or its saved token location."""
+    from src.clients import glab_cli, glab_signin
+
+    monkeypatch.setattr(glab_signin, "ENV_FILE", tmp_path / "absent.env")
+    monkeypatch.setattr(glab_signin, "settings", lambda: ("", ""))
+    glab_cli.forget_sign_in_probe()
+
+
 @pytest.fixture
 def sample_webapp_config() -> dict:
     """Parse the committed sample once per test."""

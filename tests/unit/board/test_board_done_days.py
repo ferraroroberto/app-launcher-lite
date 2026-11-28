@@ -7,6 +7,7 @@ import subprocess
 from datetime import date, datetime, timedelta, timezone, tzinfo
 
 from src.clients import gitlab as forge
+from src.clients import glab_cli
 
 _ZERO = timedelta(0)
 _HOUR = timedelta(hours=1)
@@ -76,7 +77,7 @@ def test_search_done_on_asks_glab_from_the_days_start(monkeypatch):
         paths.append(argv[argv.index("api") + 1])
         return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
 
-    monkeypatch.setattr(forge.subprocess, "run", fake_run)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake_run)
     forge.search_done_on("owner", date(2026, 10, 25), _Cet())
     since = "updated_after=2026-10-24T22%3A00%3A00Z"
     issues = [p for p in paths if "/issues?" in p]
@@ -104,7 +105,7 @@ def test_api_done_returns_one_earlier_local_day(webapp_client, monkeypatch):
         return subprocess.CompletedProcess(
             argv, 0, stdout=json.dumps([row] if "/issues?" in path else []), stderr="")
 
-    monkeypatch.setattr(forge.subprocess, "run", fake_run)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake_run)
     body = client.get("/api/board/done?days_back=2").json()
     assert body["days_back"] == 2
     assert body["day"] == day.isoformat()
@@ -119,7 +120,7 @@ def test_api_done_rejects_a_day_outside_the_week_without_calling_glab(webapp_cli
     def no_glab(argv, **kwargs):
         raise AssertionError("glab must not run")
 
-    monkeypatch.setattr(forge.subprocess, "run", no_glab)
+    monkeypatch.setattr(glab_cli.subprocess, "run", no_glab)
     for bad in ("0", "8", "-1", "x"):
         assert client.get(f"/api/board/done?days_back={bad}").status_code in (400, 422), bad
 
@@ -131,7 +132,7 @@ def test_api_done_surfaces_a_glab_failure_and_sits_behind_auth(webapp_client, mo
     def failing(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 1, stdout="", stderr="rate limited")
 
-    monkeypatch.setattr(forge.subprocess, "run", failing)
+    monkeypatch.setattr(glab_cli.subprocess, "run", failing)
     res = client.get("/api/board/done?days_back=1")
     assert res.status_code == 502 and "rate limited" in res.json()["detail"]
 

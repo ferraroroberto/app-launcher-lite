@@ -67,7 +67,7 @@ Moves this PC's install onto a fresh clone. What moves is declared in `[install.
 | Kind | Copied |
 |---|---|
 | Settings and registries | `config/config.json`, `config/webapp_config.json`, `config/apps.json`, `config/jobs.json` |
-| Sign-in | `config/app_password.json` (password hash), `config/webauthn_devices.json` (enrolled passkeys) |
+| Sign-in | `config/app_password.json` (password hash), `config/webauthn_devices.json` (enrolled passkeys), `.env` (the optional `GITLAB_TOKEN`) |
 | Certificates, tunnel, themes | `webapp/certificates/`, `webapp/cloudflared.yml`, `webapp/terminal-themes.json` |
 | History | `webapp/jobs/` (Job runs), `webapp/sessions/` (session logs and transcripts) |
 | Chat and dictation files | `webapp/outbox/`, `webapp/briefs/`, `webapp/recordings/` |

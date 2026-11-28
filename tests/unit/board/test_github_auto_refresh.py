@@ -10,7 +10,7 @@ from __future__ import annotations
 import subprocess
 
 from src.board import view_refresh
-from src.clients import gitlab as forge
+from src.clients import glab_cli
 
 TTL = view_refresh.REFRESH_TTL_SECONDS
 
@@ -105,7 +105,7 @@ def test_the_refresh_tap_always_runs(webapp_client, monkeypatch):
         calls.append(argv)
         return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
 
-    monkeypatch.setattr(forge.subprocess, "run", _nothing_open)
+    monkeypatch.setattr(glab_cli.subprocess, "run", _nothing_open)
     first = client.post("/api/board/github/refresh").json()
     assert first["fetched_at"] and calls
     seen = len(calls)

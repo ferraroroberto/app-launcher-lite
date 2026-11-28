@@ -35,12 +35,33 @@ The client in `src/clients/gitlab.py` ran against gitlab.com with `glab` 1.131 (
 | Owner-check labels, scoped (`label_scope = "owner"`) | written and read back (2026-11-22), but on the free tier both scoped labels sat on one issue together, so GitLab's one-of-a-kind rule (a paid feature) is not enforced; plain labels stay the default |
 | The two-remote mirror and `scripts/sync_gitlab_mirror.py` | verified (push, level re-run); see below |
 | An Android Git client | `unknown` |
+| `glab mr create` consults the git remotes of its working directory even with `--repo`, and reads a bare `host/group/project` with an unknown host as a gitlab.com group | verified (glab 1.131), so every webapp call runs in an empty folder and a publish names the project by its full URL |
+| Team Mirror's `glab mr create` then `mr merge --squash` from a GitHub-only checkout | verified on a throwaway gitlab.com project with glab's own sign-in: opened and read back `merged` |
+| Settings' Test GitLab connection | `ok` verified on gitlab.com with glab's own sign-in; the failure states follow messages read from glab 1.131 and are unit-tested |
+| A token from the Settings location or `.env`, and a config folder passed as `GLAB_CONFIG_DIR`, against a real GitLab | `unknown`: unit-tested with a fake glab |
+| A personal (user) namespace as `gitlab_group` | verified **not readable**: `groups/<user>` answers `404`, so the Board needs a group |
 
 ## Setup
 
-1. Install `glab` and sign in as the owner with `glab auth login`; see [installing-agent-clis.md](installing-agent-clis.md). The token lives in glab's credential store. Never put a token in this repo, in `config/`, in an issue or in a commit.
-2. In Settings (or `config/webapp_config.json`) set `gitlab_group`, the group or user namespace whose projects the Board reads (subgroups included), and `gitlab_host` for a self-hosted instance. `gitlab_host` rides glab's `GITLAB_HOST` environment variable on the Board's reads and on every chief and owner-check call; empty takes the host of the checkout's `origin` when that is not GitHub, else gitlab.com. `glab` must be signed in to that host (`glab auth status` lists the token per host); Lite never reads, stores or logs it. A `glab` failure from the chief ends with `(tried host <host>, project <path>)`, so a 404 from a wrong host or group names both. The chief's argv and environment are pinned by `copilot/tests/test_gitlab_host.py`; a live self-hosted instance is `unknown`. With no group set the Board's issue columns stay dormant and show a Settings hint.
-3. Check one real response against the fixtures when you add a new kind of read: `glab api "groups/<group>/issues?state=opened&per_page=1"`. The client relies on `references.full`, `closed_at` and `web_url`. If the instance answers differently, fix the fixtures and the client together.
+1. Install `glab` and give it a sign-in: `glab auth login`, or a personal access token (see [Sign-in](#sign-in)). Never put a token in `config/`, in an issue or in a commit.
+2. In Settings (or `config/webapp_config.json`) set `gitlab_group`, the group whose projects the Board reads (subgroups included), and `gitlab_host` for a self-hosted instance. `gitlab_host` rides glab's `GITLAB_HOST` environment variable on the Board's reads and on every chief and owner-check call; empty takes the host of the checkout's `origin` when that is not GitHub, else gitlab.com. `glab` needs a sign-in for that host (`glab auth status` lists glab's own per host). A `glab` failure from the chief ends with `(tried host <host>, project <path>)`, so a 404 from a wrong host or group names both. The chief's argv and environment are pinned by `copilot/tests/test_gitlab_host.py`; a live self-hosted instance is `unknown`. With no group set the Board's issue columns stay dormant and show a Settings hint.
+3. Press **Test GitLab connection** in Settings > GitLab.
+4. Check one real response against the fixtures when you add a new kind of read: `glab api "groups/<group>/issues?state=opened&per_page=1"`. The client relies on `references.full`, `closed_at` and `web_url`. If the instance answers differently, fix the fixtures and the client together.
+
+## Sign-in
+
+The webapp's `glab` calls (the Board, History, owner checks and Team Mirror) get one sign-in, resolved on every call by `src/clients/glab_signin.py`:
+
+1. **Token location** (Settings > GitLab, `gitlab_token_location`), when set. A glab config folder or its `config.yml` is passed as `GLAB_CONFIG_DIR`, so glab uses that sign-in (glab's default on Windows is `%LOCALAPPDATA%\glab-cli\config.yml`). Any other file must hold only a token; it is read at call time and passed as `GITLAB_TOKEN`. A location that is missing or unusable stops the call and says so; no other sign-in is tried.
+2. Else a `GITLAB_TOKEN` already in the server's environment, which glab reads itself.
+3. Else glab's own sign-in for the host.
+4. Else `GITLAB_TOKEN` in the `.env` file at the root of the checkout (git-ignored). Whether step 3 works is asked with `glab auth status`, only when `.env` holds a token, and the answer is reused for five minutes.
+
+Only the path is stored; the token is never saved, shown, logged or returned. A token from the file or `.env` goes only to the configured instance (`gitlab_host`, else gitlab.com), so set `gitlab_host` before pointing a token at a self-hosted instance; a call to any other host goes without it. The chief's and the lanes' own `glab` calls run inside Copilot sessions and use glab's own sign-in, not these settings.
+
+**Test GitLab connection** reads `GET user` and, with a group set, `GET groups/<group>`, and reports the sign-in it used with one of: OK (as which user), glab is missing, no token or sign-in, token rejected, wrong host or unreachable, token location not found, token location unusable, group not readable, or unknown.
+
+Every call runs in an empty folder of its own under the temp directory, so the git remotes of the checkout serving the webapp never reach glab. A failed call logs the command and glab's message at warning level.
 
 ## What the Board reads
 

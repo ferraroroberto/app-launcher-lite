@@ -117,7 +117,16 @@
             <span>GitLab host (blank = gitlab.com)</span>
             <input id="gitlabHost" type="text" class="input-native" placeholder="gitlab.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gitlabHostHelp">
           </label>
-          <p id="gitlabHostHelp" class="field-help">A self-hosted instance's host name. glab must be signed in to it on this PC (<code>glab auth login</code>).</p>
+          <p id="gitlabHostHelp" class="field-help">A self-hosted instance's host name.</p>
+          <label class="stacked">
+            <span>Token location</span>
+            <input id="gitlabTokenLocation" type="text" class="input-native" placeholder="%LOCALAPPDATA%\glab-cli\config.yml" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gitlabTokenLocationHelp">
+          </label>
+          <p id="gitlabTokenLocationHelp" class="field-help">A glab config folder or <code>config.yml</code>, or a file holding only a personal access token. Empty uses glab's own sign-in (<code>glab auth login</code>), then <code>GITLAB_TOKEN</code> in <code>.env</code>. Only the path is saved.</p>
+          <div class="row">
+            <button data-track="gitlab.test" type="button" id="gitlabTest" class="button-tint">Test GitLab connection</button>
+          </div>
+          <p id="gitlabTestResult" class="field-help" role="status" aria-live="polite" hidden></p>
         </div>
         <div class="detail-actions">
           <button data-track="gitlab.done" type="button" class="button-primary detail-save-btn" data-sheet-close>Done</button>

@@ -27,6 +27,9 @@ node_modules/
 .DS_Store
 Thumbs.db
 
+# The optional GITLAB_TOKEN: a secret, never committed.
+.env
+
 # --- Config overrides (keep the committed templates) ---------------------
 config/config.json
 config/webapp_config.json

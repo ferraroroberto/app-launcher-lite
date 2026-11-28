@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from src.clients import gitlab as forge
+from src.clients import glab_cli
 
 _ISSUE = {
     "iid": 2323,
@@ -65,7 +66,7 @@ class _FakeGlab:
 
 def _install(monkeypatch, answers):
     fake = _FakeGlab(answers)
-    monkeypatch.setattr(forge.subprocess, "run", fake)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake)
     return fake
 
 
@@ -113,7 +114,7 @@ def test_empty_group_never_spawns_glab(monkeypatch):
     def boom(*_a, **_k):
         raise AssertionError("glab must not run without a group")
 
-    monkeypatch.setattr(forge.subprocess, "run", boom)
+    monkeypatch.setattr(glab_cli.subprocess, "run", boom)
     snap = forge.refresh("  ")
     assert snap["error"] == "set gitlab_group in Settings"
     assert snap["fetched_at"] is None
@@ -126,7 +127,7 @@ def test_a_failed_refresh_keeps_the_previous_data(monkeypatch):
     def failing(argv, **_k):
         return subprocess.CompletedProcess(argv, 1, stdout="", stderr="401 Unauthorized\n")
 
-    monkeypatch.setattr(forge.subprocess, "run", failing)
+    monkeypatch.setattr(glab_cli.subprocess, "run", failing)
     snap = forge.refresh("grp")
     assert "401 Unauthorized" in snap["error"]
     assert snap["issues"] == good["issues"] and snap["fetched_at"] == good["fetched_at"]
@@ -136,7 +137,7 @@ def test_a_missing_glab_is_an_error_not_a_crash(monkeypatch):
     def missing(*_a, **_k):
         raise FileNotFoundError("glab")
 
-    monkeypatch.setattr(forge.subprocess, "run", missing)
+    monkeypatch.setattr(glab_cli.subprocess, "run", missing)
     snap = forge.refresh("grp")
     assert snap["fetched_at"] is None and "glab" in snap["error"]
 
@@ -148,7 +149,7 @@ def test_host_rides_gitlab_host(monkeypatch):
 
 
 def test_glab_cmd_env_must_be_a_json_argv(monkeypatch):
-    monkeypatch.setenv(forge.GLAB_CMD_ENV, "not json")
+    monkeypatch.setenv(glab_cli.GLAB_CMD_ENV, "not json")
     with pytest.raises(forge.GlabError):
         forge.issue_title("grp", "tool", 1)
 
@@ -240,7 +241,7 @@ def test_a_failed_mr_read_leaves_done_without_pairing(monkeypatch):
             return subprocess.CompletedProcess(argv, 1, stdout="", stderr="boom")
         return subprocess.CompletedProcess(argv, 0, stdout=json.dumps([closed]), stderr="")
 
-    monkeypatch.setattr(forge.subprocess, "run", run)
+    monkeypatch.setattr(glab_cli.subprocess, "run", run)
     [row] = forge.search_done_on("grp", day, timezone.utc)
     assert row["number"] == 5 and row["pr"] is None
 
@@ -342,6 +343,6 @@ def test_project_history_names_a_full_page(monkeypatch):
 def test_project_history_raises_when_glab_fails(monkeypatch):
     def boom(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 1, stdout="", stderr="401 Unauthorized")
-    monkeypatch.setattr(forge.subprocess, "run", boom)
+    monkeypatch.setattr(glab_cli.subprocess, "run", boom)
     with pytest.raises(forge.GlabError):
         forge.project_history("grp/tool", _SINCE)

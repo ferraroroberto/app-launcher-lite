@@ -92,7 +92,12 @@ def resolve_host(repo_path: Optional[Path] = None, base_url: Optional[str] = Non
     """The GitLab host glab is pointed at: `gitlab_host`, else the remote's host, else gitlab.com.
 
     `remote_url` is a remote the caller already holds; otherwise `repo_path`'s `origin` is read.
+    The launcher sets `LAUNCHER_GITLAB_HOST` beside a token it passes in the
+    environment, and that host wins, so the token reaches no other one.
     """
+    pinned = os.environ.get("LAUNCHER_GITLAB_HOST", "").strip().rstrip("/")
+    if pinned:
+        return pinned
     configured = host_from_config(base_url)
     if configured:
         return configured
