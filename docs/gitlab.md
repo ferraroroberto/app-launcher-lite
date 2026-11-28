@@ -37,6 +37,7 @@ The client in `src/clients/gitlab.py` ran against gitlab.com with `glab` 1.131 (
 | An Android Git client | `unknown` |
 | `glab mr create` consults the git remotes of its working directory even with `--repo`, and reads a bare `host/group/project` with an unknown host as a gitlab.com group | verified (glab 1.131), so every webapp call runs in an empty folder and a publish names the project by its full URL |
 | Team Mirror's `glab mr create` then `mr merge --squash` from a GitHub-only checkout | verified on a throwaway gitlab.com project with glab's own sign-in: opened and read back `merged` |
+| Team Mirror's read-back of a request that auto-merge left open behind a running pipeline | `unknown` live: unit-tested with a fake glab, following `glab mr merge --help` (glab 1.131) |
 | Settings' Test GitLab connection | `ok` verified on gitlab.com with glab's own sign-in; the failure states follow messages read from glab 1.131 and are unit-tested |
 | The Settings location naming glab's config folder or its `config.yml`, passed as `GLAB_CONFIG_DIR` | verified on gitlab.com with this PC's own glab folder (token in the keyring); a missing path reports its own state |
 | A token from a token file or `.env`, passed as `GITLAB_TOKEN`, against a real GitLab, and any of this against a self-hosted instance | `unknown`: unit-tested with a fake glab |

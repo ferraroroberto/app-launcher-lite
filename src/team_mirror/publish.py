@@ -334,7 +334,8 @@ def publish(
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Publish one snapshot. ``result`` is one of ``up_to_date``, ``blocked``, ``no_identity``,
-    ``needs_confirmation``, ``merged``, ``pr_opened`` or ``branch_pushed``.
+    ``needs_confirmation``, ``merged``, ``pr_opened``, ``merge_queued``, ``merge_unconfirmed``
+    or ``branch_pushed``; of the request results only ``merged`` is recorded as published.
     ``publish_anyway`` is the scan ``review`` the owner chose to publish over;
     empty is the switch off.
 
@@ -389,7 +390,7 @@ def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], any
         return {"result": "branch_pushed", "branch": branch, "commit": commit}
     pr = forge.open_and_merge(remote, branch, ctx.link.branch, title, body, merge=mode == MODE_MERGE)
     if not pr.merged:
-        return {"result": "pr_opened", "url": pr.url, "note": pr.note, "branch": branch}
+        return {"result": pr.result, "url": pr.url, "note": pr.note, "branch": branch}
     team_after = snapshot.fetch_team(prep.repo, ctx.link.team_url, ctx.link.branch)
     return _recorded(ctx, prep, team_after, now, {"result": "merged", "url": pr.url, "commit": team_after}, pr.url)
 
