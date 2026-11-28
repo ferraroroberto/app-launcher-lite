@@ -1,4 +1,4 @@
-"""The gate's docs-, structure-, instruction-, doc-refs-, dead-code-, conventions-, runtime-write-, request-budget-, windows-only-, probe-fake-, port-host-, install-standard- and clean-tree-ratchet stages fail on exit 3 and on a new finding, by name.
+"""The gate's docs-, structure-, instruction-, doc-refs-, dead-code-, conventions-, runtime-write-, request-budget-, windows-only-, probe-fake-, port-host-, install-standard-, clean-tree- and personal-data-ratchet stages fail on exit 3 and on a new finding, by name.
 
 The real stage text runs against a throwaway repo with `Fail` stubbed to exit 1; a bare
 `& $python scripts/<ratchet>.py` would let exit 3 ("not confirmed") pass."""
@@ -30,6 +30,7 @@ _EXTRA_KEYS = {
     "request_budget": 'browser_paths = ["static/**"]\n',
     "clean_tree": 'smoke = ["{python}", "smoke.py"]\n',
     "probe_fake": 'probes = ["src/a.py"]\nbase_ref = "HEAD"\n',
+    "personal_data": 'exclude = ["scripts/**"]\n',
 }
 # Clean tree's baseline lists paths, not per-file counts.
 _BASELINES = {"clean_tree": '{"version": 1, "paths": []}\n',
@@ -41,6 +42,10 @@ _INSTALLABLE = {
     ".fleet.toml": "port = 8099\n[install.migrate]\ncopy = []\n[install.endpoint]\n[vendored]\n" + "".join(
         f"{key} = {{}}\n" for key in ("installer", "installer_migrate", "installer_declaration", "installer_inplace")),
 }
+# A term list that answers every rule; the throwaway repo has no origin, so the handle comes from it.
+_TERMS = 'names = []\nhandles = ["sample-handle"]\nemails = []\ndomains = []\napps = []\n'
+# Split, so this file is not itself a hit for the rule it plants.
+_HOME_NOTE = "See /ho" "me/somebody/notes.\n"
 
 
 def _stage(name: str) -> str:
@@ -105,8 +110,16 @@ def _stage(name: str) -> str:
     ("clean_tree", {"smoke.py": "open('new.txt', 'w').write('x')\n"}, 1,
      ["clean tree ratchet failed", "new.txt", "tree-write"]),
     ("clean_tree", {"smoke.py": "pass\n"}, 0, ["STAGE-PASSED"]),
+    ("personal_data", {"a.md": "Plain prose.\n"}, 1, ["personal data ratchet NOT CONFIRMED ("]),
+    ("personal_data", {"a.md": _HOME_NOTE, "terms.toml": _TERMS}, 1,
+     ["personal data ratchet failed", "a.md", "user-path"]),
+    ("personal_data", {"a.md": "Plain prose.\n", "terms.toml": _TERMS}, 0, ["STAGE-PASSED"]),
 ])
-def test_stage_verdict(tmp_path, name: str, files: dict[str, str], code: int, expected: list[str]) -> None:
+def test_stage_verdict(tmp_path, monkeypatch, name: str, files: dict[str, str], code: int, expected: list[str]) -> None:
+    # Only a case that writes terms.toml has a list: never this machine's own.
+    monkeypatch.setenv("PERSONAL_DATA_TERMS", str(tmp_path / "terms.toml"))
+    if name == "personal_data":  # the list may not be committable, and the harness names a user path
+        files = {".gitignore": "terms.toml\nstage.ps1\n", **files}
     (tmp_path / "scripts").mkdir()
     shutil.copy2(REPO_ROOT / "scripts" / f"{name}_ratchet.py", tmp_path / "scripts")
     # Every ratchet loads this sibling to find its baseline in .ratchets/.

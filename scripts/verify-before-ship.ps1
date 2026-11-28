@@ -206,6 +206,10 @@ $ratchetStages = @(
     @{ Name = "clean tree"; Argv = @("scripts/clean_tree_ratchet.py")
        NotConfirmed = "the smoke server could not start, died, was not ready on /healthz in time, or did not stop, or git was unusable (see the smoke output above)"
        Failed = "starting the app wrote into the work tree beyond .clean-tree-ratchet-baseline.json; send the output to an ignored state dir or the runtime data root (see the named path above)." }
+    # The tree is published to team repos, so the owner's paths, address, handle and private names stay out of it. The output names file, line and rule, never the matched text.
+    @{ Name = "personal data"; Argv = @("scripts/personal_data_ratchet.py")
+       NotConfirmed = "a term rule had no term list to read (see the rule named above and docs/verification.md), git was unusable, or a file could not be read or is not UTF-8"
+       Failed = "a file gained personal data beyond .ratchets/personal-data.json, or the term list or config is unusable; swap the value on the named line for a neutral placeholder or add a reasoned <rule>-exempt marker." }
 )
 # ratchet-stages:end
 
