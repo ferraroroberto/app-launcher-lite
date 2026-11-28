@@ -570,7 +570,8 @@ async function publishNow() {
     }
     if (o.done) {
       pub.preview = null;
-      pub.why = 'this preview is already published';
+      // A result with a link left a request open: nothing is published yet.
+      pub.why = o.url && r.result !== 'merged' ? 'this preview already opened its request' : 'this preview is already published';
     }
   } catch (exc) {
     if (pub.opened === opened) showResult({ text: exc.message || 'The publish failed.' });

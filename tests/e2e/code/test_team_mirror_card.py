@@ -213,7 +213,7 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     sheet.locator("#teamMirrorPrBody").fill("Edited text")
     publish.click()
     expect(sheet.locator("#teamMirrorResult")).to_contain_text("PR opened, not merged")
-    expect(why).to_have_text("Publish is off: this preview is already published.")
+    expect(why).to_have_text("Publish is off: this preview already opened its request.")
     expect(sheet.locator("#teamMirrorResult a.reference-pill")).to_have_attribute(
         "href", "https://github.com/team-org/beta/pull/7")
     assert sent["publish"] == [{"mode": "pr_only", "confirm_team_changes": True, "pr_body": "Edited text"}]
