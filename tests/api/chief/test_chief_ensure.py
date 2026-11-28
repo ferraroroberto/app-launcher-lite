@@ -38,8 +38,8 @@ class TestEnsureSpawn:
         assert body["spawned"] is True and body["session_id"] == "chief-1"
         assert _spawn["label"] == "chief" and _spawn["name"] == "chief"
         assert _spawn["agent"] == "copilot" and _spawn["kind"] == "pty"
-        # Default chief model is gpt-6-luna; no positional prompt in flags.
-        assert "--model gpt-6-luna" in _spawn["flags"]
+        # Default chief model is mai-code-2-flash; no positional prompt in flags.
+        assert "--model mai-code-2-flash" in _spawn["flags"]
         assert not _spawn["flags"].rstrip().endswith('"')
         assert str(_spawn["project_dir"]) == CHIEF_DIR
         # /chief rides the PTY input path: framing + the submit CR are the

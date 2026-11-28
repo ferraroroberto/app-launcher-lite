@@ -63,7 +63,7 @@ class TestChiefSettings:
         resp = client.get("/api/board/chief/settings")
         assert resp.status_code == 200
         assert resp.json()["settings"] == {
-            "model": "gpt-6-luna",
+            "model": "mai-code-2-flash",
             "model_problem": "",
             "context": "",
             "effort": "",
