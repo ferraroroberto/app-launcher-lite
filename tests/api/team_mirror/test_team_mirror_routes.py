@@ -10,7 +10,14 @@ import pytest
 from src.middleware.routes import terminal_guard_level
 from src.team_mirror import snapshot
 from src.webapp_config import update_webapp_config
-from tests._team_mirror_repos import TERM, commit_all, expected_files, files_at, make_world, write
+from tests._team_mirror_repos import (
+    TERM,
+    commit_all,
+    expected_files,
+    files_at,
+    make_world,
+    write,
+)
 
 
 @pytest.fixture
