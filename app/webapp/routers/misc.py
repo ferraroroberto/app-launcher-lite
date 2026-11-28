@@ -25,13 +25,13 @@ from app.webapp.routers._helpers import PROJECT_ROOT, STATIC_DIR, maybe_json
 from app.webapp.shell_html import assemble_shell, shell_stat_key, trim_shell
 from src import instance_role, system_load
 from src.agents import detect_agents
+from src.app_links import app_url, forget_gone_listeners, link_host, listener_scheme
 from src.build_info import build_identity, resolve_git_sha
 from src.clients import hub_health
 from src.clients import session as session_client
 from src.desktop import session_kind
 from src.desktop.browser import is_web_url, open_url
 from src.diagnostics import (
-    detect_local_scheme,
     kill_pids,
     list_app_listeners,
     listener_pids,
@@ -419,26 +419,6 @@ async def desktop_session(request: Request) -> Dict[str, Any]:
     return {"state": state, "this_pc": _is_this_pc(request)}
 
 
-# Each listener's scheme, keyed by (pid, port). The TLS probe can take up to a
-# second a port, so a live listener is probed once, by the background scan;
-# entries for listeners that are gone are dropped on every scan.
-_LISTENER_SCHEMES: Dict[Tuple[int, int], str] = {}
-
-
-def _listener_url(tailnet_host: str, pid: int, port: int) -> Optional[str]:
-    """The phone-openable URL for a listener, or ``None`` without a
-    ``tailnet_host`` — the same shape as a running app's Open (apps.py).
-    Blocking (the first sight of a listener probes its scheme): scan thread only."""
-    if not tailnet_host:
-        return None
-    key = (pid, port)
-    scheme = _LISTENER_SCHEMES.get(key)
-    if scheme is None:
-        scheme = detect_local_scheme(port)
-        _LISTENER_SCHEMES[key] = scheme
-    return f"{scheme}://{tailnet_host}:{port}/"
-
-
 @router.post("/api/open-url")
 async def open_link_on_pc(request: Request) -> Dict[str, Any]:
     """Open a link from Chat or a transcript in the PC's browser.
@@ -469,17 +449,15 @@ async def open_link_on_pc(request: Request) -> Dict[str, Any]:
 def _listener_rows(app: Any) -> List[Dict[str, Any]]:
     """One scan: every app-server listener as a response row.
 
-    Blocking (psutil, the registry file, a TLS probe per new listener), so it
-    runs only on the sampler's own thread, never per request. Raises
+    Blocking (psutil, the registry file, a scheme probe per new listener), so it
+    runs only on the sampler's own thread, never per request. A row carries its
+    ``scheme``; the route turns that into the caller's ``url``. Raises
     ``ListenerScanUnavailable`` when the socket table cannot be read.
     """
     dir_names = _registered_dir_names()
     owners = list_app_listeners()
     pid_to_port = {o.pid: o.port for o in owners}
-    tailnet_host = (app.state.app_config.tailnet_host or "").strip()
-    live = {(o.pid, o.port) for o in owners}
-    for key in [k for k in _LISTENER_SCHEMES if k not in live]:
-        del _LISTENER_SCHEMES[key]
+    forget_gone_listeners({(o.pid, o.port) for o in owners})
     return [
         {
             "port": owner.port,
@@ -492,10 +470,21 @@ def _listener_rows(app: Any) -> List[Dict[str, Any]]:
             # the parent app's row instead of duplicating the app name.
             "parent_port": pid_to_port.get(owner.parent_pid) if owner.parent_pid else None,
             "service": _service_label(owner.cmdline),
-            "url": _listener_url(tailnet_host, owner.pid, owner.port),
+            "scheme": listener_scheme(owner.pid, owner.port),
         }
         for owner in owners
     ]
+
+
+def _with_urls(request: Request, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The cached rows with the URL this caller's Open uses; the cache is not touched."""
+    host = link_host(request, request.app.state.app_config.tailnet_host)
+    out = []
+    for row in rows:
+        row = dict(row)
+        row["url"] = app_url(host, row.pop("scheme"), row["port"])
+        out.append(row)
+    return out
 
 
 def listeners_sampler(app: Any) -> ListenersSampler[List[Dict[str, Any]]]:
@@ -523,7 +512,7 @@ async def probe_ports(request: Request) -> Dict[str, Any]:
     """
     reading = listeners_sampler(request.app).read()
     return {
-        "listeners": reading.value,
+        "listeners": None if reading.value is None else _with_urls(request, reading.value),
         "reason": reading.reason,
         "detail": reading.detail,
         "age_seconds": reading.age_seconds,
