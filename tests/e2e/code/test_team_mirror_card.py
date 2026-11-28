@@ -103,13 +103,8 @@ def _row_loc(page: Page, project: str):
     return page.locator(f'#teamMirrorList .team-mirror-item[data-id="{project}"]')
 
 
-def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, base_url: str) -> None:
-    """One boot for the card and both sheets: the e2e suite's node budget is fixed."""
-    page = authed_page
-    sent = _install(page)
-    held: list = []
-    page.route("**/api/team-mirror/gamma/preview", lambda r: held.append(r))  # answered later, by hand
-    page.route("**/api/team-mirror/gamma/preview-step", lambda r: _json(r, {"step": "Privacy scan of 12 files"}))
+def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
+    """Open the card over saved rows with one slow and one failing check, then settle both."""
     # gamma's check is slow and delta's first one fails.
     slow: list = []
     delta_checks: list = []
@@ -148,6 +143,16 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     expect(_row_loc(page, "delta")).to_contain_text("2 behind")
     expect(page.locator("#teamMirrorPublishAll")).to_have_text("Publish all (1)")
     assert delta_checks[-1].endswith("/delta?refresh=1")
+
+
+def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, base_url: str) -> None:
+    """One boot for the card and both sheets: the e2e suite's node budget is fixed."""
+    page = authed_page
+    sent = _install(page)
+    held: list = []
+    page.route("**/api/team-mirror/gamma/preview", lambda r: held.append(r))  # answered later, by hand
+    page.route("**/api/team-mirror/gamma/preview-step", lambda r: _json(r, {"step": "Privacy scan of 12 files"}))
+    _the_rows_fill_in_one_by_one(page, base_url)
 
     # A blocked preview names file, line and rule and cannot publish.
     sheet = page.locator("#teamMirrorPreviewSheet")
