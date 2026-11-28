@@ -1,4 +1,4 @@
-"""The terminal bar's ⋮ session menu and the floating Latest pill.
+"""The session ⋮ menus (list row and terminal bar) and the floating Latest pill.
 
 The bar carries a ⋮ menu (Rename · Copy link · Stop and kill — the kill path
 itself is pinned by ``test_stop_unify_and_terminal_kill.py``) and a pill over
@@ -6,9 +6,10 @@ the terminal that only appears while scrolled up.
 
 These pin:
 
-* Copy link writes the session's provider link (the server's ``web_url``),
-  else this launcher's own ``?session=<sid>`` deep link with a toast saying it
-  only works while the launcher runs.
+* Copy link, in the sessions-list row menu and in the terminal bar's, writes
+  the session's provider link (the server's ``web_url``), else this launcher's
+  own ``?session=<sid>`` deep link with a toast saying it only works while the
+  launcher runs.
 * Rename from the menu updates the bar title at once, not on the next poll.
 * The Latest pill is hidden at the tail and within a screen of it, visible
   once scrolled further up, and a tap returns to the tail and hides it.
@@ -17,7 +18,8 @@ The overlay is opened with ``?session=`` rather than ``?terminal=``: the
 latter marks a PC mirror window, and neither the menu nor the pill depends on
 which, so ``?session=`` runs the same in-page overlay on both projections.
 
-One test opens the overlay once and runs the pill leg, then the menu checks.
+One test runs the list row's leg, then opens the overlay once and runs the
+pill leg and the bar menu checks.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._surface import surface
+from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS
 
 pytestmark = [pytest.mark.smoke, pytest.mark.unbundled]
@@ -137,6 +140,30 @@ def _leg_copies_the_provider_link(page: Page, row: dict, agent: str, url: str, n
     expect(page.locator("#toast")).to_have_text(re.compile(f"{name} web link copied"))
 
 
+def _leg_list_row_copies_the_same_link(page: Page, base_url: str, sid: str, row: dict) -> None:
+    """Copy link from the sessions list, without opening the session: the
+    provider link, then the launcher link once the poll carries none."""
+    item = page.locator(f'.session-item[data-session-id="{sid}"]')
+
+    def copy_from_row(expected: str, toast: str) -> None:
+        # A fresh load, so the row is drawn from the list this leg expects.
+        page.goto(base_url, wait_until="domcontentloaded")
+        done = page.evaluate("() => window.__copied.length")
+        item.locator(".session-kebab").click()
+        entry = open_row_menu(page).locator("[data-item=session-copy-link-btn]")
+        expect(entry).to_be_visible()
+        surface(page, "code.session-menu")
+        entry.click()
+        page.wait_for_function("(n) => window.__copied.length === n", arg=done + 1, timeout=5_000)
+        assert page.evaluate("() => window.__copied.at(-1)") == expected
+        expect(page.locator("#toast")).to_have_text(re.compile(toast))
+        expect(page.locator("#terminalOverlay")).to_be_hidden()
+
+    copy_from_row(row["web_url"], "Copilot web link copied")
+    row.update(web_url="")
+    copy_from_row(f"{base_url}/?session={sid}", "Launcher link copied")
+
+
 def _open_overlay(page: Page, base_url: str, sid: str) -> None:
     page.goto(f"{base_url}/?session={sid}", wait_until="domcontentloaded")
     page.wait_for_selector("#terminalOverlay:not([hidden])", timeout=OVERLAY_OPEN_MS)
@@ -187,6 +214,8 @@ def test_menu_copy_link_and_rename_update_the_bar(
     authed_page.add_init_script(_WS_FRAME_PROBE)
     row = {"agent": "copilot", "web_url": _COPILOT_WEB_URL}
     _inject_web_url(authed_page, sid, row)
+    _leg_list_row_copies_the_same_link(authed_page, base_url, sid, row)
+    row.update(web_url=_COPILOT_WEB_URL)
     _open_overlay(authed_page, base_url, sid)
 
     _leg_latest_pill_shows_only_when_scrolled_up(authed_page)

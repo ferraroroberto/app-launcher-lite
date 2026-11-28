@@ -202,7 +202,7 @@ class WebappConfig:
     # `copilot_effort` to `--effort` (sent only with an explicit model), and
     # `copilot_skip_permissions` to `--allow-all`. `copilot_web_url_prefix`
     # only overrides the Copy link base derived from the CLI's signed-in
-    # enterprise host (`src.session_view.copilot_host`).
+    # host (`src.session_view.copilot_host`).
     copilot_skip_permissions: bool = False
     copilot_web_url_prefix: str = ""
     copilot_models: list = field(default_factory=lambda: list(DEFAULT_COPILOT_MODELS))

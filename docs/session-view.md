@@ -10,7 +10,7 @@ Contents: [Opening a session](#opening-a-session) · [The shared bar and menu](#
 
 The Coding tab's Sessions card lists running sessions on the shared two-line row: an avatar holding the agent's icon with its alive badge, the title, and `folder · model · status · age · up uptime`. The model is the short name the session runs now (absent when unknown); the status word and last-activity age are the Board's own. Chips appear only for exceptions: the Board's `needs you` or `stalled`.
 
-The row's ⋮ menu offers **⌨ Terminal** (full-control rows only), **💬 Chat**, **✏️ Rename** and **✕ Stop and kill**. Tapping the menu never opens the session. **Tapping the row** opens the view in the mode it was last viewed in:
+The row's ⋮ menu offers **⌨ Terminal** (full-control rows only), **💬 Chat**, **✏️ Rename**, **🔗 Copy link** ([which link](#copy-link)) and **✕ Stop and kill**. Tapping the menu never opens the session. **Tapping the row** opens the view in the mode it was last viewed in:
 
 - A session never opened before starts in Chat, or in Terminal when **Settings › Sessions › Open in Chat** is off (`open_sessions_in_chat`, on by default). On a desktop browser, Terminal is in the page, or in the PC window with **Open in a new window** on (`open_sessions_in_window`, off by default); the row's ⋮ menu has **Open in new window** on demand, desktop browser only.
 - A detached row opens in Chat.
@@ -29,11 +29,11 @@ The phone's floating tab bar hides while the session view is open.
 
 ## Copy link
 
-**Copy link** copies the session's provider URL when it has one, because that link keeps working after the launcher is closed and from any network; the toast names which link went to the clipboard. The server resolves it per agent as the session's `web_url`, for full-control rows only.
+**Copy link**, in a sessions-list row's ⋮ menu and in the session view's, copies the session's provider URL when it has one, because that link keeps working after the launcher is closed and from any network; the toast names which link went to the clipboard. The server resolves it per agent as the session's `web_url`, for full-control rows only.
 
 - **Claude:** the `claude.ai/code/...` URL captured from the terminal.
-- **Copilot:** `https://<host>/copilot/tasks/<task id>` (for example `https://ghe.example.com/copilot/tasks/<task id>`). The host is the one the Copilot CLI is signed in to, and `copilot_web_url_prefix` overrides the prefix ([config](config.md)). The task id is `mc_task_id` in the session folder's `workspace.yaml`, which Copilot writes when the session is shared remotely (the **Remote session** setting, or `/remote on`). It is not the session id the folder is named by: GitHub's task API answers "not found" for that one (probed on CLI 1.0.114). Whether the built link opens on a GitHub Enterprise host is `unknown`: no such account has been tried.
-- **Otherwise** (no task id, a github.com sign-in without the override, a detached session): the launcher's own `?session=` link, and the toast says it works only while the launcher runs, on the tailnet.
+- **Copilot:** `https://<host>/copilot/tasks/<task id>` (for example `https://ghe.example.com/copilot/tasks/<task id>`). The host is the one the Copilot CLI is signed in to, github.com included, and `copilot_web_url_prefix` overrides the prefix ([config](config.md)). On a github.com sign-in the link opens the session's task page for the signed-in owner (probed on a session in a GitHub repository), the same form the CLI's own copy-link action builds. The task id is `mc_task_id` in the session folder's `workspace.yaml`, which Copilot writes when the session is shared remotely (the **Remote session** setting, or `/remote on`). It is not the session id the folder is named by: GitHub's task API answers "not found" for that one (probed on CLI 1.0.114). Whether the built link opens on a GitHub Enterprise host is `unknown`: no such account has been tried.
+- **Otherwise** (no task id, no signed-in host and no override, a detached session): the launcher's own `?session=` link, and the toast says it works only while the launcher runs, on the tailnet.
 
 ## Stop and kill
 

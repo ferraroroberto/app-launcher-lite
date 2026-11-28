@@ -246,11 +246,11 @@ _PROVIDER_URL_CACHE: Dict[str, str] = {}
 _PROVIDER_URL_MISSES: Dict[str, Tuple[int, int]] = {}
 _PROVIDER_URL_CACHE_MAX = 512
 
-# GitHub Copilot's enterprise web view addresses a task as
-# ``https://<host>/copilot/tasks/<task id>``. Nothing is memoized here: the
-# host and the task id are each re-read only when their own file changes.
+# GitHub Copilot's web view addresses a task as
+# ``https://<host>/copilot/tasks/<task id>``, on github.com and on an
+# enterprise host alike. Nothing is memoized here: the host and the task id are
+# each re-read only when their own file changes.
 _COPILOT_TASKS_PATH = "/copilot/tasks/"
-_PUBLIC_GITHUB_HOST = "github.com"
 
 
 def provider_web_url(agent: str, transcript: Path) -> str:
@@ -288,16 +288,15 @@ def provider_web_url(agent: str, transcript: Path) -> str:
 def copilot_web_base(override: str) -> str:
     """The URL a Copilot task id is appended to, or ``""`` for none.
 
-    An ``http(s)`` override wins; otherwise the enterprise host the Copilot
-    CLI is signed in to. github.com derives nothing: the ``/copilot/tasks/``
-    template is the enterprise view, so such an account gets a link only
-    through the override. The host is never a repo value.
+    An ``http(s)`` override wins; otherwise the host the Copilot CLI is
+    signed in to. An unknown sign-in derives nothing. The host is never a
+    repo value.
     """
     override = (override or "").strip()
     if override.startswith(("https://", "http://")):
         return override
     host = copilot_signed_in_host()
-    if not host or host == _PUBLIC_GITHUB_HOST:
+    if not host:
         return ""
     return f"https://{host}{_COPILOT_TASKS_PATH}"
 

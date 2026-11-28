@@ -360,10 +360,12 @@ flowchart LR
   - Open in new window
   - Copy path
   - Rename
+  - Copy link
   - Stop, in the danger tone
   - for the running chief, Restart and Chief settings
 - **Does:**
   - Terminal and Chat open the overlay in that mode
+  - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
   - Stop asks for confirmation, then kills the session
 - **Leads to:**
   - [Links sheet](#terminallinks-sheet-links-sheet) (Links)
