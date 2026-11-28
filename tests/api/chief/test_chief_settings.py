@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from src.webapp_settings.values import DEFAULT_COPILOT_MODELS
+
 
 class TestChiefAutoCompactThreshold:
     """#1298: the chief's auto-compact threshold (fleet-config#1052), set in
@@ -70,6 +72,8 @@ class TestChiefSettings:
             "worker_cap": 3,
             "worker_cap_scope": "chief",
             "auto_drain": True,
+            "lane_models": {},
+            "copilot_models": list(DEFAULT_COPILOT_MODELS),
             "chief_fallback_minutes": 30,
             "chief_rering_seconds": 60,
             "chief_unread_alert_minutes": 15,

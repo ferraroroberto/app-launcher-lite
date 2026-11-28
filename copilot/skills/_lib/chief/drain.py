@@ -86,16 +86,12 @@ IDLE_ASK_ID = "slots-idle"
 BRIEF_DIRNAME = "chief-drain-briefs"
 BRIEF_TEMPLATE = Path(__file__).with_name("drain_brief.md")
 
-# Lane model per audit kind, by docs/model-tiers.md difficulty; unlisted kinds are easy tier.
-KIND_MODELS = {
-    "design-drift": "sonnet",
-    "design-review": "sonnet",
-    "stale": "sonnet",
-    "documentation": "sonnet",
-    "perf-review": "opus",
-    "prompt-drift": "opus",
-}
-DEFAULT_MODEL = "sonnet"
+# Lane tier per audit kind, by docs/model-tiers.md difficulty; unlisted kinds are easy.
+# `chief_lane_models` maps a tier to one of the install's Copilot models.
+KIND_TIERS = {"perf-review": "hard", "prompt-drift": "hard"}
+DEFAULT_TIER = "easy"
+# A plan row may carry fleet-config's Claude tier names; the dispatch route refuses them.
+CLAUDE_TIER_NAMES = {"sonnet": "easy", "opus": "hard"}
 
 # A deferral record, not a findings list: nothing in it is for a lane to fix.
 EXCLUDED_KINDS = frozenset({"cleanup-deferred"})
@@ -123,6 +119,17 @@ def drain_switch(reply: Any) -> Optional[str]:
     if value is False:
         return "DRAIN=off reason=switch-off"
     return f"DRAIN=off reason=setting-not-boolean value={json.dumps(value)}"
+
+
+def lane_model(tier: str, settings: Dict[str, Any]) -> str:
+    """The Copilot model the install maps `tier` to, else `default`: only a value dispatch accepts."""
+    mapping = settings.get("lane_models")
+    model = str(mapping.get(tier) or "").strip() if isinstance(mapping, dict) else ""
+    if model == "default" or (model and model in (settings.get("copilot_models") or [])):
+        return model
+    found = f"names {model!r}, which is not an offered model," if model else "names no model"
+    logger.info("ℹ️ chief drain: chief_lane_models %s for the %s tier; the lane runs with default", found, tier)
+    return "default"
 
 
 def no_ship_repos(tables: Dict[str, dict]) -> Set[str]:
@@ -153,6 +160,7 @@ def select_intake(
     doc: Dict[str, Any],
     ledger_refs: Set[str],
     no_ship: Set[str],
+    settings: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, str]], List[Tuple[str, str]]]:
     """`(adds, skips)`: the audit issues to queue, and each audit issue left out with why.
 
@@ -182,7 +190,8 @@ def select_intake(
         elif repo.lower() in no_ship:
             reason = "auto-ship-off"
         else:
-            adds.append({"ref": ref, "kind": kind, "model": KIND_MODELS.get(kind, DEFAULT_MODEL),
+            model = lane_model(KIND_TIERS.get(kind, DEFAULT_TIER), settings or {})
+            adds.append({"ref": ref, "kind": kind, "model": model,
                          "title": _clean_title(issue.get("title") or "", kind)})
             continue
         skips.append((ref, reason))
@@ -439,6 +448,7 @@ def _free_slots(args: argparse.Namespace, columns: Dict[str, Any], reply: Dict[s
 
 def _intake(args: argparse.Namespace, plan_path: Path, ledger_path: Path,
             fetch: Callable[[], Tuple[List[Dict[str, Any]], List[Tuple[str, str]]]],
+            settings: Dict[str, Any],
             ) -> Tuple[Dict[str, Any], Dict[str, Any], List[Dict[str, str]]]:
     """Queue the eligible audit issues; returns `(plan, ledger, adds)` as they now stand."""
     no_ship = no_ship_repos({})
@@ -447,7 +457,7 @@ def _intake(args: argparse.Namespace, plan_path: Path, ledger_path: Path,
         print(f"DRAIN_SKIPPED={repo} reason=fetch-error ({reason.splitlines()[0] if reason else '?'})")
     doc = chief_plan.load(plan_path)
     ledger = load_ledger(ledger_path)
-    adds, skips = select_intake(issues, doc, set(ledger), no_ship)
+    adds, skips = select_intake(issues, doc, set(ledger), no_ship, settings)
     for ref, reason in skips:
         print(f"DRAIN_SKIPPED={ref} reason={reason}")
     verb = "DRAIN_WOULD_ADD" if args.dry_run else "DRAIN_ADDED"
@@ -474,10 +484,11 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
         print(off)
         return 0
 
+    settings = reply["settings"]
     plan_path = Path(args.plan_file) if args.plan_file else chief_plan.plan_file()
     ledger_path = ledger_file()
     try:
-        doc, ledger, adds = _intake(args, plan_path, ledger_path, fetch or fetch_open_issues)
+        doc, ledger, adds = _intake(args, plan_path, ledger_path, fetch or fetch_open_issues, settings)
     except (ValueError, OSError, RuntimeError) as exc:
         print(f"DRAIN=unknown reason=intake-failed ({exc})")
         return 1
@@ -501,6 +512,13 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
             print(f"DRAIN_SKIPPED={ref} reason={reason}")
             note_skip(reason, row, doc, busy, reasons, blockers)
             continue
+        tier = CLAUDE_TIER_NAMES.get(row.get("model") or "")
+        if tier and row["model"] not in (settings.get("copilot_models") or []):
+            row = {**row, "model": lane_model(tier, settings)}
+            if not args.dry_run:
+                # The plan first, so the row and the dispatch name the same model.
+                doc = chief_plan.update(
+                    plan_path, lambda d, ref=ref, m=row["model"]: chief_plan.set_item(d, ref, model=m))
         model = row.get("model") or "default"
         if args.dry_run:
             busy.add(row["repo"].lower())

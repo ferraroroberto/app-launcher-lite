@@ -16,7 +16,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from chief_plan import (
     LANE_STATUSES,
-    MODELS,
     QUEUE_STATUSES,
     NothingWaiting,
     QueueStatus,
@@ -204,7 +203,7 @@ def add_cli(parser: argparse.ArgumentParser) -> None:
     lane.add_argument("--item", default=None,
                       help="#N the lane is on, or skill:<name> for a skill run with no issue")
     lane.add_argument("--session", default=None)
-    lane.add_argument("--model", default=None, help=f"{'|'.join(MODELS)}; omitted keeps it, \"\" clears it")
+    lane.add_argument("--model", default=None, help="a Copilot model id or default; omitted keeps it, \"\" clears it")
 
     drop = acts.add_parser("drop-lane", help="remove a repo's lane")
     drop.add_argument("repo")
@@ -215,7 +214,7 @@ def add_cli(parser: argparse.ArgumentParser) -> None:
     add.add_argument("--status", choices=QUEUE_STATUSES, default=QueueStatus.QUEUED.value)
     add.add_argument("--note", default=None)
     add.add_argument("--at", type=int, default=None, help="1-based position (default: end)")
-    add.add_argument("--model", default=None, help="|".join(MODELS))
+    add.add_argument("--model", default=None, help="a Copilot model id or default")
     add.add_argument("--kind", default=None, help=_KIND_HELP)
     add.add_argument("--brief", default=None, help=_BRIEF_HELP)
     add.add_argument("--after", default=None, help=_AFTER_HELP)
@@ -228,7 +227,7 @@ def add_cli(parser: argparse.ArgumentParser) -> None:
     set_p.add_argument("--status", choices=QUEUE_STATUSES, default=None)
     set_p.add_argument("--note", default=None, help='"" clears it')
     set_p.add_argument("--title", default=None)
-    set_p.add_argument("--model", default=None, help=f"{'|'.join(MODELS)}; \"\" clears it")
+    set_p.add_argument("--model", default=None, help="a Copilot model id or default; \"\" clears it")
     set_p.add_argument("--kind", default=None, help=_KIND_HELP)
     set_p.add_argument("--brief", default=None, help=_BRIEF_HELP)
     set_p.add_argument("--after", default=None, help=_AFTER_HELP)

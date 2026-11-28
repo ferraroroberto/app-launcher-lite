@@ -58,8 +58,6 @@ QUEUE_STATUSES = tuple(status.value for status in QueueStatus)
 # Why a row is `parked`. Only `owner` rows are the owner's to act on, and they
 # ride the `needs-owner` label into the Board's "Waiting for start".
 PARKED_KINDS = ("owner", "umbrella", "blocked-by")
-# The model a lane or build item runs on, picked per task by docs/model-tiers.md.
-MODELS = ("opus", "sonnet")
 
 # "One short line" -- long enough for a real title, short enough for a phone chip row.
 MAX_TEXT = 200
@@ -81,6 +79,10 @@ _LOCAL_REF = re.compile(r"#[1-9][0-9]*")
 # (`skill:upstream-sync`), so the Board can show a skill run honestly.
 _LANE_ITEM = re.compile(r"#[1-9][0-9]*|skill:[a-z][a-z0-9-]{0,39}")
 _REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# The model a lane or build item runs on: a Copilot model id, or `default` for Copilot's own pick.
+# Which ids are offered is the install's `copilot_models`, checked by the dispatch route.
+_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,79}")
+_MODEL_HELP = "a model id (letters, digits, . _ : -) or default"
 _QUALIFIED_REF = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)(#[1-9][0-9]*)")
 _NO_LANE = re.compile(r"no-lane:([A-Za-z0-9][A-Za-z0-9._-]*)")
 _ISO_Z = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
@@ -134,9 +136,13 @@ def _check_repo(errors: List[str], where: str, value: Any) -> None:
         errors.append(f"{where}: must be a repo name")
 
 
+def _is_model(value: Any) -> bool:
+    return isinstance(value, str) and bool(_MODEL.fullmatch(value))
+
+
 def _check_model(errors: List[str], where: str, row: Dict[str, Any]) -> None:
-    if "model" in row and row["model"] not in MODELS:
-        errors.append(f"{where}.model: must be one of {', '.join(MODELS)}")
+    if "model" in row and not _is_model(row["model"]):
+        errors.append(f"{where}.model: must be {_MODEL_HELP}")
 
 
 def validate(doc: Any) -> List[str]:
@@ -384,15 +390,15 @@ def _index(doc: Dict[str, Any], ref: str) -> int:
 
 
 def _set_model(row: Dict[str, Any], model: Optional[str]) -> None:
-    """`None` leaves the row's model alone, `""` clears it, anything else must be in MODELS."""
+    """`None` leaves the row's model alone, `""` clears it, anything else must be a model id."""
     if model is None:
         return
     if not model:
         row.pop("model", None)
-    elif model in MODELS:
+    elif _is_model(model):
         row["model"] = model
     else:
-        raise ValueError(f"--model must be one of {', '.join(MODELS)} (\"\" clears it), got {model!r}")
+        raise ValueError(f"--model must be {_MODEL_HELP} (\"\" clears it), got {model!r}")
 
 
 def set_lane(doc: Dict[str, Any], repo: str, status: str,

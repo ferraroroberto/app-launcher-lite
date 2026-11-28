@@ -256,6 +256,10 @@ class WebappConfig:
     # Settings > Chief turns it off; readers take auto_drain from the
     # chief settings payload.
     chief_auto_drain: bool = True
+    # The model an auto-drained audit lane runs on: tier ("easy" | "hard") to one
+    # of copilot_models. A tier left out, or naming an id not offered, runs with
+    # "default" (Copilot's own pick).
+    chief_lane_models: dict = field(default_factory=dict)
     # One chief-mailbox event per failed Job run; on by default, written only
     # while a chief is live.
     chief_job_failures: bool = True
@@ -518,6 +522,14 @@ def _load_team_mirrors(raw: dict) -> list:
     return [dict(entry) for entry in (raw.get("team_mirrors") or []) if isinstance(entry, dict)]
 
 
+def _load_chief_lane_models(raw: dict) -> Dict[str, str]:
+    """``chief_lane_models`` — tier to model id; anything that is not an object maps nothing."""
+    value = raw.get("chief_lane_models")
+    if not isinstance(value, dict):
+        return {}
+    return {str(tier): model.strip() for tier, model in value.items() if isinstance(model, str)}
+
+
 def _load_request_budgets(raw: dict) -> Dict[str, List[float]]:
     """``request_budgets`` — only the usable classes; a dropped one is logged, never fatal."""
     kept, dropped = request_timing.clean_overrides(raw.get("request_budgets"))
@@ -537,6 +549,7 @@ _CUSTOM_LOADERS: Dict[str, Callable[[dict], Any]] = {
     "team_mirrors": _load_team_mirrors,
     "launch_presets": load_launch_presets,
     "request_budgets": _load_request_budgets,
+    "chief_lane_models": _load_chief_lane_models,
 }
 
 

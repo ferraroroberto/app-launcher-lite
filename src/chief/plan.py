@@ -18,7 +18,7 @@ question. A ``ref`` shaped ``repo#N`` (or ``#N`` beside a ``repo``) gains a
 ``ref_url`` on the configured GitLab group; any other ref stays plain text.
 Queue rows gain a ``ref_url`` the same way, and lanes from their ``item``: the card's rows open that issue on a tap.
 
-Lane and queue rows may carry an optional ``model`` (``opus`` | ``sonnet``). It passes through unvalidated for the card's quiet text; anything but
+Lane and queue rows may carry an optional ``model`` (a Copilot model id or ``default``). It passes through unvalidated for the card's quiet text; anything but
 a string reads as blank.
 """
 
