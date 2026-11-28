@@ -72,6 +72,20 @@ def test_publish_through_the_api_mirrors_the_files(mirror_env):
     assert rows["shared-app"]["status"]["state"] == "up_to_date"
 
 
+def test_the_saved_term_list_path_reaches_the_preview(mirror_env):
+    client, app, world = mirror_env
+    _link(client, world)
+    gone = str(world["tmp"] / "gone.toml")
+
+    assert client.post("/api/config", json={"mirror_term_list_path": f' "{gone}" '}).status_code == 200
+    assert client.get("/api/config").json()["mirror_term_list_path"] == gone
+    out = client.post("/api/team-mirror/shared-app/preview").json()
+
+    assert out["scan"]["state"] == "unknown" and not out["can_publish"]
+    assert gone in out["scan"]["unknown"]["term-list"]
+    assert client.get("/api/team-mirror/shared-app/preview-step").json() == {"step": ""}
+
+
 def test_test_access_reports_a_wrong_url(mirror_env):
     client, _, world = mirror_env
     ok = client.post("/api/team-mirror/test-access", json={"team_url": str(world["team"])}).json()
@@ -90,6 +104,6 @@ def test_an_unlinked_or_unknown_app_is_404_and_a_bad_mode_400(mirror_env):
 
 def test_every_route_but_the_list_is_passkey_gated():
     assert terminal_guard_level("/api/team-mirror") is None
-    for path in ("/api/team-mirror/links/app", "/api/team-mirror/test-access",
-                 "/api/team-mirror/app/preview", "/api/team-mirror/app/publish"):
+    for path in ("/api/team-mirror/links/app", "/api/team-mirror/test-access", "/api/team-mirror/app/preview",
+                 "/api/team-mirror/app/preview-step", "/api/team-mirror/app/publish"):
         assert terminal_guard_level(path) == "passkey"

@@ -476,15 +476,17 @@ flowchart LR
 - **Holds:**
   - how many files change, each marked added, changed or deleted
   - the privacy scan result, with file, line and rule for each finding
+  - with no usable term list, one line naming the cause and the fix, and a How to write the list link
   - the team repo's own commits, when it has some, and a switch to replace them
   - the PR text drafted from the commit subjects, editable
   - a Merge after opening the PR switch, on by default
   - the publish button, Publish and merge or Open PR only
+  - under a disabled publish button, a line saying every reason it is off
 - **Does:**
   - the publish button makes one commit on the team repo whose files equal the app's main minus its leave-out paths
   - where the host refuses the merge, the result says PR opened and links to it
 - **States:**
-  - loading - Comparing with the team repo
+  - loading - Comparing with the team repo, then the step the preview is in
   - up to date - The team repo already matches this app, nothing to publish
   - blocked - the scan found personal data or could not run; publishing stays off
   - team changed - publishing stays off until the replace switch is on
@@ -1722,7 +1724,7 @@ flowchart LR
   - Folders in This PC
   - an empty state's Open Settings
 - **Holds:**
-  - Projects folder, Hidden projects, Apps folder, Team OS folder and Copilot folder
+  - Projects folder, Hidden projects, Apps folder, Team OS folder, Copilot folder and Privacy term list
   - Chat file folders with an Add action and one row per folder
   - Done
 - **Leads to:** [Chat folder menu](#settingsoutbox-menu-chat-folder-menu) (a folder's kebab)

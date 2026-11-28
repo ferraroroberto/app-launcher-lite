@@ -4,7 +4,8 @@ All three start the same way (:func:`_prepare`): fetch both mains into the
 scratch repo and build the snapshot tree. Up to date means that tree equals the
 team main's tree, worked out fresh every time, so neither repo needs any
 bookkeeping. Publish re-runs every check itself and trusts nothing a preview
-returned to the browser.
+returned to the browser. A preview and a publish log each phase with its
+duration, and :func:`preview_step` names the one a preview is in.
 """
 
 from __future__ import annotations
@@ -12,10 +13,12 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from src.clients import llm as llm_client
 from src.team_mirror import forge, scan, snapshot, state
@@ -42,7 +45,9 @@ _PR_TEXT_PROMPT = (
 # same project take turns on it.
 _LOCKS: Dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
-_STATUS_CACHE: Dict[str, Tuple[float, MirrorLink, Dict[str, Any]]] = {}
+_STATUS_CACHE: Dict[str, Tuple[float, Tuple[Any, ...], Dict[str, Any]]] = {}
+# Project -> what its running preview is doing, in the sheet's words.
+_STEPS: Dict[str, str] = {}
 
 
 class PublishBusy(RuntimeError):
@@ -60,6 +65,7 @@ class Context:
     hub_url: str = ""
     scratch_root: Optional[Path] = None
     state_path: Optional[Path] = None
+    term_list: str = ""  # the term list's path from Settings; empty is the default lookup
 
 
 @dataclass
@@ -76,11 +82,40 @@ class _Prepared:
         return self.tree == self.team_tree
 
 
-def _prepare(ctx: Context) -> _Prepared:
+def preview_step(project: str) -> str:
+    """What a running preview of ``project`` is doing; empty when none is."""
+    return _STEPS.get(project, "")
+
+
+def _step(ctx: Context, run: str, step: str) -> None:
+    if run == "preview":
+        _STEPS[ctx.project] = step
+
+
+@contextmanager
+def _phase(ctx: Context, run: str, phase: str, step: str = "") -> Iterator[None]:
+    """Time one phase of ``run`` (``preview`` or ``publish``) into the log; a status check (no ``run``) logs nothing."""
+    if step:
+        _step(ctx, run, step)
+    started = time.monotonic()
+    outcome = "failed after"
+    try:
+        yield
+        outcome = "took"
+    finally:
+        if run:
+            logger.info("ℹ️ team mirror: %s %s: %s %s %.2fs", run, ctx.project, phase, outcome,
+                        time.monotonic() - started)
+
+
+def _prepare(ctx: Context, run: str = "") -> _Prepared:
     repo = snapshot.scratch_repo(ctx.project, ctx.scratch_root)
-    personal_sha = snapshot.fetch_personal(repo, ctx.project_dir)
-    team_sha = snapshot.fetch_team(repo, ctx.link.team_url, ctx.link.branch)
-    tree = snapshot.build_tree(repo, personal_sha, ctx.link.leave_out)
+    with _phase(ctx, run, "fetching the app's main", "Reading the app's main"):
+        personal_sha = snapshot.fetch_personal(repo, ctx.project_dir)
+    with _phase(ctx, run, "fetching the team main", "Fetching the team repo"):
+        team_sha = snapshot.fetch_team(repo, ctx.link.team_url, ctx.link.branch)
+    with _phase(ctx, run, "building the tree", "Building the snapshot"):
+        tree = snapshot.build_tree(repo, personal_sha, ctx.link.leave_out)
     last = state.last_publish(ctx.project, ctx.state_path)
     return _Prepared(repo, personal_sha, team_sha, tree, snapshot.tree_of(repo, team_sha), last)
 
@@ -98,8 +133,44 @@ def _behind(prep: _Prepared) -> Optional[int]:
     return snapshot.count_between(prep.repo, since, prep.personal_sha) if since else None
 
 
-def _scan(ctx: Context, prep: _Prepared, texts: List[Tuple[str, str]]) -> scan.ScanResult:
-    return scan.scan(prep.repo, snapshot.tracked_files(prep.repo), ctx.project_dir, ctx.extra_terms, texts)
+def _scan(ctx: Context, prep: _Prepared, run: str = "",
+          texts: Optional[Callable[[], Sequence[Tuple[str, str]]]] = None) -> scan.ScanResult:
+    files = snapshot.tree_files(prep.repo, prep.tree)
+    _step(ctx, run, f"Privacy scan of {len(files)} files")
+    result = scan.scan(snapshot.read_files(prep.repo, files), ctx.project_dir, ctx.extra_terms, texts,
+                       ctx.term_list)
+    if run:
+        logger.info("ℹ️ team mirror: %s %s: privacy scan of %d files took %.2fs (%s)", run, ctx.project,
+                    len(files), result.seconds, result.state)
+    return result
+
+
+def _draft_and_scan(ctx: Context, prep: _Prepared, run: str, title: str,
+                    given: str = "") -> Tuple[str, str, scan.ScanResult]:
+    """The PR text, its source, and the scan of the files, the title and that text.
+
+    With no ``given`` text the hub drafts it while the files are scanned, so a
+    slow hub costs only the time it takes beyond the scan.
+    """
+    subjects = [] if given else snapshot.subjects_between(prep.repo, _since_last(prep), prep.personal_sha)
+
+    def draft() -> Tuple[str, str]:
+        if given:
+            return given, "edited"
+        with _phase(ctx, run, "drafting the PR text"):
+            return draft_pr_text(ctx, subjects)
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="team-mirror-pr-text") as pool:
+        drafted = pool.submit(draft)
+
+        def texts() -> Sequence[Tuple[str, str]]:
+            if not drafted.done():
+                _step(ctx, run, "Waiting for the PR text")
+            return [("PR title", title), ("PR text", drafted.result()[0])]
+
+        result = _scan(ctx, prep, run, texts)
+        body, source = drafted.result()
+    return body, source, result
 
 
 def _team_changes(prep: _Prepared) -> List[Dict[str, str]]:
@@ -134,7 +205,7 @@ def status(ctx: Context) -> Dict[str, Any]:
             prep = _prepare(ctx)
             if prep.up_to_date:
                 return {**row, "state": "up_to_date", "behind": 0}
-            result = _scan(ctx, prep, [])
+            result = _scan(ctx, prep)
             behind = _behind(prep)
             team = _team_changes(prep)
     except snapshot.SnapshotError as exc:
@@ -147,10 +218,12 @@ def status(ctx: Context) -> Dict[str, Any]:
 def cached_status(ctx: Context, *, refresh: bool = False) -> Dict[str, Any]:
     """:func:`status`, reused for :data:`STATUS_TTL_SECONDS` while the link is unchanged."""
     hit = _STATUS_CACHE.get(ctx.project)
-    if hit and not refresh and hit[1] == ctx.link and time.monotonic() - hit[0] < STATUS_TTL_SECONDS:
+    # What the row was worked out from: a changed link or scan setting makes it stale at once.
+    key = (ctx.link, ctx.extra_terms, ctx.term_list)
+    if hit and not refresh and hit[1] == key and time.monotonic() - hit[0] < STATUS_TTL_SECONDS:
         return hit[2]
     row = status(ctx)
-    _STATUS_CACHE[ctx.project] = (time.monotonic(), ctx.link, row)
+    _STATUS_CACHE[ctx.project] = (time.monotonic(), key, row)
     return row
 
 
@@ -160,23 +233,31 @@ def forget_status(project: str) -> None:
 
 def preview(ctx: Context, *, now: Optional[datetime] = None) -> Dict[str, Any]:
     """Everything the Preview sheet shows; nothing is written to either repo."""
-    with _lock(ctx.project):
+    lock = _lock(ctx.project)
+    started = time.monotonic()
+    if not lock.acquire(blocking=False):
+        _STEPS[ctx.project] = "Waiting for another check of this app"
+        lock.acquire()
+    try:
         return _preview(ctx, now or datetime.now(timezone.utc))
+    finally:
+        _STEPS.pop(ctx.project, None)
+        lock.release()
+        logger.info("ℹ️ team mirror: preview %s: ended after %.2fs", ctx.project, time.monotonic() - started)
 
 
 def _preview(ctx: Context, moment: datetime) -> Dict[str, Any]:
-    prep = _prepare(ctx)
+    prep = _prepare(ctx, "preview")
     identity = work_identity(prep.repo)
     base = {"project": ctx.project, "host": forge.remote_of(ctx.link.team_url).kind,
             "identity": identity.__dict__ if identity else None}
     if prep.up_to_date:
         return {**base, "up_to_date": True, "changes": [], "can_publish": False}
-    subjects = snapshot.subjects_between(prep.repo, _since_last(prep), prep.personal_sha)
-    body, source = draft_pr_text(ctx, subjects)
     title = _title(moment)
-    result = _scan(ctx, prep, [("PR title", title), ("PR text", body)])
-    team = _team_changes(prep)
-    changes = snapshot.changes(prep.repo, prep.team_sha, prep.tree)
+    body, source, result = _draft_and_scan(ctx, prep, "preview", title)
+    with _phase(ctx, "preview", "listing the changes", "Comparing the files"):
+        team = _team_changes(prep)
+        changes = snapshot.changes(prep.repo, prep.team_sha, prep.tree)
     return {
         **base,
         "up_to_date": False,
@@ -224,16 +305,14 @@ def publish(
 
 
 def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], now: datetime) -> Dict[str, Any]:
-    prep = _prepare(ctx)
+    prep = _prepare(ctx, "publish")
     if prep.up_to_date:
         return {"result": "up_to_date"}
     identity = work_identity(prep.repo)
     if identity is None:
         return {"result": "no_identity", "error": "set git's global user.name and user.email on this computer"}
     title = _title(now)
-    body = pr_body.strip() if pr_body and pr_body.strip() else draft_pr_text(
-        ctx, snapshot.subjects_between(prep.repo, _since_last(prep), prep.personal_sha))[0]
-    result = _scan(ctx, prep, [("PR title", title), ("PR text", body)])
+    body, _source, result = _draft_and_scan(ctx, prep, "publish", title, (pr_body or "").strip())
     if result.state != scan.CLEAR:
         logger.warning("⚠️ team mirror: publish of %s stopped by the privacy scan (%s, %d findings)",
                        ctx.project, result.state, len(result.findings))

@@ -303,6 +303,7 @@ const TEXT_FIELDS = [
   ['teamOsDir', 'team_os_dir', 'Team OS folder', function () { return fetchSkills(); }],
   ['fleetConfigDir', 'fleet_config_dir', 'Copilot folder', null],
   ['skillsDir', 'skills_dir', 'Skills folder', null],
+  ['mirrorTermList', 'mirror_term_list_path', 'Privacy term list path', null],
   ['gitlabGroup', 'gitlab_group', 'GitLab group', null],
   ['gitlabHost', 'gitlab_host', 'GitLab host', null],
 ];

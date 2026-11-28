@@ -149,6 +149,39 @@ def run_git_proc(
         return None
 
 
+def run_git_bytes(
+    repo: Union[str, Path],
+    args: Sequence[str],
+    *,
+    stdin: bytes,
+    timeout: float = _DEFAULT_TIMEOUT_SECONDS,
+    log: Callable[..., None] = logger.debug,
+) -> Optional[bytes]:
+    """Feed ``stdin`` to ``git -C <repo> <args>`` and return its raw stdout.
+
+    For output that must stay byte for byte (``cat-file --batch``). ``None``
+    on a non-zero exit, a timeout or a git that could not be run.
+    """
+    cmd = ["git", "-C", str(repo), *args]
+    try:
+        proc = subprocess.run(
+            cmd,
+            input=stdin,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+            creationflags=NO_WINDOW,
+            env=git_env(),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        log("⚠️ run_git: %s raised %s: %s", " ".join(cmd), type(exc).__name__, exc)
+        return None
+    if proc.returncode != 0:
+        log("⚠️ run_git: %s exit=%s", " ".join(cmd), proc.returncode)
+        return None
+    return proc.stdout
+
+
 def resolve_default_ref(
     repo: Union[str, Path],
     *,

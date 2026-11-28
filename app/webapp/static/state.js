@@ -184,6 +184,7 @@ export const els = {
   teamOsDir: document.getElementById('teamOsDir'),
   gitlabGroup: document.getElementById('gitlabGroup'),
   gitlabHost: document.getElementById('gitlabHost'),
+  mirrorTermList: document.getElementById('mirrorTermList'),
   speechEnabledToggle: document.getElementById('speechEnabledToggle'),
   speechBaseUrl: document.getElementById('speechBaseUrl'),
   speechModel: document.getElementById('speechModel'),

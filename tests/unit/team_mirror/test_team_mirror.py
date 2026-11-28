@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
+import logging
+import threading
 from pathlib import Path
 from typing import List
 
@@ -87,10 +90,92 @@ def test_a_privacy_match_blocks_and_names_file_and_line(world):
     assert publish.status(ctx)["state"] == "blocked"
 
 
-def test_an_unread_term_list_blocks_as_unknown(world, monkeypatch):
-    monkeypatch.setenv("PERSONAL_DATA_TERMS", str(world["tmp"] / "missing.toml"))
-    out = publish.publish(world["ctx"], confirm_team_changes=True)
-    assert out["result"] == "blocked" and out["scan"]["state"] == "unknown"
+@pytest.mark.parametrize("content", [None, "apps = [unclosed"])
+def test_no_usable_term_list_is_one_blocking_line_with_its_fix(world, monkeypatch, content):
+    home = world["tmp"] / "home"
+    default = home / ".config" / "personal-data" / "terms.toml"
+    if content is not None:
+        default.parent.mkdir(parents=True)
+        default.write_text(content, encoding="utf-8")
+    monkeypatch.delenv("PERSONAL_DATA_TERMS")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+    out = publish.preview(world["ctx"])
+
+    assert out["scan"]["state"] == "unknown" and not out["can_publish"]
+    assert list(out["scan"]["unknown"]) == ["term-list"]
+    line = out["scan"]["unknown"]["term-list"]
+    assert "~/.config/personal-data/terms.toml" in line and "nothing is published" in line
+    assert ("Create it" if content is None else "Fix that file") in line
+    assert publish.publish(world["ctx"], confirm_team_changes=True)["result"] == "blocked"
+
+
+def test_the_settings_path_is_the_list_the_scan_reads(world):
+    mine = world["tmp"] / "my-terms.toml"
+    mine.write_text('names = ["Vexmoor"]\nhandles = ["nobody-here"]\nemails = []\ndomains = []\napps = []\n',
+                    encoding="utf-8")
+    write(world["personal"], "docs/guide.md", b"ask Vexmoor\n")
+    commit_all(world["personal"], "docs: guide")
+
+    out = publish.preview(dataclasses.replace(world["ctx"], term_list=str(mine)))
+    assert out["scan"]["findings"] == [{"path": "docs/guide.md", "line": 1, "rule": "term-name"}]
+
+    # The default list (here the env var's) still applies with the setting empty.
+    assert publish.preview(world["ctx"])["scan"]["state"] == "clear"
+
+    gone = str(world["tmp"] / "gone.toml")
+    out = publish.preview(dataclasses.replace(world["ctx"], term_list=gone))
+    assert out["scan"]["state"] == "unknown" and not out["can_publish"]
+    assert gone in out["scan"]["unknown"]["term-list"]
+
+
+def test_a_preview_logs_each_phase_and_scans_while_the_text_is_drafted(world, monkeypatch, caplog):
+    scanning = threading.Event()
+    steps: List[str] = []
+    real_read = snapshot.read_files
+
+    def read(repo, files):
+        steps.append(publish.preview_step("shared-app"))
+        scanning.set()
+        return real_read(repo, files)
+
+    def draft(ctx, subjects):
+        # Only true when the scan runs without waiting for this call to return.
+        assert scanning.wait(timeout=30)
+        return "Drafted.", "hub"
+
+    monkeypatch.setattr(snapshot, "read_files", read)
+    monkeypatch.setattr(publish, "draft_pr_text", draft)
+    # A one-byte batch: every file is its own cat-file read, and none may be lost.
+    monkeypatch.setattr(snapshot, "BLOB_BATCH_BYTES", 1)
+
+    with caplog.at_level(logging.INFO, logger="src.team_mirror.publish"):
+        out = publish.preview(world["ctx"])
+
+    assert out["pr_body"] == "Drafted." and out["scan"]["state"] == "clear"
+    assert out["scan"]["scanned"] == len(expected_files(world["personal"])) - 1 + 2  # not the binary; title, text
+    assert steps == [f"Privacy scan of {len(expected_files(world['personal']))} files"]
+    assert publish.preview_step("shared-app") == ""
+    log = caplog.text
+    for phase in ("fetching the app's main", "fetching the team main", "building the tree", "drafting the PR text",
+                  "privacy scan of 4 files", "listing the changes", "ended after"):
+        assert phase in log
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="src.team_mirror.publish"):
+        publish.status(world["ctx"])
+    assert caplog.text == ""
+
+
+def test_a_submodule_entry_is_unknown_never_clear(world):
+    head = g(world["personal"], "rev-parse", "HEAD")
+    g(world["personal"], "update-index", "--add", "--cacheinfo", f"160000,{head},vendor/lib")
+    g(world["personal"], "commit", "-q", "-m", "chore: add a submodule")
+
+    out = publish.preview(world["ctx"])
+
+    assert out["scan"]["state"] == "unknown" and "vendor/lib" in out["scan"]["unknown"]
 
 
 def test_a_team_side_commit_needs_a_second_confirmation(world):

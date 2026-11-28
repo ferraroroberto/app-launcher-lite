@@ -475,6 +475,11 @@
             <input id="fleetConfigDir" type="text" class="input-native" aria-describedby="fleetConfigDirHelp">
           </label>
           <p id="fleetConfigDirHelp" class="field-help">The folder with the Copilot hooks, chief helpers and chief skill. Empty uses this repo's <code>copilot/</code>. The chief runs in it, and the Board and owner checks read from it.</p>
+          <label class="stacked">
+            <span>Privacy term list</span>
+            <input id="mirrorTermList" type="text" class="input-native" placeholder="~/.config/personal-data/terms.toml" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="mirrorTermListHelp">
+          </label>
+          <p id="mirrorTermListHelp" class="field-help">The file on this PC the Team mirrors privacy scan reads. Empty uses the default. Only the path is saved; with no readable list there, nothing is published.</p>
           <div class="stacked">
             <span id="outboxRootsLabel">Chat file folders</span>
             <ul id="outboxRootsList" class="card-list outbox-roots" aria-labelledby="outboxRootsLabel"></ul>

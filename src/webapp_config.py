@@ -303,6 +303,9 @@ class WebappConfig:
     # Extra words the Team Mirror privacy scan blocks on, on top of the
     # personal-data ratchet's machine-local term list. Never committed.
     mirror_scan_terms: list = field(default_factory=list)
+    # Where that list is (Settings > Folders); only the path is stored. Empty
+    # leaves the ratchet's own lookup (`src.team_mirror.scan`).
+    mirror_term_list_path: str = ""
     # When true, launching a session from the phone also opens an
     # interactive terminal window for it on the PC (over loopback, so it
     # bypasses the Tailscale + passkey gate). Input works from both sides.
