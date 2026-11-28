@@ -278,17 +278,23 @@ def test_the_claimed_state_row_names_the_copilot_session(copilot_env, tmp_path):
     assert _link([{**_copilot_row(), "state_sid": _SESSION_ID}]) == [_COPILOT_PREFIX + _TASK_ID]
 
 
-def test_override_wins_and_a_public_or_unknown_sign_in_derives_nothing(
-    copilot_env, tmp_path
-):
+def test_a_github_com_sign_in_gets_the_web_link_too(copilot_env, tmp_path):
+    """#736: a github.com account has the same task page, so a shared session
+    there must not fall back to the launcher link."""
+    _copilot_folder(tmp_path)
+    copilot_env["host"] = "github.com"
+
+    assert _link([_copilot_row()]) == [f"https://github.com/copilot/tasks/{_TASK_ID}"]
+
+
+def test_override_wins_and_an_unknown_sign_in_derives_nothing(copilot_env, tmp_path):
     _copilot_folder(tmp_path)
     override = "https://other.example.com/copilot/tasks"
 
     assert _link([_copilot_row()], override) == [f"{override}/{_TASK_ID}"]
     assert _link([_copilot_row()], "not a url") == [_COPILOT_PREFIX + _TASK_ID]
-    for host in ("github.com", None):
-        copilot_env["host"] = host
-        assert _link([_copilot_row()]) == [""]
+    copilot_env["host"] = None
+    assert _link([_copilot_row()]) == [""]
 
 
 @pytest.mark.parametrize("body, host", [

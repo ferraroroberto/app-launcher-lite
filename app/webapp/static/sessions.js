@@ -292,6 +292,8 @@ function sessionRow(s) {
   //   · Rename — a launcher-native override that always wins
   //     in sessionTitle()'s precedence, for both kinds. Submitting a blank
   //     title clears it, reverting to the automatic precedence.
+  //   · Copy link — the overlay menu's own action (copySessionLink), for
+  //     both kinds.
   //   · Stop-and-kill, both kinds: the session-host quits
   //     gracefully then force-falls-back; the window always closes. Keeps
   //     the `action-stop-close` hook (data-item; danger text, a danger
@@ -382,6 +384,46 @@ function sessionOpenButton(s, isChief, remote) {
   return open;
 }
 
+// The shareable launcher link that drops straight into this session
+// (main.js boot reads ?session=<sid>; unlike ?terminal= it never claims
+// PC-mirror ownership).
+function sessionShareUrl(sid) {
+  return window.location.origin + window.location.pathname +
+    '?session=' + encodeURIComponent(sid);
+}
+
+// What Copy link writes, and how to describe it. The server resolves the
+// provider's own session URL per agent as `web_url` (Claude's captured
+// remote-control link, Copilot's web view of its task): it keeps working
+// without this launcher, so it is copied when there is one. The launcher's
+// ?session= link is the fallback, and the toast says which one went to the
+// clipboard, so a downgrade is never silent. The bare {session_id, name} a
+// ?session= deep link opens with carries no web_url and lands on the fallback.
+const PROVIDER_NAMES = { claude: 'Claude', copilot: 'Copilot' };
+
+function sessionCopyLink(s) {
+  const web = String(s.web_url || '');
+  if (web) {
+    const name = PROVIDER_NAMES[s.agent] || 'Provider';
+    return { url: web, message: name + ' web link copied' };
+  }
+  return {
+    url: sessionShareUrl(s.session_id),
+    message: 'Launcher link copied: works only while the launcher runs, on the tailnet',
+  };
+}
+
+// The one Copy link action, for the list row's menu and the overlay's.
+// iOS only allows a clipboard write inside the tap gesture: call it
+// synchronously from the click handler.
+export function copySessionLink(s) {
+  const link = sessionCopyLink(s);
+  writeClipboard(link.url).then(
+    function () { toast(link.message, 'good', { icon: 'link' }); },
+    function (exc) { apiFailToast('Copy link failed', exc); }
+  );
+}
+
 // The row menu's items, in order, Stop last.
 function sessionMenuItems(s, kebab, isChief, remote) {
   const items = [
@@ -418,6 +460,11 @@ function sessionMenuItems(s, kebab, isChief, remote) {
     {
       glyph: 'pencil', label: 'Rename', ariaLabel: 'Rename session',
       onTap: function () { openSessionRename(s); },
+    },
+    {
+      dataset: { item: 'session-copy-link-btn', track: 'sessions.copy-link' },
+      glyph: 'link', label: 'Copy link', ariaLabel: 'Copy session link',
+      onTap: function () { copySessionLink(s); },
     },
   ];
   // The chief's own controls sit before Stop, which stays last.
