@@ -1093,6 +1093,10 @@ path  = ".ratchets/runtime-write.json"
 label = "repo-meta"
 [[e2e.rule]]
 tier  = "none"
+path  = ".ratchets/personal-data.json"
+label = "repo-meta"
+[[e2e.rule]]
+tier  = "none"
 path  = ".gitignore"
 label = "repo-meta"
 [[e2e.rule]]
