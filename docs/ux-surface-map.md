@@ -491,6 +491,7 @@ flowchart LR
 - **Does:**
   - the publish button makes one commit on the team repo whose files equal the app's main minus its leave-out paths
   - where the host refuses the merge, the result says PR opened and links to it
+  - where GitLab only schedules the merge, or the request's state cannot be read, the result says so with a link and nothing is recorded as published
   - with Publish anyway on, publishes over the reviewed findings; findings that changed since are shown afresh with the switch off
 - **States:**
   - loading - Comparing with the team repo, then the step the preview is in
