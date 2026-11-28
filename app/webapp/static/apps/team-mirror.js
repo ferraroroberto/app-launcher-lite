@@ -507,6 +507,10 @@ async function openPreview(row) {
 function outcome(r) {
   if (r.result === 'merged') return { text: 'Published and merged.', done: true };
   if (r.result === 'pr_opened') return { text: 'PR opened, not merged: ' + (r.note || 'the host did not merge it') + '.', done: true, url: r.url };
+  if (r.result === 'merge_queued') return { text: 'MR opened, set to merge when its pipeline passes.', done: true, url: r.url };
+  if (r.result === 'merge_unconfirmed') {
+    return { text: 'MR opened, merge not confirmed: ' + r.note + '.', done: true, warn: true, url: r.url };
+  }
   if (r.result === 'branch_pushed') return { text: 'Pushed to the branch ' + r.branch + '.', done: true };
   if (r.result === 'up_to_date') return { text: 'Already up to date.', done: true };
   if (r.result === 'blocked') {
@@ -550,7 +554,7 @@ async function publishNow() {
   try {
     const r = await terminalJsonApi(projectPath(row.project, '/publish'), { method: 'POST', body: body });
     const o = outcome(r);
-    toast(row.project + ': ' + o.text, o.done ? 'ok' : 'warn');
+    toast(row.project + ': ' + o.text, o.done && !o.warn ? 'ok' : 'warn');
     if (o.done) load();
     if (pub.opened !== opened) return;
     showResult(o);
@@ -585,18 +589,23 @@ async function publishAll() {
   render();
   let merged = 0;
   const stopped = [];
+  // A request still open on the team repo is not published until it merges.
+  const open = [];
   for (const row of ready) {
     try {
       const r = await terminalJsonApi(projectPath(row.project, '/publish'), { method: 'POST', body: { mode: 'merge' } });
-      if (outcome(r).done) merged += 1;
+      if (r.result === 'merged' || r.result === 'up_to_date') merged += 1;
+      else if (outcome(r).done) open.push(row.project);
       else stopped.push(row.project);
     } catch (exc) {
       stopped.push(row.project);
     }
   }
   view.busy = false;
-  toast('Published ' + merged + ' of ' + ready.length + (stopped.length ? ' · open ' + stopped.join(', ') + ' to see why' : ''),
-    stopped.length ? 'warn' : 'ok');
+  toast('Published ' + merged + ' of ' + ready.length +
+    (open.length ? ' · request open, merge not confirmed: ' + open.join(', ') : '') +
+    (stopped.length ? ' · open ' + stopped.join(', ') + ' to see why' : ''),
+    stopped.length || open.length ? 'warn' : 'ok');
   load();
 }
 

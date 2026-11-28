@@ -11,10 +11,16 @@
 :mod:`src.clients.glab_signin` resolves. A merge the host refuses (a protected
 branch, a required review) is not an error: the result says the PR is open and
 carries its link.
+
+``glab mr merge`` sets auto-merge by default, so while a pipeline runs it exits 0
+with the request still open. A GitLab verdict is therefore the request's state
+read back after the command, never the exit code: :data:`MERGED`,
+:data:`QUEUED`, :data:`OPENED`, or :data:`UNCONFIRMED` when it cannot be read.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import subprocess
@@ -32,6 +38,10 @@ GITHUB, GITLAB, LOCAL = "github", "gitlab", "local"
 _CLI_TIMEOUT = 90.0
 _SCP_RE = re.compile(r"^[\w.-]+@(?P<host>[\w.-]+):(?P<path>.+)$")
 _URL_RE = re.compile(r"https?://\S+")
+_MR_IID_RE = re.compile(r"/-/merge_requests/(\d+)")
+
+# What became of an opened request; a publish reports these words as its result.
+MERGED, OPENED, QUEUED, UNCONFIRMED = "merged", "pr_opened", "merge_queued", "merge_unconfirmed"
 
 
 class ForgeError(RuntimeError):
@@ -54,8 +64,12 @@ class Remote:
 @dataclass(frozen=True)
 class PrResult:
     url: str
-    merged: bool
+    result: str  # MERGED, OPENED, QUEUED or UNCONFIRMED
     note: str = ""
+
+    @property
+    def merged(self) -> bool:
+        return self.result == MERGED
 
 
 def remote_of(team_url: str) -> Remote:
@@ -107,6 +121,43 @@ def _pr_url(out: str) -> str:
     return urls[-1]
 
 
+def _mr_state(remote: Remote, url: str) -> str:
+    """The request's state as GitLab shows it now; :class:`ForgeError` when that cannot be read."""
+    found = _MR_IID_RE.search(url)
+    if not found:
+        raise ForgeError("the link names no merge request number")
+    out = _run(["glab", "mr", "view", found.group(1), "--repo", remote.web_url, "--output", "json"],
+               host=remote.host)
+    try:
+        data = json.loads(out)
+    except ValueError:
+        data = None
+    state = data.get("state") if isinstance(data, dict) else None
+    if not isinstance(state, str) or not state:
+        raise ForgeError("glab mr view gave no readable state")
+    return state
+
+
+def _gitlab_verdict(remote: Remote, url: str, refusal: str) -> PrResult:
+    """What the merge command did to the request; ``refusal`` is its failure, empty on exit 0."""
+    try:
+        state = _mr_state(remote, url)
+    except ForgeError as exc:
+        logger.warning("⚠️ team mirror: the merge of %s is not confirmed (%s)", url, exc)
+        said = f"the merge command failed ({refusal}) and " if refusal else ""
+        return PrResult(url, UNCONFIRMED, f"{said}the request's state could not be read: {exc}")
+    logger.info("ℹ️ team mirror: %s is %s after the merge command", url, state)
+    if state == "merged":
+        return PrResult(url, MERGED)
+    if refusal:
+        return PrResult(url, OPENED, f"the host did not allow merging from here: {refusal}")
+    if state == "opened":
+        return PrResult(url, QUEUED)
+    if state == "locked":  # GitLab holds the request while it merges it
+        return PrResult(url, UNCONFIRMED, "GitLab was still merging the request when it was read")
+    return PrResult(url, OPENED, f"GitLab shows the request {state}")
+
+
 def open_and_merge(remote: Remote, head: str, base: str, title: str, body: str, *, merge: bool) -> PrResult:
     """Open the PR from ``head`` into ``base`` and, with ``merge``, squash-merge it."""
     if remote.kind == GITHUB:
@@ -123,12 +174,17 @@ def open_and_merge(remote: Remote, head: str, base: str, title: str, body: str, 
         raise ForgeError("a local team repo has no PRs")
     logger.info("✅ team mirror: opened %s", url)
     if not merge:
-        return PrResult(url, merged=False)
+        return PrResult(url, OPENED)
+    refusal = ""
     try:
         _run(merge_argv, host=remote.host if remote.kind == GITLAB else "")
     except ForgeError as exc:
         logger.warning("⚠️ team mirror: the host did not merge %s (%s)", url, exc)
-        return PrResult(url, merged=False, note=f"the host did not allow merging from here: {exc}")
+        refusal = str(exc)
+    if remote.kind == GITLAB:
+        return _gitlab_verdict(remote, url, refusal)
+    if refusal:
+        return PrResult(url, OPENED, f"the host did not allow merging from here: {refusal}")
     logger.info("✅ team mirror: merged %s", url)
-    return PrResult(url, merged=True)
+    return PrResult(url, MERGED)
 

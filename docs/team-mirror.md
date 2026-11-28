@@ -27,6 +27,17 @@ The team URL's host picks the route:
 
 The push signs in through git's credential manager and `gh` through its own sign-in; `glab` gets the [GitLab sign-in](gitlab.md#sign-in). `glab` names the project by its full URL and runs outside any checkout. Lite stores no password or token. When the host refuses the merge (a protected branch, a required review), the result is "PR opened" with its link, and nothing is recorded until a later publish merges.
 
+On GitLab, `glab mr merge` sets auto-merge by default, so while a pipeline runs it exits 0 and leaves the request open. Lite therefore reads the request back (`glab mr view <number> --output json`) and takes GitLab's state as the verdict:
+
+| Request after the merge command | The result says | Recorded as published |
+|---|---|---|
+| `merged` | published and merged | yes |
+| `opened`, command exited 0 | MR opened, set to merge when its pipeline passes | no |
+| not merged, command failed | PR opened, with the refusal | no |
+| unreadable, or `locked` mid-merge | merge not confirmed, with the reason | no |
+
+A request GitLab merges later is not recorded either, so the next publish of newer changes lists that mirror commit among the team-side commits and asks to confirm. **Publish all** counts only a merge as published and names the apps whose request is still open.
+
 ## The privacy scan
 
 The rules are the personal-data ratchet's, from the vendored `scripts/personal_data_ratchet.py`: absolute user paths, personal email addresses, the owner's handle used as a value, and every word in the ratchet's machine-local term list. The webapp config's `mirror_scan_terms` adds words on top. The handle comes from the personal repo's GitHub `origin` or the term list's `handles`. A rule with nothing to read makes the scan `unknown`, and `unknown` blocks a publish just as a match does. A term list that is missing or unusable shows as one line naming where it was looked for and what to do. A submodule has no file content to read, so it is `unknown` too. A line can keep an exception with the ratchet's own `<rule>-exempt: <reason>` marker.

@@ -13,6 +13,7 @@ import pytest
 
 from src.team_mirror import forge, publish, scan, snapshot
 from src.team_mirror.links import LinkError, MirrorLink, checked_link, parse_links
+from tests._fake_glab import FakeGlab
 from tests._team_mirror_repos import (
     LEAVE_OUT,
     PERSONAL_EMAIL,
@@ -354,6 +355,37 @@ def test_a_refused_merge_stops_at_an_open_pr(world, monkeypatch):
     assert g(team, "rev-parse", "main") == before
     assert g(team, "rev-parse", "--verify", f"refs/heads/{out['branch']}")
     assert [c[:3] for c in calls] == [["gh", "pr", "create"], ["gh", "pr", "merge"]]
+
+
+@pytest.mark.parametrize(("merge_code", "view", "expected"), [
+    (0, (0, '{"state": "opened"}', ""), "merge_queued"),
+    (0, (0, '{"state": "merged"}', ""), "merged"),
+    (1, (0, '{"state": "merged"}', ""), "merged"),
+    (1, (0, '{"state": "opened"}', ""), "pr_opened"),
+    (0, (0, '{"state": "locked"}', ""), "merge_unconfirmed"),
+    (0, (0, "not json", ""), "merge_unconfirmed"),
+    (0, (1, "", "404 Not Found"), "merge_unconfirmed"),
+])
+def test_a_gitlab_publish_is_recorded_only_when_the_request_reads_merged(world, monkeypatch, merge_code,
+                                                                         view, expected):
+    ctx = world["ctx"]
+    mr = "https://gitlab.team.test/grp/app/-/merge_requests/7"
+    remote = forge.remote_of("https://gitlab.team.test/grp/app.git")
+    monkeypatch.setattr(forge, "remote_of", lambda url: remote)
+
+    def answer(args):
+        if args[:2] == ["mr", "view"]:
+            assert args[2:5] == ["7", "--repo", remote.web_url]
+            return view
+        if args[:2] == ["mr", "merge"]:
+            return merge_code, "", "405 Method Not Allowed" if merge_code else ""
+        return 0, f"{mr}\n", ""
+
+    FakeGlab(monkeypatch, answer)
+    out = publish.publish(ctx, confirm_team_changes=True)
+
+    assert (out["result"], out["url"]) == (expected, mr)
+    assert ctx.state_path.exists() is (expected == "merged")
 
 
 def test_open_pr_only_on_a_local_team_repo_pushes_the_branch(world):
