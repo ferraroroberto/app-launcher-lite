@@ -36,9 +36,9 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "confi
 class AppConfig:
     log_level: str = "INFO"
     # Tailscale (MagicDNS) hostname of this PC, e.g.
-    # "pc.example-tailnet.ts.net". Used to build each running app's remote
-    # URL (https://<tailnet_host>:<port>/) for the Apps tab's Open button.
-    # Empty string disables the feature (Open button hidden / disabled).
+    # "pc.example-tailnet.ts.net". The last choice for an app link's address,
+    # used only when neither the page's host nor a private address is known
+    # (src/app_links.py).
     tailnet_host: str = ""
     # Optional webapp section — when missing, the tray spawns the webapp
     # on `:8465` with default settings. Set webapp.enabled:false to opt out.

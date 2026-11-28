@@ -1,7 +1,7 @@
 {
   "_comment": "Copy this file to config.json (gitignored) or let the app create it on first 'Save defaults'. Missing keys fall back to src/app_config.py defaults.",
   "_comment_ports": "webapp.port and webapp.session_host_port are the only place the two ports are set: the tray, the .bat/.ps1 scripts, the restart check and the tray's single-instance mutex all read them. To run next to another launcher on one PC, give both a free port here; nothing else changes.",
-  "_comment_tailnet_host": "tailnet_host is the Tailscale (MagicDNS) hostname of this PC, e.g. 'pc.example-tailnet.ts.net'. The Apps tab builds each running app's remote URL as <scheme>://<tailnet_host>:<port>/ (http vs https auto-detected per app) so you can tap it open from the phone. Leave it empty to disable the Open button.",
+  "_comment_tailnet_host": "tailnet_host is the Tailscale (MagicDNS) hostname of this PC, e.g. 'pc.example-tailnet.ts.net'. The Apps tab's Open and Copy URL use the host you opened the launcher at, else this PC's private address; tailnet_host is used only when neither is known. It can stay empty.",
   "_comment_repo_aliases": "repo_aliases adds short names the owner-check back-fill accepts in an audit list: {\"web\": \"example-web-app\"} reads web#12 as example-web-app#12.",
   "_comment_fleet_owner": "fleet_owner is the GitHub account that owns your fleet repos; the fleet-repo check treats only remotes under it as yours. Leave it empty if you do not use that check: it then stops with a message instead of guessing.",
   "log_level": "INFO",

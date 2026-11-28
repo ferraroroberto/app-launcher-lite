@@ -17,7 +17,7 @@ Cross-surface settings read by the tray, the CLI and the server (defaults in `sr
 | Key | Default | Effect |
 | --- | --- | --- |
 | `log_level` | `INFO` | Root logging level. |
-| `tailnet_host` | `""` | Any hostname or IP the phone reaches this PC on (a Tailscale MagicDNS name, a VPN DNS name, a static VPN or LAN IP). It builds the Apps tab's remote **Open** URLs (`<scheme>://<tailnet_host>:<port>/`, scheme auto-detected per app by a TLS probe) and the tray's copy-remote-URL fallback. Empty disables both; the Open button is then shown disabled with a hint. |
+| `tailnet_host` | `""` | A hostname or IP this PC is reached on (a Tailscale MagicDNS name, a VPN DNS name, a static VPN or LAN IP). The last choice for the Apps tab's **Open** and **Copy URL** address, used only when neither the page's own host nor a private address is known ([Apps](features.md#apps)), and one of the names a self-signed certificate is made for. It can stay empty. |
 | `fleet_owner` | `""` | The GitHub account that owns your fleet repos, read by the Copilot helpers' fleet-repo check (`copilot/skills/_lib/fleet_core/fleet_repo_scan.py`). Empty makes that check stop with a message instead of guessing an owner. |
 | `repo_aliases` | `{}` | Short names the owner-check back-fill accepts in an audit list, added to the built-in `al`, `hub` and `lite`: with `{"web": "example-web-app"}`, the short name `web` in front of an issue number reads as `example-web-app`. |
 | `task_namespace` | `AppLauncherLite` | Task Scheduler folder the Jobs tab registers entries under (`\<name>\<job id>`): one name of letters, digits, `_`, `.` or `-`, read at startup. |

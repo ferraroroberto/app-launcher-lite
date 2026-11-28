@@ -36,6 +36,7 @@ app-launcher-lite/
 │   ├── webapp_settings/        # the defaults and value sets every webapp_config field validates against; performance.py is the speed-limit table and presets, config_file.py reads the file and refuses to save over an unreadable one
 │   ├── self_restart.py         # vendored: /api/restart routes, the detached restart runner and its run record
 │   ├── agents.py               # coding-agent registry (Copilot CLI only) + PATH detection
+│   ├── app_links.py            # the address and scheme of every app link: Open, Copy URL, Other ports
 │   ├── registry.py             # apps registry (load / save / scan)
 │   ├── scanner.py              # bat classifier + project-dir + team-os skill discovery
 │   ├── session_host.py         # PtySession + SessionManager (ConPTY via pywinpty)

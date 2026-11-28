@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -248,8 +247,7 @@ def test_route_serves_the_snapshot_and_never_scans(webapp_client, monkeypatch) -
     client, app, _ = webapp_client
     scans: list = []
     monkeypatch.setattr(misc, "list_app_listeners", lambda: scans.append(1) or _owners())
-    monkeypatch.setattr(misc, "_LISTENER_SCHEMES", {})
-    app.state.app_config = replace(app.state.app_config, tailnet_host="")
+    monkeypatch.setattr(misc, "listener_scheme", lambda _pid, _port: "http")
     sampler = misc.listeners_sampler(app)
     sampler.executor = _Inline()
     client.get("/api/ports/probe")  # the demand

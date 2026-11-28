@@ -13,7 +13,7 @@ from typing import Iterator, List, Optional
 
 import pytest
 
-from src import app_runtime
+from src import app_runtime, private_network
 from src.diagnostics import listening_port_for_pid_tree
 
 # --------------------------------------------------------------- fake psutil
@@ -167,13 +167,13 @@ class TestGetRunningApps:
 
         # An HTTPS sibling — the scheme probe sees a TLS handshake.
         monkeypatch.setattr(apps_router, "detect_local_scheme", lambda _p: "https")
-        app.state.app_config.tailnet_host = "pc.example-tailnet.ts.net"
         inst = app_runtime.record_spawn("vt", "Repo B", "webapp", 100)
         # The bat's python descendant owns the socket, not the root cmd.
         child = FakeProc(200, listen_port=8501)
         _alive_proc(fake_psutil, inst, children=[child])
 
-        resp = client.get("/api/apps/running")
+        # The page's own host: a phone over the tailnet gets that name back.
+        resp = client.get("/api/apps/running", headers={"host": "pc.example-tailnet.ts.net:8465"})
         row = resp.json()["running"][0]
         assert row["port"] == 8501
         assert row["url"] == "https://pc.example-tailnet.ts.net:8501/"
@@ -186,23 +186,26 @@ class TestGetRunningApps:
 
         # A plain-HTTP Streamlit app — the TLS handshake fails.
         monkeypatch.setattr(apps_router, "detect_local_scheme", lambda _p: "http")
-        app.state.app_config.tailnet_host = "pc.example-tailnet.ts.net"
+        # Opened on the PC with another machine's address left in the config.
+        monkeypatch.setattr(private_network, "current", lambda: "192.0.2.10")
+        app.state.app_config.tailnet_host = "other-pc.example-tailnet.ts.net"
         inst = app_runtime.record_spawn("rep", "Reporting", "streamlit", 100)
         child = FakeProc(200, listen_port=8501)
         _alive_proc(fake_psutil, inst, children=[child])
 
-        resp = client.get("/api/apps/running")
+        resp = client.get("/api/apps/running", headers={"host": "127.0.0.1:8465"})
         row = resp.json()["running"][0]
-        assert row["url"] == "http://pc.example-tailnet.ts.net:8501/"
+        assert row["url"] == "http://192.0.2.10:8501/"
 
-    def test_url_null_when_tailnet_host_unset(self, webapp_client, fake_psutil):
+    def test_url_null_when_no_address_is_known(self, webapp_client, fake_psutil, monkeypatch):
         client, app, _ = webapp_client
+        monkeypatch.setattr(private_network, "current", lambda: None)
         app.state.app_config.tailnet_host = ""
         inst = app_runtime.record_spawn("vt", "Repo B", "webapp", 100)
         child = FakeProc(200, listen_port=8501)
         _alive_proc(fake_psutil, inst, children=[child])
 
-        resp = client.get("/api/apps/running")
+        resp = client.get("/api/apps/running", headers={"host": "127.0.0.1:8465"})
         row = resp.json()["running"][0]
         assert row["port"] == 8501
         assert row["url"] is None

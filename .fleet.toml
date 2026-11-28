@@ -713,6 +713,7 @@ enabled = true
 enabled   = true
 platforms = ["win32", "darwin", "linux"]
 probes    = [
+  "src/app_links.py",
   "src/diagnostics.py",
   "src/launching/process_checkout.py",
   "src/launching/bat_running.py",
