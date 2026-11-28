@@ -88,6 +88,7 @@ def test_real_fleet_toml_declares_usable_e2e_table(cfg: E2EConfig) -> None:
         (".ratchets/doc-refs.json", Category.NONE),
         (".ratchets/dead-code.json", Category.NONE),
         (".ratchets/conventions.json", Category.NONE),
+        (".ratchets/personal-data.json", Category.NONE),
         ("tray.bat", Category.NONE),
         # unrecognized -> fail-safe FULL
         ("some/weird/new_dir/thing.xyz", Category.FULL),

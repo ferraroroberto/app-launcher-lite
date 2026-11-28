@@ -232,7 +232,7 @@ webkit_budget_check = { src = "scripts/tools/webkit_budget_check.py", sha = "48d
 # e2e suite boots a disposable webapp + session-host from; ready_path and
 # data_dir_env are the generator defaults (/healthz, APP_LAUNCHER_DATA_DIR).
 ratchet_baseline = { src = "scripts/ratchet_baseline.py", sha = "48db2132dab2dfc38b6154948ca17fd1f4b9232f", dest = "scripts/ratchet_baseline.py" }
-personal_data_ratchet = { src = "scripts/personal_data_ratchet.py", sha = "fd3133aafcfe4b839b6feaaafb8aa80941bb599e", dest = "scripts/personal_data_ratchet.py" }
+personal_data_ratchet = { src = "scripts/personal_data_ratchet.py", sha = "16663538387fbf549721b1538bae631d7de820d8", dest = "scripts/personal_data_ratchet.py" }
 
 [verify]
 boot           = "tests/e2e/conftest.py::_autoboot_server"
@@ -389,6 +389,17 @@ allow            = ["tests/_credential_hygiene.py:_RedactedRepr.toterminal"]
 # the map, beyond .ux-surface-ratchet-baseline.json. Exit 3 is "not confirmed", never clean.
 # Mechanism: project-scaffolding docs/ux-surface-ratchet.md.
 [ux_surface_ratchet]
+enabled = true
+
+# ---------------------------------------------------------------------------
+# [personal_data_ratchet] -- scripts/personal_data_ratchet.py fails when a file's
+# count of personal data (local user paths, email addresses, the owner's handle as
+# a value, and the names in this machine's private term list) rises above
+# .ratchets/personal-data.json. All rules are on. The term list is never committed:
+# a machine without one reports the term rules `unknown`, which fails the gate.
+# Exit 3 is "not confirmed", never clean. Mechanism: project-scaffolding
+# docs/personal-data-ratchet.md.
+[personal_data_ratchet]
 enabled = true
 
 # ---------------------------------------------------------------------------
@@ -1079,6 +1090,10 @@ label = "repo-meta"
 [[e2e.rule]]
 tier  = "none"
 path  = ".ratchets/runtime-write.json"
+label = "repo-meta"
+[[e2e.rule]]
+tier  = "none"
+path  = ".ratchets/personal-data.json"
 label = "repo-meta"
 [[e2e.rule]]
 tier  = "none"

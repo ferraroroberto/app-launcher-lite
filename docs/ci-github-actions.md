@@ -20,6 +20,7 @@ CI is advisory (no branch protection): the local gate decides whether a change i
 | Checkout, Python 3.12 | A fresh machine has nothing. |
 | Create `.venv`, install `requirements.txt` | `verify-before-ship.ps1` requires the venv interpreter under `.venv/Scripts/`; the install is itself part of what the job checks. |
 | Seed `config/` from the samples | `config.json`, `webapp_config.json` and `apps.json` are gitignored and only the `*.sample.json` templates are committed. Loopback access bypasses the bearer-token middleware, so the sample values are enough for the suite to run instead of skipping. |
+| Declare an empty personal-data term list | The runner has no private term list. Empty keys let the [personal-data ratchet](verification.md#personal-data)'s pattern rules run; its term rules are **not checked** on CI, and the run carries a warning that says so. A green CI run therefore says nothing about listed names. |
 | Run `scripts/verify-before-ship.ps1` | The gate itself. |
 | Upload `webapp/verify-progress.log` | Runs even on failure: per-test START/DONE lines and the slowest-test summary make a red diagnosable from the run page. |
 

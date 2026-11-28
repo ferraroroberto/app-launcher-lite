@@ -26,7 +26,9 @@ list is the file `PERSONAL_DATA_TERMS` names, else
 is `unknown`, never a pass: the other rules still run, and the exit code is 3.
 
 A single hit keeps its exception with `<rule>-exempt: <reason>` on its line or
-on the comment line right above it. Exemptions are printed every run.
+on the comment line right above it. One exemption is built in: `term-name` on a
+line starting `Copyright` in a root `LICENSE` or `LICENSE.*` file. Exemptions,
+built in or marked, are printed every run.
 
 Opt-in, per adopter, in its own `.fleet.toml`:
 
@@ -161,6 +163,10 @@ _BLOCK_COMMENTS: dict[str, tuple[str, str]] = {
 _MARKER_LINE = ("#", "//", "/*", "*", "<!--", "<#", "rem ", "@rem ", "::", ";")
 _EXEMPTABLE = "|".join(rule for rule in RULES if rule != "bare-exempt")
 _EXEMPT = re.compile(rf"(?<![\w\-])({_EXEMPTABLE})-exempt\b:?(.*?)(?=(?:{_EXEMPTABLE})-exempt\b|$)")
+
+#: A root licence file. Its attribution is meant to be there, and licence text should not carry a marker.
+_ROOT_LICENCE = re.compile(r"LICENSE(?:\.[^/]*)?\Z")
+LICENCE_REASON = "a licence's copyright line (built in)"
 
 
 class ConfigError(RuntimeError):
@@ -490,6 +496,7 @@ def scan_source(text: str, path: str, terms: Terms) -> FileScan:
     lines = text.splitlines()
     suffix = _value_suffix(path)
     prose = prose_lines(lines, text, path, suffix) if suffix is not None and terms.handle is not None else set()
+    licence = _ROOT_LICENCE.match(path) is not None
     result = FileScan()
     for index, line in enumerate(lines):
         number = index + 1
@@ -500,6 +507,8 @@ def scan_source(text: str, path: str, terms: Terms) -> FileScan:
         bare = False
         for rule in found:
             reason = marks.get(rule)
+            if reason is None and rule == "term-name" and licence and line.startswith("Copyright"):
+                reason = LICENCE_REASON
             if reason:
                 result.exempted.append((number, rule, reason))
             else:

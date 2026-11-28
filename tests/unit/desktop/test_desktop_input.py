@@ -6,7 +6,7 @@ Nothing here injects: every session runs against a
 autouse ``fake_injector`` replaces the process injector for the whole suite).
 
 The mapping expectations are literal numbers, worked out once from the
-formula the tower probe proved (``round((px - vx) * 65535 / (vw - 1))``), so a
+formula the main-PC probe proved (``round((px - vx) * 65535 / (vw - 1))``), so a
 change to the formula fails here rather than re-deriving itself.
 
 The last section is the security pin: input reaches ``SendInput`` only
@@ -31,11 +31,11 @@ from src.desktop.capture import Monitor
 
 REPO = Path(__file__).resolve().parent.parent.parent.parent
 
-# The tower: a 3840x2160 virtual desktop at origin (0, -1080), the second
+# The main PC: a 3840x2160 virtual desktop at origin (0, -1080), the second
 # display up and to the right of the primary.
-TOWER_PRIMARY = Monitor(id=0, left=0, top=0, width=1920, height=1080, primary=True)
-TOWER_UPPER = Monitor(id=1, left=1920, top=-1080, width=1920, height=1080, primary=False)
-TOWER = [TOWER_PRIMARY, TOWER_UPPER]
+MAIN_PC_PRIMARY = Monitor(id=0, left=0, top=0, width=1920, height=1080, primary=True)
+MAIN_PC_UPPER = Monitor(id=1, left=1920, top=-1080, width=1920, height=1080, primary=False)
+MAIN_PC = [MAIN_PC_PRIMARY, MAIN_PC_UPPER]
 
 # A 150% scaled 4K primary beside a 100% 1080p. The process is per-monitor-v2
 # DPI aware, so rects are physical: 3840x2160, not the logical 2560x1440.
@@ -52,8 +52,8 @@ _REAL_GET_INJECTOR = di.get_injector
 # ------------------------------------------------------------- the mapping
 
 
-def test_the_tower_virtual_desktop_is_the_bounding_box():
-    assert di.virtual_desktop(TOWER) == (0, -1080, 3840, 2160)
+def test_the_main_pc_virtual_desktop_is_the_bounding_box():
+    assert di.virtual_desktop(MAIN_PC) == (0, -1080, 3840, 2160)
     assert di.virtual_desktop(SCALED_LAYOUT) == (0, 0, 5760, 2160)
 
 
@@ -61,21 +61,21 @@ def test_the_tower_virtual_desktop_is_the_bounding_box():
     "monitor, x, y, expected",
     [
         # The primary: below the upper display, so its top edge is mid-desktop.
-        (TOWER_PRIMARY, 0, 0, (0, 32783)),
-        (TOWER_PRIMARY, 1, 0, (32759, 32783)),
-        (TOWER_PRIMARY, 0, 1, (0, 65535)),
-        (TOWER_PRIMARY, 1, 1, (32759, 65535)),
-        (TOWER_PRIMARY, 0.5, 0.5, (16388, 49174)),
+        (MAIN_PC_PRIMARY, 0, 0, (0, 32783)),
+        (MAIN_PC_PRIMARY, 1, 0, (32759, 32783)),
+        (MAIN_PC_PRIMARY, 0, 1, (0, 65535)),
+        (MAIN_PC_PRIMARY, 1, 1, (32759, 65535)),
+        (MAIN_PC_PRIMARY, 0.5, 0.5, (16388, 49174)),
         # The upper display: negative origin on the virtual desktop.
-        (TOWER_UPPER, 0, 0, (32776, 0)),
-        (TOWER_UPPER, 1, 0, (65535, 0)),
-        (TOWER_UPPER, 0, 1, (32776, 32752)),
-        (TOWER_UPPER, 1, 1, (65535, 32752)),
-        (TOWER_UPPER, 0.5, 0.5, (49164, 16391)),
+        (MAIN_PC_UPPER, 0, 0, (32776, 0)),
+        (MAIN_PC_UPPER, 1, 0, (65535, 0)),
+        (MAIN_PC_UPPER, 0, 1, (32776, 32752)),
+        (MAIN_PC_UPPER, 1, 1, (65535, 32752)),
+        (MAIN_PC_UPPER, 0.5, 0.5, (49164, 16391)),
     ],
 )
-def test_tower_corners_and_centre(monitor, x, y, expected):
-    assert di.map_point(monitor, di.virtual_desktop(TOWER), x, y) == expected
+def test_main_pc_corners_and_centre(monitor, x, y, expected):
+    assert di.map_point(monitor, di.virtual_desktop(MAIN_PC), x, y) == expected
 
 
 @pytest.mark.parametrize(
@@ -112,7 +112,7 @@ def test_the_far_edge_stays_on_its_own_monitor():
 # ---------------------------------------------------------- event builders
 
 
-def _session(injector=None, monitor=TOWER_PRIMARY, monitors=TOWER):
+def _session(injector=None, monitor=MAIN_PC_PRIMARY, monitors=MAIN_PC):
     return di.InputSession(injector or di.RecordingInjector(), monitor, monitors)
 
 
