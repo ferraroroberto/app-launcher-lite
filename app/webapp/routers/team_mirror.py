@@ -7,7 +7,8 @@
 ``POST   /api/team-mirror/test-access``         -> ``{ok, error}`` from a read-only ``ls-remote``
 ``POST   /api/team-mirror/{project}/preview``   -> what a publish would do, nothing written
 ``GET    /api/team-mirror/{project}/preview-step`` -> ``{step}``: what the running preview is doing
-``POST   /api/team-mirror/{project}/publish``   -> ``{result, ...}`` (``mode``, ``confirm_team_changes``, ``pr_body``)
+``POST   /api/team-mirror/{project}/publish``   -> ``{result, ...}`` (``mode``, ``confirm_team_changes``, ``pr_body``,
+                                                 ``publish_anyway``)
 
 The list never fetches: it serves each linked project's last saved status, so
 the card opens at once, and the page then asks for the rows that are due one by
@@ -160,11 +161,13 @@ async def publish_project(project: str, request: Request) -> Dict[str, Any]:
     if mode not in publish.MODES:
         raise HTTPException(status_code=400, detail=f"mode must be one of {', '.join(publish.MODES)}")
     pr_body = body.get("pr_body")
+    anyway = body.get("publish_anyway")
     try:
         return await run_on(
             OUTBOUND, publish.publish, ctx, mode=mode,
             confirm_team_changes=body.get("confirm_team_changes") is True,
             pr_body=pr_body if isinstance(pr_body, str) else None,
+            publish_anyway=anyway if isinstance(anyway, str) else "",
         )
     except publish.PublishBusy as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

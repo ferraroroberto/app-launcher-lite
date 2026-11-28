@@ -480,7 +480,8 @@ flowchart LR
 - **Reach:** a linked row in Team mirrors
 - **Holds:**
   - how many files change, each marked added, changed or deleted
-  - the privacy scan result, with file, line and rule for each finding
+  - the privacy scan result, findings grouped by file with a count, each with its line number, rule and line, the match marked
+  - when the findings can be overridden, a Publish anyway switch saying how many findings in how many files will go to the team repo
   - with no usable term list, one line naming the cause and the fix, and a How to write the list link
   - the team repo's own commits, when it has some, and a switch to replace them
   - the PR text drafted from the commit subjects, editable
@@ -490,10 +491,12 @@ flowchart LR
 - **Does:**
   - the publish button makes one commit on the team repo whose files equal the app's main minus its leave-out paths
   - where the host refuses the merge, the result says PR opened and links to it
+  - with Publish anyway on, publishes over the reviewed findings; findings that changed since are shown afresh with the switch off
 - **States:**
   - loading - Comparing with the team repo, then the step the preview is in
   - up to date - The team repo already matches this app, nothing to publish
-  - blocked - the scan found personal data or could not run; publishing stays off
+  - blocked - the scan found personal data; publishing stays off until Publish anyway is on, or a match in the PR text is edited out
+  - unknown - the scan could not run; publishing stays off, with no override
   - team changed - publishing stays off until the replace switch is on
 
 ### `code.history-sheet` History sheet

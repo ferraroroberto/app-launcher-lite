@@ -196,7 +196,11 @@
 .team-mirror-scan { margin-bottom: 8px; }
 .team-mirror-scan-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; font-size: var(--font-label); }
 .team-mirror-scan[data-state="clear"] .team-mirror-scan-head { color: var(--muted); }
-.team-mirror-findings li { justify-content: flex-start; overflow-wrap: anywhere; }
+.git-sync-body.team-mirror-findings li { display: block; padding: 4px 0; overflow-wrap: anywhere; }
+.team-mirror-file { margin: 0; font-weight: 600; }
+.team-mirror-finding { margin-top: 4px; color: var(--muted); }
+.team-mirror-finding code { display: block; color: var(--ink); font-family: var(--font-mono); white-space: pre-wrap; }
+.team-mirror-finding mark { background: color-mix(in srgb, var(--attention) 16%, transparent); color: var(--attention-text); }
 .team-mirror-term-list { margin: 0 0 4px; font-size: var(--font-label); overflow-wrap: anywhere; }
 .team-mirror-term-list a { color: var(--accent); }
 .team-mirror-why { margin: 0; font-size: var(--font-label); color: var(--muted); text-align: center; }

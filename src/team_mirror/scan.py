@@ -9,11 +9,13 @@ the owner's handle as a value, and every term in the list (the webapp config's
 result ``unknown``, which blocks a publish exactly like a match: an unread
 list is never a pass. A list that is absent or unusable is one ``unknown``
 entry that says where it was looked for and what to do. Findings carry file,
-line and rule, never the matched text.
+line, rule and the matched line cut to :data:`EXCERPT_CHARS`. That text is for
+the owner's sheet alone: it is never logged, saved, committed or sent on.
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import logging
 import os
@@ -37,6 +39,8 @@ TERM_LIST = "term-list"
 _TERMS_LOCK = threading.Lock()
 # A shorter word matches ordinary text everywhere; the ratchet's own minimum.
 MIN_TERM = 3
+# How much of a matched line the sheet shows: about three lines on a phone.
+EXCERPT_CHARS = 120
 
 CLEAR, BLOCKED, UNKNOWN = "clear", "blocked", "unknown"
 
@@ -46,6 +50,16 @@ class Finding:
     path: str
     line: int
     rule: str
+    in_file: bool = True  # False for the PR title or text, which no override publishes
+    # The matched line and its hash, out of ``repr`` so no log line can carry them.
+    before: str = field(default="", repr=False)
+    match: str = field(default="", repr=False)
+    after: str = field(default="", repr=False)
+    digest: str = field(default="", repr=False)
+
+    def as_dict(self) -> Dict[str, object]:
+        return {"path": self.path, "line": self.line, "rule": self.rule, "in_file": self.in_file,
+                "before": self.before, "match": self.match, "after": self.after}
 
 
 @dataclass
@@ -55,11 +69,22 @@ class ScanResult:
     unknown: Dict[str, str] = field(default_factory=dict)  # rule -> why it could not run
     scanned: int = 0
     seconds: float = 0.0  # reading and scanning the files; for the log, not the page
+    # Names the file findings an override accepts; empty when nothing may be overridden.
+    review: str = ""
+
+    def allows(self, review: str) -> bool:
+        """True when the owner's override of ``review`` covers everything this scan found.
+
+        An ``unknown`` rule, a match in the PR title or text, or findings other
+        than the ones reviewed are never covered.
+        """
+        return bool(review) and review == self.review and all(f.in_file for f in self.findings)
 
     def as_dict(self) -> Dict[str, object]:
         return {
             "state": self.state,
-            "findings": [{"path": f.path, "line": f.line, "rule": f.rule} for f in self.findings],
+            "findings": [f.as_dict() for f in self.findings],
+            "review": self.review,
             "unknown": dict(self.unknown),
             "scanned": self.scanned,
         }
@@ -150,6 +175,49 @@ def _decoded(data: bytes) -> Optional[str]:
     return data.decode("utf-8", errors="replace")
 
 
+def _span(ratchet: ModuleType, terms: object, rule: str, line: str) -> Tuple[int, int]:
+    """Where ``rule`` matched in ``line``; ``(0, 0)`` when the line does not show it.
+
+    The ratchet reports line and rule only, so its own matchers are run again.
+    """
+    if rule in terms.patterns:
+        found = terms.patterns[rule].search(line)
+    elif rule == "handle-default" and terms.handle is not None:
+        found = next((m for m in terms.handle.finditer(line)
+                      if not ratchet._URL_BEFORE.search(line[:m.start()])
+                      and not ratchet._ISSUE_AFTER.match(line[m.end():])), None)
+    elif rule == "user-path":
+        patterns = (ratchet._DRIVE_PATH, ratchet._MOUNT_PATH, ratchet._HOME_PATH)
+        found = next((m for p in patterns for m in p.finditer(line) if ratchet._has_user_path(m.group(0))), None)
+    elif rule == "personal-email":
+        # One character before and two after: the ratchet reads them to tell a clone target from an address.
+        found = next((m for m in ratchet._EMAIL.finditer(line)
+                      if ratchet._has_personal_email(line[max(0, m.start() - 1):m.end() + 2])), None)
+    else:  # bare-exempt: the marker itself
+        found = ratchet._EXEMPT.search(line)
+    return found.span() if found else (0, 0)
+
+
+def _excerpt(line: str, span: Tuple[int, int]) -> Tuple[str, str, str]:
+    """``line`` as (before, match, after), at most :data:`EXCERPT_CHARS` around the match."""
+    start, end = span
+    first, last = len(line) - len(line.lstrip()), len(line.rstrip())
+    low, high = first, last
+    if high - low > EXCERPT_CHARS:
+        # Centre the match; one longer than the excerpt is cut at its end.
+        lead = max(0, EXCERPT_CHARS - (end - start)) // 2
+        low = max(first, min(start - lead, last - EXCERPT_CHARS))
+        high = low + EXCERPT_CHARS
+    start, end = min(max(start, low), high), min(max(end, low), high)
+    return (("…" if low > first else "") + line[low:start], line[start:end],
+            line[end:high] + ("…" if high < last else ""))
+
+
+def _review_id(findings: Sequence[Finding]) -> str:
+    seen = "\n".join(f"{f.path}\0{f.line}\0{f.rule}\0{f.digest}" for f in findings)
+    return hashlib.sha256(seen.encode("utf-8", errors="replace")).hexdigest()
+
+
 def scan(
     files: Iterable[Tuple[str, Optional[bytes]]],
     personal_dir: Path,
@@ -169,13 +237,18 @@ def scan(
         return result
     ratchet = _ratchet()
 
-    def scan_text(text: str, path: str) -> None:
+    def scan_text(text: str, path: str, in_file: bool = True) -> None:
         try:
             found = ratchet.scan_source(text, path, terms)
         except ratchet.NotConfirmed as exc:  # a Python file that does not parse
             result.unknown[path] = f"could not be read through ({type(exc).__name__})"
             return
-        result.findings.extend(Finding(path, line, rule) for line, rule in found.findings)
+        lines = text.splitlines()  # the ratchet's own line numbering
+        for number, rule in found.findings:
+            line = lines[number - 1]
+            result.findings.append(Finding(
+                path, number, rule, in_file, *_excerpt(line, _span(ratchet, terms, rule, line)),
+                digest=hashlib.sha256(line.encode("utf-8", errors="replace")).hexdigest()))
         result.scanned += 1
 
     started = time.monotonic()
@@ -188,10 +261,13 @@ def scan(
             scan_text(text, path)
     result.seconds = time.monotonic() - started
     for label, text in texts() if texts else ():
-        scan_text(text, label)
+        scan_text(text, label, in_file=False)
     result.findings.sort(key=lambda f: (f.path, f.line, f.rule))
     if result.findings:
         result.state = BLOCKED
     elif result.unknown:
         result.state = UNKNOWN
+    in_files = [f for f in result.findings if f.in_file]
+    if in_files and not result.unknown:
+        result.review = _review_id(in_files)
     return result

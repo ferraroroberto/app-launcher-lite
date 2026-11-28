@@ -11,7 +11,7 @@ from typing import List
 
 import pytest
 
-from src.team_mirror import forge, publish, snapshot
+from src.team_mirror import forge, publish, scan, snapshot
 from src.team_mirror.links import LinkError, MirrorLink, checked_link, parse_links
 from tests._team_mirror_repos import (
     LEAVE_OUT,
@@ -85,11 +85,95 @@ def test_a_privacy_match_blocks_and_names_file_and_line(world):
     out = publish.publish(ctx, confirm_team_changes=True)
 
     assert out["result"] == "blocked"
-    assert {"path": "docs/guide.md", "line": 3, "rule": "term-app"} in out["scan"]["findings"]
-    assert TERM not in str(out)
+    [found] = out["scan"]["findings"]
+    assert (found["path"], found["line"], found["rule"]) == ("docs/guide.md", 3, "term-app")
+    assert (found["before"], found["match"], found["after"]) == ("see ", TERM, " here")
     assert g(team, "rev-parse", "main") == before
     shown = publish.preview(ctx)
     assert shown["scan"]["state"] == "blocked" and not shown["can_publish"]
+
+
+def test_publish_anyway_goes_through_and_the_matched_text_stays_in_the_sheet(world, monkeypatch, caplog):
+    personal, team = world["personal"], world["team"]
+    ctx = dataclasses.replace(world["ctx"], hub_url="http://hub.test")
+    write(personal, "docs/guide.md", f"the {TERM} fixture\n".encode())
+    commit_all(personal, "docs: guide")
+    sent: List[str] = []  # everything handed to the hub and to the git host
+    monkeypatch.setattr(publish.llm_client, "summarize",
+                        lambda url, text, prompt, **kw: sent.append(f"{prompt} {text}") or "Drafted.")
+    monkeypatch.setattr(forge, "remote_of", lambda url: forge.Remote(forge.GITHUB, "github.com", "team-org/shared-app"))
+    monkeypatch.setattr(forge, "_run", lambda argv, *, host="": sent.append(" ".join(argv))
+                        or "https://github.com/team-org/shared-app/pull/7\n")
+    caplog.set_level(logging.DEBUG)
+
+    review = publish.preview(ctx)["scan"]["review"]
+    off = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True)
+    assert off["result"] == "blocked" and not ctx.state_path.exists()
+    out = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True, publish_anyway=review)
+
+    assert out["result"] == "pr_opened"
+    [entry] = json.loads(ctx.state_path.read_text(encoding="utf-8"))["shared-app"]["overrides"]
+    assert entry["findings"] == 1 and entry["at"] and entry["commit"] == g(team, "rev-parse", out["branch"])
+    assert not publish.status(ctx)["published_before"]
+    message = g(team, "log", "-1", "--format=%B", out["branch"])
+    assert any("pr create" in s for s in sent) and any("docs: guide" in s for s in sent)
+    for text in (*sent, message, caplog.text, ctx.state_path.read_text(encoding="utf-8")):
+        assert TERM not in text and "fixture" not in text
+    assert "overr" not in message.lower() and "finding" not in message.lower()
+
+    # A later recorded publish keeps the override beside it.
+    assert publish.publish(ctx, confirm_team_changes=True, publish_anyway=review)["result"] == "merged"
+    saved = json.loads(ctx.state_path.read_text(encoding="utf-8"))["shared-app"]
+    assert len(saved["overrides"]) == 2 and saved["published_at"]
+
+
+def test_an_override_covers_only_the_reviewed_file_findings(world):
+    personal, team, ctx = world["personal"], world["team"], world["ctx"]
+    write(personal, "docs/guide.md", f"see {TERM}\n".encode())
+    commit_all(personal, "docs: guide")
+    reviewed = publish.preview(ctx)["scan"]["review"]
+    before = g(team, "rev-parse", "main")
+
+    write(personal, "docs/more.md", f"and {TERM}\n".encode())
+    commit_all(personal, "docs: more")
+    held = publish.publish(ctx, confirm_team_changes=True, publish_anyway=reviewed)
+    assert held["result"] == "blocked" and held["stale_review"] and len(held["scan"]["findings"]) == 2
+
+    current = held["scan"]["review"]
+    out = publish.publish(ctx, confirm_team_changes=True, publish_anyway=current, pr_body=f"about {TERM}")
+    assert out["result"] == "blocked" and False in [f["in_file"] for f in out["scan"]["findings"]]
+
+    # A rule that could not run blocks even beside findings the owner reviewed.
+    g(personal, "update-index", "--add", "--cacheinfo", f"160000,{g(personal, 'rev-parse', 'HEAD')},vendor/lib")
+    g(personal, "commit", "-q", "-m", "chore: add a submodule")
+    out = publish.publish(ctx, confirm_team_changes=True, publish_anyway=current)
+    assert out["result"] == "blocked" and out["scan"]["unknown"] and out["scan"]["findings"]
+    assert out["scan"]["review"] == ""
+    assert g(team, "rev-parse", "main") == before
+
+
+def test_each_rules_match_is_marked_in_its_trimmed_line(world):
+    # Joined at run time, so no personal-data shape sits in this file.
+    home, mail = "/" + "home/vexmoor", "vex@" + "brask-corp.io"
+    files = {
+        "path.md": f"cd {home}/app",
+        "mail.md": "git@" + f"host.io:o/r then {mail}",
+        "run.sh": "OWNER=qbrask",
+        "long.md": "x " * 200 + f"{TERM} " + "y " * 200,
+        "mark.md": f"{TERM} <!-- term-app-exempt -->",
+    }
+
+    result = scan.scan([(name, text.encode()) for name, text in files.items()], world["personal"], ())
+
+    found = {(f.path, f.rule): f for f in result.findings}
+    assert found["path.md", "user-path"].match == home
+    assert found["mail.md", "personal-email"].match == mail
+    assert found["run.sh", "handle-default"].match == "qbrask"
+    assert found["mark.md", "bare-exempt"].match.startswith("term-app-exempt")
+    cut = found["long.md", "term-app"]
+    assert cut.match == TERM and cut.before.startswith("…") and cut.after.endswith("…")
+    assert len(cut.before + cut.match + cut.after) == scan.EXCERPT_CHARS + 2
+    assert TERM not in repr(result)
 
 
 @pytest.mark.parametrize("content", [None, "apps = [unclosed"])
@@ -110,7 +194,8 @@ def test_no_usable_term_list_is_one_blocking_line_with_its_fix(world, monkeypatc
     line = out["scan"]["unknown"]["term-list"]
     assert "~/.config/personal-data/terms.toml" in line and "nothing is published" in line
     assert ("Create it" if content is None else "Fix that file") in line
-    assert publish.publish(world["ctx"], confirm_team_changes=True)["result"] == "blocked"
+    assert out["scan"]["review"] == ""
+    assert publish.publish(world["ctx"], confirm_team_changes=True, publish_anyway="any")["result"] == "blocked"
 
 
 def test_the_settings_path_is_the_list_the_scan_reads(world):
@@ -121,7 +206,7 @@ def test_the_settings_path_is_the_list_the_scan_reads(world):
     commit_all(world["personal"], "docs: guide")
 
     out = publish.preview(dataclasses.replace(world["ctx"], term_list=str(mine)))
-    assert out["scan"]["findings"] == [{"path": "docs/guide.md", "line": 1, "rule": "term-name"}]
+    assert [(f["rule"], f["match"]) for f in out["scan"]["findings"]] == [("term-name", "Vexmoor")]
 
     # The default list (here the env var's) still applies with the setting empty.
     assert publish.preview(world["ctx"])["scan"]["state"] == "clear"

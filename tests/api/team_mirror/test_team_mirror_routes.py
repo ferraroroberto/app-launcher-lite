@@ -10,7 +10,7 @@ import pytest
 from src.middleware.routes import terminal_guard_level
 from src.team_mirror import snapshot
 from src.webapp_config import update_webapp_config
-from tests._team_mirror_repos import expected_files, files_at, make_world
+from tests._team_mirror_repos import TERM, commit_all, expected_files, files_at, make_world, write
 
 
 @pytest.fixture
@@ -88,6 +88,22 @@ def test_publish_through_the_api_mirrors_the_files(mirror_env):
     assert files_at(world["team"], "main") == expected_files(world["personal"])
     assert _rows(client)["shared-app"]["status"]["state"] == "unchecked"
     assert client.get("/api/team-mirror-status/shared-app").json()["state"] == "up_to_date"
+
+
+def test_publish_anyway_is_rechecked_by_the_server(mirror_env):
+    client, _, world = mirror_env
+    _link(client, world)
+    write(world["personal"], "docs/guide.md", f"see {TERM}\n".encode())
+    commit_all(world["personal"], "docs: guide")
+    url = "/api/team-mirror/shared-app/publish"
+    review = client.post("/api/team-mirror/shared-app/preview").json()["scan"]["review"]
+
+    for off in ({}, {"publish_anyway": True}, {"publish_anyway": "not-what-was-reviewed"}):
+        assert client.post(url, json={"confirm_team_changes": True, **off}).json()["result"] == "blocked"
+    done = client.post(url, json={"confirm_team_changes": True, "publish_anyway": review}).json()
+
+    assert done["result"] == "merged"
+    assert files_at(world["team"], "main") == expected_files(world["personal"])
 
 
 def test_the_saved_term_list_path_reaches_the_preview(mirror_env):

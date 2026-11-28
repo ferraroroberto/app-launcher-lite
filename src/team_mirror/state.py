@@ -6,6 +6,10 @@ left behind, so a later team commit on top of it is a team-side change. An
 unreadable file reads as empty: the next publish then treats every team commit
 as unknown and asks for the second confirmation, which is the safe side.
 
+The same row keeps ``overrides``, one ``{at, findings, commit}`` per publish the
+owner sent over the privacy scan's findings: a time, a count and the pushed
+commit, never what matched.
+
 The last status row, ``{project: {link, row}}``, in a file of its own: a cache
 the list shows until a fresh check replaces it. It holds a hash of the link and
 the row's state, counts and time, never a file's content, a term or a git
@@ -57,9 +61,20 @@ def record_publish(project: str, row: Dict[str, Any], path: Optional[Path] = Non
     target = path or state_file()
     with _LOCK:
         data = _read(target)
-        data[project] = row
+        before = data.get(project)
+        kept = before.get("overrides") if isinstance(before, dict) else None
+        data[project] = {**row, "overrides": kept} if kept else row
         _write(target, data)
     logger.info("✅ team mirror: recorded the publish of %s", project)
+
+
+def record_override(project: str, entry: Dict[str, Any], path: Optional[Path] = None) -> None:
+    target = path or state_file()
+    with _LOCK:
+        data = _read(target)
+        row = data.get(project) if isinstance(data.get(project), dict) else {}
+        data[project] = {**row, "overrides": [*(row.get("overrides") or []), entry]}
+        _write(target, data)
 
 
 def saved_status(project: str, path: Optional[Path] = None) -> Dict[str, Any]:
