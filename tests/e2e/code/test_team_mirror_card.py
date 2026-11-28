@@ -52,8 +52,9 @@ PREVIEW_BETA = {
 
 PREVIEW_DELTA = {
     **PREVIEW_BETA, "project": "delta", "team_changes": [], "needs_confirmation": False, "can_publish": False,
-    "scan": {"state": "blocked", "findings": [{"path": "docs/guide.md", "line": 3, "rule": "term-app"}],
-             "unknown": {}, "scanned": 4},
+    "scan": {"state": "blocked", "unknown": {}, "scanned": 4, "review": "reviewed-1",
+             "findings": [{"path": "docs/guide.md", "line": line, "rule": "term-app", "in_file": True,
+                           "before": "see ", "match": "Zorblatt", "after": " here"} for line in (3, 9)]},
 }
 CHECKED_DELTA = {**LIST["projects"][3]["status"], "stale": False, "behind": 2}
 
@@ -86,6 +87,11 @@ def _install(page: Page) -> dict:
         sent["link"].append((route.request.method, json.loads(route.request.post_data or "{}")))
         _json(route, {"ok": True})
 
+    def publish_delta(route: Route):
+        sent["publish"].append(json.loads(route.request.post_data or "{}"))
+        _json(route, {"result": "blocked", "stale_review": True, "scan": PREVIEW_DELTA["scan"]})
+
+    page.route("**/api/team-mirror/delta/publish", publish_delta)
     page.route("**/api/team-mirror/beta/publish", publish)
     page.route("**/api/team-mirror/links/alpha", link)
     return sent
@@ -154,13 +160,27 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     page.route("**/api/team-mirror/gamma/preview-step", lambda r: _json(r, {"step": "Privacy scan of 12 files"}))
     _the_rows_fill_in_one_by_one(page, base_url)
 
-    # A blocked preview names file, line and rule and cannot publish.
+    # A blocked preview shows each match in its line, grouped by file, and
+    # cannot publish until Publish anyway is on.
     sheet = page.locator("#teamMirrorPreviewSheet")
     _row_loc(page, "delta").locator(".action-row-main").click()
-    expect(sheet.locator("#teamMirrorScan")).to_contain_text("docs/guide.md:3 · term-app")
+    expect(sheet.locator("#teamMirrorScan li")).to_have_count(1)
+    expect(sheet.locator("#teamMirrorScan .team-mirror-file")).to_have_text("docs/guide.md · 2 findings")
+    expect(sheet.locator("#teamMirrorScan mark")).to_have_text(["Zorblatt", "Zorblatt"])
+    expect(sheet.locator("#teamMirrorScan code").first).to_have_text("see Zorblatt here")
+    expect(sheet.locator("#teamMirrorScan")).to_contain_text("2 findings in 1 file will go to the team repo")
     expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
     why = sheet.locator("#teamMirrorPublishWhy")
     expect(why).to_have_text("Publish is off: the privacy scan found personal data.")
+    anyway = sheet.locator('[data-track="team-mirror-preview.publish-anyway"]')
+    anyway.click()
+    sheet.locator("#teamMirrorPublish").click()
+    # Findings the server no longer holds as reviewed come back with the switch off.
+    expect(sheet.locator("#teamMirrorResult")).to_contain_text("findings changed")
+    expect(anyway).to_have_attribute("aria-checked", "false")
+    expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
+    assert sent["publish"].pop() == {"mode": "merge", "confirm_team_changes": False,
+                                     "pr_body": "- feat: add util", "publish_anyway": "reviewed-1"}
     sheet.locator("#teamMirrorPreviewClose").click()
     expect(sheet).to_be_hidden()
 

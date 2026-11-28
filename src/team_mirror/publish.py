@@ -6,7 +6,9 @@ the fetched commits, so neither repo needs any bookkeeping. A status row stops
 there: it builds no tree and scans nothing, and its last answer is saved so the
 list shows it without a fetch. Preview and publish build the tree and scan every
 file of it; publish re-runs every check itself and trusts nothing a preview
-returned to the browser. A preview and a publish log each phase with its
+returned to the browser. The one thing a publish takes from it is the owner's
+override, which names the findings reviewed and holds only while this scan
+finds the same ones. A preview and a publish log each phase with its
 duration, and :func:`preview_step` names the one a preview is in.
 """
 
@@ -228,7 +230,7 @@ def _status(ctx: Context) -> Dict[str, Any]:
         if snapshot.mirrors(got.repo, got.team_sha, got.personal_sha, ctx.link.leave_out):
             row.update(state="up_to_date", behind=0)
         else:
-            row.update(state="behind", behind=_behind(got), published_before=bool(got.last),
+            row.update(state="behind", behind=_behind(got), published_before=bool(got.last.get("published_at")),
                        team_changes=len(_team_changes(got)))
     except snapshot.SnapshotError as exc:
         row.update(state="error", error=str(exc))
@@ -328,10 +330,13 @@ def publish(
     mode: str = MODE_MERGE,
     confirm_team_changes: bool = False,
     pr_body: Optional[str] = None,
+    publish_anyway: str = "",
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Publish one snapshot. ``result`` is one of ``up_to_date``, ``blocked``, ``no_identity``,
     ``needs_confirmation``, ``merged``, ``pr_opened`` or ``branch_pushed``.
+    ``publish_anyway`` is the scan ``review`` the owner chose to publish over;
+    empty is the switch off.
 
     :class:`snapshot.SnapshotError` / :class:`forge.ForgeError` propagate for a
     step that failed outright; :class:`PublishBusy` when one is already running.
@@ -342,13 +347,15 @@ def publish(
     if not lock.acquire(blocking=False):
         raise PublishBusy(f"{ctx.project} is being checked or published already: try again in a moment")
     try:
-        return _publish(ctx, mode, confirm_team_changes, pr_body, now or datetime.now(timezone.utc))
+        moment = now or datetime.now(timezone.utc)
+        return _publish(ctx, mode, confirm_team_changes, pr_body, publish_anyway, moment)
     finally:
         forget_status(ctx.project, ctx.status_path)
         lock.release()
 
 
-def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], now: datetime) -> Dict[str, Any]:
+def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], anyway: str,
+             now: datetime) -> Dict[str, Any]:
     prep = _prepare(ctx, "publish")
     if prep.up_to_date:
         return {"result": "up_to_date"}
@@ -357,20 +364,27 @@ def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], now
         return {"result": "no_identity", "error": "set git's global user.name and user.email on this computer"}
     title = _title(now)
     body, _source, result = _draft_and_scan(ctx, prep, "publish", title, (pr_body or "").strip())
-    if result.state != scan.CLEAR:
+    if result.state != scan.CLEAR and not result.allows(anyway):
         logger.warning("⚠️ team mirror: publish of %s stopped by the privacy scan (%s, %d findings)",
                        ctx.project, result.state, len(result.findings))
-        return {"result": "blocked", "scan": result.as_dict()}
+        return {"result": "blocked", "scan": result.as_dict(),
+                "stale_review": bool(anyway and result.review and anyway != result.review)}
     team = _team_changes(prep)
     if team and not confirm:
         return {"result": "needs_confirmation", "team_changes": team}
     commit = snapshot.make_commit(prep.repo, prep.tree, prep.team_sha, identity, f"{title}\n\n{body}\n")
     remote = forge.remote_of(ctx.link.team_url)
     branch = f"mirror/{now:%Y-%m-%d-%H%M%S}"
-    if remote.kind == forge.LOCAL and mode == MODE_MERGE:
-        snapshot.push(prep.repo, ctx.link.team_url, commit, ctx.link.branch)
+    direct = remote.kind == forge.LOCAL and mode == MODE_MERGE
+    snapshot.push(prep.repo, ctx.link.team_url, commit, ctx.link.branch if direct else branch)
+    if result.findings:  # only an accepted override pushes with findings
+        # Recorded at the push, not at the merge: the files are on the team repo from here.
+        state.record_override(ctx.project, {"at": _stamp(now), "findings": len(result.findings), "commit": commit},
+                              ctx.state_path)
+        logger.info("ℹ️ team mirror: publish of %s overrode the privacy scan (%d findings)",
+                    ctx.project, len(result.findings))
+    if direct:
         return _recorded(ctx, prep, commit, now, {"result": "merged", "commit": commit})
-    snapshot.push(prep.repo, ctx.link.team_url, commit, branch)
     if remote.kind == forge.LOCAL:
         return {"result": "branch_pushed", "branch": branch, "commit": commit}
     pr = forge.open_and_merge(remote, branch, ctx.link.branch, title, body, merge=mode == MODE_MERGE)

@@ -4,13 +4,13 @@ Team Mirror publishes an app from its personal repo to a team repo as one clean 
 
 ## The card
 
-The **Team mirrors** card on the Code tab, after Projects and closed by default, lists every git project under the projects folder with its state and reads only while it is open. It opens at once: every row shows its last saved state and how long ago that was checked, then the rows that are due are checked one by one. Each linked row has its own refresh, and **Refresh** on the card checks them all. A row with no link opens **Link team repo**: the team URL, the branch, leave-out paths one per line, the commit author read from this computer's git config, and **Test access**. A linked row opens **Publish**: the files that change, the scan result, any team-side commits with a switch to replace them, the editable PR text and a **Merge after opening the PR** switch that turns the button into **Open PR only**. While the preview runs, the sheet names the step it is in. A line under a disabled button says every reason it is off, which holds for both of its labels. A linked row's kebab reopens the link to edit or remove it. **Publish all** publishes and merges, one at a time, every app that a current check found behind with nothing to confirm; a row still being checked waits.
+The **Team mirrors** card on the Code tab, after Projects and closed by default, lists every git project under the projects folder with its state and reads only while it is open. It opens at once: every row shows its last saved state and how long ago that was checked, then the rows that are due are checked one by one. Each linked row has its own refresh, and **Refresh** on the card checks them all. A row with no link opens **Link team repo**: the team URL, the branch, leave-out paths one per line, the commit author read from this computer's git config, and **Test access**. A linked row opens **Publish**: the files that change, the scan result (with **Publish anyway** when it found something), any team-side commits with a switch to replace them, the editable PR text and a **Merge after opening the PR** switch that turns the button into **Open PR only**. While the preview runs, the sheet names the step it is in. A line under a disabled button says every reason it is off, which holds for both of its labels. A linked row's kebab reopens the link to edit or remove it. **Publish all** publishes and merges, one at a time, every app that a current check found behind with nothing to confirm; a row still being checked waits.
 
 ## What a publish does
 
 1. Lite fetches the personal main and the team main into a scratch repo it owns under the runtime data root; nothing is checked out there. The live app folder is only read: a fetch from it writes nothing there. The personal main is the remote-tracking `origin/main` when there is one, so an unpushed local commit is never published.
 2. It lays out the personal main's tree in the scratch index, removes the link's leave-out paths, and writes that tree. Files git ignores (`.env`, local config, the venv) are never in a commit tree, so they cannot be published.
-3. The privacy scan reads every file of that tree, from the same git blobs a push sends, plus the PR title and text. A match stops the publish and names the file, line and rule, never the matched text.
+3. The privacy scan reads every file of that tree, from the same git blobs a push sends, plus the PR title and text. A match stops the publish and names the file, line and rule, unless the owner chose [Publish anyway](#publish-anyway).
 4. If the team main has commits this computer did not publish, the publish stops and lists them until the owner confirms a second time, because publishing makes the team copy identical to the personal main again. A first publish onto a seeded team repo asks the same way.
 5. Lite commits the tree with the team main as its only parent, author and committer both this computer's global git identity, and pushes it. A push is never forced, so a team main that moved in between refuses the push.
 6. It records the published personal commit and the resulting team commit in `team-mirror-state.json` in the runtime data root, so the next PR text covers only what changed since and the next team-side check knows where the mirror left off.
@@ -30,6 +30,20 @@ Sign-in is git's credential manager and the forge CLI's own; Lite stores no pass
 ## The privacy scan
 
 The rules are the personal-data ratchet's, from the vendored `scripts/personal_data_ratchet.py`: absolute user paths, personal email addresses, the owner's handle used as a value, and every word in the ratchet's machine-local term list. The webapp config's `mirror_scan_terms` adds words on top. The handle comes from the personal repo's GitHub `origin` or the term list's `handles`. A rule with nothing to read makes the scan `unknown`, and `unknown` blocks a publish just as a match does. A term list that is missing or unusable shows as one line naming where it was looked for and what to do. A submodule has no file content to read, so it is `unknown` too. A line can keep an exception with the ratchet's own `<rule>-exempt: <reason>` marker.
+
+## Findings in the sheet
+
+The Publish sheet groups the findings by file, with a count per file, and shows each one as its line number, rule and the line itself (about 120 characters) with the match marked. That text goes only to the owner's sheet, over the passkey-gated preview and publish routes: it is never logged, saved, put in the PR or commit, or sent to the hub (which drafts from commit subjects alone).
+
+## Publish anyway
+
+A reviewed, harmless hit (a test constant that happens to hold a listed word) can be published over. The sheet states how many findings in how many files will go to the team repo, and Publish stays off until the **Publish anyway** switch is on. The server scans again and holds the override to the findings that were reviewed: a request without the switch is refused, and so is one whose findings have changed since the preview, which the sheet then shows afresh with the switch off.
+
+- An `unknown` scan has no override, even beside findings: the fix is the term list.
+- A match in the PR title or text has no override either: edit it out of the PR text, and Publish can be pressed.
+- **Publish all** never overrides.
+
+Each override is kept in this computer's mirror state as a time, a finding count and the pushed commit, recorded at the push, so an unmerged PR has its record too. Neither the PR text nor the commit mentions it.
 
 ## The term list
 
@@ -64,7 +78,7 @@ The list itself never fetches: it shows each row's last saved answer, which surv
 ## Where state lives
 
 - Links (`team_mirrors`: team URL, branch, leave-out paths), `mirror_scan_terms` and `mirror_term_list_path`: the machine-local `config/webapp_config.json`, never committed.
-- The last publish per app: `team-mirror-state.json` in the runtime data root.
+- The last publish per app, and each [override](#publish-anyway) (time, finding count, commit): `team-mirror-state.json` in the runtime data root.
 - The last status row per app: `team-mirror-status.json` in the runtime data root, safe to delete. It holds a hash of the link, the state, the counts and the check time: no file content, no term and no git message.
 - The scratch repos: `team-mirror/<app>` in the runtime data root, safe to delete; the next check rebuilds them.
 
@@ -79,6 +93,6 @@ The list itself never fetches: it shows each row's last saved answer, which surv
 | `POST /api/team-mirror/test-access` | passkey | a read-only `ls-remote`, with a distinct message for a wrong URL, a refused sign-in, an unreachable host or a missing branch |
 | `POST /api/team-mirror/{app}/preview` | passkey | the changed files, scan result, team-side commits and drafted PR text, writing nothing |
 | `GET /api/team-mirror/{app}/preview-step` | passkey | `{step}`: what the running preview is doing, empty when none is |
-| `POST /api/team-mirror/{app}/publish` | passkey | `mode` (`merge` or `pr_only`), `confirm_team_changes`, an optional edited `pr_body`; every check runs again here |
+| `POST /api/team-mirror/{app}/publish` | passkey | `mode` (`merge` or `pr_only`), `confirm_team_changes`, an optional edited `pr_body`, `publish_anyway` (the preview's `scan.review`, sent only with the switch on); every check runs again here |
 
 The PR text is drafted by the local LLM hub from the commit subjects when `llm_hub_url` is set, and falls back to the plain list of subjects when it is not set or does not answer.

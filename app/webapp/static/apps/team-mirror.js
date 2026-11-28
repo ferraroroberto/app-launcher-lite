@@ -3,7 +3,8 @@
  * The server owns every rule (src/team_mirror/): the card lists what
  * GET /api/team-mirror says, the Link sheet saves a link, and the Publish
  * sheet shows a preview and publishes. A publish re-runs every check on the
- * server, so nothing the page shows is trusted there. The list is what the
+ * server, so nothing the page shows is trusted there. The text a privacy
+ * finding matched is shown in the Publish sheet and nowhere else. The list is what the
  * server has saved, so every row shows at once; the rows that are due are then
  * checked one by one, each fetching its team repo. The card reads only while
  * it is open.
@@ -272,7 +273,10 @@ async function removeLink() {
 
 // `why` is what keeps Publish off while there is no preview to read it from;
 // `opened` counts the sheet's openings, so a late answer for an earlier one is dropped.
-const pub = { row: null, preview: null, why: '', opened: 0, merge: true, confirm: false, mergeSwitch: null, confirmSwitch: null };
+const pub = {
+  row: null, preview: null, why: '', opened: 0, merge: true, confirm: false, anyway: false,
+  mergeSwitch: null, confirmSwitch: null, anywaySwitch: null,
+};
 
 function fileLine(change) {
   const li = document.createElement('li');
@@ -302,8 +306,47 @@ function termListLine(message) {
   return p;
 }
 
+// One finding: where it is and its line, with the match marked.
+function findingLine(f) {
+  const div = document.createElement('div');
+  div.className = 'team-mirror-finding';
+  const where = document.createElement('span');
+  where.textContent = 'line ' + f.line + ' · ' + f.rule;
+  const text = document.createElement('code');
+  const mark = document.createElement('mark');
+  mark.textContent = f.match;
+  text.append(f.before, mark, f.after);
+  div.append(where, text);
+  return div;
+}
+
+function fileGroup(path, findings) {
+  const li = document.createElement('li');
+  const head = document.createElement('p');
+  head.className = 'team-mirror-file';
+  head.textContent = path + ' · ' + plural(findings.length, 'finding', 'findings');
+  li.append(head, ...findings.map(findingLine));
+  return li;
+}
+
+// The override: what goes to the team repo if the switch is on.
+function anywayRow(findings) {
+  const inFiles = findings.filter(function (f) { return f.in_file; });
+  const files = new Set(inFiles.map(function (f) { return f.path; })).size;
+  const row = document.createElement('label');
+  row.className = 'team-mirror-switch-row';
+  const text = document.createElement('span');
+  text.textContent = 'Publish anyway: ' + plural(inFiles.length, 'finding', 'findings') + ' in ' +
+    plural(files, 'file', 'files') + ' will go to the team repo';
+  row.append(text, pub.anywaySwitch);
+  return row;
+}
+
 function renderScan(host, scan) {
   host.replaceChildren();
+  // Every new result is a new review: the switch starts off.
+  pub.anyway = false;
+  setSwitch(pub.anywaySwitch, false);
   host.dataset.state = scan.state;
   const head = document.createElement('p');
   head.className = 'team-mirror-scan-head';
@@ -320,23 +363,26 @@ function renderScan(host, scan) {
   }
   // The term list's line already carries the chip.
   if (!unknown['term-list']) head.appendChild(chip('blocked', 'danger'));
-  head.appendChild(document.createTextNode(scan.findings.length
-    ? ' Privacy scan found personal data. Fix these in the app, then preview again.'
-    : ' Privacy scan could not run, so nothing is published.'));
+  const found = scan.review
+    ? ' Privacy scan found personal data. Fix these in the app and preview again, or publish anyway.'
+    : ' Privacy scan found personal data. Fix these in the app, then preview again.';
+  head.appendChild(document.createTextNode(scan.findings.length ? found : ' Privacy scan could not run, so nothing is published.'));
   host.appendChild(head);
   const list = document.createElement('ul');
   list.className = 'git-sync-body team-mirror-findings';
+  const byFile = new Map();
   scan.findings.forEach(function (f) {
-    const li = document.createElement('li');
-    li.textContent = f.path + ':' + f.line + ' · ' + f.rule;
-    list.appendChild(li);
+    if (!byFile.has(f.path)) byFile.set(f.path, []);
+    byFile.get(f.path).push(f);
   });
+  byFile.forEach(function (findings, path) { list.appendChild(fileGroup(path, findings)); });
   others.forEach(function (k) {
     const li = document.createElement('li');
     li.textContent = k + ' · ' + unknown[k];
     list.appendChild(li);
   });
   host.appendChild(list);
+  if (scan.review) host.appendChild(anywayRow(scan.findings));
 }
 
 // Every reason Publish is off, each in its own words; '' when it can be pressed.
@@ -345,11 +391,16 @@ function blockedReason() {
   if (!p) return pub.why;
   if (p.up_to_date) return 'there is nothing to publish';
   const why = [];
-  if (p.scan.findings.length) why.push('the privacy scan found personal data');
+  const inFiles = p.scan.findings.filter(function (f) { return f.in_file; }).length;
+  if (inFiles && !(p.scan.review && pub.anyway)) why.push('the privacy scan found personal data');
+  // The server scans the PR text again, so editing it is what lets Publish be pressed.
+  if (p.scan.findings.length > inFiles && document.getElementById('teamMirrorPrBody').value === (p.pr_body || '')) {
+    why.push('the PR text has a match to edit out');
+  }
   if (Object.keys(p.scan.unknown || {}).length) why.push('the privacy scan could not run in full');
   if (!p.identity) why.push('no commit author is set on this computer');
   if (p.needs_confirmation && !pub.confirm) why.push('the team\'s changes are not confirmed');
-  if (!why.length && !p.can_publish) why.push('the preview did not allow it');
+  if (!why.length && !p.can_publish && !p.scan.findings.length) why.push('the preview did not allow it');
   return why.join(' · ');
 }
 
@@ -458,7 +509,10 @@ function outcome(r) {
   if (r.result === 'pr_opened') return { text: 'PR opened, not merged: ' + (r.note || 'the host did not merge it') + '.', done: true, url: r.url };
   if (r.result === 'branch_pushed') return { text: 'Pushed to the branch ' + r.branch + '.', done: true };
   if (r.result === 'up_to_date') return { text: 'Already up to date.', done: true };
-  if (r.result === 'blocked') return { text: 'The privacy scan stopped the publish.', done: false };
+  if (r.result === 'blocked') {
+    const text = r.stale_review ? 'The findings changed since this preview: check them again.' : 'The privacy scan stopped the publish.';
+    return { text: text, done: false };
+  }
   if (r.result === 'needs_confirmation') return { text: 'The team repo changed: confirm replacing its changes.', done: false };
   return { text: r.error || 'Not published.', done: false };
 }
@@ -487,15 +541,14 @@ async function publishNow() {
   btn.textContent = 'Publishing…';
   showWhy('a publish is running');
   const opened = pub.opened;
+  const body = {
+    mode: pub.merge ? 'merge' : 'pr_only',
+    confirm_team_changes: pub.confirm,
+    pr_body: document.getElementById('teamMirrorPrBody').value,
+  };
+  if (pub.anyway) body.publish_anyway = pub.preview.scan.review;
   try {
-    const r = await terminalJsonApi(projectPath(row.project, '/publish'), {
-      method: 'POST',
-      body: {
-        mode: pub.merge ? 'merge' : 'pr_only',
-        confirm_team_changes: pub.confirm,
-        pr_body: document.getElementById('teamMirrorPrBody').value,
-      },
-    });
+    const r = await terminalJsonApi(projectPath(row.project, '/publish'), { method: 'POST', body: body });
     const o = outcome(r);
     toast(row.project + ': ' + o.text, o.done ? 'ok' : 'warn');
     if (o.done) load();
@@ -504,7 +557,7 @@ async function publishNow() {
     // The publish's own checks outrank the preview's: keep what they found.
     if (r.result === 'blocked' && r.scan) {
       renderScan(document.getElementById('teamMirrorScan'), r.scan);
-      pub.preview = { ...pub.preview, scan: r.scan, can_publish: false };
+      pub.preview = { ...pub.preview, scan: r.scan, can_publish: false, pr_body: body.pr_body };
     }
     if (r.result === 'no_identity') pub.preview = { ...pub.preview, identity: null };
     if (r.result === 'needs_confirmation') {
@@ -561,6 +614,15 @@ export function wireTeamMirror(card) {
   });
   pub.confirmSwitch.dataset.track = 'team-mirror-preview.confirm-team';
   document.getElementById('teamMirrorConfirmSlot').appendChild(pub.confirmSwitch);
+  // renderScan places it under the findings, only when they can be overridden.
+  pub.anywaySwitch = switchEl(false, {
+    label: 'Publish anyway',
+    onToggle: function (next, btn) { pub.anyway = next; setSwitch(btn, next); syncPublishButton(); },
+  });
+  pub.anywaySwitch.dataset.track = 'team-mirror-preview.publish-anyway';
+  document.getElementById('teamMirrorPrBody').addEventListener('input', function () {
+    if (pub.preview) syncPublishButton();
+  });
 
   const linkSheet = document.getElementById('teamMirrorLinkSheet');
   const previewSheet = document.getElementById('teamMirrorPreviewSheet');
