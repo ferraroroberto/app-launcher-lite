@@ -1,6 +1,6 @@
 # Config
 
-There is no `.env`. Every real config file is gitignored and has a committed `*.sample.json` template next to it in `config/`; copy a sample to its real name to start from it. Missing keys fall back to the defaults in code.
+The only `.env` setting is the optional `GITLAB_TOKEN` ([GitLab sign-in](gitlab.md#sign-in)). Every real config file is gitignored and has a committed `*.sample.json` template next to it in `config/`; copy a sample to its real name to start from it. Missing keys fall back to the defaults in code.
 
 ## `config/config.json`
 
@@ -58,9 +58,10 @@ The file may carry a byte-order mark, which some Windows editors write. A file t
 | Key | Default | Effect |
 | --- | --- | --- |
 | `sessions_state_file` | `~/.copilot/app-launcher-lite-state/sessions-state.json` | Session-status file written by the Copilot hooks in `copilot/hooks/`. Absent, corrupt or stale degrades to an `unknown` status, never an error. |
-| `gitlab_group` | `""` | GitLab group or user namespace (subgroups included) the Board's `glab` queries span. Empty keeps the panel dormant with a Settings hint. |
+| `gitlab_group` | `""` | GitLab group (subgroups included) the Board's `glab` queries span. Empty keeps the panel dormant with a Settings hint. |
 | `mirror_term_list_path` | `""` | Where the Team mirrors privacy scan reads its term list (Settings > Folders). Empty uses the default lookup; see [team-mirror.md](team-mirror.md#the-term-list). |
 | `gitlab_host` | `""` | Self-hosted GitLab instance, passed to every `glab` call (the Board's and the chief's) as `GITLAB_HOST`. Empty takes the host of the checkout's `origin` when that is not GitHub, else gitlab.com. |
+| `gitlab_token_location` | `""` | Where glab's token comes from: a glab config folder or `config.yml`, or a file holding only the token. Only the path is stored. Empty uses glab's own sign-in, then `GITLAB_TOKEN` in `.env`; see [gitlab.md](gitlab.md#sign-in). |
 
 What is verified live against GitLab is listed in [GitLab](gitlab.md#verified-live-and-not).
 

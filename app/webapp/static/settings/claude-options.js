@@ -33,6 +33,7 @@ export async function fetchConfig(shouldApply) {
   setFieldValue(els.skillsDir, body.skills_dir || '');
   setFieldValue(els.gitlabGroup, body.gitlab_group || '');
   setFieldValue(els.gitlabHost, body.gitlab_host || '');
+  setFieldValue(els.gitlabTokenLocation, body.gitlab_token_location || '');
   setFieldValue(els.mirrorTermList, body.mirror_term_list_path || '');
   renderSpeech(body);
   renderServing(body);

@@ -11,6 +11,7 @@ from pathlib import Path
 from src import board
 from src.chief import plan as chief_plan
 from src.clients import gitlab as forge
+from src.clients import glab_cli
 from tests.unit.board._support import _claim_contract, _FakeGh, _iso, _live
 
 
@@ -29,7 +30,7 @@ def test_api_board_distinguishes_unfetched_from_genuinely_empty(
     def _nothing_open(argv, **kwargs):
         return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
 
-    monkeypatch.setattr(forge.subprocess, "run", _nothing_open)
+    monkeypatch.setattr(glab_cli.subprocess, "run", _nothing_open)
     _app.state.webapp_config.gitlab_group = "testowner"
     client.post("/api/board/github/refresh")
 
@@ -243,7 +244,7 @@ def test_api_board_marks_active_backlog_issue(
 ):
     client, app, _overrides = webapp_client
     fake = _FakeGh()
-    monkeypatch.setattr(forge.subprocess, "run", fake)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake)
     forge.refresh("example-org")
 
     active_file = Path(app.state.webapp_config.sessions_state_file).with_name(
@@ -271,7 +272,7 @@ def test_api_board_exposes_claim_state_per_backlog_card(
 
     client, app, overrides = webapp_client
     fake = _FakeGh()
-    monkeypatch.setattr(forge.subprocess, "run", fake)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake)
     forge.refresh("example-org")
     app.state.webapp_config.fleet_config_dir = str(_claim_contract(tmp_path))
 
@@ -385,7 +386,7 @@ def test_api_board_survives_session_host_down(webapp_client, caplog):
 def test_api_refresh_endpoint_fills_cache(webapp_client, monkeypatch):
     client, app, _overrides = webapp_client
     fake = _FakeGh()
-    monkeypatch.setattr(forge.subprocess, "run", fake)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake)
     app.state.webapp_config.gitlab_group = "testowner"
 
     github = client.post("/api/board/github/refresh").json()

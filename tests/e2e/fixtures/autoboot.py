@@ -22,7 +22,7 @@ from typing import IO, Iterator, List, Optional
 
 import pytest
 
-from src.clients.gitlab import GLAB_CMD_ENV
+from src.clients.glab_cli import GLAB_CMD_ENV
 from src.desktop.input import FAKE_INPUT_ENV as _FAKE_INPUT_ENV
 from tests._credential_hygiene import count_leaked_credentials, disposable_webapp_config
 from tests.e2e._autoboot_env import runtime_data_env

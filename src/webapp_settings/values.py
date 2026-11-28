@@ -65,6 +65,8 @@ CREDENTIAL_KEYS: Tuple[str, ...] = (
     "webhook_secrets",
     "api_tokens",
     "speech_api_key",
+    # A path, not a token: dropped so a disposable run never follows it to the live one.
+    "gitlab_token_location",
 )
 
 # Bounded scrollback for full-screen (ratatui) agent sessions —

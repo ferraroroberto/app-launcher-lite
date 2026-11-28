@@ -47,6 +47,7 @@ from src._json_io import atomic_write_json, read_json_or
 from src.board import owner_try
 from src.board.state import parse_utc_iso
 from src.clients import gitlab as forge
+from src.clients import glab_cli, glab_signin
 from src.subprocess_flags import NO_WINDOW
 
 logger = logging.getLogger(__name__)
@@ -168,6 +169,10 @@ def _run_cli(fleet_config_dir: str, args: Sequence[str], timeout: float) -> Tupl
     """Run one owner_check command; ``(exit code, stdout)``. Tests replace this."""
     argv = _cli_argv(fleet_config_dir) + list(args)
     try:
+        env = _cli_env()
+    except forge.GlabError as exc:
+        raise OwnerCheckError(f"owner_check {args[0]} not run: {exc}") from exc
+    try:
         proc = subprocess.run(
             argv,
             capture_output=True,
@@ -176,7 +181,7 @@ def _run_cli(fleet_config_dir: str, args: Sequence[str], timeout: float) -> Tupl
             errors="replace",
             timeout=timeout,
             creationflags=NO_WINDOW,
-            env=_utf8_env(),
+            env=env,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise OwnerCheckError(f"owner_check {args[0]} did not run: {exc}") from exc
@@ -188,9 +193,13 @@ def _run_cli(fleet_config_dir: str, args: Sequence[str], timeout: float) -> Tupl
     return proc.returncode, proc.stdout
 
 
-def _utf8_env() -> Dict[str, str]:
-    env = dict(os.environ)
+def _cli_env() -> Dict[str, str]:
+    """The CLI's environment: UTF-8, and the same GitLab sign-in the Board's own reads get."""
+    env = glab_cli.env_for("")
     env["PYTHONUTF8"] = "1"
+    # A token read here is for one host, so the CLI is held to it.
+    if env.get("GITLAB_TOKEN") and env.get("GITLAB_TOKEN") != os.environ.get("GITLAB_TOKEN"):
+        env[glab_signin.PINNED_HOST_ENV] = env["GITLAB_HOST"]
     return env
 
 

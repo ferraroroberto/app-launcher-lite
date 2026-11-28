@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from src.board import proof_reports
-from src.clients import gitlab as forge
+from src.clients import glab_cli
 
 REPORT = "<!doctype html><html><body><h1>walkthrough</h1></body></html>"
 
@@ -157,7 +157,7 @@ def _glab_answering(monkeypatch, *, issues, mrs):
         rows = mrs if "/merge_requests?" in path else issues
         return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(rows), stderr="")
 
-    monkeypatch.setattr(forge.subprocess, "run", fake_run)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake_run)
 
 
 def test_the_report_is_served_with_a_scriptless_policy(webapp_client, _bypass_gate, store):

@@ -174,9 +174,9 @@ class WebappConfig:
     # span: backlog, merge requests and done-today. Empty is valid; the
     # Board then says to set it.
     gitlab_group: str = ""
-    # Self-hosted GitLab instance for those reads (glab's GITLAB_HOST). Empty
-    # means glab's own default context.
+    # glab's GITLAB_HOST (empty: its own default) and the path its token comes from (Settings > GitLab).
     gitlab_host: str = ""
+    gitlab_token_location: str = ""
     prevent_lock: bool = False  # Settings > Prevent lock (src/desktop/prevent_lock.py): pointer nudge + keep-awake, off
     # Speech to text (Settings): audio from every record button goes to
     # ``<speech_base_url>/audio/transcriptions`` in the OpenAI shape, so any

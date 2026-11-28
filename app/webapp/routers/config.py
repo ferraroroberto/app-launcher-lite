@@ -28,7 +28,7 @@ from src.auth import tls_certificate
 from src.chief import skills_preflight
 from src.chief import timings as chief_timings
 from src.chief.launch_settings import chief_model_problem
-from src.clients import hub_health
+from src.clients import gitlab_check, hub_health
 from src.desktop import lid_keep_awake, prevent_lock
 from src.launching import copilot_remote
 from src.launching.flags import build_copilot_flags, missing_default_copilot_models
@@ -155,6 +155,7 @@ async def get_config(request: Request) -> Dict[str, Any]:
         # instance, its host.
         "gitlab_group": cfg.gitlab_group,
         "gitlab_host": cfg.gitlab_host,
+        "gitlab_token_location": cfg.gitlab_token_location,
         # Settings > Folders: where the Team Mirror privacy scan reads its term list.
         "mirror_term_list_path": cfg.mirror_term_list_path,
         # Settings > Local hub: the saved address (empty = no hub) and the one
@@ -296,6 +297,7 @@ _PATCH_KEYS = frozenset({
     "skills_dir",
     "gitlab_group",
     "gitlab_host",
+    "gitlab_token_location",
     "mirror_term_list_path",
     "llm_hub_url",
     "speech_enabled",
@@ -380,6 +382,15 @@ def _note_hub_url_change(app: Any, old: str, new: str) -> None:
     logger.info("ℹ️  hub URL %s", "set" if new else "cleared")
 
 
+@router.post("/api/gitlab/test")
+async def gitlab_test(request: Request) -> Dict[str, str]:
+    """Test the saved GitLab sign-in with two read-only calls: ``{"state", "detail",
+    "source", "user"}``. Reads only the saved settings, never a host from the
+    request, so a token cannot be pointed at another server."""
+    cfg: WebappConfig = request.app.state.webapp_config
+    return await run_on(OUTBOUND, gitlab_check.check_connection, cfg.gitlab_group, cfg.gitlab_host)
+
+
 @router.post("/api/config", response_model=None)
 async def patch_config(request: Request) -> Any:
     cfg: WebappConfig = request.app.state.webapp_config
@@ -421,10 +432,11 @@ async def patch_config(request: Request) -> Any:
     ):
         if key in patch:
             patch[key] = str(patch[key] or "").strip()
-    if "mirror_term_list_path" in patch:
-        # Explorer's "Copy as path" wraps the path in quotes. A path with no
-        # file behind it is saved as typed: the scan then blocks and names it.
-        patch["mirror_term_list_path"] = str(patch["mirror_term_list_path"] or "").strip().strip('"').strip()
+    for key in ("mirror_term_list_path", "gitlab_token_location"):
+        # Explorer's "Copy as path" wraps the path in quotes. A path with nothing
+        # behind it is saved as typed: its reader then names the problem.
+        if key in patch:
+            patch[key] = str(patch[key] or "").strip().strip('"').strip()
     if "llm_hub_url" in patch:
         patch["llm_hub_url"] = await _checked_hub_url(patch["llm_hub_url"])
     _checked_whole_number(patch, "chief_auto_compact_threshold", "an integer percent")

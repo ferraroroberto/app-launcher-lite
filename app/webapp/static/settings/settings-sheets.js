@@ -33,6 +33,7 @@ import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { servingValue, wireServing } from './serving.js';
 import { speechValue, wireSpeech } from './speech-settings.js';
+import { wireGitlabTest } from './gitlab-settings.js';
 import { renderHub, wireHub } from './hub-settings.js';
 import { performanceRowValue } from './performance.js';
 import { wireMirrorBrowser } from './mirror-browser.js';
@@ -204,9 +205,14 @@ function wholeNumberIn(input, name) {
   return value;
 }
 
+// The last field save, so the GitLab test never probes with a half-saved
+// setting: a field's `change` fires on blur, just before the tap.
+let lastSave = Promise.resolve();
+
 async function saveConfigField(input, patch, message, after) {
   setFieldError(input, '');
-  if (!(await patchConfig(patch))) {
+  lastSave = patchConfig(patch);
+  if (!(await lastSave)) {
     // patchConfig already toasted the server's reason.
     setFieldError(input, 'Not saved. Check the value and try again.');
     return;
@@ -306,6 +312,7 @@ const TEXT_FIELDS = [
   ['mirrorTermList', 'mirror_term_list_path', 'Privacy term list path', null],
   ['gitlabGroup', 'gitlab_group', 'GitLab group', null],
   ['gitlabHost', 'gitlab_host', 'GitLab host', null],
+  ['gitlabTokenLocation', 'gitlab_token_location', 'GitLab token location', null],
 ];
 const NUMBER_FIELDS = [
   ['terminalHistoryLines', 'terminal_history_lines', 'Terminal history'],
@@ -552,6 +559,7 @@ export function wireSettingsSheets() {
   });
   wireFields();
   wireSpeech();
+  wireGitlabTest(function () { return lastSave; });
   wireHub();
   wireServing();
   wireChief();

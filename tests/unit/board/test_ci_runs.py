@@ -20,6 +20,7 @@ from src import board
 from src.board import ci_runs
 from src.board.attention_state import AttentionState
 from src.clients import gitlab as forge
+from src.clients import glab_cli
 
 
 def _project(pid: int, path: str, **over):
@@ -63,7 +64,7 @@ class _Glab:
 
 def _read(monkeypatch, projects, pipelines, **kw):
     fake = _Glab(projects, pipelines, **kw)
-    monkeypatch.setattr(forge.subprocess, "run", fake)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake)
     return fake, forge.read_pipelines("grp")["projects"]
 
 
@@ -145,7 +146,7 @@ def test_a_red_card_carries_its_age_and_link():
 def test_refresh_reads_pipelines_and_the_board_routes_them_to_other(monkeypatch):
     rows = [_pipeline(29, "failed", "2026-11-20T09:00:00.000Z")]
     fake = _Glab([_project(7, "tool")], {7: rows})
-    monkeypatch.setattr(forge.subprocess, "run", fake)
+    monkeypatch.setattr(glab_cli.subprocess, "run", fake)
     forge.reset_cache()
     snap = forge.refresh("grp")
     assert snap["error"] is None and snap["ci"]["fetched_at"] == snap["fetched_at"]
@@ -160,16 +161,16 @@ def test_no_pipeline_call_runs_off_the_refresh(monkeypatch):
     def boom(*_a, **_k):
         raise AssertionError("glab must not run on a poll")
 
-    monkeypatch.setattr(forge.subprocess, "run", boom)
+    monkeypatch.setattr(glab_cli.subprocess, "run", boom)
     assert board.build_board([], forge.snapshot(), [])["other"] == []
 
 
 def test_a_failed_project_list_turns_the_known_projects_unknown(monkeypatch):
     rows = [_pipeline(29, "failed", "2026-11-20T09:00:00.000Z")]
-    monkeypatch.setattr(forge.subprocess, "run", _Glab([_project(7, "tool")], {7: rows}))
+    monkeypatch.setattr(glab_cli.subprocess, "run", _Glab([_project(7, "tool")], {7: rows}))
     forge.reset_cache()
     forge.refresh("grp")
-    monkeypatch.setattr(forge.subprocess, "run", _Glab([], {}, list_fails=True))
+    monkeypatch.setattr(glab_cli.subprocess, "run", _Glab([], {}, list_fails=True))
     snap = forge.refresh("grp")
     assert snap["error"] is None
     assert "502 Bad Gateway" in snap["ci"]["error"]
@@ -178,7 +179,7 @@ def test_a_failed_project_list_turns_the_known_projects_unknown(monkeypatch):
 
 
 def test_a_first_failed_project_list_still_says_unknown(monkeypatch):
-    monkeypatch.setattr(forge.subprocess, "run", _Glab([], {}, list_fails=True))
+    monkeypatch.setattr(glab_cli.subprocess, "run", _Glab([], {}, list_fails=True))
     forge.reset_cache()
     snap = forge.refresh("grp")
     [card] = board.build_board([], snap, [])["other"]
