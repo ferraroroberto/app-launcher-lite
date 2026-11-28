@@ -36,11 +36,13 @@ def _own_sign_in(works: bool):
     return answer
 
 
-def test_the_env_file_token_reaches_every_board_read_when_glab_has_none(monkeypatch, tmp_path):
+def test_the_env_file_token_reaches_every_board_read_when_glab_has_none(monkeypatch, tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
     _use(monkeypatch)
     _env_file(monkeypatch, tmp_path, f'# comment\nexport GITLAB_TOKEN="{TOKEN}"\n')
     fake = FakeGlab(monkeypatch, _own_sign_in(False))
-    assert gitlab.refresh("grp", HOST)["error"] is None
+    snap = gitlab.refresh("grp", HOST)
+    assert snap["error"] is None and TOKEN not in str(snap) + caplog.text
     reads = [c for c in fake.calls if c["args"][0] == "api"]
     assert len(reads) > 3
     for call in reads:
