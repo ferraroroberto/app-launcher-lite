@@ -521,13 +521,14 @@ surfaces:
       - the team repo's own commits, when it has some, and a switch to replace them
       - the PR text drafted from the commit subjects, editable
       - a Merge after opening the PR switch, on by default
-      - the publish button, Publish and merge or Open PR only
+      - the publish button, Publish and merge or Open PR only, which reads Close once the publish has ended
       - under a disabled publish button, a line saying every reason it is off
     does:
       - the publish button makes one commit on the team repo whose files equal the app's main minus its leave-out paths
       - where the host refuses the merge, the result says PR opened and links to it
       - where GitLab only schedules the merge, or the request's state cannot be read, the result says so with a link and nothing is recorded as published
       - with Publish anyway on, publishes over the reviewed findings; findings that changed since are shown afresh with the switch off
+      - once a publish has merged or opened its request, Close closes the sheet; a publish that failed leaves the publish button
     states:
       - loading - Comparing with the team repo, then the step the preview is in
       - up to date - The team repo already matches this app, nothing to publish
