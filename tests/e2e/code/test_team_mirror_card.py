@@ -184,52 +184,10 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     assert delta_checks[-1].endswith("/delta?refresh=1")
 
 
-def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, base_url: str) -> None:
-    """One boot for the card and both sheets: the e2e suite's node budget is fixed."""
-    page = authed_page
-    sent = _install(page)
-    held: list = []
-    page.route("**/api/team-mirror/gamma/preview", lambda r: held.append(r))  # answered later, by hand
-    page.route("**/api/team-mirror/gamma/preview-step", lambda r: _json(r, {"step": "Privacy scan of 12 files"}))
-    _the_rows_fill_in_one_by_one(page, base_url)
-
-    # A blocked preview shows each match in its line, grouped by file, and
-    # cannot publish until Publish anyway is on.
+def _a_publish_ends_in_close(page: Page, sent: dict) -> None:
+    """Publish beta: a failed try, an opened request and a merge."""
     sheet = page.locator("#teamMirrorPreviewSheet")
-    _row_loc(page, "delta").locator(".action-row-main").click()
-    expect(sheet.locator("#teamMirrorScan li")).to_have_count(1)
-    expect(sheet.locator("#teamMirrorScan .team-mirror-file")).to_have_text("docs/guide.md · 2 findings")
-    expect(sheet.locator("#teamMirrorScan mark")).to_have_text(["Zorblatt", "Zorblatt"])
-    expect(sheet.locator("#teamMirrorScan code").first).to_have_text("see Zorblatt here")
-    expect(sheet.locator("#teamMirrorScan")).to_contain_text("2 findings in 1 file will go to the team repo")
-    expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
     why = sheet.locator("#teamMirrorPublishWhy")
-    expect(why).to_have_text("Publish is off: the privacy scan found personal data.")
-    anyway = sheet.locator('[data-track="team-mirror-preview.publish-anyway"]')
-    anyway.click()
-    sheet.locator("#teamMirrorPublish").click()
-    # Findings the server no longer holds as reviewed come back with the switch off.
-    expect(sheet.locator("#teamMirrorResult")).to_contain_text("findings changed")
-    expect(anyway).to_have_attribute("aria-checked", "false")
-    expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
-    expect(sheet.locator("#teamMirrorPublish")).to_have_text("Publish and merge")
-    assert sent["publish"].pop() == {"mode": "merge", "confirm_team_changes": False,
-                                     "pr_body": "- feat: add util", "publish_anyway": "reviewed-1"}
-    sheet.locator("#teamMirrorPreviewClose").click()
-    expect(sheet).to_be_hidden()
-
-    # While a preview runs the sheet names its step; with no term list it then
-    # shows one cause-and-fix line and says why Publish is off.
-    _row_loc(page, "gamma").locator(".action-row-main").click()
-    expect(why).to_have_text("Publish is off: the preview is still running.")
-    expect(sheet.locator("#teamMirrorPreviewState")).to_contain_text("Privacy scan of 12 files", timeout=8_000)
-    _json(held[0], PREVIEW_GAMMA)
-    expect(sheet.locator("#teamMirrorScan .team-mirror-term-list")).to_contain_text(NO_LIST)
-    expect(sheet.locator("#teamMirrorScan li, #teamMirrorScan .team-mirror-scan-head")).to_have_count(0)
-    expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
-    expect(why).to_have_text("Publish is off: the privacy scan could not run in full.")
-    sheet.locator("#teamMirrorPreviewClose").click()
-
     # A team-changed app needs the replace switch; the merge switch turns the
     # button into Open PR only. The button stays off while the publish runs, a
     # failed one can be retried, and a finished one turns it into Close.
@@ -287,6 +245,55 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     expect(publish).to_have_text("Close")
     publish.click()
     expect(sheet).to_be_hidden()
+
+
+def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, base_url: str) -> None:
+    """One boot for the card and both sheets: the e2e suite's node budget is fixed."""
+    page = authed_page
+    sent = _install(page)
+    held: list = []
+    page.route("**/api/team-mirror/gamma/preview", lambda r: held.append(r))  # answered later, by hand
+    page.route("**/api/team-mirror/gamma/preview-step", lambda r: _json(r, {"step": "Privacy scan of 12 files"}))
+    _the_rows_fill_in_one_by_one(page, base_url)
+
+    # A blocked preview shows each match in its line, grouped by file, and
+    # cannot publish until Publish anyway is on.
+    sheet = page.locator("#teamMirrorPreviewSheet")
+    _row_loc(page, "delta").locator(".action-row-main").click()
+    expect(sheet.locator("#teamMirrorScan li")).to_have_count(1)
+    expect(sheet.locator("#teamMirrorScan .team-mirror-file")).to_have_text("docs/guide.md · 2 findings")
+    expect(sheet.locator("#teamMirrorScan mark")).to_have_text(["Zorblatt", "Zorblatt"])
+    expect(sheet.locator("#teamMirrorScan code").first).to_have_text("see Zorblatt here")
+    expect(sheet.locator("#teamMirrorScan")).to_contain_text("2 findings in 1 file will go to the team repo")
+    expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
+    why = sheet.locator("#teamMirrorPublishWhy")
+    expect(why).to_have_text("Publish is off: the privacy scan found personal data.")
+    anyway = sheet.locator('[data-track="team-mirror-preview.publish-anyway"]')
+    anyway.click()
+    sheet.locator("#teamMirrorPublish").click()
+    # Findings the server no longer holds as reviewed come back with the switch off.
+    expect(sheet.locator("#teamMirrorResult")).to_contain_text("findings changed")
+    expect(anyway).to_have_attribute("aria-checked", "false")
+    expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
+    expect(sheet.locator("#teamMirrorPublish")).to_have_text("Publish and merge")
+    assert sent["publish"].pop() == {"mode": "merge", "confirm_team_changes": False,
+                                     "pr_body": "- feat: add util", "publish_anyway": "reviewed-1"}
+    sheet.locator("#teamMirrorPreviewClose").click()
+    expect(sheet).to_be_hidden()
+
+    # While a preview runs the sheet names its step; with no term list it then
+    # shows one cause-and-fix line and says why Publish is off.
+    _row_loc(page, "gamma").locator(".action-row-main").click()
+    expect(why).to_have_text("Publish is off: the preview is still running.")
+    expect(sheet.locator("#teamMirrorPreviewState")).to_contain_text("Privacy scan of 12 files", timeout=8_000)
+    _json(held[0], PREVIEW_GAMMA)
+    expect(sheet.locator("#teamMirrorScan .team-mirror-term-list")).to_contain_text(NO_LIST)
+    expect(sheet.locator("#teamMirrorScan li, #teamMirrorScan .team-mirror-scan-head")).to_have_count(0)
+    expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
+    expect(why).to_have_text("Publish is off: the privacy scan could not run in full.")
+    sheet.locator("#teamMirrorPreviewClose").click()
+
+    _a_publish_ends_in_close(page, sent)
 
     # Linking: Test access shows the server's sentence; Save sends the fields.
     link = page.locator("#teamMirrorLinkSheet")
