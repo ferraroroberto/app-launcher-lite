@@ -18,8 +18,8 @@
  * the server's cached answer (GET /api/system/health: its sampler reads the hub,
  * a request never does), asked for on every third load poll while the page is
  * visible. One that could not be read is "Not confirmed" in the sheet with the
- * reason, never "OK". The same verdict feeds the ports, commit and disk rows
- * (health/machine-health.js).
+ * reason, never "OK". The same verdict feeds the ports, commit, memory-user and
+ * disk rows (health/machine-health.js).
  *
  * The sheet also shows the PC's private IP with a Copy action. The address
  * comes from the /api/status payload the page already holds and is re-read
