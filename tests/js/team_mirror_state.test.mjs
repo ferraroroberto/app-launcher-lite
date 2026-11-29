@@ -46,3 +46,33 @@ assert.deepEqual(rowState({ state: 'behind', behind: 1, stale: true }, false, fa
 assert.deepEqual(rowState({ state: 'error' }, false, false),
   { meta: 'Could not check', pill: { words: 'unknown', tone: 'neutral' }, aged: true });
 assert.deepEqual(rowState({}, true, false), { meta: 'Checking…', pill: { words: 'unknown', tone: 'neutral' }, aged: false });
+
+// Publish all (team-mirror-plan.js): behind apps are planned with or without
+// team changes, every tap with nothing to run has a reason, and a privacy match
+// is skipped, never published over.
+const plan = await import('../../app/webapp/static/apps/team-mirror-plan.js');
+const linked = { team_url: 'https://forge.test/team/x.git' };
+const rows = [
+  { project: 'a', link: linked, status: { state: 'behind', behind: 3, team_changes: 0 } },
+  { project: 'b', link: linked, status: { state: 'behind', behind: 1, team_changes: 2, stale: true } },
+  { project: 'c', link: linked, status: { state: 'up_to_date', behind: 0 } },
+  { project: 'd', link: null, status: { state: 'not_linked' } },
+];
+assert.deepEqual(plan.planRows(rows).map((r) => r.project), ['a', 'b']);
+assert.equal(plan.planLine(rows[0].status), '3 commits to publish');
+assert.equal(plan.planLine(rows[1].status), '1 commit to publish · 2 team changes will be replaced');
+assert.equal(plan.planLine({ state: 'behind', behind: null }), 'first publish');
+assert.equal(plan.nothingReason([rows[3]], new Set(), new Set()), 'Nothing to publish: no app is linked to a team repo yet');
+assert.equal(plan.nothingReason([rows[2], { ...rows[0], status: { state: 'error' } }, { ...rows[1], project: 'e' }],
+  new Set(['e']), new Set()), 'Nothing to publish: 1 up to date, 1 still checking, 1 could not be checked, refresh to try again');
+assert.deepEqual(plan.afterCheck(null), { end: { key: 'failed', reason: 'the check got no answer' } });
+assert.deepEqual(plan.afterCheck({ state: 'up_to_date' }), { end: { key: 'current' } });
+assert.deepEqual(plan.afterCheck({ state: 'behind', team_changes: 2 }), { go: true });
+assert.deepEqual(plan.afterPublish({ result: 'blocked', scan: { state: 'blocked', findings: [{}] } }),
+  { key: 'skipped', reason: 'privacy match, open it to review' });
+assert.equal(plan.afterPublish({ result: 'blocked', scan: { state: 'unknown', findings: [] } }).key, 'skipped');
+assert.deepEqual(plan.afterPublish({ result: 'merged' }), { key: 'merged' });
+assert.equal(plan.afterPublish({ result: 'merge_queued', url: 'u' }).key, 'open');
+assert.deepEqual(plan.afterPublish({ result: 'no_identity', error: 'set git' }), { key: 'failed', reason: 'set git' });
+assert.deepEqual(plan.tally([{ project: 'a', key: 'failed' }, { project: 'b', key: 'merged' }, { project: 'c', key: 'failed' }]),
+  [{ key: 'merged', count: 1, names: ['b'] }, { key: 'failed', count: 2, names: ['a', 'c'] }]);

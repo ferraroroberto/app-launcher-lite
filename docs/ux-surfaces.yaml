@@ -465,7 +465,7 @@ surfaces:
     reach:
       - the card after Projects on the Code tab, closed by default
     holds:
-      - Publish all, counting the apps it would publish, and Refresh
+      - Publish all, counting the linked apps found behind (Publishing N of M while a run is out), and Refresh
       - one row per git project folder, an unlinked one saying Not linked
       - the linked projects first, then the rest, each A to Z, under a Linked and a Not linked heading; a block with no rows has no heading
       - "on each linked row, exactly one state chip: blue Up to date, or yellow Team changed, N to publish or Never published, only for a state just read"
@@ -476,7 +476,7 @@ surfaces:
       - Refresh checks every linked team repo now, a row's refresh button checks that one
       - a linked row opens the Publish sheet, a row with no link opens the Link sheet
       - a linked row's kebab reopens the Link sheet to edit or remove the link
-      - Publish all publishes and merges every app just found behind with nothing to confirm, one at a time
+      - Publish all opens the Publish all sheet on its plan; a tap with nothing to run says why in a toast, and a tap during a run reopens the sheet
     states:
       - loading - Reading the team mirrors
       - empty - No git projects in the projects folder
@@ -491,6 +491,26 @@ surfaces:
         via: an unlinked row, or a linked row's kebab
       - to: code.team-mirror-preview
         via: a linked row
+      - to: code.team-mirror-publish-all
+        via: Publish all
+
+  - id: code.team-mirror-publish-all
+    area: code
+    title: Publish all sheet
+    root: data-surface
+    reach:
+      - Publish all in Team mirrors, when a linked app is behind
+    holds:
+      - one row per linked app found behind, with its planned action - the commits to publish and the team changes that will be replaced
+      - a line saying replacing the team's changes overwrites commits other people made on the team repo, when any app has some
+      - while running, each row's step chip (waiting, checking, publishing) and then its result (merged, up to date, request open, skipped or failed) with the reason, and a link to an open request
+      - at the end, the totals per result naming their apps
+      - Publish all, which reads Publishing while the run is out and Close once it ends
+    does:
+      - one confirm runs every app in order - a fresh check, then a merging publish that replaces the team's changes
+      - a privacy match or a scan that could not run skips that app, never published over, and the run goes on
+      - a failure in one app does not stop the rest
+      - closing mid-run leaves the run going, with a toast of the totals and Report when it ends; closing a finished run reads the list again
 
   - id: code.team-mirror-link
     area: code

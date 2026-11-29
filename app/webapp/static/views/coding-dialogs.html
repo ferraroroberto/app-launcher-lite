@@ -287,6 +287,26 @@
       </div>
     </dialog>
 
+    <!-- Publish all: the plan with one confirm, then each app's step and result,
+         then the totals and Close. Driven by apps/team-mirror-publish-all.js. -->
+    <dialog id="teamMirrorAllSheet" data-surface="code.team-mirror-publish-all" class="detail-dialog" data-track-view="sheet.team-mirror-publish-all" aria-labelledby="teamMirrorAllTitle">
+      <div class="detail-card">
+        <div class="detail-header">
+          <h2 id="teamMirrorAllTitle" tabindex="-1" autofocus><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-send-horizontal"></use></svg> Publish all</h2>
+          <button data-track="team-mirror-all.close" type="button" id="teamMirrorAllClose" class="icon-button detail-close" aria-label="Close">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg>
+          </button>
+        </div>
+        <p id="teamMirrorAllIntro" class="dialog-section-hint" role="status" aria-live="polite"></p>
+        <p id="teamMirrorAllWarn" class="team-mirror-all-warn" hidden></p>
+        <ul id="teamMirrorAllSummary" class="git-sync-body git-sync-summary" hidden></ul>
+        <ul id="teamMirrorAllList" class="git-sync-body team-mirror-all-list" aria-label="Apps to publish"></ul>
+        <div class="detail-actions">
+          <button data-track="team-mirror-all.confirm" type="button" id="teamMirrorAllGo" class="button-primary detail-save-btn">Publish all</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog id="sessionRenameDialog" data-surface="terminal.rename-dialog" class="detail-dialog" data-track-view="sheet.session-rename">
       <form id="sessionRenameForm" class="detail-card">
         <div class="detail-header">

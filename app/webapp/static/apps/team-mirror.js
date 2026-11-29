@@ -1,4 +1,5 @@
-/* The Team mirrors card on the Code tab and its two sheets.
+/* The Team mirrors card on the Code tab and its Link and Publish sheets
+ * (Publish all's sheet is team-mirror-publish-all.js).
  *
  * The server owns every rule (src/team_mirror/): the card lists what
  * GET /api/team-mirror says, the Link sheet saves a link, and the Publish
@@ -20,6 +21,8 @@ import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
 import { rowState } from './team-mirror-state.js';
+import { planRows } from './team-mirror-plan.js';
+import { publishAllProgress, wirePublishAll } from './team-mirror-publish-all.js';
 
 const LIST_PATH = '/api/team-mirror';
 // The list read fetches nothing, so a short spacing only keeps the ages current
@@ -31,7 +34,7 @@ const CHECKS_AT_ONCE = 3;
 const STEP_POLL_MS = 2000;
 const TERM_LIST_DOC = 'https://github.com/ferraroroberto/app-launcher-lite/blob/main/docs/team-mirror.md#the-term-list';
 
-const view = { rows: [], identity: null, refreshMinutes: 30, loaded: false, busy: false };
+const view = { rows: [], identity: null, refreshMinutes: 30, loaded: false };
 // project -> its queued or running check; `failed` names the rows whose last
 // check request got no answer.
 const checks = new Map();
@@ -56,14 +59,6 @@ function describe(row) {
   const r = rowState(s, checking, failed.has(row.project));
   const tail = r.aged ? (checking ? 'checking…' : agoText(s.checked_at)) : undefined;
   return { meta: r.meta, chips: [chip(r.pill.words, r.pill.tone)], tail: tail };
-}
-
-// Only a row just checked is publishable in bulk: a saved or unanswered one may
-// no longer be true.
-function publishable(row) {
-  const s = row.status;
-  return !!row.link && !!s && s.state === 'behind' && !s.team_changes && !s.stale &&
-    !checks.has(row.project) && !failed.has(row.project);
 }
 
 function refreshVerb(row) {
@@ -106,12 +101,14 @@ function renderSummary() {
   const meta = document.getElementById('teamMirrorSummaryMeta');
   const footer = document.getElementById('teamMirrorFooter');
   const all = document.getElementById('teamMirrorPublishAll');
-  const ready = view.rows.filter(publishable);
-  const behind = view.rows.filter(function (r) { return r.status && r.status.state === 'behind'; });
+  const behind = planRows(view.rows);
+  const progress = publishAllProgress();
   meta.hidden = !behind.length;
   meta.textContent = behind.length ? String(behind.length) : '';
-  all.disabled = view.busy || !ready.length;
-  all.textContent = ready.length ? 'Publish all (' + ready.length + ')' : 'Publish all';
+  // Never disabled once read: a tap with nothing to run says why.
+  all.disabled = !view.loaded;
+  if (progress.running) all.textContent = 'Publishing ' + Math.min(progress.done + 1, progress.total) + ' of ' + progress.total + '…';
+  else all.textContent = behind.length ? 'Publish all (' + behind.length + ')' : 'Publish all';
   footer.hidden = !view.rows.some(function (r) { return r.link; });
   footer.textContent = 'A row is checked again after ' + view.refreshMinutes + ' min';
 }
@@ -198,7 +195,7 @@ async function load() {
     else setAsyncState(state, 'ready');
     render();
     // Not under Publish all: a check would hold the project it publishes next.
-    if (!view.busy) view.rows.forEach(function (r) { if (r.link && r.status && r.status.stale) checkRow(r.project, false); });
+    if (!publishAllProgress().running) view.rows.forEach(function (r) { if (r.link && r.status && r.status.stale) checkRow(r.project, false); });
   } catch (exc) {
     if (view.loaded) setAsyncState(state, 'stale', { message: 'Last read failed · showing the previous one' });
     else setAsyncState(state, 'error', { message: 'Could not read the team mirrors.', retry: load });
@@ -605,35 +602,6 @@ async function publishNow() {
   }
 }
 
-// Publish all: every linked app that is behind with nothing to confirm, one at
-// a time, merged. A blocked one or one the team changed waits for its own sheet.
-async function publishAll() {
-  const ready = view.rows.filter(publishable);
-  if (!ready.length || view.busy) return;
-  view.busy = true;
-  render();
-  let merged = 0;
-  const stopped = [];
-  // A request still open on the team repo is not published until it merges.
-  const open = [];
-  for (const row of ready) {
-    try {
-      const r = await terminalJsonApi(projectPath(row.project, '/publish'), { method: 'POST', body: { mode: 'merge' } });
-      if (r.result === 'merged' || r.result === 'up_to_date') merged += 1;
-      else if (outcome(r).done) open.push(row.project);
-      else stopped.push(row.project);
-    } catch (exc) {
-      stopped.push(row.project);
-    }
-  }
-  view.busy = false;
-  toast('Published ' + merged + ' of ' + ready.length +
-    (open.length ? ' · request open, merge not confirmed: ' + open.join(', ') : '') +
-    (stopped.length ? ' · open ' + stopped.join(', ') + ' to see why' : ''),
-    stopped.length || open.length ? 'warn' : 'ok');
-  load();
-}
-
 // Called once, on the card's first open (apps-coding.js loads this module then).
 export function wireTeamMirror(card) {
   pub.mergeSwitch = switchEl(true, {
@@ -670,7 +638,19 @@ export function wireTeamMirror(card) {
     else publishNow();
   });
   document.getElementById('teamMirrorRefresh').addEventListener('click', refreshAll);
-  document.getElementById('teamMirrorPublishAll').addEventListener('click', publishAll);
+  wirePublishAll({
+    rows: function () { return view.rows; },
+    checking: function () { return new Set(checks.keys()); },
+    unread: function () { return failed; },
+    setStatus: function (name, status) {
+      const row = view.rows.find(function (r) { return r.project === name; });
+      if (row) row.status = status;
+      failed.delete(name);
+      updateRow(name);
+    },
+    changed: renderSummary,
+    reload: load,
+  });
 
   let poll = null;
   function follow() {
