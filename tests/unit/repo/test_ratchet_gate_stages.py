@@ -1,4 +1,4 @@
-"""The gate's docs-, structure-, instruction-, doc-refs-, dead-code-, conventions-, runtime-write-, request-budget-, windows-only-, probe-fake-, port-host-, install-standard-, clean-tree- and personal-data-ratchet stages fail on exit 3 and on a new finding, by name.
+"""The gate's docs-, structure-, instruction-, doc-refs-, dead-code-, conventions-, runtime-write-, request-budget-, windows-only-, probe-fake-, port-host-, install-standard-, clean-tree-, personal-data- and glossary-ratchet stages fail on exit 3 and on a new finding, by name.
 
 The real stage text runs against a throwaway repo with `Fail` stubbed to exit 1; a bare
 `& $python scripts/<ratchet>.py` would let exit 3 ("not confirmed") pass."""
@@ -46,6 +46,8 @@ _INSTALLABLE = {
 _TERMS = 'names = []\nhandles = ["sample-handle"]\nemails = []\ndomains = []\napps = []\n'
 # Split, so this file is not itself a hit for the rule it plants.
 _HOME_NOTE = "See /ho" "me/somebody/notes.\n"
+# An invented vocabulary, so this file uses no word the real glossaries avoid.
+_GLOSSARY = "# Fleet glossary\n\n**Frob pane**: The panel that shows one frob.\\\n_Avoid_: doodad panel\n"
 
 
 def _stage(name: str) -> str:
@@ -114,6 +116,10 @@ def _stage(name: str) -> str:
     ("personal_data", {"a.md": _HOME_NOTE, "terms.toml": _TERMS}, 1,
      ["personal data ratchet failed", "a.md", "user-path"]),
     ("personal_data", {"a.md": "Plain prose.\n", "terms.toml": _TERMS}, 0, ["STAGE-PASSED"]),
+    ("glossary", {"a.md": "Plain prose.\n"}, 1, ["glossary ratchet NOT CONFIRMED ("]),
+    ("glossary", {"docs/fleet-glossary.md": _GLOSSARY, "a.md": "Open the doodad panel.\n"}, 1,
+     ["glossary ratchet failed", "a.md", "avoided-word"]),
+    ("glossary", {"docs/fleet-glossary.md": _GLOSSARY, "a.md": "Plain prose.\n"}, 0, ["STAGE-PASSED"]),
 ])
 def test_stage_verdict(tmp_path, monkeypatch, name: str, files: dict[str, str], code: int, expected: list[str]) -> None:
     # Only a case that writes terms.toml has a list: never this machine's own.

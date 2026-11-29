@@ -54,6 +54,7 @@ _VENDORED_VERBATIM_EXEMPT = {
         ".fleet.toml [vendored] for the Team Mirror scan; it spawns git with a locally "
         "derived _NO_WINDOW."
     ),
+    "scripts/glossary_ratchet.py": "The scaffold's glossary ratchet, vendored byte-for-byte; git spawn uses a local _NO_WINDOW.",
     "scripts/classify_e2e.py": (
         "The scaffold's e2e classifier (#955), hash-verified by fleet-config's "
         "e2e_route.py bootstrap; it spawns git with creationflags=_NO_WINDOW."

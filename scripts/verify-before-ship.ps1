@@ -210,6 +210,9 @@ $ratchetStages = @(
     @{ Name = "personal data"; Argv = @("scripts/personal_data_ratchet.py")
        NotConfirmed = "a term rule had no term list to read (see the rule named above and docs/verification.md), git was unusable, or a file could not be read or is not UTF-8"
        Failed = "a file gained personal data beyond .ratchets/personal-data.json, or the term list or config is unusable; swap the value on the named line for a neutral placeholder or add a reasoned <rule>-exempt marker." }
+    @{ Name = "glossary"; Argv = @("scripts/glossary_ratchet.py")
+       NotConfirmed = "the fleet glossary is missing, git was unusable, or a file could not be read or is not UTF-8"
+       Failed = "a file gained a word the glossaries avoid beyond .ratchets/glossary.json, or a glossary entry is malformed; see the named hit above." }
 )
 # ratchet-stages:end
 
