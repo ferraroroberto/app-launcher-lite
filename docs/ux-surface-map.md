@@ -442,7 +442,8 @@ flowchart LR
 - **Reach:** the card after Projects on the Code tab, closed by default
 - **Holds:**
   - Publish all, counting the apps it would publish, and Refresh
-  - one row per git project folder, saying Not linked, Up to date, N behind, Not published, Could not check or Not checked yet
+  - one row per git project folder, an unlinked one saying Not linked
+  - on each linked row, a state chip: blue Up to date, or yellow N behind or Not published, only for a state just read
   - on each linked row, how long ago it was checked and its own refresh button
   - a footer saying a row is checked again after 30 minutes
 - **Does:**
@@ -457,8 +458,9 @@ flowchart LR
   - error - Could not read the team mirrors, with Retry
   - stale - a later read failed, Last read failed, showing the previous one
   - a row being checked says checking in place of its age, its refresh off
-  - a row whose team repo could not be checked says so with an unknown chip
-  - a row whose check request got no answer keeps its last state, with a check failed chip
+  - a row whose saved state is past its time keeps its words, with a neutral stale chip
+  - a row not checked yet, or whose team repo could not be checked, says so with a neutral unknown chip
+  - a row whose check request got no answer keeps its last words, with a check failed chip
 - **Leads to:**
   - [Link team repo sheet](#codeteam-mirror-link-link-team-repo-sheet) (an unlinked row, or a linked row's kebab)
   - [Publish sheet](#codeteam-mirror-preview-publish-sheet) (a linked row)

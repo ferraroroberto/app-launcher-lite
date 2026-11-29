@@ -12,7 +12,9 @@
  *   attention  needs you soon or ahead of plan (needs you, due, uncommitted)
  *   danger     broken or failed (failed, down, stalled)
  * A normal state gets no chip at all. Success is never a chip: green is only
- * the avatar's alive badge (and history marks such as run outcomes).
+ * the avatar's alive badge (and history marks such as run outcomes). The one
+ * exception is a Team mirrors row, whose every linked state is a chip (a blue
+ * "Up to date" included) so the list says at a glance which apps are current.
  *
  * Imports nothing that touches the DOM at load time, so the usage meter
  * (which builds on this) stays importable under plain Node for its tests.

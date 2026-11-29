@@ -46,22 +46,36 @@ function linkPath(name) {
   return '/api/team-mirror/links/' + encodeURIComponent(name);
 }
 
-// The row's state as its context line, its exception chip and its age. The words
-// are short so a phone keeps them whole beside the age, a chip and two buttons.
+// The row's context line, state chip and age. Every linked row carries a state
+// chip, so the list says at a glance which apps are current. Only a state just
+// read is blue or yellow: a saved one past its time, or whose check got no
+// answer, keeps its words in the line beside a neutral or failed chip. The words
+// are short so a phone keeps them whole beside the age, the chips and two buttons.
 function describe(row) {
   if (!row.link) return { meta: 'Not linked · tap to link a team repo', chips: [] };
   const s = row.status || {};
   const checking = checks.has(row.project);
-  const chips = failed.has(row.project) ? [chip('check failed', 'danger')] : [];
-  if (s.state === 'unchecked') return { meta: checking ? 'Checking…' : 'Not checked yet', chips: chips };
+  const unread = failed.has(row.project);
+  const chips = unread ? [chip('check failed', 'danger')] : [];
+  // The state chip of a row with nothing readable; a failed check says it itself.
+  const mark = function (word) { if (!unread) chips.push(chip(word, 'neutral')); };
   const age = checking ? 'checking…' : agoText(s.checked_at);
-  if (s.state === 'up_to_date') return { meta: 'Up to date', chips: chips, tail: age };
-  if (s.state === 'error') {
-    return { meta: 'Could not check', chips: chips.length ? chips : [chip('unknown', 'danger')], tail: age };
+  const current = s.state === 'up_to_date';
+  if (!current && s.state !== 'behind') {
+    mark('unknown');
+    if (s.state === 'error') return { meta: 'Could not check', chips: chips, tail: age };
+    return { meta: checking ? 'Checking…' : 'Not checked yet', chips: chips };
   }
-  const behind = s.behind == null ? 'Not published' : s.behind + ' behind';
-  if (s.team_changes) chips.push(chip('team changed', 'attention'));
-  return { meta: behind, chips: chips, tail: age };
+  const words = current ? 'Up to date' : s.behind == null ? 'Not published' : s.behind + ' behind';
+  let meta = '';
+  if (unread || s.stale) {
+    meta = words;
+    mark('stale');
+  } else {
+    chips.push(chip(words, current ? 'accent' : 'attention'));
+  }
+  if (!current && s.team_changes) chips.push(chip('team changed', 'attention'));
+  return { meta: meta, chips: chips, tail: age };
 }
 
 // Only a row just checked is publishable in bulk: a saved or unanswered one may
