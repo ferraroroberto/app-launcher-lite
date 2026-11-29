@@ -76,18 +76,21 @@ def _json(route: Route, body, status=200):
 
 
 def _install(page: Page) -> dict:
-    sent: dict = {"publish": [], "link": []}
-    page.route(re.compile(r".*/api/team-mirror(\?.*)?$"),
-               lambda r: _json(r, ALL_LINKED if sent["link"] else LIST))
+    sent: dict = {"publish": [], "link": [], "held": [], "lists": 0}
+
+    def listing(route: Route):
+        sent["lists"] += 1
+        _json(route, ALL_LINKED if sent["link"] else LIST)
+
+    page.route(re.compile(r".*/api/team-mirror(\?.*)?$"), listing)
     page.route("**/api/team-mirror/beta/preview", lambda r: _json(r, PREVIEW_BETA))
     page.route("**/api/team-mirror/delta/preview", lambda r: _json(r, PREVIEW_DELTA))
     page.route("**/api/team-mirror/test-access",
                lambda r: _json(r, {"ok": False, "error": "no repository at that URL, or it is private to this account"}))
 
-    def publish(route: Route):
+    def publish(route: Route):  # answered later, by hand
         sent["publish"].append(json.loads(route.request.post_data or "{}"))
-        _json(route, {"result": "pr_opened", "url": "https://github.com/team-org/beta/pull/7",
-                      "note": "the host did not allow merging from here", "branch": "mirror/x"})
+        sent["held"].append(route)
 
     def link(route: Route):
         sent["link"].append((route.request.method, json.loads(route.request.post_data or "{}")))
@@ -209,6 +212,7 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     expect(sheet.locator("#teamMirrorResult")).to_contain_text("findings changed")
     expect(anyway).to_have_attribute("aria-checked", "false")
     expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
+    expect(sheet.locator("#teamMirrorPublish")).to_have_text("Publish and merge")
     assert sent["publish"].pop() == {"mode": "merge", "confirm_team_changes": False,
                                      "pr_body": "- feat: add util", "publish_anyway": "reviewed-1"}
     sheet.locator("#teamMirrorPreviewClose").click()
@@ -227,7 +231,8 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     sheet.locator("#teamMirrorPreviewClose").click()
 
     # A team-changed app needs the replace switch; the merge switch turns the
-    # button into Open PR only, and a refused merge ends at the PR's link.
+    # button into Open PR only. The button stays off while the publish runs, a
+    # failed one can be retried, and a finished one turns it into Close.
     _row_loc(page, "beta").locator(".action-row-main").click()
     expect(sheet.locator("#teamMirrorFiles li")).to_have_count(3)
     expect(sheet.locator("#teamMirrorTeamList")).to_contain_text("docs: team note")
@@ -242,12 +247,46 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     expect(publish).to_have_text("Open PR only")
     sheet.locator("#teamMirrorPrBody").fill("Edited text")
     publish.click()
+    wait_until(page, lambda: len(sent["held"]) == 1, "the first publish")
+    # A switch flipped mid-publish does not turn the button back on.
+    sheet.locator('[data-track="team-mirror-preview.merge"]').click()
+    expect(publish).to_be_disabled()
+    expect(publish).to_have_text("Publishing…")
+    expect(why).to_have_text("Publish is off: a publish is running.")
+    sheet.locator('[data-track="team-mirror-preview.merge"]').click()
+    _json(sent["held"][0], {"detail": "the push was refused"}, status=500)
+    expect(sheet.locator("#teamMirrorResult")).to_contain_text("the push was refused")
+    expect(publish).to_have_text("Open PR only")
+    expect(publish).to_be_enabled()
+    publish.click()
+    wait_until(page, lambda: len(sent["held"]) == 2, "the retried publish")
+    lists = sent["lists"]
+    _json(sent["held"][1], {"result": "pr_opened", "url": "https://github.com/team-org/beta/pull/7",
+                            "note": "the host did not allow merging from here", "branch": "mirror/x"})
     expect(sheet.locator("#teamMirrorResult")).to_contain_text("PR opened, not merged")
-    expect(why).to_have_text("Publish is off: this preview already opened its request.")
     expect(sheet.locator("#teamMirrorResult a.reference-pill")).to_have_attribute(
         "href", "https://github.com/team-org/beta/pull/7")
-    assert sent["publish"] == [{"mode": "pr_only", "confirm_team_changes": True, "pr_body": "Edited text"}]
-    sheet.locator("#teamMirrorPreviewClose").click()
+    assert sent["publish"] == [{"mode": "pr_only", "confirm_team_changes": True, "pr_body": "Edited text"}] * 2
+    expect(publish).to_have_text("Close")
+    expect(publish).to_be_enabled()
+    expect(publish).to_have_class(re.compile(r"button-primary"))
+    expect(publish).to_have_attribute("data-track", "team-mirror-preview.done")
+    expect(why).to_be_hidden()
+    wait_until(page, lambda: sent["lists"] > lists, "the rows read again after the publish")
+    publish.click()
+    expect(sheet).to_be_hidden()
+
+    # The next opening starts as Publish again, and a merged one also ends in Close.
+    _row_loc(page, "beta").locator(".action-row-main").click()
+    expect(publish).to_have_text("Publish and merge")
+    expect(publish).to_have_attribute("data-track", "team-mirror-preview.publish")
+    sheet.locator('[data-track="team-mirror-preview.confirm-team"]').click()
+    publish.click()
+    wait_until(page, lambda: len(sent["held"]) == 3, "the merging publish")
+    _json(sent["held"][2], {"result": "merged"})
+    expect(publish).to_have_text("Close")
+    publish.click()
+    expect(sheet).to_be_hidden()
 
     # Linking: Test access shows the server's sentence; Save sends the fields.
     link = page.locator("#teamMirrorLinkSheet")

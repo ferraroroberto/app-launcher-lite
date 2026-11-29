@@ -287,8 +287,11 @@ async function removeLink() {
 
 // `why` is what keeps Publish off while there is no preview to read it from;
 // `opened` counts the sheet's openings, so a late answer for an earlier one is dropped.
+// `running` is the opening whose publish is in flight, and `finished` turns the
+// bottom button into Close once this opening's publish has ended.
 const pub = {
-  row: null, preview: null, why: '', opened: 0, merge: true, confirm: false, anyway: false,
+  row: null, preview: null, why: '', opened: 0, running: null, finished: false,
+  merge: true, confirm: false, anyway: false,
   mergeSwitch: null, confirmSwitch: null, anywaySwitch: null,
 };
 
@@ -401,6 +404,7 @@ function renderScan(host, scan) {
 
 // Every reason Publish is off, each in its own words; '' when it can be pressed.
 function blockedReason() {
+  if (pub.running === pub.opened) return 'a publish is running';
   const p = pub.preview;
   if (!p) return pub.why;
   if (p.up_to_date) return 'there is nothing to publish';
@@ -424,10 +428,17 @@ function showWhy(text) {
   line.hidden = !text;
 }
 
+// The sheet's bottom button: Publish, or Close once its publish has ended, so
+// the next step is where the thumb already is.
 function syncPublishButton() {
   const btn = document.getElementById('teamMirrorPublish');
-  const why = blockedReason();
-  btn.textContent = pub.merge ? 'Publish and merge' : 'Open PR only';
+  const why = pub.finished ? '' : blockedReason();
+  const publishing = pub.running === pub.opened;
+  if (pub.finished) btn.dataset.track = 'team-mirror-preview.done';
+  else btn.dataset.track = 'team-mirror-preview.publish';
+  if (pub.finished) btn.textContent = 'Close';
+  else if (publishing) btn.textContent = 'Publishing…';
+  else btn.textContent = pub.merge ? 'Publish and merge' : 'Open PR only';
   btn.disabled = !!why;
   showWhy(why);
 }
@@ -481,6 +492,7 @@ async function openPreview(row) {
   const opened = ++pub.opened;
   pub.preview = null;
   pub.why = 'the preview is still running';
+  pub.finished = false;
   pub.confirm = false;
   pub.merge = true;
   setSwitch(pub.mergeSwitch, true);
@@ -553,12 +565,10 @@ function showResult(o) {
 
 async function publishNow() {
   const row = pub.row;
-  const btn = document.getElementById('teamMirrorPublish');
   if (!row) return;
-  btn.disabled = true;
-  btn.textContent = 'Publishing…';
-  showWhy('a publish is running');
   const opened = pub.opened;
+  pub.running = opened;
+  syncPublishButton();
   const body = {
     mode: pub.merge ? 'merge' : 'pr_only',
     confirm_team_changes: pub.confirm,
@@ -584,13 +594,13 @@ async function publishNow() {
     }
     if (o.done) {
       pub.preview = null;
-      // A result with a link left a request open: nothing is published yet.
-      pub.why = o.url && r.result !== 'merged' ? 'this preview already opened its request' : 'this preview is already published';
+      pub.finished = true;
     }
   } catch (exc) {
     if (pub.opened === opened) showResult({ text: exc.message || 'The publish failed.' });
     apiFailToast('Publish failed', exc);
   } finally {
+    if (pub.running === opened) pub.running = null;
     syncPublishButton();
   }
 }
@@ -655,7 +665,10 @@ export function wireTeamMirror(card) {
   document.getElementById('teamMirrorTestAccess').addEventListener('click', testAccess);
   document.getElementById('teamMirrorRemove').addEventListener('click', removeLink);
   document.getElementById('teamMirrorPreviewClose').addEventListener('click', function () { previewSheet.close(); });
-  document.getElementById('teamMirrorPublish').addEventListener('click', publishNow);
+  document.getElementById('teamMirrorPublish').addEventListener('click', function () {
+    if (pub.finished) previewSheet.close();
+    else publishNow();
+  });
   document.getElementById('teamMirrorRefresh').addEventListener('click', refreshAll);
   document.getElementById('teamMirrorPublishAll').addEventListener('click', publishAll);
 
