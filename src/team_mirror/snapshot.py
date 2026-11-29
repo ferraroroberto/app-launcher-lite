@@ -233,10 +233,9 @@ def has_commit(repo: Path, sha: str) -> bool:
     return proc is not None and proc.returncode == 0
 
 
-def subjects_between(repo: Path, older: Optional[str], newer: str, limit: int = 50) -> List[str]:
-    """Commit subjects in ``older..newer``, newest first; all of ``newer``'s history when ``older`` is None."""
-    span = f"{older}..{newer}" if older else newer
-    out = _git(repo, ["log", f"--max-count={limit}", "--format=%s", span], "reading commit subjects")
+def subjects_between(repo: Path, older: str, newer: str, limit: int = 50) -> List[str]:
+    """Commit subjects in ``older..newer``, newest first."""
+    out = _git(repo, ["log", f"--max-count={limit}", "--format=%s", f"{older}..{newer}"], "reading commit subjects")
     return [s for s in out.splitlines() if s.strip()]
 
 

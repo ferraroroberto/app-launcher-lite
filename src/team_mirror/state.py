@@ -1,10 +1,13 @@
 """What Lite remembers per project, kept in the runtime data root and never in either repo.
 
-The last publish, ``{project: {personal_sha, team_sha, published_at, pr_url}}``. ``personal_sha``
-is where the next PR text starts; ``team_sha`` is the team main the publish
-left behind, so a later team commit on top of it is a team-side change. An
-unreadable file reads as empty: the next publish then treats every team commit
-as unknown and asks for the second confirmation, which is the safe side.
+The last publish, ``{project: {personal_sha, team_sha, published_at, pr_url}}``, written
+when Lite sees it merge; ``team_sha`` is the team main it left behind, so a
+later team commit on top of it is a team-side change. ``sent_sha`` in the same
+row is the personal commit of the last publish that was sent, merged or not,
+and is where the next PR text starts: a request merged later on the forge is
+never seen by Lite. An unreadable file reads as empty: the next publish then
+treats every team commit as unknown and asks for the second confirmation, which
+is the safe side.
 
 The same row keeps ``overrides``, one ``{at, findings, commit}`` per publish the
 owner sent over the privacy scan's findings: a time, a count and the pushed
@@ -22,7 +25,7 @@ import json
 import logging
 import threading
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from src import runtime_files
 from src._json_io import read_json_or
@@ -57,24 +60,29 @@ def last_publish(project: str, path: Optional[Path] = None) -> Dict[str, Any]:
     return row if isinstance(row, dict) else {}
 
 
-def record_publish(project: str, row: Dict[str, Any], path: Optional[Path] = None) -> None:
+def _update_row(project: str, path: Optional[Path], change: Callable[[Dict[str, Any]], Dict[str, Any]]) -> None:
+    """Replace ``project``'s row with what ``change`` makes of it."""
     target = path or state_file()
     with _LOCK:
         data = _read(target)
-        before = data.get(project)
-        kept = before.get("overrides") if isinstance(before, dict) else None
-        data[project] = {**row, "overrides": kept} if kept else row
+        row = data.get(project)
+        data[project] = change(row if isinstance(row, dict) else {})
         _write(target, data)
+
+
+def record_publish(project: str, row: Dict[str, Any], path: Optional[Path] = None) -> None:
+    kept = ("overrides", "sent_sha")  # written at the push, so a merge must not drop them
+    _update_row(project, path, lambda before: {**row, **{k: before[k] for k in kept if before.get(k)}})
     logger.info("✅ team mirror: recorded the publish of %s", project)
 
 
+def record_sent(project: str, personal_sha: str, path: Optional[Path] = None) -> None:
+    _update_row(project, path, lambda row: {**row, "sent_sha": personal_sha})
+    logger.info("ℹ️ team mirror: %s: the next PR text starts at %s", project, personal_sha[:12])
+
+
 def record_override(project: str, entry: Dict[str, Any], path: Optional[Path] = None) -> None:
-    target = path or state_file()
-    with _LOCK:
-        data = _read(target)
-        row = data.get(project) if isinstance(data.get(project), dict) else {}
-        data[project] = {**row, "overrides": [*(row.get("overrides") or []), entry]}
-        _write(target, data)
+    _update_row(project, path, lambda row: {**row, "overrides": [*(row.get("overrides") or []), entry]})
 
 
 def saved_status(project: str, path: Optional[Path] = None) -> Dict[str, Any]:
