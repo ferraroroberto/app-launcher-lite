@@ -147,16 +147,16 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
         "Not linked", re.compile("^alpha"),
     ])
     expect(_row_loc(page, "alpha")).to_contain_text("Not linked")
-    expect(_row_loc(page, "beta")).to_contain_text("3 behind")
-    expect(_row_loc(page, "beta")).to_contain_text("team changed")
+    expect(_row_loc(page, "beta")).to_contain_text("Team changed")
     expect(_row_loc(page, "beta")).to_contain_text(re.compile(r"\d+ d ago"))
     expect(_row_loc(page, "gamma")).to_contain_text("Up to date")
     expect(_row_loc(page, "gamma")).to_contain_text("checking")
-    expect(_row_loc(page, "delta")).to_contain_text("1 behind")
+    expect(_row_loc(page, "delta")).to_contain_text("1 to publish")
     expect(_row_loc(page, "delta")).to_contain_text("check failed")
-    # Only a state just read is blue or yellow: gamma's saved one is past its
-    # time, and delta's check got no answer.
-    _expect_chips(page, "beta", ("3 behind", "attention"), ("team changed", "attention"))
+    # One pill per row, and only a state just read is blue or yellow: gamma's
+    # saved one is past its time, and delta's check got no answer. A team change
+    # stands in for beta's count.
+    _expect_chips(page, "beta", ("Team changed", "attention"))
     _expect_chips(page, "gamma", ("stale", "neutral"))
     _expect_chips(page, "delta", ("check failed", "danger"))
     refresh = _row_loc(page, "gamma").locator(".team-mirror-row-refresh")
@@ -176,7 +176,7 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
 
     # A row's own refresh checks that row past the saved one.
     _row_loc(page, "delta").locator(".team-mirror-row-refresh").click()
-    _expect_chips(page, "delta", ("2 behind", "attention"))
+    _expect_chips(page, "delta", ("2 to publish", "attention"))
     expect(page.locator("#teamMirrorPublishAll")).to_have_text("Publish all (1)")
     assert delta_checks[-1].endswith("/delta?refresh=1")
 

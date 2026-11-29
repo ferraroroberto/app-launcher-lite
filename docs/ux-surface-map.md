@@ -444,7 +444,7 @@ flowchart LR
   - Publish all, counting the apps it would publish, and Refresh
   - one row per git project folder, an unlinked one saying Not linked
   - the linked projects first, then the rest, each A to Z, under a Linked and a Not linked heading; a block with no rows has no heading
-  - on each linked row, a state chip: blue Up to date, or yellow N behind or Not published, only for a state just read
+  - on each linked row, exactly one state chip: blue Up to date, or yellow Team changed, N to publish or Never published, only for a state just read
   - on each linked row, how long ago it was checked and its own refresh button
   - a footer saying a row is checked again after 30 minutes
 - **Does:**

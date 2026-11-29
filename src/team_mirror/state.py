@@ -5,7 +5,10 @@ when Lite sees it merge; ``team_sha`` is the team main it left behind, so a
 later team commit on top of it is a team-side change. ``sent_sha`` in the same
 row is the personal commit of the last publish that was sent, merged or not,
 and is where the next PR text starts: a request merged later on the forge is
-never seen by Lite. An unreadable file reads as empty: the next publish then
+never seen by Lite. ``pushes`` lists the last pushed requests as
+``{personal_sha, commit, tree}``: a team-main commit that is one of them, merged
+one, or carries one's tree is Lite's request merged on the forge, and is
+recorded as the last publish when a check sees it. An unreadable file reads as empty: the next publish then
 treats every team commit as unknown and asks for the second confirmation, which
 is the safe side.
 
@@ -34,6 +37,9 @@ from src.runtime_data import runtime_data_dir
 logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
+# Pushed requests remembered per project: more than are ever open at once, so a
+# late hand merge on the forge is still recognised as Lite's.
+MAX_PUSHES = 20
 
 
 def state_file() -> Path:
@@ -71,13 +77,21 @@ def _update_row(project: str, path: Optional[Path], change: Callable[[Dict[str, 
 
 
 def record_publish(project: str, row: Dict[str, Any], path: Optional[Path] = None) -> None:
-    kept = ("overrides", "sent_sha")  # written at the push, so a merge must not drop them
+    kept = ("overrides", "sent_sha", "pushes")  # written at the push, so a merge must not drop them
     _update_row(project, path, lambda before: {**row, **{k: before[k] for k in kept if before.get(k)}})
     logger.info("✅ team mirror: recorded the publish of %s", project)
 
 
-def record_sent(project: str, personal_sha: str, path: Optional[Path] = None) -> None:
-    _update_row(project, path, lambda row: {**row, "sent_sha": personal_sha})
+def record_sent(project: str, personal_sha: str, path: Optional[Path] = None, *,
+                commit: str = "", tree: str = "") -> None:
+    """Where the next PR text starts, and the pushed commit and tree that tell Lite's merge on the forge apart."""
+    def change(row: Dict[str, Any]) -> Dict[str, Any]:
+        pushes = [p for p in row.get("pushes") or [] if isinstance(p, dict)]
+        if commit:
+            pushes = [*pushes, {"personal_sha": personal_sha, "commit": commit, "tree": tree}][-MAX_PUSHES:]
+        return {**row, "sent_sha": personal_sha, **({"pushes": pushes} if pushes else {})}
+
+    _update_row(project, path, change)
     logger.info("ℹ️ team mirror: %s: the next PR text starts at %s", project, personal_sha[:12])
 
 

@@ -13,7 +13,7 @@ The **Team mirrors** card on the Code tab, after Projects and closed by default,
 3. The privacy scan reads every file of that tree, from the same git blobs a push sends, plus the PR title and text. A match stops the publish and names the file, line and rule, unless the owner chose [Publish anyway](#publish-anyway).
 4. If the team main has commits this computer did not publish, the publish stops and lists them until the owner confirms a second time, because publishing makes the team copy identical to the personal main again. A first publish onto a seeded team repo asks the same way.
 5. Lite commits the tree with the team main as its only parent, author and committer both this computer's global git identity, and pushes it. A push is never forced, so a team main that moved in between refuses the push.
-6. It records two things in `team-mirror-state.json` in the runtime data root. The personal commit it sent is recorded once the push and any request are made, merged or not, so the next [PR text](#pr-text) covers only what changed since. The published personal commit and the resulting team commit are recorded when Lite sees the merge, so the next team-side check knows where the mirror left off.
+6. It records two things in `team-mirror-state.json` in the runtime data root. The personal commit it sent is recorded once the push and any request are made, merged or not, so the next [PR text](#pr-text) covers only what changed since. The pushed commit and its tree are kept with it, for the last 20 pushes. The published personal commit and the resulting team commit are recorded when Lite sees the merge, or when a later check finds a team-main commit that is one of those pushes, merged one, or carries one's tree (a request the owner merged by hand on the forge), so the next team-side check knows where the mirror left off.
 
 ## Where it publishes
 
@@ -36,7 +36,7 @@ On GitLab, `glab mr merge` sets auto-merge by default, so while a pipeline runs 
 | not merged, command failed | PR opened, with the refusal | no |
 | unreadable, or `locked` mid-merge | merge not confirmed, with the reason | no |
 
-A request GitLab merges later is not recorded either, so the next publish of newer changes lists that mirror commit among the team-side commits and asks to confirm. **Publish all** counts only a merge as published and names the apps whose request is still open.
+A request GitLab merges later, or one merged by hand, is recorded by the next check that sees it on the team main, so it is never listed among the team-side commits. **Publish all** counts only a merge as published and names the apps whose request is still open.
 
 ## Live check
 
@@ -113,7 +113,7 @@ Each preview and publish logs every phase with its duration at info level: fetch
 
 ## Status
 
-Each app under the projects folder is Not linked, Up to date, N behind, Not published, or not yet checked; a check that fails says Could not check. A row check fetches both mains and compares the two commits: it builds no tree and runs no privacy scan, so it never says whether a publish would be blocked. Preview and publish do, and they stay the only things that decide. Every linked row carries its state as a chip: blue Up to date, yellow N behind or Not published. Only a state just read gets those two colours; a saved one past its time reads stale and one never read or not readable reads unknown, both neutral, and a check that got no answer says check failed. Up to date means the snapshot tree would equal the team main's tree (no difference outside the leave-out paths and no team file under them), worked out from the commits, so neither repo carries any bookkeeping. N counts personal commits since the last recorded publish; before the first publish the count is not known and the row says Not published.
+Each app under the projects folder is Not linked, Up to date, Team changed, N to publish, Never published, or not yet checked; a check that fails says Could not check. A row check fetches both mains and compares the two commits: it builds no tree and runs no privacy scan, so it never says whether a publish would be blocked. Preview and publish do, and they stay the only things that decide. Every linked row carries exactly one state chip, the first that holds of: blue Up to date, yellow Team changed (a team-side commit, which needs a look before publishing), yellow N to publish, yellow Never published. Only a state just read gets those two colours; a saved one past its time reads stale and one never read or not readable reads unknown, both neutral, and a check that got no answer says check failed. Up to date means the snapshot tree would equal the team main's tree (no difference outside the leave-out paths and no team file under them), worked out from the commits, so neither repo carries any bookkeeping. N counts personal commits since the last recorded publish; before the first publish the count is not known and the row says Never published (To publish when a publish was recorded but its commit is gone from the app's history).
 
 The list puts the linked apps first, then the rest, each A to Z, under a Linked and a Not linked heading, so the apps that publish are found without scrolling past the others.
 
