@@ -61,7 +61,9 @@ _sleep = time.sleep
 _BLOCKERS = {
     "draft_status": "it is a draft",
     "conflict": "it has merge conflicts",
-    "need_rebase": "it needs a rebase onto the target branch",
+    # Only a fast-forward or semi-linear merge method asks for this, so the card names the setting.
+    "need_rebase": ("the project merges only by fast-forward or with semi-linear history and the target "
+                    "branch moved on, so it needs a rebase onto it"),
     "not_approved": "it needs approval",
     "requested_changes": "a reviewer requested changes",
     "discussions_not_resolved": "it has unresolved discussions",
@@ -198,10 +200,19 @@ def _blocker(status: str) -> str:
     return _BLOCKERS.get(status, f"GitLab shows its merge status as {status}")
 
 
-def _refusal_reason(status: str, refusal: str) -> str:
-    """The card's words for a merge the host refused, from the status read after it."""
+def _pipeline_status(data: Dict[str, Any]) -> str:
+    """The status of the request's latest pipeline; empty when it has none or GitLab gave none."""
+    pipeline = data.get("head_pipeline")
+    status = pipeline.get("status") if isinstance(pipeline, dict) else None
+    return status if isinstance(status, str) else ""
+
+
+def _refusal_reason(status: str, refusal: str, pipeline: str = "") -> str:
+    """The card's words for a merge the host refused, from the statuses read after it."""
     if status in _PENDING:
         return "GitLab was still checking whether it can merge, so merge it on the forge"
+    if status in _PIPELINE and pipeline == "failed":
+        return "its pipeline failed, so it can merge only once a new pipeline passes"
     if status in _PIPELINE:
         return "its pipeline must pass first, and auto-merge could not be set"
     blocker = _blocker(status)
@@ -226,7 +237,7 @@ def _gitlab_verdict(remote: Remote, url: str, refusal: str) -> PrResult:
     if state == "merged":
         return PrResult(url, MERGED)
     if refusal:
-        return PrResult(url, OPENED, _refusal_reason(status, refusal))
+        return PrResult(url, OPENED, _refusal_reason(status, refusal, _pipeline_status(data)))
     if state == "opened":
         return PrResult(url, QUEUED)
     if state == "locked":  # GitLab holds the request while it merges it
