@@ -21,7 +21,6 @@ from tests.e2e.board._chief_support import (
     _route_plan_from,
     _SharedPlanServer,
 )
-from tests.e2e.board._support import _PLAN_FILE_V1
 from tests.e2e.fixtures.pages import seed_token_init_script
 from tests.e2e.fixtures.waits import (
     flush_requests,
@@ -39,7 +38,9 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
     """#1352: a lane or queue row that carries a `model` shows it as quiet
     text before its status chip; a row without one (or with a non-string one)
     shows nothing extra, and keeps its status chip and title. A skill-run lane
-    (`skill:<name>`, no issue behind it) shows the skill's name and no link."""
+    (`skill:<name>`, no issue behind it) shows the skill's name and no link.
+    #806: a row whose repo could not be checked against the GitLab group
+    carries a "group unknown" chip before its status."""
     _mock_board(authed_page, _board_payload(with_chief=True))
     f = tmp_path / "chief-plan.json"
     f.write_text(_json.dumps({
@@ -57,7 +58,8 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
              "model": 5},
         ],
     }), encoding="utf-8")
-    _route_plan_from(authed_page, {"plan": chief_plan.read_chief_plan(f, "octo")})
+    plan = chief_plan.read_chief_plan(f, "octo", member_of=lambda repo: None if repo == "repo-g" else True)
+    _route_plan_from(authed_page, {"plan": plan})
     _open_board(authed_page, base_url)
 
     plan_body = authed_page.locator("#boardChiefPlan .board-plan-body")
@@ -80,6 +82,7 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
     expect(lanes.nth(2)).to_contain_text("upstream-sync skill")
     expect(lanes.nth(2)).not_to_contain_text("skill:")
     expect(lanes.nth(2)).not_to_have_class(re.compile(r"\bis-link\b"))
+    expect(lanes.nth(2).locator(".board-plan-chip")).to_have_text(["group unknown", "building"])
     expect(queue.nth(1).locator(".board-plan-model")).to_have_count(0)
     expect(queue.nth(1)).to_contain_text("photo batch")
     expect(queue.nth(1).locator(".board-plan-chip")).to_have_text("queued")
@@ -168,23 +171,6 @@ def _mock_repo_filter_board(page: Page, tmp_path) -> list:
     _mock_ensure(page, ensured)
     posts = _capture_chief_input(page)
     return posts
-
-
-def test_a_row_of_unknown_group_membership_says_so(
-    authed_page: Page, base_url: str, tmp_path
-) -> None:
-    """#806: with the group's project list unread, every lane, queue row and
-    question stays and its meta line says the group is unknown."""
-    _mock_board(authed_page, _board_payload(with_chief=True))
-    f = tmp_path / "chief-plan.json"
-    f.write_text(_json.dumps(_PLAN_FILE_V1), encoding="utf-8")
-    plan = chief_plan.read_chief_plan(f, "octo", member_of=lambda repo: None)
-    _route_plan_from(authed_page, {"plan": plan})
-    _open_board(authed_page, base_url)
-
-    rows = authed_page.locator("#boardChiefPlan .board-plan-body li")
-    expect(rows).to_have_count(len(plan["lanes"]) + len(plan["queue"]) + len(plan["waiting_on_owner"]))
-    expect(rows.filter(has_text="group unknown")).to_have_count(rows.count())
 
 
 def test_repo_filter_narrows_the_plan_and_its_questions(

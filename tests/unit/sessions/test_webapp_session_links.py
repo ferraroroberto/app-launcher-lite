@@ -137,9 +137,8 @@ async def test_board_cards_carry_the_same_provider_link_as_the_coding_tab(
     Drives ``get_board`` directly with every other input stubbed, the same
     shape as ``test_webapp_board_merge_nonblocking.py``.
     """
-    from types import SimpleNamespace
-
     from app.webapp.routers import board as board_router
+    from tests._board_request import board_request
 
     _stub_transcripts(monkeypatch, tmp_path, {"s-board": _WRAPPED_CARD})
     card = {
@@ -155,21 +154,7 @@ async def test_board_cards_carry_the_same_provider_link_as_the_coding_tab(
     monkeypatch.setattr(
         board_router.board_chief, "_reconcile_chief_labels", lambda live, rows, chief_dir: live
     )
-    request = SimpleNamespace(
-        headers={},
-        app=SimpleNamespace(
-            state=SimpleNamespace(
-                webapp_config=SimpleNamespace(
-                    sessions_state_file=str(tmp_path / "sessions-state.json"),
-                    session_host_port=8466,
-                    fleet_config_dir=str(tmp_path / "fleet-config"),
-                    projects_dir="",
-                    chief_plan_file=str(tmp_path / "chief-plan.json"),
-                    copilot_web_url_prefix="",
-                )
-            )
-        )
-    )
+    request = board_request(tmp_path)
 
     body = await board_router.get_board(request)
 

@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import asyncio
 import time
-from types import SimpleNamespace
 
 from app.webapp.routers import board as board_router
+from tests._board_request import board_request
 
 _SLOW_MERGE_S = 0.3
 _TICK_INTERVAL_S = 0.02
@@ -47,21 +47,7 @@ async def test_slow_session_merge_does_not_stall_the_board_poll(monkeypatch, tmp
     monkeypatch.setattr(
         board_router.board_chief, "_reconcile_chief_labels", lambda live, rows, chief_dir: live
     )
-    request = SimpleNamespace(
-        headers={},
-        app=SimpleNamespace(
-            state=SimpleNamespace(
-                webapp_config=SimpleNamespace(
-                    sessions_state_file=str(tmp_path / "sessions-state.json"),
-                    session_host_port=8466,
-                    fleet_config_dir=str(tmp_path / "fleet-config"),
-                    projects_dir="",
-                    chief_plan_file=str(tmp_path / "chief-plan.json"),
-                    copilot_web_url_prefix="",
-                )
-            )
-        )
-    )
+    request = board_request(tmp_path)
 
     tick_gaps: list[float] = []
 
