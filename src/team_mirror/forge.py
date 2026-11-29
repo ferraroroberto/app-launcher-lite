@@ -204,7 +204,12 @@ def _refusal_reason(status: str, refusal: str) -> str:
         return "GitLab was still checking whether it can merge, so merge it on the forge"
     if status in _PIPELINE:
         return "its pipeline must pass first, and auto-merge could not be set"
-    return _blocker(status) or f"the host did not allow merging from here: {refusal}"
+    blocker = _blocker(status)
+    if blocker:
+        return blocker
+    if "405" in refusal:  # GitLab's answer to a request that cannot merge at that moment
+        return f"GitLab could not merge it at that moment, so merge it on the forge ({refusal})"
+    return f"the host did not allow merging from here: {refusal}"
 
 
 def _gitlab_verdict(remote: Remote, url: str, refusal: str) -> PrResult:

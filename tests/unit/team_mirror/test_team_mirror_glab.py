@@ -104,3 +104,8 @@ def test_a_request_gitlab_never_finishes_checking_says_so_not_only_405(monkeypat
     result = publish()
     assert result.result == forge.OPENED
     assert "still checking" in result.note
+
+
+def test_a_405_on_a_request_that_read_mergeable_is_explained():
+    reason = forge._refusal_reason("mergeable", "glab mr merge exited 1: 405 Method Not Allowed")
+    assert reason.startswith("GitLab could not merge it at that moment")
