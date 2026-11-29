@@ -1376,7 +1376,8 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** the card under Backlog
 - **Holds:**
-  - the chief's lanes, its queue and what waits on the owner
+  - the chief's lanes, its queue and what waits on the owner, for the repos of the GitLab group only
+  - group unknown on a row whose repo could not be checked against the group
   - Clear merged
   - a row's note, when it has one
 - **Leads to:**

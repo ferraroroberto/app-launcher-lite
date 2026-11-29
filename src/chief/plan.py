@@ -19,6 +19,13 @@ question. A ``ref`` shaped ``repo#N`` (or ``#N`` beside a ``repo``) gains a
 other ref stays plain text.
 Queue rows gain a ``ref_url`` the same way, and lanes from their ``item``: the card's rows open that issue on a tap.
 
+The Board shows only the configured GitLab group's work: given a membership
+check, a lane, queue row or question of a repo outside the group is left out,
+and one whose membership is not established stays with ``group_unknown``. A row
+that names no repo is fleet-wide and always stays. When a question is left out,
+the others carry ``position``, their place in the chief's file, so an id-less
+one keeps its answer key.
+
 Lane and queue rows may carry an optional ``model`` (a Copilot model id or ``default``). It passes through unvalidated for the card's quiet text; anything but
 a string reads as blank.
 """
@@ -29,7 +36,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 from urllib.parse import urlsplit
 
 from src.chief.queue_status import QueueStatus
@@ -51,6 +58,8 @@ _WAITING_FIELDS = ("text", "ref", "repo", "detail", "recommendation")
 # a label to show.
 _STRING_ONLY_FIELDS = frozenset({"model"})
 MAX_OPTIONS = 4
+# ``repo -> True / False / None (not established)``: gitlab.membership.
+Membership = Callable[[str], Optional[bool]]
 _REF = re.compile(r"^([A-Za-z0-9._-]*)#(\d+)$")
 
 
@@ -78,6 +87,41 @@ def _rows(value: Any, fields: Sequence[str]) -> List[Dict[str, str]]:
         for entry in value
         if isinstance(entry, Mapping)
     ]
+
+
+def _in_group(
+    rows: List[Dict[str, Any]], ref_field: str, member_of: Optional[Membership]
+) -> List[Dict[str, Any]]:
+    """``rows`` less those of a repo outside the group; unknown ones are marked.
+
+    The repo is the one in a ``repo#N`` ref, else the row's own ``repo``.
+    """
+    if member_of is None:
+        return rows
+    kept: List[Dict[str, Any]] = []
+    for row in rows:
+        match = _REF.match(row.get(ref_field, ""))
+        repo = (match.group(1) if match else "") or row.get("repo", "")
+        member = member_of(repo) if repo else True
+        if member is False:
+            continue
+        if member is None:
+            row["group_unknown"] = True
+        kept.append(row)
+    return kept
+
+
+def _questions_in_group(
+    items: List[Dict[str, Any]], member_of: Optional[Membership]
+) -> List[Dict[str, Any]]:
+    """:func:`_in_group` for the waiting list, whose items are keyed by position."""
+    for position, item in enumerate(items):
+        item["position"] = position
+    kept = _in_group(items, "ref", member_of)
+    if len(kept) == len(items):
+        for item in kept:
+            del item["position"]
+    return kept
 
 
 def _options(value: Any) -> List[Dict[str, Any]]:
@@ -191,11 +235,14 @@ def _load_plan(path: Path) -> Dict[str, Any] | str:
     return _current_names(data)
 
 
-def read_chief_plan(path: Path, github_owner: str = "", gitlab_host: str = "") -> Dict[str, Any]:
+def read_chief_plan(
+    path: Path, github_owner: str = "", gitlab_host: str = "",
+    member_of: Optional[Membership] = None,
+) -> Dict[str, Any]:
     """The plan as ``{"state": "ok", ...}``, or ``{"state": "empty"}`` /
     ``{"state": "unreadable"}``. ``github_owner`` and ``gitlab_host`` resolve
     question, queue-row and lane refs to links; without an owner they stay
-    plain text.
+    plain text. ``member_of`` limits the plan to the group's repos.
 
     ``empty``: no file, or no queue rows, lanes or questions. ``unreadable``: see
     :func:`_load_plan`.
@@ -203,10 +250,10 @@ def read_chief_plan(path: Path, github_owner: str = "", gitlab_host: str = "") -
     data = _load_plan(path)
     if isinstance(data, str):
         return {"state": data}
-    queue = _rows(data.get("queue"), _QUEUE_FIELDS)
-    lanes = _rows(data.get("lanes"), _LANE_FIELDS)
+    queue = _in_group(_rows(data.get("queue"), _QUEUE_FIELDS), "ref", member_of)
+    lanes = _in_group(_rows(data.get("lanes"), _LANE_FIELDS), "item", member_of)
     link = ref_linker(github_owner, gitlab_host)
-    waiting = _waiting(data.get("waiting_on_owner"), link)
+    waiting = _questions_in_group(_waiting(data.get("waiting_on_owner"), link), member_of)
     # A chief with nothing queued is exactly when it asks what to work on, so
     # a question or a lane alone keeps the plan readable.
     if not (queue or lanes or waiting):
@@ -224,13 +271,14 @@ def read_chief_plan(path: Path, github_owner: str = "", gitlab_host: str = "") -
     }
 
 
-def read_plan_index(path: Path) -> Dict[str, Any]:
+def read_plan_index(path: Path, member_of: Optional[Membership] = None) -> Dict[str, Any]:
     """The plan's lanes, queue and question refs for the backlog buckets.
 
     Unlike :func:`read_chief_plan` it never reports ``empty``: an empty plan
     is ``ok`` with empty lists. ``state`` is ``ok``
     (a readable plan, missing file included: no plan is a known answer),
-    or ``unreadable``, which the buckets show as unknown.
+    or ``unreadable``, which the buckets show as unknown. ``member_of`` limits
+    it to the group's repos, as :func:`read_chief_plan` does.
     """
     data = _load_plan(path)
     if data == "unreadable":
@@ -239,7 +287,7 @@ def read_plan_index(path: Path) -> Dict[str, Any]:
         return {"state": "ok", "lanes": [], "queue": [], "waiting": []}
     return {
         "state": "ok",
-        "lanes": _rows(data.get("lanes"), _LANE_FIELDS),
-        "queue": _rows(data.get("queue"), _INDEX_QUEUE_FIELDS),
-        "waiting": _rows(data.get("waiting_on_owner"), ("ref", "repo")),
+        "lanes": _in_group(_rows(data.get("lanes"), _LANE_FIELDS), "item", member_of),
+        "queue": _in_group(_rows(data.get("queue"), _INDEX_QUEUE_FIELDS), "ref", member_of),
+        "waiting": _in_group(_rows(data.get("waiting_on_owner"), ("ref", "repo")), "ref", member_of),
     }

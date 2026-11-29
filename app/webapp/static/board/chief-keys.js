@@ -10,8 +10,14 @@
  * Imports nothing, so plain Node can load it for that test.
  */
 
+// The item's place in the chief's list: `position` when the server left a
+// question of another repo out, else its index.
+export function planPosition(item, index) {
+  return Number.isInteger(item.position) ? item.position : index;
+}
+
 export function itemKey(item, index) {
-  return item.id || String(index);
+  return item.id || String(planPosition(item, index));
 }
 
 // How many of `waiting` no device has answered: `answered` is the list of

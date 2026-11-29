@@ -35,7 +35,7 @@ from chief_plan import (
     update,
 )
 
-from chief import journal
+from chief import group_repos, journal
 
 
 def _summary(doc: Dict[str, Any]) -> str:
@@ -158,6 +158,37 @@ def _mutation(action: str, args: argparse.Namespace, added: List[str],
     }[action]()
 
 
+def _new_repos(args: argparse.Namespace, path: Path) -> List[str]:
+    """The repos this call would add to the plan: a queue row (and its children), a
+    new lane or a question. A change to what is already there adds none."""
+    action = args.plan_action
+    if action == "add":
+        children = (args.children or "").replace(",", " ").split()
+        return list(dict.fromkeys(split_ref(ref)[0] for ref in [args.ref, *children]))
+    if action == "lane":
+        return [] if any(lane["repo"] == args.repo for lane in load(path)["lanes"]) else [args.repo]
+    if action in ("wait", "ask"):
+        if args.ref:
+            return [split_ref(args.ref)[0]]
+        repo = getattr(args, "repo", None)
+        return [repo] if repo else []
+    return []
+
+
+def _check_group(args: argparse.Namespace, path: Path) -> List[str]:
+    """Refuse a repo outside the GitLab group before anything is written; returns a
+    `GROUP=unknown` line for each repo whose membership could not be read."""
+    unknown: List[str] = []
+    for repo in _new_repos(args, path):
+        member, detail = group_repos.membership(repo)
+        if member is False:
+            raise ValueError(f"{repo} is not a project of the GitLab group {detail}, and the plan holds only "
+                             "that group's work (the Board could never show it): nothing was written")
+        if member is None:
+            unknown.append(f"GROUP=unknown repo={repo} reason={detail}")
+    return unknown
+
+
 def _run(args: argparse.Namespace) -> int:
     path = Path(args.plan_file) if args.plan_file else plan_file()
     action = args.plan_action
@@ -168,6 +199,7 @@ def _run(args: argparse.Namespace) -> int:
         pruned = prune_plan_file(path, args.status or (QueueStatus.MERGED,))
         print(f"PRUNED={pruned} " + _summary(load(path)))
         return 0
+    unknown = _check_group(args, path)
     added: List[str] = []
     events: List[JournalEvent] = []
     try:
@@ -180,6 +212,8 @@ def _run(args: argparse.Namespace) -> int:
     for kind, text, ref in events:
         journal.log_transition(journal.journal_for_plan(path), kind, text, ref)
     print(_summary(doc) + "".join(f" id={item}" for item in added))
+    for line in unknown:
+        print(line)
     return 0
 
 

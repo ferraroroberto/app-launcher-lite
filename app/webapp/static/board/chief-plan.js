@@ -230,6 +230,13 @@ function isParked(q) {
   return PARKED_STATUSES.indexOf(q.status) !== -1;
 }
 
+// The server could not tell whether the row's repo is in the GitLab group, so
+// it kept the row and marked it. A chip, because the meta text ellipsizes on a
+// phone and this must still read.
+function groupChips(row) {
+  return row.group_unknown ? [chip('group unknown', 'neutral', 'board-plan-chip')] : [];
+}
+
 // A queue row: the issue title leads, the meta is `repo#N` (then the model),
 // and the chief's note is the row's hover text and, on a tap, its sheet:
 // free text with figures in it (PR numbers, short hashes), so no ellipsis on
@@ -240,6 +247,7 @@ function queueRow(q) {
   const meta = [];
   if (q.title && label) meta.push(label);
   return planRow({
+    extraChips: groupChips(q),
     title: q.title || label,
     meta: meta,
     note: q.note || '',
@@ -259,6 +267,7 @@ function planLaneRow(l) {
   return planRow({
     title: l.repo || 'lane',
     meta: skill ? [skill + ' skill'] : (item ? [item] : []),
+    extraChips: groupChips(l),
     status: l.status,
     model: l.model,
     url: skill ? '' : l.ref_url,
@@ -298,7 +307,8 @@ function planRow(o) {
     className: 'board-item board-plan-row' + (open ? ' is-link' : ''),
     title: o.title,
     meta: pieces.length ? ' ' : '',
-    chips: o.status ? [chip(o.status, PLAN_TONES[o.status] || 'neutral', 'board-plan-chip')] : [],
+    chips: o.extraChips.concat(
+      o.status ? [chip(o.status, PLAN_TONES[o.status] || 'neutral', 'board-plan-chip')] : []),
     label: o.note ? 'Read the note on ' + name + ': ' + o.note : 'Open ' + name + ' on GitLab',
     onMain: open,
     inert: !open,
@@ -359,6 +369,7 @@ function questionRow(plan, run, open, i, answered) {
     className: 'board-item board-plan-row board-plan-waiting' + (sent ? ' is-answered' : ''),
     title: title,
     meta: [ref, sent ? 'answered, waiting for the chief' : ''].filter(Boolean).join(' · '),
+    chips: groupChips(w),
     tail: shortDate(w.asked_at),
     density: 'one-line',
     label: 'Answer: ' + title,

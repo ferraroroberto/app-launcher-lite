@@ -42,6 +42,16 @@
       "unanswered": 0
     },
     {
+      "name": "another repo's question left out: the others keep their place",
+      "waiting": [
+        {"question": "Second?", "position": 1},
+        {"question": "Third?", "position": 2}
+      ],
+      "answered": ["1"],
+      "keys": ["1", "2"],
+      "unanswered": 1
+    },
+    {
       "name": "no questions",
       "waiting": [],
       "answered": [],

@@ -12,8 +12,8 @@ launcher's own runtime state, beside :mod:`src.chief.pointer`'s sidecar. The
 app still never writes the chief's plan file; this is a separate record.
 
 Shape: ``{"updated_at": <the plan's updated_at>, "ids": [<item key>, ...]}``.
-An item's key is the chief's own ``id``, else its position in the list (the
-sheet's ``itemKey``). The marks hold only for the plan version they were made
+An item's key is the chief's own ``id``, else its position in the chief's list
+(the sheet's ``itemKey``). The marks hold only for the plan version they were made
 on: once the chief rewrites the plan (its ``updated_at`` moves) they read as
 none, and the next record replaces them.
 
@@ -37,6 +37,7 @@ from typing import Any, Dict, List, Mapping, Optional
 from src import runtime_files
 from src._json_io import atomic_write_json, read_json_or
 from src.chief import plan as chief_plan
+from src.clients import gitlab
 
 logger = logging.getLogger(__name__)
 
@@ -108,17 +109,20 @@ def record_answered(
 
 def item_key(item: Mapping[str, Any], index: int) -> str:
     """A question's key: the chief's own ``id``, else its position in the
-    list. The same rule as ``chief-keys.js``'s ``itemKey``."""
-    return str(item.get("id") or "") or str(index)
+    file's list (``position``, set when the read left a question out). The same
+    rule as ``chief-keys.js``'s ``itemKey``."""
+    return str(item.get("id") or "") or str(item.get("position", index))
 
 
 def read_plan_with_answers(
     plan_file: Path, github_owner: str = "", gitlab_host: str = ""
 ) -> Dict[str, Any]:
-    """The chief's plan as :func:`src.chief.plan.read_chief_plan` reads it; an
+    """The chief's plan as :func:`src.chief.plan.read_chief_plan` reads it,
+    limited to the repos of the group ``github_owner``; an
     ``ok`` plan also carries ``answered``, the keys any device already
     answered on this version of it."""
-    plan = chief_plan.read_chief_plan(plan_file, github_owner, gitlab_host)
+    plan = chief_plan.read_chief_plan(
+        plan_file, github_owner, gitlab_host, gitlab.membership(github_owner, gitlab_host))
     if plan["state"] == "ok":
         plan["answered"] = read_answered(plan["updated_at"])
     return plan

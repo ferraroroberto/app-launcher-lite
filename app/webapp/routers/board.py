@@ -291,7 +291,8 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
     _mark_active_backlog(columns, active_issues["rows"], claim_states)
     bucket_sources = await steps.run(
         "read_plan_index", _read_bucket_sources,
-        Path(cfg.chief_plan_file), active_issues_file)
+        Path(cfg.chief_plan_file), active_issues_file,
+        forge.membership(cfg.gitlab_group, cfg.gitlab_host))
     buckets, owner_section = _place_backlog(
         columns, github, bucket_sources, active_issues["available"])
 
@@ -378,14 +379,14 @@ def _place_backlog(
 
 
 def _read_bucket_sources(
-    plan_file: Path, markers_file: Path,
+    plan_file: Path, markers_file: Path, member_of: chief_plan.Membership,
 ) -> Tuple[Dict[str, Any], bool]:
     """The plan index and whether the marker file is simply absent.
 
     An absent marker file means no issue is claimed, a known answer; a file
     that is there but unreadable leaves every claim unknown.
     """
-    return chief_plan.read_plan_index(plan_file), not markers_file.exists()
+    return chief_plan.read_plan_index(plan_file, member_of), not markers_file.exists()
 
 
 @router.get("/api/board/chief-plan")
