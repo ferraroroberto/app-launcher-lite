@@ -23,11 +23,11 @@ import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from src import runtime_files
 from src._json_io import atomic_write_json, read_json_or
-from src.chief.plan import ref_url
+from src.chief.plan import ref_linker
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def journal_path(plan_file: Path) -> Path:
     return Path(plan_file).with_name(JOURNAL_FILE_NAME)
 
 
-def _entry(raw: Any, owner: str) -> Optional[Dict[str, Any]]:
+def _entry(raw: Any, link: Callable[[str, str], str]) -> Optional[Dict[str, Any]]:
     """One journal line as the card's entry, or ``None`` when it can't be trusted."""
     if not isinstance(raw, dict):
         return None
@@ -63,7 +63,7 @@ def _entry(raw: Any, owner: str) -> Optional[Dict[str, Any]]:
     text, ref = raw.get("text"), raw.get("ref")
     text = " ".join(text.split())[:MAX_TEXT] if isinstance(text, str) else ""
     ref = ref.strip() if isinstance(ref, str) else ""
-    return {"ts": ts, "kind": kind, "ref": ref, "text": text, "ref_url": ref_url(ref, "", owner)}
+    return {"ts": ts, "kind": kind, "ref": ref, "text": text, "ref_url": link(ref, "")}
 
 
 def read_last_look(path: Optional[Path] = None) -> str:
@@ -90,7 +90,7 @@ def record_look(now: Optional[datetime] = None, path: Optional[Path] = None) -> 
 
 
 def read_journal(
-    path: Path, github_owner: str = "", look_path: Optional[Path] = None
+    path: Path, github_owner: str = "", look_path: Optional[Path] = None, gitlab_host: str = ""
 ) -> Dict[str, Any]:
     """The journal as ``{"state": "ok", "entries": [...], "new_count": n,
     "last_look": ...}``, newest entry first, each flagged ``new`` when it is
@@ -111,9 +111,10 @@ def read_journal(
     if not lines:
         return {"state": "empty"}
     entries: List[Dict[str, Any]] = []
+    link = ref_linker(github_owner, gitlab_host)
     for line in lines:
         try:
-            entry = _entry(json.loads(line), github_owner)
+            entry = _entry(json.loads(line), link)
         except ValueError:
             continue
         if entry:

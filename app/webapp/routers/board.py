@@ -406,7 +406,9 @@ async def get_chief_plan(request: Request) -> Dict[str, Any]:
 
 
 def _read_plan_with_answers(cfg: WebappConfig) -> Dict[str, Any]:
-    return chief_answers.read_plan_with_answers(Path(cfg.chief_plan_file), cfg.gitlab_group)
+    return chief_answers.read_plan_with_answers(
+        Path(cfg.chief_plan_file), cfg.gitlab_group, cfg.gitlab_host
+    )
 
 
 @router.post("/api/board/chief-plan/prune")
