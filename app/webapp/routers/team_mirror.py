@@ -1,6 +1,6 @@
 """Team Mirror: publish a project to its team repo as one snapshot commit.
 
-``GET    /api/team-mirror``                     -> ``{identity, projects: [{project, link, status}]}``
+``GET    /api/team-mirror``                     -> ``{identity, projects: [{project, link, source, status}]}``
 ``GET    /api/team-mirror-status/{project}``    -> one linked project's status row (``?refresh=1``)
 ``PUT    /api/team-mirror/links/{project}``     -> save the link (``team_url``, ``branch``, ``leave_out``)
 ``DELETE /api/team-mirror/links/{project}``     -> remove it
@@ -10,8 +10,9 @@
 ``POST   /api/team-mirror/{project}/publish``   -> ``{result, ...}`` (``mode``, ``confirm_team_changes``, ``pr_body``,
                                                  ``publish_anyway``)
 
-The list's rows are the linked projects, then the rest, each A to Z, and every
-reader shows them in that order.
+The list's rows are the linked projects, then the rest, each by the forge of the
+project's own ``origin`` (``source``: GitLab, GitHub, then ``other`` and
+``unknown`` together) and then A to Z; every reader shows them in that order.
 
 The list never fetches: it serves each linked project's last saved status, so
 the card opens at once, and the page then asks for the rows that are due one by
@@ -32,12 +33,15 @@ from fastapi.responses import JSONResponse
 
 from app.webapp.route_pools import MIRROR_CHECKS, OUTBOUND, run_on
 from app.webapp.routers._helpers import maybe_json
-from src.scanner import scan_project_dirs
+from src.scanner import origin_url, scan_project_dirs
 from src.team_mirror import forge, links, publish, scan, snapshot
 from src.webapp_config import WebappConfig, update_webapp_config
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# The list's order inside the linked and the unlinked rows; any other source comes last.
+_SOURCE_ORDER = {forge.GITLAB: 0, forge.GITHUB: 1}
 
 
 def _project_dirs(cfg: WebappConfig) -> Dict[str, Path]:
@@ -71,11 +75,12 @@ def _rows(cfg: WebappConfig, dirs: Dict[str, Path]) -> List[Dict[str, Any]]:
             "project": name,
             "link": link.as_row() if link else None,
             "host": forge.remote_of(link.team_url).kind if link else None,
+            "source": forge.source_of(origin_url(dirs[name]), cfg.gitlab_host),
             "status": publish.last_row(_context(cfg, name, dirs[name], link)) if link
             else {"project": name, "state": "not_linked"},
         })
-    # Linked first. The sort is stable, so each block keeps the scan's A to Z.
-    return sorted(rows, key=lambda r: r["link"] is None)
+    # Linked first, then by source. The sort is stable, so each block keeps the scan's A to Z.
+    return sorted(rows, key=lambda r: (r["link"] is None, _SOURCE_ORDER.get(r["source"], len(_SOURCE_ORDER))))
 
 
 @router.get("/api/team-mirror")
