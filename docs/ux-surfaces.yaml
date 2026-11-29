@@ -242,7 +242,7 @@ surfaces:
       - Restart session-host first shows how many live terminal sessions it will end, and runs only on a second tap, Restart anyway
       - a failed, timed-out or unconfirmed restart says so and does not reload
     states:
-      - refused without the passkey (or the PC itself), a restart already running, restarted, failed, not confirmed, timed out
+      - refused without the passkey (or the PC itself), a restart already running, restarted, restarted on a build that is not the checkout's, restarted with the build not confirmed, failed, not confirmed, timed out
     why: the fleet's vendored page-foot restart sheet; the app declares its two targets in app/webapp/restart_targets.py
 
   # -------------------------------------------------------------------- code
