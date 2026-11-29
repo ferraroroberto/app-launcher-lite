@@ -115,8 +115,9 @@ def _boot(page: Page, base_url: str, progress: _Progress) -> None:
     json_route(r".*/api/claude-code/git-status$", {"projects": []})
     json_route(r".*/api/copilot-usage$", {
         "state": "ok", "used_credits": 180.0, "allowance": 300, "used_pct": 60.0, "pace_pct": 40.0,
-        "today_credits": 4.0, "reset_at": "2026-12-01T00:00:00+00:00", "source": "a fictional log",
-        "scope": "this machine", "reason": ""})
+        "today_credits": 4.0, "reset_at": "2026-12-01T00:00:00+00:00",
+        "source": "a fictional plan, as the command line tool last fetched it",
+        "scope": "every machine and editor on the plan", "reason": ""})
     page.route(re.compile(r".*/api/progress(\?.*)?$"), progress)
     page.goto(f"{base_url}/", wait_until="domcontentloaded")
 
@@ -126,6 +127,29 @@ def _open_history(page: Page) -> None:
     page.locator("#codingUsageKebab").click()
     page.locator('.row-menu [data-item="usage-history-btn"]').click()
     expect(page.locator("#progressSheet")).to_be_visible()
+
+
+def _assert_usage_rows_read_as_one_style(page: Page, sheet) -> None:
+    """The shared sheet row: text centred in its row, one size, a regular value, nothing past the card."""
+    for theme in ("light", "dark"):
+        page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
+        rows = sheet.locator(".usage-sheet-body .usage-sheet-row").evaluate_all("""rows => rows.map(row => {
+          const mid = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+          const [label, value] = row.children;
+          const style = getComputedStyle(value);
+          const css = getComputedStyle(row);
+          const middle = mid(row) + (parseFloat(css.borderTopWidth) - parseFloat(css.borderBottomWidth)) / 2;
+          return { off: Math.max(...[label, value].filter(e => e.textContent).map(e => Math.abs(mid(e) - middle))),
+                   sizes: [getComputedStyle(label).fontSize, style.fontSize], weight: style.fontWeight,
+                   past: value.getBoundingClientRect().right - row.getBoundingClientRect().right,
+                   overflow: row.scrollWidth - row.clientWidth };
+        })""")
+        assert len(rows) >= 5, rows
+        assert len({size for row in rows for size in row["sizes"]}) == 1, (theme, rows)
+        for row in rows:
+            assert row["off"] <= 1 and row["weight"] == "400", (theme, row)
+            assert row["past"] <= 1 and row["overflow"] <= 1, (theme, row)
+    page.evaluate("document.documentElement.setAttribute('data-theme', 'light')")
 
 
 def _usage_card_menu_offers_details_and_history(page: Page) -> None:
@@ -141,7 +165,8 @@ def _usage_card_menu_offers_details_and_history(page: Page) -> None:
     page.locator('.row-menu [data-item="usage-details-btn"]').click()
     sheet = page.locator("#usageSheet")
     expect(sheet).to_be_visible()
-    expect(sheet.locator(".context-sheet-row").first).to_contain_text("180 of 300 AI credits")
+    expect(sheet.locator(".usage-sheet-row").first).to_contain_text("180 of 300 AI credits")
+    _assert_usage_rows_read_as_one_style(page, sheet)
     page.locator("#usageSheetDone").click()
     expect(sheet).to_be_hidden()
 
