@@ -16,6 +16,12 @@ carries its link.
 with the request still open. A GitLab verdict is therefore the request's state
 read back after the command, never the exit code: :data:`MERGED`,
 :data:`QUEUED`, :data:`OPENED`, or :data:`UNCONFIRMED` when it cannot be read.
+
+GitLab answers 405 to a merge of a request that cannot merge *at that moment*,
+and a request opened a second ago is still being checked. So before merging,
+the request's ``detailed_merge_status`` is read until GitLab has checked it; a
+named blocker (a draft, conflicts, a missing approval) is reported by name and
+no merge is tried.
 """
 
 from __future__ import annotations
@@ -24,8 +30,9 @@ import json
 import logging
 import re
 import subprocess
+import time
 from dataclasses import dataclass
-from typing import List, Sequence
+from typing import Any, Dict, List, Sequence
 from urllib.parse import urlparse
 
 from src.clients import glab_cli
@@ -42,6 +49,30 @@ _MR_IID_RE = re.compile(r"/-/merge_requests/(\d+)")
 
 # What became of an opened request; a publish reports these words as its result.
 MERGED, OPENED, QUEUED, UNCONFIRMED = "merged", "pr_opened", "merge_queued", "merge_unconfirmed"
+
+# Statuses GitLab shows while it works out whether a request can merge.
+_PENDING = frozenset({"unchecked", "checking", "preparing", "approvals_syncing"})
+# A pipeline must pass first: glab's merge then sets the request to merge when it does.
+_PIPELINE = frozenset({"ci_must_pass", "ci_still_running"})
+# Seconds between status reads; a fresh request is usually checked within a second or two.
+_CHECK_WAITS = (1.0, 2.0, 4.0, 8.0)
+_sleep = time.sleep
+# What stops a merge, in the card's words; any other status is named as GitLab spells it.
+_BLOCKERS = {
+    "draft_status": "it is a draft",
+    "conflict": "it has merge conflicts",
+    "need_rebase": "it needs a rebase onto the target branch",
+    "not_approved": "it needs approval",
+    "requested_changes": "a reviewer requested changes",
+    "discussions_not_resolved": "it has unresolved discussions",
+    "blocked_status": "another merge request blocks it",
+    "not_open": "it is not open",
+    "external_status_checks": "its external status checks have not passed",
+    "jira_association_missing": "its title or description names no Jira issue",
+    "security_policy_violations": "a security policy blocks it",
+    "locked_paths": "it changes locked paths",
+    "locked_lfs_files": "it changes locked LFS files",
+}
 
 
 class ForgeError(RuntimeError):
@@ -121,8 +152,8 @@ def _pr_url(out: str) -> str:
     return urls[-1]
 
 
-def _mr_state(remote: Remote, url: str) -> str:
-    """The request's state as GitLab shows it now; :class:`ForgeError` when that cannot be read."""
+def _mr_view(remote: Remote, url: str) -> Dict[str, Any]:
+    """The request as GitLab shows it now, with a readable ``state``; :class:`ForgeError` otherwise."""
     found = _MR_IID_RE.search(url)
     if not found:
         raise ForgeError("the link names no merge request number")
@@ -135,22 +166,62 @@ def _mr_state(remote: Remote, url: str) -> str:
     state = data.get("state") if isinstance(data, dict) else None
     if not isinstance(state, str) or not state:
         raise ForgeError("glab mr view gave no readable state")
-    return state
+    return data
+
+
+def _merge_status(data: Dict[str, Any]) -> str:
+    """The request's ``detailed_merge_status``; empty when GitLab gave none (an older server)."""
+    status = data.get("detailed_merge_status")
+    return status if isinstance(status, str) else ""
+
+
+def _checked_status(remote: Remote, url: str) -> str:
+    """The merge status once GitLab has finished checking, or the last one read; empty when unreadable."""
+    status = ""
+    for wait in (*_CHECK_WAITS, None):
+        try:
+            status = _merge_status(_mr_view(remote, url))
+        except ForgeError as exc:
+            logger.warning("⚠️ team mirror: could not read the merge status of %s (%s)", url, exc)
+            return ""
+        logger.info("ℹ️ team mirror: %s merge status is %s", url, status or "not given")
+        if status not in _PENDING or wait is None:
+            return status
+        _sleep(wait)
+    return status
+
+
+def _blocker(status: str) -> str:
+    """Why GitLab will not merge a request with this status; empty when nothing named stops it."""
+    if not status or status == "mergeable" or status in _PENDING or status in _PIPELINE:
+        return ""
+    return _BLOCKERS.get(status, f"GitLab shows its merge status as {status}")
+
+
+def _refusal_reason(status: str, refusal: str) -> str:
+    """The card's words for a merge the host refused, from the status read after it."""
+    if status in _PENDING:
+        return "GitLab was still checking whether it can merge, so merge it on the forge"
+    if status in _PIPELINE:
+        return "its pipeline must pass first, and auto-merge could not be set"
+    return _blocker(status) or f"the host did not allow merging from here: {refusal}"
 
 
 def _gitlab_verdict(remote: Remote, url: str, refusal: str) -> PrResult:
     """What the merge command did to the request; ``refusal`` is its failure, empty on exit 0."""
     try:
-        state = _mr_state(remote, url)
+        data = _mr_view(remote, url)
     except ForgeError as exc:
         logger.warning("⚠️ team mirror: the merge of %s is not confirmed (%s)", url, exc)
         said = f"the merge command failed ({refusal}) and " if refusal else ""
         return PrResult(url, UNCONFIRMED, f"{said}the request's state could not be read: {exc}")
-    logger.info("ℹ️ team mirror: %s is %s after the merge command", url, state)
+    state, status = data["state"], _merge_status(data)
+    logger.info("ℹ️ team mirror: %s is %s (merge status %s) after the merge command", url, state,
+                status or "not given")
     if state == "merged":
         return PrResult(url, MERGED)
     if refusal:
-        return PrResult(url, OPENED, f"the host did not allow merging from here: {refusal}")
+        return PrResult(url, OPENED, _refusal_reason(status, refusal))
     if state == "opened":
         return PrResult(url, QUEUED)
     if state == "locked":  # GitLab holds the request while it merges it
@@ -175,6 +246,11 @@ def open_and_merge(remote: Remote, head: str, base: str, title: str, body: str, 
     logger.info("✅ team mirror: opened %s", url)
     if not merge:
         return PrResult(url, OPENED)
+    if remote.kind == GITLAB:
+        blocker = _blocker(_checked_status(remote, url))
+        if blocker:
+            logger.info("ℹ️ team mirror: not merging %s: %s", url, blocker)
+            return PrResult(url, OPENED, f"GitLab will not merge it yet: {blocker}")
     refusal = ""
     try:
         _run(merge_argv, host=remote.host if remote.kind == GITLAB else "")
