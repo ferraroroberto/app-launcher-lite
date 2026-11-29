@@ -94,7 +94,7 @@ def _chief_questions(cfg: WebappConfig) -> Optional[int]:
     the plan can't be read: unknown, never zero."""
     try:
         plan = chief_answers.read_plan_with_answers(
-            Path(cfg.chief_plan_file), cfg.gitlab_group
+            Path(cfg.chief_plan_file), cfg.gitlab_group, cfg.gitlab_host
         )
     except Exception as exc:
         logger.warning(f"⚠️ chief questions unavailable: {exc.__class__.__name__}")

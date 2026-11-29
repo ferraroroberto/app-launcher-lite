@@ -28,7 +28,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 
 from src.clients import glab_cli
@@ -447,7 +447,8 @@ def read_pipelines(group: str, host: str = "") -> Dict[str, Any]:
     One project-list call plus one bounded pipelines call per project. A
     project whose pipelines cannot be read is ``unknown``, never green; a
     project-list failure raises :class:`GlabError`. A project with CI switched
-    off is left out: it has no pipelines to read.
+    off is left out: it has no pipelines to read. ``paths`` names every listed
+    project, CI or not, for :func:`membership`.
     """
     rows = _group_list(group, f"projects?include_subgroups=true&archived=false&per_page={_PAGE}", host)
     projects = [
@@ -459,7 +460,10 @@ def read_pipelines(group: str, host: str = "") -> Dict[str, Any]:
     keyed = {
         str(p.get("path_with_namespace") or s["repo"]): s for p, s in zip(projects, states, strict=True)
     }
-    return {"projects": keyed, "truncated": len(rows) >= _PAGE}
+    return {
+        "projects": keyed, "truncated": len(rows) >= _PAGE,
+        "paths": [str(r["path"]).lower() for r in rows if r.get("path")],
+    }
 
 
 def _empty_ci() -> Dict[str, Any]:
@@ -486,12 +490,44 @@ def _refresh_ci(group: str, host: str, fetched_at: str, previous: Dict[str, Any]
     return {**previous, "projects": projects, "error": reason}
 
 
+# ------------------------------------------------------------------ group membership
+
+def _members(group: str, host: str, ci: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The group's project list out of a CI read, ``None`` when it proves nothing.
+
+    A failed read, and a list with no project in it, cannot say a repo is outside.
+    """
+    paths = ci.pop("paths", None)
+    if ci["error"] or not paths:
+        return None
+    return {"group": group, "host": host, "paths": frozenset(paths), "truncated": ci["truncated"]}
+
+
+def membership(group: str, host: str = "") -> Callable[[str], Optional[bool]]:
+    """``repo -> True`` (a project of ``group``), ``False`` (not one) or ``None``.
+
+    A memory read of the last refresh's project list. ``None`` is not
+    established: no list for this group and host, or the repo is not on a list
+    that filled a page and may be missing projects.
+    """
+    members = snapshot()["members"]
+    if not members or (members["group"], members["host"]) != ((group or "").strip(), host):
+        return lambda repo: None
+
+    def check(repo: str) -> Optional[bool]:
+        if repo.lower() in members["paths"]:
+            return True
+        return None if members["truncated"] else False
+
+    return check
+
+
 # ------------------------------------------------------------------ cache
 
 _lock = threading.Lock()
 _cache: Dict[str, Any] = {
     "fetched_at": None, "issues": [], "records": [], "truncated": False,
-    "prs": [], "done": [], "ci": _empty_ci(), "error": None,
+    "prs": [], "done": [], "ci": _empty_ci(), "members": None, "error": None,
 }
 
 def snapshot() -> Dict[str, Any]:
@@ -522,6 +558,7 @@ def refresh(group: str, host: str = "") -> Dict[str, Any]:
         prs = search_open_prs(group, host)
         done = search_done_today(group, host)
         ci = _refresh_ci(group, host, fetched_at, snapshot()["ci"])
+        members = _members(group, host, ci)
     except GlabError as exc:
         logger.warning("⚠️ glab refresh failed: %s", exc)
         return _record_error(str(exc))
@@ -531,7 +568,7 @@ def refresh(group: str, host: str = "") -> Dict[str, Any]:
     with _lock:
         _cache.update(
             fetched_at=fetched_at, issues=issues, records=records,
-            truncated=len(rows) >= _PAGE, prs=prs, done=done, ci=ci, error=None,
+            truncated=len(rows) >= _PAGE, prs=prs, done=done, ci=ci, members=members, error=None,
         )
         logger.info(
             "✅ glab refresh: %d open issues (%d records), %d MRs, %d done today, "
@@ -553,5 +590,5 @@ def reset_cache() -> None:
     with _lock:
         _cache.update(
             fetched_at=None, issues=[], records=[], truncated=False, prs=[], done=[],
-            ci=_empty_ci(), error=None,
+            ci=_empty_ci(), members=None, error=None,
         )

@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,8 @@ sys.path.insert(0, str(REPO / "skills" / "_lib"))
 
 import chief_ops  # noqa: E402
 from fleet_core import hooks_state  # noqa: E402
+
+from chief import group_repos, launcher  # noqa: E402
 
 PROVENANCE_ROW = re.compile(r"^\| `(skills/_lib/[^`]+)` \| `([0-9a-f]{64})` \|$")
 
@@ -76,6 +79,44 @@ class StateDirTests(unittest.TestCase):
             self.assertEqual(hooks_state.state_dir(), Path("X"))
 
 
+class GroupRefusalTests(unittest.TestCase):
+    """The plan takes only rows of the launcher's `gitlab_group` (#806)."""
+
+    def setUp(self) -> None:
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        self.plan = Path(td.name) / "chief-plan.json"
+        for patcher in (
+            mock.patch.dict(os.environ, {"COPILOT_HOOKS_STATE_DIR": td.name}),
+            mock.patch.object(group_repos.gitlab_namespace, "from_config", return_value=("grp", "")),
+            mock.patch.object(group_repos.gitlab_namespace, "resolve_host", return_value="gitlab.com"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _glab(self, code: int, rows: object) -> mock._patch:
+        done = subprocess.CompletedProcess([], code, stdout=json.dumps(rows), stderr="403 Forbidden")
+        return mock.patch.object(launcher, "run_glab", return_value=done)
+
+    def test_a_repo_outside_the_group_is_refused_and_nothing_is_written(self) -> None:
+        with self._glab(0, [{"path": "tool-docs"}]):
+            for argv in (["add", "tool#1", "t"], ["lane", "tool", "building"], ["ask", "Q?", "--ref", "tool#1"],
+                         ["ask", "Q?", "--repo", "tool"], ["add", "tool-docs#1", "t", "--children", "tool#2"]):
+                code, out, err = _run("plan", *argv)
+                self.assertEqual((code, out), (2, ""), argv)
+                self.assertIn("tool is not a project of the GitLab group grp", err)
+        self.assertFalse(self.plan.exists())
+
+    def test_a_group_repo_is_added_and_an_unread_list_writes_and_says_unknown(self) -> None:
+        with self._glab(0, [{"path": "Tool"}]):
+            self.assertNotIn("GROUP=", _run("plan", "add", "tool#1", "t")[1])
+        with self._glab(1, []):
+            code, out, _ = _run("plan", "add", "other#2", "t")
+        self.assertEqual(code, 0)
+        self.assertIn("GROUP=unknown repo=other reason=403 Forbidden", out)
+        self.assertEqual(len(json.loads(self.plan.read_text(encoding="utf-8"))["queue"]), 2)
+
+
 class ChiefOpsTests(unittest.TestCase):
     def setUp(self) -> None:
         self._td = tempfile.TemporaryDirectory()
@@ -84,6 +125,10 @@ class ChiefOpsTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(self._td.cleanup)
+        # Every repo is in the group, so no plan call reads the live launcher or glab.
+        member = mock.patch.object(group_repos, "membership", return_value=(True, "grp"))
+        member.start()
+        self.addCleanup(member.stop)
 
     def test_plan_round_trip_writes_v1_and_journals_each_transition(self) -> None:
         self.assertEqual(_run("plan", "add", "app-launcher-lite#5", "Do a thing")[0], 0)

@@ -62,7 +62,7 @@ import {
   attachedLines, disposeAnswerFiles, emptyFiles, filesUploading, mountAnswerFiles, syncAnswerFiles,
 } from './answer-files.js';
 import { renderBoard } from '../board.js';
-import { itemKey, markSent } from './chief-keys.js';
+import { itemKey, markSent, planPosition } from './chief-keys.js';
 import { groupLabel, shownOwnerItems } from './owner-checks.js';
 import {
   emptyOwnerDraft, ownerAnswerOf, ownerMessageLine, ownerNeedsChief, ownerSheetBlock, ownerSheetKey,
@@ -178,12 +178,12 @@ export function composeAnswers(items, drafts, extra, shown, ownerLines, ownerGro
     const answer = answerText(item, drafts[i]);
     const files = drafts[i].files || [];
     if (!answer && !files.length) {
-      skipped.push(i + 1);
+      skipped.push(planPosition(item, i) + 1);
       return;
     }
     answered++;
     const tag = item.ref || item.repo;
-    lines.push((i + 1) + '. ' + (tag ? '[' + tag + '] ' : '')
+    lines.push((planPosition(item, i) + 1) + '. ' + (tag ? '[' + tag + '] ' : '')
       + oneLine(item.question || item.text) + ANSWER_SEP + (answer || '(files only)')
       + (item.id ? ' {id: ' + item.id + '}' : ''));
     attachedLines(files).forEach(function (line) { lines.push(line); });
@@ -305,7 +305,7 @@ function renderItem(item, index) {
     value: draft.other,
     placeholder: options.length ? 'Other' : 'Your answer',
     ariaLabel: (options.length ? 'Other answer to: ' : 'Answer to: ') + (question || 'the question'),
-    files: itemFiles(draft, 'question ' + (index + 1)),
+    files: itemFiles(draft, 'question ' + (planPosition(item, index) + 1)),
     mic: voiceDictationAvailable() ? otherMic : null,
     onInput: function (field) {
       draft.other = field.value;
@@ -363,7 +363,7 @@ function linked(node) {
 // An item's head: its number, then its repo and its ref (a link when it has one).
 function answerHead(item, index) {
   const head = el('div', 'tr-ask-head chief-answer-head');
-  head.appendChild(el('span', 'chief-answer-num', String(index + 1)));
+  head.appendChild(el('span', 'chief-answer-num', String(planPosition(item, index) + 1)));
   if (item.repo) head.appendChild(el('span', 'tr-ask-header chief-answer-repo', item.repo));
   if (item.ref) {
     if (item.ref_url) {
