@@ -14,6 +14,7 @@ duration, and :func:`preview_step` names the one a preview is in.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import logging
@@ -42,6 +43,9 @@ STATUS_TTL_SECONDS = 30 * 60
 # the team URL.
 _SAVED_FIELDS = ("state", "behind", "published_before", "team_changes", "checked_at")
 _STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+# Team-main commits searched for Lite's own merged request: each costs a
+# compare at most, and a request lies further back only after that many team commits.
+_HAND_MERGE_LOOKBACK = 20
 _PR_TEXT_TIMEOUT = 30.0
 _PR_TEXT_MAX_TOKENS = 600
 _PR_TEXT_PROMPT = (
@@ -128,7 +132,48 @@ def _fetch(ctx: Context, run: str = "") -> _Fetched:
         personal_sha = snapshot.fetch_personal(repo, ctx.project_dir)
     with _phase(ctx, run, "fetching the team main", "Fetching the team repo"):
         team_sha = snapshot.fetch_team(repo, ctx.link.team_url, ctx.link.branch)
-    return _Fetched(repo, personal_sha, team_sha, state.last_publish(ctx.project, ctx.state_path))
+    got = _Fetched(repo, personal_sha, team_sha, state.last_publish(ctx.project, ctx.state_path))
+    return _adopt_hand_merge(ctx, got)
+
+
+def _own_push(got: _Fetched, commit: snapshot.TeamCommit, ctx: Context) -> str:
+    """The personal commit behind ``commit`` when it is Lite's request merged on the forge; else empty.
+
+    A fast-forward lands the pushed commit itself, a merge commit has it as a
+    merged (not first) parent, and a squash carries its tree. A team commit made
+    on top of Lite's has it as its first parent and stays a team change.
+    """
+    for push in reversed([p for p in got.last.get("pushes") or [] if isinstance(p, dict)]):
+        sent = str(push.get("commit") or "")
+        if sent and (sent == commit.sha or sent in commit.parents[1:]) or push.get("tree") == commit.tree:
+            return str(push.get("personal_sha") or "")
+    # A state row written before pushes were kept has only the sent personal commit.
+    legacy = str(got.last.get("sent_sha") or "")
+    if not got.last.get("pushes") and _in_history(got, legacy) and snapshot.mirrors(
+            got.repo, commit.sha, legacy, ctx.link.leave_out):
+        return legacy
+    return ""
+
+
+def _adopt_hand_merge(ctx: Context, got: _Fetched) -> _Fetched:
+    """Record Lite's request merged by hand on the forge as the last publish, so it is no team change."""
+    if not got.last.get("pushes") and not got.last.get("sent_sha"):
+        return got
+    recorded = str(got.last.get("team_sha") or "") or None
+    for commit in snapshot.team_line_since(got.repo, recorded, got.team_sha, _HAND_MERGE_LOOKBACK):
+        personal_sha = _own_push(got, commit, ctx)
+        if not personal_sha:
+            continue
+        state.record_publish(ctx.project, {
+            "personal_sha": personal_sha,
+            "team_sha": commit.sha,
+            "published_at": _stamp(datetime.fromtimestamp(commit.committed, timezone.utc)),
+            "pr_url": "",
+        }, ctx.state_path)
+        logger.info("ℹ️ team mirror: %s: team commit %s is a request Lite opened, merged on the forge",
+                    ctx.project, commit.sha[:12])
+        return dataclasses.replace(got, last=state.last_publish(ctx.project, ctx.state_path))
+    return got
 
 
 def _prepare(ctx: Context, run: str) -> _Prepared:
@@ -398,7 +443,7 @@ def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], any
     # A request that could not be opened raises here, so its commits stay in the next PR text.
     pr = None if remote.kind == forge.LOCAL else forge.open_and_merge(
         remote, branch, ctx.link.branch, title, body, merge=mode == MODE_MERGE)
-    state.record_sent(ctx.project, prep.personal_sha, ctx.state_path)
+    state.record_sent(ctx.project, prep.personal_sha, ctx.state_path, commit=commit, tree=prep.tree)
     if direct:
         return _recorded(ctx, prep, commit, now, {"result": "merged", "commit": commit})
     if pr is None:

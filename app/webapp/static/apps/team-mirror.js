@@ -19,6 +19,7 @@ import { plural, agoText } from '../shared/format.js';
 import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
+import { rowState } from './team-mirror-state.js';
 
 const LIST_PATH = '/api/team-mirror';
 // The list read fetches nothing, so a short spacing only keeps the ages current
@@ -46,36 +47,15 @@ function linkPath(name) {
   return '/api/team-mirror/links/' + encodeURIComponent(name);
 }
 
-// The row's context line, state chip and age. Every linked row carries a state
-// chip, so the list says at a glance which apps are current. Only a state just
-// read is blue or yellow: a saved one past its time, or whose check got no
-// answer, keeps its words in the line beside a neutral or failed chip. The words
-// are short so a phone keeps them whole beside the age, the chips and two buttons.
+// The row's context line, its one state chip (team-mirror-state.js) and age, so
+// the list says at a glance which apps are current.
 function describe(row) {
   if (!row.link) return { meta: 'Not linked · tap to link a team repo', chips: [] };
   const s = row.status || {};
   const checking = checks.has(row.project);
-  const unread = failed.has(row.project);
-  const chips = unread ? [chip('check failed', 'danger')] : [];
-  // The state chip of a row with nothing readable; a failed check says it itself.
-  const mark = function (word) { if (!unread) chips.push(chip(word, 'neutral')); };
-  const age = checking ? 'checking…' : agoText(s.checked_at);
-  const current = s.state === 'up_to_date';
-  if (!current && s.state !== 'behind') {
-    mark('unknown');
-    if (s.state === 'error') return { meta: 'Could not check', chips: chips, tail: age };
-    return { meta: checking ? 'Checking…' : 'Not checked yet', chips: chips };
-  }
-  const words = current ? 'Up to date' : s.behind == null ? 'Not published' : s.behind + ' behind';
-  let meta = '';
-  if (unread || s.stale) {
-    meta = words;
-    mark('stale');
-  } else {
-    chips.push(chip(words, current ? 'accent' : 'attention'));
-  }
-  if (!current && s.team_changes) chips.push(chip('team changed', 'attention'));
-  return { meta: meta, chips: chips, tail: age };
+  const r = rowState(s, checking, failed.has(row.project));
+  const tail = r.aged ? (checking ? 'checking…' : agoText(s.checked_at)) : undefined;
+  return { meta: r.meta, chips: [chip(r.pill.words, r.pill.tone)], tail: tail };
 }
 
 // Only a row just checked is publishable in bulk: a saved or unanswered one may

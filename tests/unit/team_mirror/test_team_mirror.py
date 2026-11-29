@@ -103,6 +103,65 @@ def test_a_request_merged_by_hand_still_bounds_the_next_description(world, monke
     assert bodies[-1] == "- fix: bump util"
 
 
+def _squash_by_hand(team: Path, branch: str, *, merge: bool = False) -> str:
+    """The owner merging Lite's request on the forge: a squash (or merge) commit Lite never made."""
+    parents = ["-p", "main", "-p", branch] if merge else ["-p", "main"]
+    sha = g(team, "commit-tree", f"{branch}^{{tree}}", *parents, "-m", "Mirror update",
+            author=("Team Lead", "lead@team-host.test"))
+    g(team, "update-ref", "refs/heads/main", sha)
+    return sha
+
+
+def _team_commit(world, rel: str, message: str) -> None:
+    team, seed = world["team"], world["seed"]
+    g(seed, "pull", "-q", "--no-rebase", str(team), "main")
+    write(seed, rel, b"a team note\n")
+    commit_all(seed, message, author=("Team Lead", "lead@team-host.test"))
+    g(seed, "push", "-q", str(team), "main")
+
+
+@pytest.mark.parametrize("merge", [False, True])
+def test_a_request_merged_by_hand_counts_as_lites_publish(world, merge):
+    team, personal, ctx = world["team"], world["personal"], world["ctx"]
+    out = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True)
+    _squash_by_hand(team, out["branch"], merge=merge)
+
+    assert publish.status(ctx)["state"] == "up_to_date"
+    write(personal, "app/util.py", b"X = 2\n")
+    commit_all(personal, "fix: bump util")
+    row = publish.status(ctx)
+    assert (row["state"], row["behind"], row["team_changes"], row["published_before"]) == ("behind", 1, 0, True)
+    assert publish.publish(ctx)["result"] == "merged"  # no second confirmation for Lite's own merge
+
+
+def test_a_team_commit_after_a_hand_merge_is_the_only_team_change(world):
+    team, personal, ctx = world["team"], world["personal"], world["ctx"]
+    out = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True)
+    _squash_by_hand(team, out["branch"])
+    _team_commit(world, "TEAM.md", "docs: team note")
+    write(personal, "app/util.py", b"X = 2\n")
+    commit_all(personal, "fix: bump util")
+
+    row = publish.status(ctx)
+    assert (row["behind"], row["team_changes"]) == (1, 1)
+    held = publish.publish(ctx)
+    assert [c["subject"] for c in held["team_changes"]] == ["docs: team note"]
+
+
+def test_a_hand_merge_sent_before_pushes_were_kept_is_still_lites(world):
+    team, personal, ctx = world["team"], world["personal"], world["ctx"]
+    out = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True)
+    saved = json.loads(ctx.state_path.read_text(encoding="utf-8"))
+    saved["shared-app"].pop("pushes", None)  # a state file written before the pushes were kept
+    ctx.state_path.write_text(json.dumps(saved), encoding="utf-8")
+    _squash_by_hand(team, out["branch"])
+    write(personal, "app/util.py", b"X = 2\n")
+    commit_all(personal, "fix: bump util")
+
+    row = publish.status(ctx)
+    assert (row["behind"], row["team_changes"]) == (1, 0)
+
+
 def test_no_usable_previous_point_is_one_line_not_the_history(world):
     personal, ctx = world["personal"], world["ctx"]
     assert publish.preview(ctx)["pr_body"] == "No earlier publish is recorded on this computer, so no commits are listed."

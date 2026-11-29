@@ -257,6 +257,29 @@ def team_commits_since(repo: Path, recorded: Optional[str], team_sha: str) -> Li
     return [tuple(line.split("\t", 1)) for line in out.splitlines() if "\t" in line]  # type: ignore[misc]
 
 
+@dataclass(frozen=True)
+class TeamCommit:
+    sha: str
+    tree: str
+    parents: Tuple[str, ...]
+    committed: int  # seconds since the epoch
+
+
+def team_line_since(repo: Path, recorded: Optional[str], team_sha: str, limit: int) -> List[TeamCommit]:
+    """The team main's own line (first parents) after ``recorded``, newest first, at most ``limit``."""
+    known = recorded if recorded and has_commit(repo, recorded) and is_ancestor(repo, recorded, team_sha) else None
+    if known == team_sha:
+        return []
+    span = f"{known}..{team_sha}" if known else team_sha
+    out = _git(repo, ["log", "--first-parent", f"--max-count={limit}", "--format=%H %T %ct %P", span],
+               "reading the team main's line")
+    commits = []
+    for line in out.splitlines():
+        sha, tree, when, *parents = line.split()
+        commits.append(TeamCommit(sha, tree, tuple(parents), int(when)))
+    return commits
+
+
 def make_commit(repo: Path, tree: str, parent: str, identity: Identity, message: str) -> str:
     """One commit with ``tree`` on ``parent``, author and committer both ``identity``."""
     return _git(
