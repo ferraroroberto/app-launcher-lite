@@ -26,8 +26,9 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "skills" / "_lib"))
 
 import chief_ops  # noqa: E402
-from chief import group_repos, launcher  # noqa: E402
 from fleet_core import hooks_state  # noqa: E402
+
+from chief import group_repos, launcher  # noqa: E402
 
 PROVENANCE_ROW = re.compile(r"^\| `(skills/_lib/[^`]+)` \| `([0-9a-f]{64})` \|$")
 
