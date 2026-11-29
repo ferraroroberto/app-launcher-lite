@@ -87,7 +87,7 @@ def test_each_block_is_grouped_gitlab_then_github_then_the_rest(mirror_env, tmp_
     }
     for name, url in origins.items():
         write(projects / name, ".git/config", f'[remote "origin"]\n\turl = {url}\n'.encode())
-    # A linked worktree reads its main checkout's origin; a config that is no config reads as unknown.
+    # A linked worktree reads its primary checkout's origin; a config that is no config reads as unknown.
     write(projects / "g-tree", ".git", b"gitdir: ../b-lab/.git/worktrees/g-tree\n")
     write(projects / "b-lab", ".git/worktrees/g-tree/commondir", b"../..\n")
     write(projects / "h-broken", ".git/config", b"not a git config\n")
