@@ -19,9 +19,10 @@ const TOTAL_WORDS = {
   merged: 'Merged', current: 'Already up to date', open: 'Request open', skipped: 'Skipped', failed: 'Failed',
 };
 
-// `items` is the plan the sheet opened on, each {project, status, step, reason, url};
-// `phase` is confirm, running or done.
-const run = { phase: 'idle', items: [], done: 0 };
+// `items` is the plan the sheet opened on, each {project, status, step, reason, url}.
+// `planned` holds the plan for its confirm, `running` while the apps run, and
+// `finished` from the end of a run until its sheet closes.
+const run = { planned: false, running: false, finished: false, items: [], done: 0 };
 let host = null;
 
 function el(id) {
@@ -75,26 +76,26 @@ function render() {
   const n = run.items.length;
   const replaced = run.items.filter(function (i) { return i.status.team_changes; }).length;
   const intro = el('teamMirrorAllIntro');
-  if (run.phase === 'confirm') {
+  if (run.planned) {
     intro.textContent = 'Each app is checked again, published and merged, one at a time, so the counts can change.' +
       ' An app the privacy scan stops is skipped and never published over.';
-  } else if (run.phase === 'running') {
+  } else if (run.running) {
     intro.textContent = 'Publishing ' + Math.min(run.done + 1, n) + ' of ' + n + '. You can close this sheet; the run goes on.';
   } else {
     intro.textContent = 'Done: ' + n + (n === 1 ? ' app' : ' apps') + ' run.';
   }
   const warn = el('teamMirrorAllWarn');
-  warn.hidden = run.phase !== 'confirm' || !replaced;
+  warn.hidden = !run.planned || !replaced;
   warn.textContent = 'Replacing the team\'s changes overwrites commits other people made on the team repo (' +
     replaced + (replaced === 1 ? ' app' : ' apps') + ').';
   el('teamMirrorAllList').replaceChildren(...run.items.map(itemLine));
-  if (run.phase === 'done') renderTotals();
+  if (run.finished) renderTotals();
   else el('teamMirrorAllSummary').hidden = true;
   const btn = el('teamMirrorAllGo');
-  if (run.phase === 'done') btn.dataset.track = 'team-mirror-all.done';
+  if (run.finished) btn.dataset.track = 'team-mirror-all.done';
   else btn.dataset.track = 'team-mirror-all.confirm';
-  btn.textContent = run.phase === 'done' ? 'Close' : run.phase === 'running' ? 'Publishing…' : 'Publish all';
-  btn.disabled = run.phase === 'running';
+  btn.textContent = run.finished ? 'Close' : run.running ? 'Publishing…' : 'Publish all';
+  btn.disabled = run.running;
 }
 
 function step(item, next, extra) {
@@ -128,7 +129,8 @@ async function runOne(item) {
 }
 
 async function start() {
-  run.phase = 'running';
+  run.planned = false;
+  run.running = true;
   run.done = 0;
   render();
   host.changed();
@@ -142,7 +144,8 @@ async function start() {
     if (item.step === 'waiting') await runOne(item);
     run.done += 1;
   }
-  run.phase = 'done';
+  run.running = false;
+  run.finished = true;
   render();
   host.changed();
   const sheet = el('teamMirrorAllSheet');
@@ -159,7 +162,7 @@ async function start() {
 // one line on why there is nothing to run.
 function onTap() {
   const sheet = el('teamMirrorAllSheet');
-  if (run.phase === 'running') {
+  if (run.running) {
     if (!sheet.open) sheet.showModal();
     toast('Publish all is already running: ' + run.done + ' of ' + run.items.length + ' done', '');
     return;
@@ -169,7 +172,8 @@ function onTap() {
     toast(nothingReason(host.rows(), host.checking(), host.unread()), '');
     return;
   }
-  run.phase = 'confirm';
+  run.planned = true;
+  run.finished = false;
   run.items = rows.map(function (r) { return { project: r.project, status: r.status, step: 'waiting' }; });
   render();
   sheet.showModal();
@@ -177,7 +181,7 @@ function onTap() {
 
 // For the card's button: whether a run is out, and how far it is.
 export function publishAllProgress() {
-  return { running: run.phase === 'running', done: run.done, total: run.items.length };
+  return { running: run.running, done: run.done, total: run.items.length };
 }
 
 // `h` lends the card's state: rows(), checking(), unread(), setStatus(name, s),
@@ -187,16 +191,15 @@ export function wirePublishAll(h) {
   const sheet = el('teamMirrorAllSheet');
   el('teamMirrorAllClose').addEventListener('click', function () { sheet.close(); });
   el('teamMirrorAllGo').addEventListener('click', function () {
-    if (run.phase === 'confirm') start();
-    else if (run.phase === 'done') sheet.close();
+    if (run.planned) start();
+    else if (run.finished) sheet.close();
   });
   // Closing a finished run, by either button or Escape, reads the list again.
   sheet.addEventListener('close', function () {
-    if (run.phase === 'done') {
-      run.phase = 'idle';
+    run.planned = false;
+    if (run.finished) {
+      run.finished = false;
       host.reload();
-    } else if (run.phase === 'confirm') {
-      run.phase = 'idle';
     }
   });
   el('teamMirrorPublishAll').addEventListener('click', onTap);
