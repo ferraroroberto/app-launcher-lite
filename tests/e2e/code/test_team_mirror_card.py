@@ -13,6 +13,8 @@ import re
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from tests.e2e.fixtures.waits import wait_until
+
 pytestmark = pytest.mark.smoke
 
 CHECKED = "2026-01-01T10:00:00Z"
@@ -109,6 +111,14 @@ def _row_loc(page: Page, project: str):
     return page.locator(f'#teamMirrorList .team-mirror-item[data-id="{project}"]')
 
 
+def _expect_chips(page: Page, project: str, *chips: tuple) -> None:
+    """The row's chips, in order, each as (words, tone)."""
+    found = _row_loc(page, project).locator(".chip")
+    expect(found).to_have_text([words for words, _ in chips])
+    for index, (_, tone) in enumerate(chips):
+        expect(found.nth(index)).to_have_attribute("data-tone", tone)
+
+
 def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     """Open the card over saved rows with one slow and one failing check, then settle both."""
     # gamma's check is slow and delta's first one fails.
@@ -136,6 +146,11 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     expect(_row_loc(page, "gamma")).to_contain_text("checking")
     expect(_row_loc(page, "delta")).to_contain_text("1 behind")
     expect(_row_loc(page, "delta")).to_contain_text("check failed")
+    # Only a state just read is blue or yellow: gamma's saved one is past its
+    # time, and delta's check got no answer.
+    _expect_chips(page, "beta", ("3 behind", "attention"), ("team changed", "attention"))
+    _expect_chips(page, "gamma", ("stale", "neutral"))
+    _expect_chips(page, "delta", ("check failed", "danger"))
     refresh = _row_loc(page, "gamma").locator(".team-mirror-row-refresh")
     expect(refresh).to_be_disabled()
     expect(page.locator("#teamMirrorPublishAll")).to_be_disabled()
@@ -143,10 +158,17 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     _json(slow[0], {**LIST["projects"][2]["status"], "stale": False})
     expect(refresh).to_be_enabled()
     expect(_row_loc(page, "gamma")).not_to_contain_text("checking")
+    _expect_chips(page, "gamma", ("Up to date", "accent"))
+    # A team repo that could not be read leaves neither colour.
+    refresh.click()
+    wait_until(page, lambda: len(slow) == 2, "gamma's second check")
+    _json(slow[1], {**LIST["projects"][2]["status"], "stale": False, "state": "error"})
+    expect(_row_loc(page, "gamma")).to_contain_text("Could not check")
+    _expect_chips(page, "gamma", ("unknown", "neutral"))
 
     # A row's own refresh checks that row past the saved one.
     _row_loc(page, "delta").locator(".team-mirror-row-refresh").click()
-    expect(_row_loc(page, "delta")).to_contain_text("2 behind")
+    _expect_chips(page, "delta", ("2 behind", "attention"))
     expect(page.locator("#teamMirrorPublishAll")).to_have_text("Publish all (1)")
     assert delta_checks[-1].endswith("/delta?refresh=1")
 
