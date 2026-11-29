@@ -15,7 +15,8 @@ additive fields ``id``, ``repo``, ``question``, ``detail``, ``recommendation``,
 absent or malformed so no date is invented). A field of the wrong type is
 dropped on its own, never failing the item, and an old text-only item reads as a free-text
 question. A ``ref`` shaped ``repo#N`` (or ``#N`` beside a ``repo``) gains a
-``ref_url`` on the configured GitLab group; any other ref stays plain text.
+``ref_url`` on the configured GitLab host and group (:func:`ref_linker`); any
+other ref stays plain text.
 Queue rows gain a ``ref_url`` the same way, and lanes from their ``item``: the card's rows open that issue on a tap.
 
 Lane and queue rows may carry an optional ``model`` (a Copilot model id or ``default``). It passes through unvalidated for the card's quiet text; anything but
@@ -28,9 +29,12 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Sequence, Set, Tuple
+from urllib.parse import urlsplit
 
 from src.chief.queue_status import QueueStatus
+from src.clients import gitlab
+from src.clients.glab_signin import host_name
 
 logger = logging.getLogger(__name__)
 
@@ -92,16 +96,39 @@ def _options(value: Any) -> List[Dict[str, Any]]:
     return options[:MAX_OPTIONS]
 
 
-def ref_url(ref: str, repo: str, owner: str) -> str:
-    """The GitLab link for a ``repo#N`` ref under group ``owner``, or ``""`` when it isn't one."""
-    match = _REF.match(ref)
-    repo = (match.group(1) or repo) if match else ""
-    if not (match and repo and owner):
-        return ""
-    return f"https://gitlab.com/{owner}/{repo}/-/issues/{match.group(2)}"
+def ref_linker(owner: str, host: str = "") -> Callable[[str, str], str]:
+    """``(ref, repo) -> link`` for one read: the GitLab link of a ``repo#N`` ref
+    under group ``owner`` on ``host`` (empty is gitlab.com), or ``""``.
+
+    The issue's own ``web_url`` wins when the cached Board read holds it, since
+    it knows a project in a subgroup. A URL on another host or group (read
+    before a settings change), or two cached projects of one name, leave the
+    built link.
+    """
+    group = owner.strip().strip("/")
+    netloc = host_name(host)
+    snap = gitlab.snapshot()
+    known: Dict[Tuple[str, str], Set[str]] = {}
+    for row in [*snap["issues"], *snap["records"], *snap["done"]]:
+        url = str(row.get("url") or "")
+        parts = urlsplit(url)
+        if parts.netloc.lower() == netloc and parts.path.lower().startswith(f"/{group.lower()}/"):
+            known.setdefault((str(row.get("repo")), str(row.get("number"))), set()).add(url)
+
+    def link(ref: str, repo: str) -> str:
+        match = _REF.match(ref)
+        repo = (match.group(1) or repo) if match else ""
+        if not (match and repo and group):
+            return ""
+        urls = known.get((repo, match.group(2)), set())
+        if len(urls) == 1:
+            return next(iter(urls))
+        return f"https://{netloc}/{group}/{repo}/-/issues/{match.group(2)}"
+
+    return link
 
 
-def _waiting(value: Any, owner: str) -> List[Dict[str, Any]]:
+def _waiting(value: Any, link: Callable[[str, str], str]) -> List[Dict[str, Any]]:
     """The questions waiting on the owner, each read field by field.
 
     ``question`` falls back to ``text``, so an old item still has a line to
@@ -121,7 +148,7 @@ def _waiting(value: Any, owner: str) -> List[Dict[str, Any]]:
         item["question"] = _text(entry.get("question")) or item["text"]
         item["options"] = _options(entry.get("options"))
         item["multi"] = entry.get("multi") is True
-        item["ref_url"] = ref_url(item["ref"], item["repo"], owner)
+        item["ref_url"] = link(item["ref"], item["repo"])
         items.append(item)
     return items
 
@@ -164,10 +191,11 @@ def _load_plan(path: Path) -> Dict[str, Any] | str:
     return _current_names(data)
 
 
-def read_chief_plan(path: Path, github_owner: str = "") -> Dict[str, Any]:
+def read_chief_plan(path: Path, github_owner: str = "", gitlab_host: str = "") -> Dict[str, Any]:
     """The plan as ``{"state": "ok", ...}``, or ``{"state": "empty"}`` /
-    ``{"state": "unreadable"}``. ``github_owner`` resolves question and
-    queue-row refs to links; without it they stay plain text.
+    ``{"state": "unreadable"}``. ``github_owner`` and ``gitlab_host`` resolve
+    question, queue-row and lane refs to links; without an owner they stay
+    plain text.
 
     ``empty``: no file, or no queue rows, lanes or questions. ``unreadable``: see
     :func:`_load_plan`.
@@ -177,15 +205,16 @@ def read_chief_plan(path: Path, github_owner: str = "") -> Dict[str, Any]:
         return {"state": data}
     queue = _rows(data.get("queue"), _QUEUE_FIELDS)
     lanes = _rows(data.get("lanes"), _LANE_FIELDS)
-    waiting = _waiting(data.get("waiting_on_owner"), github_owner)
+    link = ref_linker(github_owner, gitlab_host)
+    waiting = _waiting(data.get("waiting_on_owner"), link)
     # A chief with nothing queued is exactly when it asks what to work on, so
     # a question or a lane alone keeps the plan readable.
     if not (queue or lanes or waiting):
         return {"state": "empty"}
     for row in queue:
-        row["ref_url"] = ref_url(row["ref"], row["repo"], github_owner)
+        row["ref_url"] = link(row["ref"], row["repo"])
     for lane in lanes:
-        lane["ref_url"] = ref_url(lane["item"], lane["repo"], github_owner)
+        lane["ref_url"] = link(lane["item"], lane["repo"])
     return {
         "state": "ok",
         "updated_at": _text(data.get("updated_at")),

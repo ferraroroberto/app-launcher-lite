@@ -526,6 +526,7 @@ async def get_chief_journal(request: Request) -> Dict[str, Any]:
     return await run_on(BOARD_FILES,
         chief_journal.read_journal,
         chief_journal.journal_path(Path(cfg.chief_plan_file)), cfg.gitlab_group,
+        gitlab_host=cfg.gitlab_host,
     )
 
 

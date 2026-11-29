@@ -112,11 +112,13 @@ def item_key(item: Mapping[str, Any], index: int) -> str:
     return str(item.get("id") or "") or str(index)
 
 
-def read_plan_with_answers(plan_file: Path, github_owner: str = "") -> Dict[str, Any]:
+def read_plan_with_answers(
+    plan_file: Path, github_owner: str = "", gitlab_host: str = ""
+) -> Dict[str, Any]:
     """The chief's plan as :func:`src.chief.plan.read_chief_plan` reads it; an
     ``ok`` plan also carries ``answered``, the keys any device already
     answered on this version of it."""
-    plan = chief_plan.read_chief_plan(plan_file, github_owner)
+    plan = chief_plan.read_chief_plan(plan_file, github_owner, gitlab_host)
     if plan["state"] == "ok":
         plan["answered"] = read_answered(plan["updated_at"])
     return plan

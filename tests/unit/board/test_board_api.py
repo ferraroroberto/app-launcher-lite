@@ -8,6 +8,8 @@ import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 from src import board
 from src.chief import plan as chief_plan
 from src.clients import gitlab as forge
@@ -217,6 +219,33 @@ def test_api_board_chief_plan_answers_a_questions_only_plan(webapp_client):
     }), encoding="utf-8")
     body = client.get("/api/board/chief-plan").json()
     assert body["state"] == "ok" and [q["id"] for q in body["waiting_on_owner"]] == ["t1"]
+
+
+@pytest.mark.parametrize("setting, host", [("", "gitlab.com"), ("https://Git.example.test/", "git.example.test")])
+def test_api_plan_and_journal_links_use_the_configured_gitlab_host(webapp_client, setting, host):
+    """A row links on the configured instance, and on the cached issue's own
+    ``web_url`` when the Board's last read holds that issue on that instance."""
+    client, app, _overrides = webapp_client
+    cfg = app.state.webapp_config
+    cfg.gitlab_group, cfg.gitlab_host = "octo", setting
+    plan_file = Path(cfg.chief_plan_file)
+    plan_file.write_text(json.dumps(_PLAN_V1), encoding="utf-8")
+    plan_file.with_name("chief-journal.jsonl").write_text(json.dumps(
+        {"ts": "2026-10-11T08:00:00Z", "kind": "merged", "ref": "app-launcher#1273"}), encoding="utf-8")
+    cached = f"https://{host}/octo/sub/automation/-/issues/135"
+    forge._cache["issues"] = [
+        {"repo": "automation", "number": 135, "url": cached},
+        # Read before the host setting changed: never linked.
+        {"repo": "automation", "number": 136, "url": "https://old.example.test/octo/automation/-/issues/136"},
+    ]
+    built = f"https://{host}/octo"
+
+    queue = client.get("/api/board/chief-plan").json()["queue"]
+    assert [q["ref_url"] for q in queue] == [
+        f"{built}/app-launcher/-/issues/1273", cached, f"{built}/automation/-/issues/136",
+    ]
+    entry = client.get("/api/board/chief-journal").json()["entries"][0]
+    assert entry["ref_url"] == f"{built}/app-launcher/-/issues/1273"
 
 
 def test_api_board_chief_plan_reads_the_configured_file_behind_board_auth(webapp_client):
