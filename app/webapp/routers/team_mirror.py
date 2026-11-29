@@ -10,6 +10,9 @@
 ``POST   /api/team-mirror/{project}/publish``   -> ``{result, ...}`` (``mode``, ``confirm_team_changes``, ``pr_body``,
                                                  ``publish_anyway``)
 
+The list's rows are the linked projects, then the rest, each A to Z, and every
+reader shows them in that order.
+
 The list never fetches: it serves each linked project's last saved status, so
 the card opens at once, and the page then asks for the rows that are due one by
 one. A saved row is reused for 30 minutes unless ``?refresh=1``. Links are
@@ -71,7 +74,8 @@ def _rows(cfg: WebappConfig, dirs: Dict[str, Path]) -> List[Dict[str, Any]]:
             "status": publish.last_row(_context(cfg, name, dirs[name], link)) if link
             else {"project": name, "state": "not_linked"},
         })
-    return rows
+    # Linked first. The sort is stable, so each block keeps the scan's A to Z.
+    return sorted(rows, key=lambda r: r["link"] is None)
 
 
 @router.get("/api/team-mirror")

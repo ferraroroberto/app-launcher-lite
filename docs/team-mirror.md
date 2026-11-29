@@ -84,6 +84,8 @@ Each preview and publish logs every phase with its duration at info level: fetch
 
 Each app under the projects folder is Not linked, Up to date, N behind, Not published, or not yet checked; a check that fails says Could not check. A row check fetches both mains and compares the two commits: it builds no tree and runs no privacy scan, so it never says whether a publish would be blocked. Preview and publish do, and they stay the only things that decide. Every linked row carries its state as a chip: blue Up to date, yellow N behind or Not published. Only a state just read gets those two colours; a saved one past its time reads stale and one never read or not readable reads unknown, both neutral, and a check that got no answer says check failed. Up to date means the snapshot tree would equal the team main's tree (no difference outside the leave-out paths and no team file under them), worked out from the commits, so neither repo carries any bookkeeping. N counts personal commits since the last recorded publish; before the first publish the count is not known and the row says Not published.
 
+The list puts the linked apps first, then the rest, each A to Z, under a Linked and a Not linked heading, so the apps that publish are found without scrolling past the others.
+
 The list itself never fetches: it shows each row's last saved answer, which survives a restart. A row is checked again once that answer is 30 minutes old, when its link changes, after a publish, or when the owner refreshes the row or the card. At most three rows are checked at once, so one slow team repo does not hold up the others. Each check logs its result and duration at info level (`team mirror: check <app>: <state> after N s`), so a slow repo shows in the log.
 
 ## Where state lives

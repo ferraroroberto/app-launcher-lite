@@ -54,6 +54,24 @@ def _rows(client):
     return {r["project"]: r for r in client.get("/api/team-mirror").json()["projects"]}
 
 
+def test_linked_projects_come_first_and_each_block_is_a_to_z(mirror_env, tmp_path):
+    client, _, world = mirror_env
+    for name in ("Zulu", "bravo"):
+        (tmp_path / "projects" / name / ".git").mkdir(parents=True)
+
+    def order():
+        return [r["project"] for r in client.get("/api/team-mirror").json()["projects"]]
+
+    def link(name):
+        return client.put(f"/api/team-mirror/links/{name}", json={"team_url": str(world["team"])})
+
+    assert order() == ["bravo", "other-app", "shared-app", "Zulu"]
+    assert link("Zulu").status_code == 200 and link("other-app").status_code == 200
+    assert order() == ["other-app", "Zulu", "bravo", "shared-app"]
+    assert client.delete("/api/team-mirror/links/other-app").status_code == 200
+    assert order() == ["Zulu", "bravo", "other-app", "shared-app"]
+
+
 def test_the_list_fetches_nothing_and_each_row_is_checked_on_its_own(mirror_env, monkeypatch):
     client, app, world = mirror_env
     assert _link(client, world).status_code == 200

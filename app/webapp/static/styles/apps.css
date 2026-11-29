@@ -186,6 +186,9 @@
 
 /* Team mirrors: the card's toolbar, and the Link and Publish sheets. */
 .team-mirror-toolbar { display: flex; justify-content: flex-end; gap: 8px; }
+/* The Linked and Not linked headings; a hairline sets the second off from the rows above. */
+.team-mirror-block .overline { margin-top: 12px; }
+.action-row + .team-mirror-block { border-top: 1px solid var(--line-muted); }
 /* A row's state stays whole: on a narrow phone its chip takes a second line. */
 .team-mirror-item .action-row-meta { flex-wrap: wrap; }
 .team-mirror-item .action-row-meta-text { flex: none; max-width: 100%; }
