@@ -4,6 +4,7 @@
 app-launcher-lite/
 ├── tray.bat                   # the day-to-day entrypoint: starts or restarts the tray
 ├── setup.bat                  # one-shot fresh-clone installer
+├── GLOSSARY.md                # the app's own words; shared words are in docs/fleet-glossary.md (vendored)
 │
 ├── app/
 │   ├── cli/                   # argparse dispatcher (commands/): tray | webapp | scan | session-host | run-job
