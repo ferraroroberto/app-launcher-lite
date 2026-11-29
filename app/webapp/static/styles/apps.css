@@ -218,6 +218,11 @@
 }
 .team-mirror-pr-body { font-family: inherit; resize: vertical; }
 .team-mirror-result { margin: 8px 0 0; font-size: var(--font-label); }
+/* Publish all: each app's name and step chip, its plan or result on the line under. */
+.team-mirror-all-list li { flex-wrap: wrap; }
+.team-mirror-all-list .git-sync-name { flex: 1; }
+.team-mirror-all-list .reference-pill { margin-bottom: 8px; }
+.team-mirror-all-warn { margin: 0 0 8px; font-size: var(--font-label); font-weight: 600; color: var(--attention-text); }
 
 /* The launch toolbar (launch-toolbar.js): the switch pair, each switch with
    its word, a trailing control pinned right. The word is the switch's

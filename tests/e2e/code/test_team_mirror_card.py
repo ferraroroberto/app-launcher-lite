@@ -164,7 +164,8 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     _expect_chips(page, "delta", ("check failed", "danger"))
     refresh = _row_loc(page, "gamma").locator(".team-mirror-row-refresh")
     expect(refresh).to_be_disabled()
-    expect(page.locator("#teamMirrorPublishAll")).to_be_disabled()
+    # Publish all takes every app behind, a team-changed one too.
+    expect(page.locator("#teamMirrorPublishAll")).to_have_text("Publish all (2)")
     expect(page.locator("#teamMirrorFooter")).to_contain_text("checked again after 30 min")
     _json(slow[0], {**LIST["projects"][2]["status"], "stale": False})
     expect(refresh).to_be_enabled()
@@ -180,7 +181,7 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     # A row's own refresh checks that row past the saved one.
     _row_loc(page, "delta").locator(".team-mirror-row-refresh").click()
     _expect_chips(page, "delta", ("2 to publish", "attention"))
-    expect(page.locator("#teamMirrorPublishAll")).to_have_text("Publish all (1)")
+    expect(page.locator("#teamMirrorPublishAll")).to_have_text("Publish all (2)")
     assert delta_checks[-1].endswith("/delta?refresh=1")
 
 
@@ -247,6 +248,76 @@ def _a_publish_ends_in_close(page: Page, sent: dict) -> None:
     expect(sheet).to_be_hidden()
 
 
+def _publish_all_runs_every_app(page: Page) -> None:
+    """Publish all: a tap with nothing to run says why; one confirm runs every app in order."""
+    current = {"one": _row("one", "up_to_date", behind=0)}
+    listing = {"projects": [current["one"]]}
+    held: list = []
+    sent: list = []
+
+    def status(route: Route):
+        name = route.request.url.split("/api/team-mirror-status/")[1].split("?")[0]
+        _json(route, {**current[name]["status"], "stale": False})
+
+    def publish(route: Route):
+        name = route.request.url.split("/api/team-mirror/")[1].split("/")[0]
+        sent.append((name, json.loads(route.request.post_data or "{}")))
+        if name == "one":
+            held.append(route)  # answered later, by hand
+        elif name == "two":
+            _json(route, {"detail": "the push was refused"}, status=502)
+        else:
+            _json(route, {"result": "blocked", "scan": PREVIEW_DELTA["scan"]})
+
+    # Registered last, so these answer before the routes above.
+    page.route(re.compile(r".*/api/team-mirror(\?.*)?$"), lambda r: _json(r, {**LIST, **listing}))
+    page.route("**/api/team-mirror-status/**", status)
+    page.route(re.compile(r".*/api/team-mirror/(one|two|three)/publish$"), publish)
+    button = page.locator("#teamMirrorPublishAll")
+    page.locator("#teamMirrorRefresh").click()
+    expect(page.locator("#teamMirrorList .team-mirror-item")).to_have_count(1)
+    expect(button).to_be_enabled()
+    button.click()
+    expect(page.locator("#toast")).to_contain_text("Nothing to publish: 1 up to date")
+
+    current.update({
+        "one": _row("one", "behind", behind=2, team_changes=0),
+        "two": _row("two", "behind", behind=1, team_changes=1),
+        "three": _row("three", "behind", behind=4, team_changes=0),
+    })
+    listing["projects"] = list(current.values())
+    page.locator("#teamMirrorRefresh").click()
+    expect(button).to_have_text("Publish all (3)")
+    button.click()
+    sheet = page.locator("#teamMirrorAllSheet")
+    items = sheet.locator("#teamMirrorAllList li")
+    expect(items).to_have_text([re.compile("^one.*2 commits to publish$"),
+                                re.compile("^two.*1 commit to publish · 1 team change will be replaced$"),
+                                re.compile("^three.*4 commits to publish$")])
+    expect(sheet.locator("#teamMirrorAllWarn")).to_contain_text("overwrites commits other people made")
+    go = sheet.locator("#teamMirrorAllGo")
+    expect(go).to_have_text("Publish all")
+    go.click()
+    wait_until(page, lambda: len(held) == 1, "the first app's publish")
+    expect(items.nth(0).locator(".chip")).to_have_text("publishing…")
+    expect(items.nth(1).locator(".chip")).to_have_text("waiting")
+    expect(go).to_be_disabled()
+    expect(button).to_have_text("Publishing 1 of 3…")
+    _json(held[0], {"result": "merged"})
+    # A failure does not stop the run, and a privacy match is skipped, never published over.
+    expect(go).to_have_text("Close")
+    expect(items.locator(".chip")).to_have_text(["merged", "failed", "skipped"])
+    expect(items.nth(1)).to_contain_text("the push was refused")
+    expect(items.nth(2)).to_contain_text("privacy match, open it to review")
+    expect(sheet.locator("#teamMirrorAllSummary li")).to_have_text(
+        [re.compile("^Merged.*one$"), re.compile("^Skipped.*three$"), re.compile("^Failed.*two$")])
+    assert [name for name, _ in sent] == ["one", "two", "three"]
+    assert all(body == {"mode": "merge", "confirm_team_changes": True} for _, body in sent)
+    go.click()
+    expect(sheet).to_be_hidden()
+    expect(button).to_have_text("Publish all (3)")
+
+
 def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, base_url: str) -> None:
     """One boot for the card and both sheets: the e2e suite's node budget is fixed."""
     page = authed_page
@@ -311,3 +382,5 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     # The next read has alpha in the Linked block, and the empty block has no heading.
     expect(page.locator("#teamMirrorList .overline")).to_have_text(["Linked"])
     expect(page.locator("#teamMirrorList .team-mirror-item").first).to_have_attribute("data-id", "alpha")
+
+    _publish_all_runs_every_app(page)
