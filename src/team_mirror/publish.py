@@ -139,17 +139,25 @@ def _prepare(ctx: Context, run: str) -> _Prepared:
                      snapshot.tree_of(got.repo, got.team_sha))
 
 
-def _since_last(prep: _Fetched) -> Optional[str]:
-    """The last published personal commit when it is still in the personal history, else None."""
-    sha = str(prep.last.get("personal_sha") or "")
-    if sha and snapshot.has_commit(prep.repo, sha) and snapshot.is_ancestor(prep.repo, sha, prep.personal_sha):
-        return sha
-    return None
+def _in_history(prep: _Fetched, sha: str) -> bool:
+    return bool(sha) and snapshot.has_commit(prep.repo, sha) and snapshot.is_ancestor(prep.repo, sha, prep.personal_sha)
 
 
 def _behind(prep: _Fetched) -> Optional[int]:
-    since = _since_last(prep)
-    return snapshot.count_between(prep.repo, since, prep.personal_sha) if since else None
+    """Commits since the last merged publish; None when that point is not known."""
+    since = str(prep.last.get("personal_sha") or "")
+    return snapshot.count_between(prep.repo, since, prep.personal_sha) if _in_history(prep, since) else None
+
+
+def _pr_commits(prep: _Fetched) -> Tuple[List[str], str]:
+    """The subjects the PR text describes, and the line it says instead when there are none."""
+    # A state row with no ``sent_sha`` still bounds the list by its merged publish.
+    since = str(prep.last.get("sent_sha") or prep.last.get("personal_sha") or "")
+    if not since:
+        return [], "No earlier publish is recorded on this computer, so no commits are listed."
+    if not _in_history(prep, since):
+        return [], "Previous publish point unknown: it was not found in the app's main history, so no commits are listed."
+    return snapshot.subjects_between(prep.repo, since, prep.personal_sha), "- Files brought up to date."
 
 
 def _scan(ctx: Context, prep: _Prepared, run: str = "",
@@ -171,13 +179,13 @@ def _draft_and_scan(ctx: Context, prep: _Prepared, run: str, title: str,
     With no ``given`` text the hub drafts it while the files are scanned, so a
     slow hub costs only the time it takes beyond the scan.
     """
-    subjects = [] if given else snapshot.subjects_between(prep.repo, _since_last(prep), prep.personal_sha)
+    subjects, empty_text = ([], "") if given else _pr_commits(prep)
 
     def draft() -> Tuple[str, str]:
         if given:
             return given, "edited"
         with _phase(ctx, run, "drafting the PR text"):
-            return draft_pr_text(ctx, subjects)
+            return draft_pr_text(ctx, subjects, empty_text)
 
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="team-mirror-pr-text") as pool:
         drafted = pool.submit(draft)
@@ -202,9 +210,12 @@ def _title(now: datetime) -> str:
     return f"Mirror update {now:%Y-%m-%d}"
 
 
-def draft_pr_text(ctx: Context, subjects: List[str]) -> Tuple[str, str]:
-    """The PR text and where it came from: ``hub``, or ``subjects`` when the hub is unset or down."""
-    plain = "\n".join(f"- {s}" for s in subjects) or "- Files brought up to date."
+def draft_pr_text(ctx: Context, subjects: List[str], empty_text: str) -> Tuple[str, str]:
+    """The PR text and where it came from: ``hub``, or ``subjects`` when the hub is unset or down.
+
+    With no subjects the text is ``empty_text`` and the hub is not asked.
+    """
+    plain = "\n".join(f"- {s}" for s in subjects) or empty_text
     if not ctx.hub_url.strip() or not subjects:
         return plain, "subjects"
     try:
@@ -335,8 +346,8 @@ def publish(
 ) -> Dict[str, Any]:
     """Publish one snapshot. ``result`` is one of ``up_to_date``, ``blocked``, ``no_identity``,
     ``needs_confirmation``, ``merged``, ``pr_opened``, ``merge_queued``, ``merge_unconfirmed``
-    or ``branch_pushed``; of the request results only ``merged`` is recorded as published.
-    ``publish_anyway`` is the scan ``review`` the owner chose to publish over;
+    or ``branch_pushed``; of the request results only ``merged`` is recorded as published,
+    while every one of them moves where the next PR text starts. ``publish_anyway`` is the scan ``review`` the owner chose to publish over;
     empty is the switch off.
 
     :class:`snapshot.SnapshotError` / :class:`forge.ForgeError` propagate for a
@@ -384,11 +395,14 @@ def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], any
                               ctx.state_path)
         logger.info("ℹ️ team mirror: publish of %s overrode the privacy scan (%d findings)",
                     ctx.project, len(result.findings))
+    # A request that could not be opened raises here, so its commits stay in the next PR text.
+    pr = None if remote.kind == forge.LOCAL else forge.open_and_merge(
+        remote, branch, ctx.link.branch, title, body, merge=mode == MODE_MERGE)
+    state.record_sent(ctx.project, prep.personal_sha, ctx.state_path)
     if direct:
         return _recorded(ctx, prep, commit, now, {"result": "merged", "commit": commit})
-    if remote.kind == forge.LOCAL:
+    if pr is None:
         return {"result": "branch_pushed", "branch": branch, "commit": commit}
-    pr = forge.open_and_merge(remote, branch, ctx.link.branch, title, body, merge=mode == MODE_MERGE)
     if not pr.merged:
         return {"result": pr.result, "url": pr.url, "note": pr.note, "branch": branch}
     team_after = snapshot.fetch_team(prep.repo, ctx.link.team_url, ctx.link.branch)

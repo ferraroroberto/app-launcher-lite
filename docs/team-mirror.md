@@ -13,7 +13,7 @@ The **Team mirrors** card on the Code tab, after Projects and closed by default,
 3. The privacy scan reads every file of that tree, from the same git blobs a push sends, plus the PR title and text. A match stops the publish and names the file, line and rule, unless the owner chose [Publish anyway](#publish-anyway).
 4. If the team main has commits this computer did not publish, the publish stops and lists them until the owner confirms a second time, because publishing makes the team copy identical to the personal main again. A first publish onto a seeded team repo asks the same way.
 5. Lite commits the tree with the team main as its only parent, author and committer both this computer's global git identity, and pushes it. A push is never forced, so a team main that moved in between refuses the push.
-6. It records the published personal commit and the resulting team commit in `team-mirror-state.json` in the runtime data root, so the next PR text covers only what changed since and the next team-side check knows where the mirror left off.
+6. It records two things in `team-mirror-state.json` in the runtime data root. The personal commit it sent is recorded once the push and any request are made, merged or not, so the next [PR text](#pr-text) covers only what changed since. The published personal commit and the resulting team commit are recorded when Lite sees the merge, so the next team-side check knows where the mirror left off.
 
 ## Where it publishes
 
@@ -25,7 +25,7 @@ The team URL's host picks the route:
 | any other https or ssh host | `glab mr create`, then `glab mr merge --squash` | `glab mr create` |
 | a local path or `file://` | pushes straight to the team branch | pushes a `mirror/<date-time>` branch |
 
-The push signs in through git's credential manager and `gh` through its own sign-in; `glab` gets the [GitLab sign-in](gitlab.md#sign-in). `glab` names the project by its full URL and runs outside any checkout. Lite stores no password or token. When the host refuses the merge (a protected branch, a required review), the result is "PR opened" with its link, and nothing is recorded until a later publish merges.
+The push signs in through git's credential manager and `gh` through its own sign-in; `glab` gets the [GitLab sign-in](gitlab.md#sign-in). `glab` names the project by its full URL and runs outside any checkout. Lite stores no password or token. When the host refuses the merge (a protected branch, a required review), the result is "PR opened" with its link, and nothing is recorded as published until a later publish merges.
 
 On GitLab, `glab mr merge` sets auto-merge by default, so while a pipeline runs it exits 0 and leaves the request open. Lite therefore reads the request back (`glab mr view <number> --output json`) and takes GitLab's state as the verdict:
 
@@ -108,4 +108,6 @@ The list itself never fetches: it shows each row's last saved answer, which surv
 | `GET /api/team-mirror/{app}/preview-step` | passkey | `{step}`: what the running preview is doing, empty when none is |
 | `POST /api/team-mirror/{app}/publish` | passkey | `mode` (`merge` or `pr_only`), `confirm_team_changes`, an optional edited `pr_body`, `publish_anyway` (the preview's `scan.review`, sent only with the switch on); every check runs again here |
 
-The PR text is drafted by the local LLM hub from the commit subjects when `llm_hub_url` is set, and falls back to the plain list of subjects when it is not set or does not answer.
+## PR text
+
+The PR text is drafted by the local LLM hub from the commit subjects when `llm_hub_url` is set, and falls back to the plain list of subjects when it is not set or does not answer. The subjects are those of the commits since the last publish that was sent (at most 50), whoever merged it and whenever: a request Lite did not see merge still moves the point, so one that is closed unmerged leaves its commits out of the next text even though the next request carries their changes. A publish whose request could not be opened moves nothing. With no point to count from, the text is one line saying so (no earlier publish recorded on this computer, or the recorded commit not found in the app's main history) and never the whole history.

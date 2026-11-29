@@ -6,12 +6,13 @@ import dataclasses
 import json
 import logging
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List
 
 import pytest
 
-from src.team_mirror import forge, publish, scan, snapshot
+from src.team_mirror import forge, publish, scan, snapshot, state
 from src.team_mirror.links import LinkError, MirrorLink, checked_link, parse_links
 from tests._fake_glab import FakeGlab
 from tests._team_mirror_repos import (
@@ -68,6 +69,51 @@ def test_status_counts_commits_since_the_last_publish(world):
     assert (second["state"], second["behind"], second["team_changes"]) == ("behind", 1, 0)
 
 
+def test_a_second_publish_describes_only_the_new_commits(world):
+    team, personal, ctx = world["team"], world["personal"], world["ctx"]
+    publish.publish(ctx, confirm_team_changes=True)
+    write(personal, "app/util.py", b"X = 2\n")
+    commit_all(personal, "fix: bump util")
+    publish.publish(ctx, confirm_team_changes=True)
+    assert g(team, "log", "-1", "--format=%b", "main") == "- fix: bump util"
+
+
+def test_a_request_merged_by_hand_still_bounds_the_next_description(world, monkeypatch):
+    team, personal, ctx = world["team"], world["personal"], world["ctx"]
+    bodies: List[str] = []
+
+    def refuse_merge(argv, *, host=""):
+        if argv[2] != "create":
+            raise forge.ForgeError("gh pr merge: base branch policy prohibits the merge")
+        bodies.append(argv[argv.index("--body") + 1])
+        return "https://github.com/team-org/shared-app/pull/7\n"
+
+    monkeypatch.setattr(forge, "remote_of", lambda url: forge.Remote(forge.GITHUB, "github.com", "team-org/shared-app"))
+    monkeypatch.setattr(forge, "_run", refuse_merge)
+    first = publish.publish(ctx, confirm_team_changes=True, now=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    assert first["result"] == "pr_opened"
+    # A squash merge on the forge: a team commit this computer never made.
+    squash = g(team, "commit-tree", f"{first['branch']}^{{tree}}", "-p", "main", "-m", "Mirror update")
+    g(team, "update-ref", "refs/heads/main", squash)
+    write(personal, "app/util.py", b"X = 2\n")
+    commit_all(personal, "fix: bump util")
+
+    publish.publish(ctx, confirm_team_changes=True, now=datetime(2026, 1, 2, tzinfo=timezone.utc))
+
+    assert bodies[-1] == "- fix: bump util"
+
+
+def test_no_usable_previous_point_is_one_line_not_the_history(world):
+    personal, ctx = world["personal"], world["ctx"]
+    assert publish.preview(ctx)["pr_body"] == "No earlier publish is recorded on this computer, so no commits are listed."
+    publish.publish(ctx, confirm_team_changes=True)
+    write(personal, "app/util.py", b"X = 2\n")
+    g(personal, "add", "-A")
+    g(personal, "commit", "-q", "--amend", "-m", "feat: add util, reworded")  # the published commit is gone
+    assert publish.preview(ctx)["pr_body"] == (
+        "Previous publish point unknown: it was not found in the app's main history, so no commits are listed.")
+
+
 def test_a_leave_out_only_change_is_up_to_date(world):
     personal, ctx = world["personal"], world["ctx"]
     publish.publish(ctx, confirm_team_changes=True)
@@ -97,6 +143,8 @@ def test_a_privacy_match_blocks_and_names_file_and_line(world):
 def test_publish_anyway_goes_through_and_the_matched_text_stays_in_the_sheet(world, monkeypatch, caplog):
     personal, team = world["personal"], world["team"]
     ctx = dataclasses.replace(world["ctx"], hub_url="http://hub.test")
+    # An earlier publish point, so the PR text has a commit subject to send.
+    state.record_sent("shared-app", g(personal, "rev-parse", "HEAD"), ctx.state_path)
     write(personal, "docs/guide.md", f"the {TERM} fixture\n".encode())
     commit_all(personal, "docs: guide")
     sent: List[str] = []  # everything handed to the hub and to the git host
@@ -109,7 +157,7 @@ def test_publish_anyway_goes_through_and_the_matched_text_stays_in_the_sheet(wor
 
     review = publish.preview(ctx)["scan"]["review"]
     off = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True)
-    assert off["result"] == "blocked" and not ctx.state_path.exists()
+    assert off["result"] == "blocked" and "overrides" not in state.last_publish("shared-app", ctx.state_path)
     out = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True, publish_anyway=review)
 
     assert out["result"] == "pr_opened"
@@ -228,7 +276,7 @@ def test_a_preview_logs_each_phase_and_scans_while_the_text_is_drafted(world, mo
         scanning.set()
         return real_read(repo, files)
 
-    def draft(ctx, subjects):
+    def draft(ctx, subjects, empty_text):
         # Only true when the scan runs without waiting for this call to return.
         assert scanning.wait(timeout=30)
         return "Drafted.", "hub"
@@ -385,7 +433,8 @@ def test_a_gitlab_publish_is_recorded_only_when_the_request_reads_merged(world, 
     out = publish.publish(ctx, confirm_team_changes=True)
 
     assert (out["result"], out["url"]) == (expected, mr)
-    assert ctx.state_path.exists() is (expected == "merged")
+    saved = state.last_publish("shared-app", ctx.state_path)
+    assert ("published_at" in saved) is (expected == "merged") and saved["sent_sha"]
 
 
 def test_open_pr_only_on_a_local_team_repo_pushes_the_branch(world):
@@ -402,7 +451,7 @@ def test_preview_lists_changes_and_the_drafted_text(world):
     changes = {c["path"]: c["status"] for c in out["changes"]}
     assert changes["app/util.py"] == "A" and changes["README.md"] == "M"
     assert "private/notes.md" not in changes and "local.cfg" not in changes
-    assert out["pr_body_source"] == "subjects" and "- feat: add util" in out["pr_body"]
+    assert out["pr_body_source"] == "subjects" and out["pr_body"]
     assert out["scan"]["state"] == "clear" and out["can_publish"] and out["needs_confirmation"]
     assert out["identity"] == {"name": WORK_NAME, "email": WORK_EMAIL}
 
