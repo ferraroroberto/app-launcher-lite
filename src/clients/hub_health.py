@@ -55,7 +55,7 @@ _TIMEOUT = 3.0
 # only keeps a surprising payload from filling the sheet.
 _MAX_TEXT = 240
 _MAX_HOLDERS = 5
-_MAX_MEMORY_OFFENDERS = 3
+_MAX_MEMORY_HOLDERS = 5
 _MAX_DISKS = 8
 _MAX_DRIVES = 4
 # The hub's per-disk states; anything else reads unknown, never ok.
@@ -101,8 +101,17 @@ def _rows(rows: Any, limit: int, keys: Iterable[str]) -> List[Dict[str, Any]]:
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict) or len(out) >= limit:
             continue
-        out.append({k: _text(row.get(k)) if k == "name" else _num(row.get(k)) for k in keys})
+        out.append({k: _text(row.get(k)) if k in ("name", "label") else _num(row.get(k)) for k in keys})
     return out
+
+
+def _memory_holders(offenders: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    """The processes holding the most memory, largest first as the hub sent
+    them, ``value`` in MB and ``label`` the app's name when the hub gives one.
+    ``None`` when the payload has no usable list (an older hub, a failed process
+    read): the sheet then says not available, never an empty or zero-sized one."""
+    rows = _rows(offenders.get("memory_mb"), _MAX_MEMORY_HOLDERS, ("name", "pid", "value", "label"))
+    return [r for r in rows if r["value"] is not None] or None
 
 
 def _disks(body: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
@@ -138,9 +147,9 @@ def _disks(body: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
 
 def _machine(body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """What the machine rows draw beyond the verdict: the worst ports percent,
-    commit percent, the port holders, the last exhaustion event and the per-disk
-    load. ``None`` when the payload carries none of them. A stale or missing port
-    block leaves ``ports_percent`` unset, never 0."""
+    commit percent, the memory and port holders, the last exhaustion event and
+    the per-disk load. ``None`` when the payload carries none of them. A stale or
+    missing port block leaves ``ports_percent`` unset, never 0."""
     system = body.get("system") if isinstance(body.get("system"), dict) else {}
     ports = body.get("ports") if isinstance(body.get("ports"), dict) else {}
     percents = [
@@ -153,19 +162,21 @@ def _machine(body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                     ("name", "pid", "value", "tcp", "udp"))
     event = ports.get("last_event") if isinstance(ports.get("last_event"), dict) else None
     disks = _disks(body)
+    memory_holders = _memory_holders(offenders)
     machine = {
         "host": _text(body.get("host_id")),
         "ports_percent": max(percents) if percents else None,
         "commit_percent": _num(system.get("commit_percent")),
         "holders": holders,
-        "memory_holders": _rows(offenders.get("memory_mb"), _MAX_MEMORY_OFFENDERS, ("name", "pid", "value")),
+        "memory_holders": memory_holders,
         "last_event": None if event is None else {
             "ts": _num(event.get("ts")), "event_id": _num(event.get("event_id")),
             "protocol": _text(event.get("protocol")), "reason": _text(event.get("reason")),
         },
         "disks": disks,
     }
-    measured = (machine["ports_percent"], machine["commit_percent"], machine["last_event"], disks)
+    measured = (machine["ports_percent"], machine["commit_percent"], machine["last_event"], disks,
+                memory_holders)
     if all(v is None for v in measured) and not holders:
         return None
     return machine

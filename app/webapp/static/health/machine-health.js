@@ -4,14 +4,15 @@
  * The hub's verdict (GET /api/system/health, read by system-load.js on the
  * page's one poll) reaches the header as a dot and the sheet's Health row
  * there. This module adds what the hub measured under that row: the ports and
- * commit percents, the load on each physical disk, the top port holders, the
- * last exhaustion event (appendMachineRows). The hub does the judging and the
- * measuring; Lite only draws what it was told, and a reading the hub did not
- * send is absent, never 0.
+ * commit percents, the top memory users, the load on each physical disk, the
+ * top port holders, the last exhaustion event (appendMachineRows). The hub
+ * does the judging and the measuring; Lite only draws what it was told: a
+ * reading the hub did not send is absent, never 0, and a missing memory list
+ * says Not available.
  */
 
 import { el, sheetRow } from '../dom-utils.js';
-import { agoFromSeconds, pctText, plural } from '../shared/format.js';
+import { agoFromSeconds, formatBytes, pctText, plural } from '../shared/format.js';
 
 function isNum(v) {
   return typeof v === 'number' && !isNaN(v);
@@ -26,6 +27,22 @@ function holderText(h) {
 
 function holderLabel(h) {
   return (h.name || 'Unknown') + (isNum(h.pid) ? ' · ' + h.pid : '');
+}
+
+// Under Commit: who holds the memory, so the owner knows what to close. A list
+// the hub did not send says so, never an empty section.
+function appendMemoryRows(body, holders) {
+  body.appendChild(el('p', 'cpu-sheet-caption', 'Top memory users'));
+  if (!holders || !holders.length) {
+    body.appendChild(sheetRow('Processes', 'Not available', 'memory-user-none'));
+    return;
+  }
+  holders.forEach(function (h, i) {
+    const label = holderLabel(h) + (h.label ? ' · ' + h.label : '');
+    // The hub counts in MB.
+    const size = isNum(h.value) ? formatBytes(h.value * 1024 * 1024) : null;
+    body.appendChild(sheetRow(label, size || 'Unknown', 'memory-user-' + i));
+  });
 }
 
 // A disk's state as a value tone; ok and unknown carry none, and a disk the
@@ -58,13 +75,14 @@ function diskLatency(d) {
   return parts.join(' · ');
 }
 
-// The sheet's rows under the verdict: the percents, one row per disk, the top
-// port holders and the last exhaustion event the hub logged.
+// The sheet's rows under the verdict: the percents, the top memory users, one
+// row per disk, the top port holders and the last exhaustion event the hub logged.
 export function appendMachineRows(body, health, nowMs) {
   const m = health && health.machine;
   if (!m) return;
   if (isNum(m.ports_percent)) body.appendChild(sheetRow('Ports in use', pctText(m.ports_percent), 'ports'));
   if (isNum(m.commit_percent)) body.appendChild(sheetRow('Commit', pctText(m.commit_percent), 'commit'));
+  appendMemoryRows(body, m.memory_holders);
   if (m.disks && m.disks.length) {
     body.appendChild(el('p', 'cpu-sheet-caption', 'Disk load'));
     m.disks.forEach(function (d, i) {

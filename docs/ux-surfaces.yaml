@@ -120,6 +120,7 @@ surfaces:
       - the PC's private IP address
       - a Health row with the hub's verdict (OK, Watch, Needs action or Not confirmed) and the hub's reason and suggested fix under it
       - rows for ports in use, memory commit, the load on each disk, the top port holders and the last port exhaustion, when the hub measured them
+      - with those rows, the top five memory users under Commit, each with its name, process id, size and app label when the hub gives one, or Not available when the hub sends no readable list
       - the load reading and what is using it
       - a Screen row with a View live action
       - a toast area for the result of a copy

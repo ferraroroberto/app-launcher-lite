@@ -276,7 +276,7 @@ _PORTS_BODY = {
         {"level": "watch", "metric": "tcp_time_wait", "value": 5000},
     ],
     "system": {"commit_percent": 68.5},
-    "offenders": {"memory_mb": [{"name": "llama-server.exe", "pid": 7, "value": 24998.8}] * 4},
+    "offenders": {"memory_mb": [{"name": f"m{i}.exe", "pid": i, "value": 900.0 - i} for i in range(7)]},
     "ports": {
         "stale": False,
         "tcp": {"percent": 84.5}, "udp": {"percent": 0.6},
@@ -292,8 +292,23 @@ def test_the_machine_block_carries_the_worst_ports_percent_commit_holders_and_ev
     assert machine["ports_percent"] == 84.5  # tcp, the worse of tcp and udp
     assert machine["commit_percent"] == 68.5
     assert [h["name"] for h in machine["holders"]] == ["p0.exe", "p1.exe", "p2.exe", "p3.exe", "p4.exe"]
-    assert len(machine["memory_holders"]) == 3
+    assert machine["memory_holders"][0] == {"name": "m0.exe", "pid": 0.0, "value": 900.0, "label": None}
+    assert [h["name"] for h in machine["memory_holders"]] == ["m0.exe", "m1.exe", "m2.exe", "m3.exe", "m4.exe"]
     assert machine["last_event"]["event_id"] == 4231
+
+
+def test_a_memory_users_app_label_passes_through():
+    row = {"name": "python.exe", "pid": 9, "value": 12.5, "label": "example app"}
+    machine = hh.parse({"verdict": "ok", "offenders": {"memory_mb": [row]}})["machine"]
+    assert machine["memory_holders"] == [row]
+
+
+@pytest.mark.parametrize("offenders", [
+    {}, {"memory_mb": []}, {"memory_mb": "busy"}, {"memory_mb": [None, 3, {"name": "a.exe", "value": "big"}]},
+])
+def test_a_missing_or_unreadable_memory_list_is_none_never_empty(offenders):
+    body = {"verdict": "watch", "system": {"commit_percent": 99.0}, "offenders": offenders}
+    assert hh.parse(body)["machine"]["memory_holders"] is None
 
 
 def test_a_stale_port_block_leaves_ports_unmeasured_never_zero():

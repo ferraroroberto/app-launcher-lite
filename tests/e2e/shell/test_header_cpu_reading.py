@@ -471,7 +471,11 @@ _ACT_HEALTH = {
     "machine": {
         "host": "example-host", "ports_percent": 84.0, "commit_percent": 68.0,
         "holders": [{"name": "builder.exe", "pid": 4242, "value": 900.0, "tcp": 880.0, "udp": 20.0}],
-        "memory_holders": [], "last_event": None,
+        "memory_holders": [
+            {"name": "model.exe", "pid": 701, "value": 24576.0, "label": "example app"},
+            *({"name": f"worker{i}.exe", "pid": 800 + i, "value": 900.0 - i, "label": None} for i in range(4)),
+        ],
+        "last_event": None,
         "disks": [
             {"disk": "PhysicalDrive0", "drives": ["C:"], "state": "alert", "busy_percent": 98.0,
              "queue": 7.5, "read_ms": 120.4, "write_ms": 310.0},
@@ -488,8 +492,9 @@ def _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(
 ) -> None:
     """The hub's verdict beside the reading: a dot in the danger tone, then the
     sheet's Health row under the address, the hub's reason and fix, and the ports,
-    commit, disk and holder rows ahead of the CPU. A watch verdict wears the
-    attention dot, and an OK one draws none."""
+    commit, memory-user, disk and holder rows ahead of the CPU. A watch verdict
+    wears the attention dot and says when the hub sent no memory list, and an OK
+    one draws none."""
     reading = page.locator("#paneClaude > .home-head .cpu-reading")
     health["body"] = _ACT_HEALTH
     _poll_until_the_verdict_is_asked(page, health_calls)
@@ -506,16 +511,27 @@ def _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(
     expect(body).to_contain_text("Suggested: Close the program holding the most ports")
     expect(body.locator("[data-row='ports']")).to_contain_text("84")
     expect(body.locator("[data-row='commit']")).to_contain_text("68")
+    expect(body.locator("[data-row^='memory-user-']")).to_have_count(5)
+    expect(body.locator("[data-row='memory-user-0'] span")).to_have_text("model.exe · 701 · example app")
+    expect(body.locator("[data-row='memory-user-0'] strong")).to_have_text("24 GB")
+    expect(body.locator("[data-row='memory-user-1'] span")).to_have_text("worker0.exe · 800")
+    expect(body.locator("[data-row='memory-user-1'] strong")).to_have_text("900 MB")
     expect(body.locator("[data-row='disk-0']")).to_contain_text("C:")
     expect(body.locator("[data-row='disk-0'] strong")).to_have_attribute("data-tone", "danger")
     expect(body.locator("[data-row='holder-0']")).to_contain_text("builder.exe")
     rows = body.locator("[data-row]").evaluate_all("els => els.map(e => e.dataset.row)")
     assert rows.index("ip") < rows.index("health") < rows.index("ports") < rows.index("cpu"), rows
+    assert rows.index("commit") + 1 == rows.index("memory-user-0") < rows.index("disk-0"), rows
     page.locator("#cpuSheetDone").click()
 
-    health["body"] = {**_ACT_HEALTH, "verdict": "watch"}
+    health["body"] = {**_ACT_HEALTH, "verdict": "watch",
+                      "machine": {**_ACT_HEALTH["machine"], "memory_holders": None}}
     _poll_until_the_verdict_is_asked(page, health_calls)
     expect(reading).to_have_attribute("data-pc-health", "attention")
+    reading.click()
+    expect(body.locator("[data-row='memory-user-none']")).to_contain_text("Not available")
+    expect(body.locator("[data-row^='memory-user-']")).to_have_count(1)
+    page.locator("#cpuSheetDone").click()
 
     health["body"] = _OK_HEALTH
     _poll_until_the_verdict_is_asked(page, health_calls)
