@@ -72,6 +72,40 @@ def test_linked_projects_come_first_and_each_block_is_a_to_z(mirror_env, tmp_pat
     assert order() == ["Zulu", "bravo", "other-app", "shared-app"]
 
 
+def test_each_block_is_grouped_gitlab_then_github_then_the_rest(mirror_env, tmp_path):
+    client, app, world = mirror_env
+    app.state.webapp_config = update_webapp_config(gitlab_host="https://git.team-host.test")
+    projects = tmp_path / "projects"
+    origins = {
+        "a-hub": "https://github.com/me/a.git",
+        "b-lab": "git@gitlab.com:me/b.git",
+        "c-own": "ssh://git@git.team-host.test:2222/me/c.git",
+        "d-elsewhere": "https://forge.example.test/me/d.git",
+        "e-hub": "git@github.com:me/e.git",
+        "f-lab": "https://gitlab.com/me/f.git",
+        "i-local": "/srv/mirrors/i.git",
+    }
+    for name, url in origins.items():
+        write(projects / name, ".git/config", f'[remote "origin"]\n\turl = {url}\n'.encode())
+    # A linked worktree reads its primary checkout's origin; a config that is no config reads as unknown.
+    write(projects / "g-tree", ".git", b"gitdir: ../b-lab/.git/worktrees/g-tree\n")
+    write(projects / "b-lab", ".git/worktrees/g-tree/commondir", b"../..\n")
+    write(projects / "h-broken", ".git/config", b"not a git config\n")
+    for name in ("a-hub", "d-elsewhere", "f-lab"):
+        assert client.put(f"/api/team-mirror/links/{name}", json={"team_url": str(world["team"])}).status_code == 200
+
+    rows = client.get("/api/team-mirror").json()["projects"]
+
+    assert [(r["project"], r["source"], bool(r["link"])) for r in rows] == [
+        ("f-lab", "gitlab", True), ("a-hub", "github", True), ("d-elsewhere", "other", True),
+        ("b-lab", "gitlab", False), ("c-own", "gitlab", False), ("g-tree", "gitlab", False),
+        ("e-hub", "github", False),
+        # No origin (other-app, shared-app), an unreadable one (h-broken) and a local path share the last block.
+        ("h-broken", "unknown", False), ("i-local", "other", False), ("other-app", "unknown", False),
+        ("shared-app", "unknown", False),
+    ]
+
+
 def test_the_list_fetches_nothing_and_each_row_is_checked_on_its_own(mirror_env, monkeypatch):
     client, app, world = mirror_env
     assert _link(client, world).status_code == 200

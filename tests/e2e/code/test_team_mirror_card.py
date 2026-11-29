@@ -21,11 +21,12 @@ CHECKED = "2026-01-01T10:00:00Z"
 LINK = {"team_url": "https://github.com/team-org/beta.git", "branch": "main", "leave_out": ["private"]}
 
 
-def _row(project, state, link=True, stale=False, **status):
+def _row(project, state, link=True, stale=False, source="gitlab", **status):
     return {
         "project": project,
         "link": dict(LINK) if link else None,
         "host": "github" if link else None,
+        "source": source,
         "status": {"project": project, "state": state, "checked_at": CHECKED, "stale": stale, **status},
     }
 
@@ -33,17 +34,17 @@ def _row(project, state, link=True, stale=False, **status):
 LIST = {
     "identity": {"name": "Work Robot", "email": "robot@team-host.test"},
     "refresh_minutes": 30,
-    # The server's order: the linked rows, then the rest, each A to Z.
+    # The server's order: linked or not, then GitLab, GitHub and the rest, each A to Z.
     "projects": [
         _row("beta", "behind", behind=3, team_changes=1, published_before=True,
              scan={"state": "clear", "findings": [], "unknown": {}, "scanned": 12}),
         _row("delta", "behind", stale=True, behind=1, team_changes=0),
-        _row("gamma", "up_to_date", stale=True, behind=0),
-        _row("alpha", "not_linked", link=False),
+        _row("gamma", "up_to_date", stale=True, source="github", behind=0),
+        _row("alpha", "not_linked", link=False, source="unknown"),
     ],
 }
-# The list once alpha is linked: it moves into the one block that is left.
-ALL_LINKED = {**LIST, "projects": [_row("alpha", "unchecked"), *LIST["projects"][:3]]}
+# The list once alpha is linked: no unlinked row is left, and alpha ends the linked ones.
+ALL_LINKED = {**LIST, "projects": [*LIST["projects"][:3], _row("alpha", "unchecked", source="unknown")]}
 
 PREVIEW_BETA = {
     "project": "beta", "host": "github", "identity": LIST["identity"], "up_to_date": False, "behind": 3,
@@ -146,8 +147,9 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     # Every row shows its saved state and age at once, with gamma's check still
     # out; the failed one keeps its words, and the others are untouched.
     expect(page.locator("#teamMirrorList > li")).to_have_text([
-        "Linked", re.compile("^beta"), re.compile("^delta"), re.compile("^gamma"),
-        "Not linked", re.compile("^alpha"),
+        "Linked · GitLab", re.compile("^beta"), re.compile("^delta"),
+        "Linked · GitHub", re.compile("^gamma"),
+        "Not linked · Other", re.compile("^alpha"),
     ])
     expect(_row_loc(page, "alpha")).to_contain_text("Not linked")
     expect(_row_loc(page, "beta")).to_contain_text("Team changed")
@@ -379,8 +381,9 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     expect(link).to_be_hidden()
     assert sent["link"] == [("PUT", {"team_url": "https://github.com/team-org/alpha.git", "branch": "main",
                                      "leave_out": ["private", "local.cfg"]})]
-    # The next read has alpha in the Linked block, and the empty block has no heading.
-    expect(page.locator("#teamMirrorList .overline")).to_have_text(["Linked"])
-    expect(page.locator("#teamMirrorList .team-mirror-item").first).to_have_attribute("data-id", "alpha")
+    # The next read has alpha in a linked block, and an empty block has no heading.
+    expect(page.locator("#teamMirrorList .overline")).to_have_text(
+        ["Linked · GitLab", "Linked · GitHub", "Linked · Other"])
+    expect(page.locator("#teamMirrorList .team-mirror-item").last).to_have_attribute("data-id", "alpha")
 
     _publish_all_runs_every_app(page)

@@ -32,15 +32,17 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import urlparse
 
-from src.clients import glab_cli
+from src.clients import glab_cli, glab_signin
 from src.subprocess_flags import NO_WINDOW
 
 logger = logging.getLogger(__name__)
 
 GITHUB, GITLAB, LOCAL = "github", "gitlab", "local"
+# What :func:`source_of` adds: an origin on neither forge, and no origin that could be read.
+OTHER, UNKNOWN = "other", "unknown"
 # Creating or merging a PR is one API round-trip, slower on a cold CLI.
 _CLI_TIMEOUT = 90.0
 _SCP_RE = re.compile(r"^[\w.-]+@(?P<host>[\w.-]+):(?P<path>.+)$")
@@ -125,6 +127,26 @@ def remote_of(team_url: str) -> Remote:
     path = path[:-4] if path.endswith(".git") else path
     kind = GITHUB if name.lower() == "github.com" else GITLAB
     return Remote(kind, host, path, scheme)
+
+
+def source_of(origin_url: Optional[str], gitlab_host: str = "") -> str:
+    """Which forge a project's own ``origin`` is on: :data:`GITHUB`, :data:`GITLAB`, :data:`OTHER` or :data:`UNKNOWN`.
+
+    Stricter than :func:`remote_of`'s kind, which takes any other host of a team
+    URL for GitLab: here GitLab is gitlab.com or the configured ``gitlab_host``.
+    """
+    if not origin_url:
+        return UNKNOWN
+    try:
+        remote = remote_of(origin_url)
+        # Hosts are compared without a port: an ssh remote's is not the web one.
+        host = urlparse(f"//{remote.host}").hostname
+        own = urlparse(f"//{glab_signin.host_name(gitlab_host)}").hostname
+    except ValueError:
+        return UNKNOWN
+    if remote.kind == GITHUB:
+        return GITHUB
+    return GITLAB if host and host in (glab_signin.DEFAULT_HOST, own) else OTHER
 
 
 def _run(argv: Sequence[str], *, host: str = "") -> str:

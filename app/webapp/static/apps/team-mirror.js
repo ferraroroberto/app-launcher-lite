@@ -34,6 +34,8 @@ const CHECKS_AT_ONCE = 3;
 const STEP_POLL_MS = 2000;
 const TERM_LIST_DOC = 'https://github.com/ferraroroberto/app-launcher-lite/blob/main/docs/team-mirror.md#the-term-list';
 
+const SOURCE_NAMES = { gitlab: 'GitLab', github: 'GitHub' };
+
 const view = { rows: [], identity: null, refreshMinutes: 30, loaded: false };
 // project -> its queued or running check; `failed` names the rows whose last
 // check request got no answer.
@@ -123,13 +125,14 @@ function blockHeading(text) {
   return li;
 }
 
-// The server sends the linked rows first. A heading goes where the block changes,
-// so a block with no rows has none.
+// The server sends the rows block by block: linked or not, then the forge of the
+// project's own origin. A heading goes where the block changes, so a block with
+// no rows has none. A source that is neither forge, or unread, is Other.
 function render() {
   const items = [];
   let block = '';
   view.rows.forEach(function (row) {
-    const name = row.link ? 'Linked' : 'Not linked';
+    const name = (row.link ? 'Linked' : 'Not linked') + ' · ' + (SOURCE_NAMES[row.source] || 'Other');
     if (name !== block) items.push(blockHeading(name));
     block = name;
     items.push(rowItem(row));

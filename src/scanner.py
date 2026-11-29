@@ -344,33 +344,55 @@ def repo_issues_url(web_url: Optional[str]) -> Optional[str]:
     return f"{web_url}/-/issues?state=opened&sort=updated_desc&not%5Blabel_name%5D%5B%5D=audit-meta"
 
 
-def github_repo_url(project_dir: Path) -> Optional[str]:
-    """Resolve the browsable repo URL (GitLab or GitHub) from its ``origin`` remote.
-
-    Reads ``<project_dir>/.git/config`` directly — no ``git`` subprocess
-    — and normalises the ``origin`` remote URL via
-    :func:`_normalise_github_url`. Returns ``None`` when the folder has
-    no ``.git/config``, no ``origin`` remote, or a non-GitHub remote.
-    """
-    config_path = project_dir / ".git" / "config"
-    if not config_path.is_file():
+def _git_config_path(project_dir: Path) -> Optional[Path]:
+    """The config file git reads for ``project_dir``; None when ``.git`` points nowhere readable."""
+    dot_git = project_dir / ".git"
+    if not dot_git.is_file():
+        return dot_git / "config"
+    # A linked worktree or a submodule: ``.git`` is a "gitdir: <path>" pointer,
+    # and a worktree's remotes are in the config of the checkout it belongs to.
+    pointer = dot_git.read_text(encoding="utf-8").strip()
+    if not pointer.startswith("gitdir:"):
         return None
+    git_dir = project_dir / pointer[len("gitdir:"):].strip()
+    common = git_dir / "commondir"
+    if common.is_file():
+        git_dir = git_dir / common.read_text(encoding="utf-8").strip()
+    return git_dir / "config"
 
+
+def origin_url(project_dir: Path) -> Optional[str]:
+    """The ``origin`` remote's URL as the checkout's git config has it.
+
+    Reads the file directly: no ``git`` subprocess and no network. ``None``
+    when there is no ``origin`` or the config cannot be read.
+    """
     # strict=False: git's config format allows a key to repeat within a
     # section (multivar), and tools like VS Code do write duplicates
     # (e.g. vscode-merge-base) — configparser's default strict mode
     # rejects those. We only read remote.origin.url, where last wins.
-    parser = configparser.ConfigParser(strict=False)
+    # A key with no value and a "%" in a URL are both ordinary git config.
+    parser = configparser.ConfigParser(strict=False, allow_no_value=True, interpolation=None)
+    config_path: Optional[Path] = None
     try:
+        config_path = _git_config_path(project_dir)
+        if config_path is None or not config_path.is_file():
+            return None
         parser.read(config_path, encoding="utf-8")
-    except (OSError, configparser.Error) as exc:
-        logger.warning(f"⚠️  Could not read {config_path} ({exc})")
+    except (OSError, ValueError, configparser.Error) as exc:
+        logger.warning(f"⚠️  Could not read {config_path or project_dir} ({exc})")
         return None
+    return (parser.get('remote "origin"', "url", fallback=None) or "").strip() or None
 
-    raw = parser.get('remote "origin"', "url", fallback=None)
-    if not raw:
-        return None
-    return _normalise_github_url(raw.strip())
+
+def github_repo_url(project_dir: Path) -> Optional[str]:
+    """Resolve the browsable repo URL (GitLab or GitHub) from its ``origin`` remote.
+
+    Normalises :func:`origin_url` via :func:`_normalise_github_url`. Returns
+    ``None`` when there is no readable ``origin`` or its URL names no web host.
+    """
+    raw = origin_url(project_dir)
+    return _normalise_github_url(raw) if raw else None
 
 
 # ------------------------------------------------------------- git status
