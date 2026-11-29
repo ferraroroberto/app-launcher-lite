@@ -46,7 +46,7 @@ assert.deepEqual(m.detailRows(ok).slice(0, 3), [
 assert.deepEqual(m.detailRows({ ...ok, machine_month_credits: 12 }).find(function (r) { return r[0] === 'This machine this month'; }),
   ['This machine this month', '12 credits']);
 const unknownRows = m.detailRows(planUnknown);
-assert.deepEqual(unknownRows[0], ['Plan usage', 'Unknown, no plan cached']);
+assert.deepEqual(unknownRows[0], ['Plan usage', 'Unknown', 'no plan cached']);
 assert.ok(!unknownRows.some(function (r) { return r[0] === 'Used this month'; }));
 assert.deepEqual(m.detailRows({ state: 'pending' }), [['Plan usage', 'Still reading the plan']]);
 assert.deepEqual(m.detailRows(null), [['Plan usage', 'Still reading the plan']]);

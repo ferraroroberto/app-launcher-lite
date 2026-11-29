@@ -15,6 +15,7 @@
  */
 
 import { jsonApi } from './api.js';
+import { el, sheetRow } from './dom-utils.js';
 import { state } from './state.js';
 import { startPoll } from './_vendored/poll/poll.js';
 
@@ -103,15 +104,10 @@ export function rowTitle(body) {
   return lines.join('\n');
 }
 
-function el(tag, cls) {
-  const node = document.createElement(tag);
-  node.className = cls;
-  return node;
-}
-
 // The Usage details sheet's rows: the figures the bar and its tooltip carry,
-// as [label, value] pairs. A plan nobody could read says unknown with its
-// reason; it never shows 0.
+// as [label, value, note]. The shared row keeps a value to one line, so a
+// sentence is the note, which wraps under the label. A plan nobody could read
+// says unknown with its reason; it never shows 0.
 export function detailRows(body) {
   if (!body || usageState(body) === UsageState.PENDING) {
     return [['Plan usage', 'Still reading the plan']];
@@ -120,7 +116,7 @@ export function detailRows(body) {
   if (usageState(body) === UsageState.OK) {
     rows.push(['Used this month', formatCredits(body.used_credits) + ' of ' + formatCredits(body.allowance) + ' AI credits']);
   } else {
-    rows.push(['Plan usage', 'Unknown, ' + (body.reason || 'the plan could not be read')]);
+    rows.push(['Plan usage', 'Unknown', body.reason || 'the plan could not be read']);
     rows.push(['Allowance from Settings', formatCredits(body.allowance) + ' AI credits']);
   }
   rows.push(['Month gone', body.pace_pct + '%']);
@@ -132,7 +128,7 @@ export function detailRows(body) {
   if (body.today_credits != null) {
     rows.push(['This machine today', formatCredits(body.today_credits) + ' credits']);
   }
-  rows.push(['Source', body.source + ', counting ' + body.scope]);
+  rows.push(['Source', '', body.source + ', counting ' + body.scope]);
   return rows;
 }
 
@@ -142,7 +138,7 @@ let sheetWired = false;
 // The sheet reads what the card last drew, so the two never disagree.
 export function openUsageSheet() {
   const sheet = document.getElementById('usageSheet');
-  const list = document.getElementById('usageSheetList');
+  const list = document.getElementById('usageSheetBody');
   if (!sheet || !list) return;
   if (!sheetWired) {
     sheetWired = true;
@@ -151,13 +147,9 @@ export function openUsageSheet() {
     document.getElementById('usageSheetDone').addEventListener('click', close);
   }
   list.replaceChildren();
-  detailRows(lastBody).forEach(function (pair) {
-    const row = el('div', 'context-sheet-row');
-    const term = document.createElement('dt');
-    term.textContent = pair[0];
-    const value = document.createElement('dd');
-    value.textContent = pair[1];
-    row.append(term, value);
+  detailRows(lastBody).forEach(function ([label, value, note]) {
+    const row = sheetRow(label, value);
+    if (note) row.firstChild.appendChild(el('div', 'muted small', note));
     list.appendChild(row);
   });
   if (!sheet.open) sheet.showModal();
