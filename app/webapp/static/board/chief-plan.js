@@ -232,7 +232,8 @@ function isParked(q) {
 
 // The server could not tell whether the row's repo is in the GitLab group, so
 // it kept the row and marked it. A chip, because the meta text ellipsizes on a
-// phone and this must still read.
+// phone and this must still read; `is-group-unknown` lets the chips wrap under
+// the ref there, so the chip never costs the issue number.
 function groupChips(row) {
   return row.group_unknown ? [chip('group unknown', 'neutral', 'board-plan-chip')] : [];
 }
@@ -304,7 +305,8 @@ function planRow(o) {
     open = function () { window.open(o.url, '_blank', 'noopener'); };
   }
   const row = actionRow({
-    className: 'board-item board-plan-row' + (open ? ' is-link' : ''),
+    className: 'board-item board-plan-row' + (open ? ' is-link' : '')
+      + (o.extraChips.length ? ' is-group-unknown' : ''),
     title: o.title,
     meta: pieces.length ? ' ' : '',
     chips: o.extraChips.concat(
@@ -366,12 +368,13 @@ function questionRow(plan, run, open, i, answered) {
   const ref = (w.text || w.question) ? (w.ref || w.repo) : '';
   const openSheet = function () { openChiefAnswers(plan, run, open, i); };
   return actionRow({
-    className: 'board-item board-plan-row board-plan-waiting' + (sent ? ' is-answered' : ''),
+    className: 'board-item board-plan-row board-plan-waiting' + (sent ? ' is-answered' : '')
+      + (w.group_unknown ? ' is-group-unknown' : ''),
     title: title,
     meta: [ref, sent ? 'answered, waiting for the chief' : ''].filter(Boolean).join(' · '),
     chips: groupChips(w),
     tail: shortDate(w.asked_at),
-    density: 'one-line',
+    density: w.group_unknown ? '' : 'one-line',
     label: 'Answer: ' + title,
     onMain: openSheet,
     inert: sent,

@@ -285,6 +285,7 @@ details:not([open]) > .collapse-summary:has(.board-lane-exception:not([hidden]))
 .board-plan-model { white-space: nowrap; }
 .board-plan-row .action-row-meta .chip { margin-left: auto; }
 .board-plan-row .action-row-meta .chip ~ .chip { margin-left: 0; }
+.board-plan-row.is-group-unknown .action-row-meta { flex-wrap: wrap; }
 .board-plan-section-note { margin: 0 0 4px; }
 /* A fold: its heading is the <details> summary, with the
    section's own chevron instead of the browser marker. It takes the size,
