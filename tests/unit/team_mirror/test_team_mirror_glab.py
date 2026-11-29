@@ -34,7 +34,7 @@ def test_publish_opens_and_merges_from_a_github_checkout(tmp_path, monkeypatch):
     remote = forge.remote_of("git@gitlab.team.test:grp/sub/app.git")
     result = forge.open_and_merge(remote, "mirror/x", "main", "Title", "Body", merge=True)
     assert (result.url, result.merged, result.note) == (_MR, True, "")
-    assert [c["args"][:2] for c in fake.calls] == [["mr", "create"], ["mr", "merge"], ["mr", "view"]]
+    assert [c["args"][:2] for c in fake.calls] == [["mr", "create"], ["mr", "view"], ["mr", "merge"], ["mr", "view"]]
     assert all(c["env"]["GITLAB_HOST"] == "gitlab.team.test" for c in fake.calls)
 
 
@@ -43,3 +43,69 @@ def test_a_web_urls_port_stays_and_an_ssh_port_does_not():
         "https://gitlab.team.test:8443/grp/app")
     assert forge.remote_of("ssh://git@gitlab.team.test:2222/grp/app.git").web_url == (
         "https://gitlab.team.test/grp/app")
+
+
+def _merge_world(monkeypatch, statuses, *, auto_merges=False):
+    """A fake GitLab whose request reads each of ``statuses`` in turn, the last one for good.
+
+    Like the real merge endpoint, ``mr merge`` answers 405 unless the request is
+    ``mergeable`` at that moment, or (``auto_merges``) is waiting on its pipeline.
+    """
+    seen = list(statuses)
+    merged = []
+    monkeypatch.setattr(forge, "_sleep", lambda seconds: None)
+
+    def answer(args):
+        if args[:2] == ["mr", "create"]:
+            return 0, f"{_MR}\n", ""
+        status = seen[0] if len(seen) == 1 else seen.pop(0)
+        if args[:2] == ["mr", "merge"]:
+            if status == "mergeable":
+                merged.append(True)
+                return 0, "", ""
+            if auto_merges and status in ("ci_must_pass", "ci_still_running"):
+                return 0, "", ""
+            return 1, "", f"PUT {_MR}/merge: 405 {{message: 405 Method Not Allowed}}"
+        state = "merged" if merged else "opened"
+        return 0, f'{{"state": "{state}", "detailed_merge_status": "{status}"}}', ""
+
+    fake = FakeGlab(monkeypatch, answer)
+    remote = forge.remote_of("https://gitlab.team.test/grp/app.git")
+    return fake, lambda: forge.open_and_merge(remote, "mirror/x", "main", "Title", "Body", merge=True)
+
+
+def test_a_request_mergeable_at_once_merges(monkeypatch):
+    fake, publish = _merge_world(monkeypatch, ["mergeable"])
+    assert publish().result == forge.MERGED
+    assert [c["args"][1] for c in fake.calls] == ["create", "view", "merge", "view"]
+
+
+def test_a_request_still_being_checked_is_merged_once_gitlab_has_checked_it(monkeypatch):
+    _, publish = _merge_world(monkeypatch, ["unchecked", "checking", "mergeable"])
+    result = publish()
+    assert (result.result, result.note) == (forge.MERGED, "")
+
+
+def test_a_request_waiting_on_its_pipeline_is_set_to_merge_when_it_passes(monkeypatch):
+    _, publish = _merge_world(monkeypatch, ["checking", "ci_must_pass"], auto_merges=True)
+    assert publish().result == forge.QUEUED
+
+
+def test_a_blocker_is_reported_by_name_and_no_merge_is_tried(monkeypatch):
+    fake, publish = _merge_world(monkeypatch, ["not_approved"])
+    result = publish()
+    assert result.result == forge.OPENED
+    assert "approv" in result.note and "405" not in result.note
+    assert "merge" not in [c["args"][1] for c in fake.calls]
+
+
+def test_a_request_gitlab_never_finishes_checking_says_so_not_only_405(monkeypatch):
+    _, publish = _merge_world(monkeypatch, ["checking"])
+    result = publish()
+    assert result.result == forge.OPENED
+    assert "still checking" in result.note
+
+
+def test_a_405_on_a_request_that_read_mergeable_is_explained():
+    reason = forge._refusal_reason("mergeable", "glab mr merge exited 1: 405 Method Not Allowed")
+    assert reason.startswith("GitLab could not merge it at that moment")
