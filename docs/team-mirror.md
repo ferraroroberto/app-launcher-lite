@@ -38,6 +38,37 @@ On GitLab, `glab mr merge` sets auto-merge by default, so while a pipeline runs 
 
 A request GitLab merges later is not recorded either, so the next publish of newer changes lists that mirror commit among the team-side commits and asks to confirm. **Publish all** counts only a merge as published and names the apps whose request is still open.
 
+## Live check
+
+`scripts/team_mirror_live_check.py` drives the GitLab route end to end against one private test project on a real GitLab host, through Lite's own publish and forge code. It is not part of the gate: it needs the network and a sign-in, and it takes a few minutes.
+
+It needs two settings in `config/webapp_config.json`:
+
+- `team_mirror_test_project`: the project's full https URL, on the host Settings > GitLab names (gitlab.com when empty).
+- The GitLab sign-in: the [token location](gitlab.md#sign-in) in Settings > GitLab, or with none set glab's own sign-in. The token is read only by `glab`; the check never logs, prints or stores it.
+
+Run it from the repo root:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.team_mirror_live_check            # every case
+.\.venv\Scripts\python.exe -m scripts.team_mirror_live_check --create   # first run: creates the project
+```
+
+`--create` makes the project once, private, directly under the signed-in account, with a marker in its description. Every other run reuses it, and the check refuses to run when the configured URL is empty, names another host, or the project's path, marker or private visibility does not match, so it can never write to a real team repo. Its output names the project only as `<test project>`.
+
+Each case publishes a scratch personal repo from a temp folder, so no live link or mirror state is touched. The cases and what each one checks:
+
+| Case | Project setting | Expected card |
+|---|---|---|
+| Merge on, twice | defaults | Published and merged; the team main then matches, and the second description lists only the new commit |
+| Merge off | defaults | PR opened, not merged; the request stays open and lists only its commit |
+| Pipeline required | Pipelines must succeed, with a CI file that sleeps and passes | MR opened, set to merge when its pipeline passes, then merged once it passes |
+| Squash 'Require' | Squash commits: Require | Published and merged |
+| Squash 'Do not allow' | Squash commits: Do not allow | Published and merged (GitLab ignores Lite's `--squash`) |
+| Fast-forward, diverged | Merge method: fast-forward, team main moved after the push | PR opened, naming the fast-forward setting and the rebase |
+
+Each step prints `PASS`, `FAIL` or `UNKNOWN` with the result and card text, and the exit code is 0 only when every step passed. A step whose outcome GitLab did not establish is `UNKNOWN`, never a pass: on gitlab.com a pipeline started by an account that has not completed identity verification fails before any job runs, so the pipeline case stays `UNKNOWN` until the account is verified. The check cleans up inside the test project only: before and after, it closes open requests, deletes `mirror/` branches and resets the three merge settings.
+
 ## The privacy scan
 
 The rules are the personal-data ratchet's, from the vendored `scripts/personal_data_ratchet.py`: absolute user paths, personal email addresses, the owner's handle used as a value, and every word in the ratchet's machine-local term list. The webapp config's `mirror_scan_terms` adds words on top. The handle comes from the personal repo's GitHub `origin` or the term list's `handles`. A rule with nothing to read makes the scan `unknown`, and `unknown` blocks a publish just as a match does. A term list that is missing or unusable shows as one line naming where it was looked for and what to do. A submodule has no file content to read, so it is `unknown` too. A line can keep an exception with the ratchet's own `<rule>-exempt: <reason>` marker.

@@ -310,6 +310,9 @@ class WebappConfig:
     # Where that list is (Settings > Folders); only the path is stored. Empty
     # leaves the ratchet's own lookup (`src.team_mirror.scan`).
     mirror_term_list_path: str = ""
+    # The full URL of the one private GitLab project the live check
+    # (`scripts/team_mirror_live_check.py`) may write to; empty, it refuses to run.
+    team_mirror_test_project: str = ""
     # When true, launching a session from the phone also opens an
     # interactive terminal window for it on the PC (over loopback, so it
     # bypasses the Tailscale + passkey gate). Input works from both sides.

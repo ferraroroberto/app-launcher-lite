@@ -97,6 +97,8 @@
   "mirror_scan_terms": [],
   "_comment_mirror_term_list_path": "Where the privacy term list the Team Mirror scan reads lives (Settings > Folders). Only the path is stored. Empty uses PERSONAL_DATA_TERMS, else ~/.config/personal-data/terms.toml; a path with no readable list blocks a publish. Format: docs/team-mirror.md.",
   "mirror_term_list_path": "",
+  "_comment_team_mirror_test_project": "The full https URL of the one private GitLab project the Team Mirror live check (scripts/team_mirror_live_check.py) may write to. Empty, the check refuses to run. Machine-local, never committed. Detail: docs/team-mirror.md.",
+  "team_mirror_test_project": "",
   "claude_show_local_window": true,
   "desktop_browser": "chrome",
   "mirror_browser": "chrome",

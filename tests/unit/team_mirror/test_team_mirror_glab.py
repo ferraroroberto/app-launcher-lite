@@ -109,3 +109,16 @@ def test_a_request_gitlab_never_finishes_checking_says_so_not_only_405(monkeypat
 def test_a_405_on_a_request_that_read_mergeable_is_explained():
     reason = forge._refusal_reason("mergeable", "glab mr merge exited 1: 405 Method Not Allowed")
     assert reason.startswith("GitLab could not merge it at that moment")
+
+
+def test_a_rebase_blocker_names_the_merge_method_setting(monkeypatch):
+    _, publish = _merge_world(monkeypatch, ["need_rebase"])
+    result = publish()
+    assert result.result == forge.OPENED
+    assert "fast-forward" in result.note and "rebase" in result.note
+
+
+def test_a_failed_pipeline_is_named_rather_than_auto_merge():
+    refusal = "glab mr merge exited 1: this merge request requires a passing pipeline before merging."
+    assert forge._refusal_reason("ci_must_pass", refusal, "failed").startswith("its pipeline failed")
+    assert "auto-merge could not be set" in forge._refusal_reason("ci_must_pass", refusal, "running")
