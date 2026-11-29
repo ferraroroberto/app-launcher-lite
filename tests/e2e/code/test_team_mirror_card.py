@@ -33,14 +33,17 @@ def _row(project, state, link=True, stale=False, **status):
 LIST = {
     "identity": {"name": "Work Robot", "email": "robot@team-host.test"},
     "refresh_minutes": 30,
+    # The server's order: the linked rows, then the rest, each A to Z.
     "projects": [
-        _row("alpha", "not_linked", link=False),
         _row("beta", "behind", behind=3, team_changes=1, published_before=True,
              scan={"state": "clear", "findings": [], "unknown": {}, "scanned": 12}),
-        _row("gamma", "up_to_date", stale=True, behind=0),
         _row("delta", "behind", stale=True, behind=1, team_changes=0),
+        _row("gamma", "up_to_date", stale=True, behind=0),
+        _row("alpha", "not_linked", link=False),
     ],
 }
+# The list once alpha is linked: it moves into the one block that is left.
+ALL_LINKED = {**LIST, "projects": [_row("alpha", "unchecked"), *LIST["projects"][:3]]}
 
 PREVIEW_BETA = {
     "project": "beta", "host": "github", "identity": LIST["identity"], "up_to_date": False, "behind": 3,
@@ -58,7 +61,7 @@ PREVIEW_DELTA = {
              "findings": [{"path": "docs/guide.md", "line": line, "rule": "term-app", "in_file": True,
                            "before": "see ", "match": "Zorblatt", "after": " here"} for line in (3, 9)]},
 }
-CHECKED_DELTA = {**LIST["projects"][3]["status"], "stale": False, "behind": 2}
+CHECKED_DELTA = {**LIST["projects"][1]["status"], "stale": False, "behind": 2}
 
 
 NO_LIST = "This computer has no privacy term list, so nothing is published."
@@ -74,7 +77,8 @@ def _json(route: Route, body, status=200):
 
 def _install(page: Page) -> dict:
     sent: dict = {"publish": [], "link": []}
-    page.route(re.compile(r".*/api/team-mirror(\?.*)?$"), lambda r: _json(r, LIST))
+    page.route(re.compile(r".*/api/team-mirror(\?.*)?$"),
+               lambda r: _json(r, ALL_LINKED if sent["link"] else LIST))
     page.route("**/api/team-mirror/beta/preview", lambda r: _json(r, PREVIEW_BETA))
     page.route("**/api/team-mirror/delta/preview", lambda r: _json(r, PREVIEW_DELTA))
     page.route("**/api/team-mirror/test-access",
@@ -138,6 +142,10 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
 
     # Every row shows its saved state and age at once, with gamma's check still
     # out; the failed one keeps its words, and the others are untouched.
+    expect(page.locator("#teamMirrorList > li")).to_have_text([
+        "Linked", re.compile("^beta"), re.compile("^delta"), re.compile("^gamma"),
+        "Not linked", re.compile("^alpha"),
+    ])
     expect(_row_loc(page, "alpha")).to_contain_text("Not linked")
     expect(_row_loc(page, "beta")).to_contain_text("3 behind")
     expect(_row_loc(page, "beta")).to_contain_text("team changed")
@@ -254,3 +262,6 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     expect(link).to_be_hidden()
     assert sent["link"] == [("PUT", {"team_url": "https://github.com/team-org/alpha.git", "branch": "main",
                                      "leave_out": ["private", "local.cfg"]})]
+    # The next read has alpha in the Linked block, and the empty block has no heading.
+    expect(page.locator("#teamMirrorList .overline")).to_have_text(["Linked"])
+    expect(page.locator("#teamMirrorList .team-mirror-item").first).to_have_attribute("data-id", "alpha")

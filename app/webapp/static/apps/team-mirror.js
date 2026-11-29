@@ -136,8 +136,28 @@ function renderSummary() {
   footer.textContent = 'A row is checked again after ' + view.refreshMinutes + ' min';
 }
 
+function blockHeading(text) {
+  const li = document.createElement('li');
+  li.className = 'team-mirror-block';
+  const head = document.createElement('h4');
+  head.className = 'overline';
+  head.textContent = text;
+  li.appendChild(head);
+  return li;
+}
+
+// The server sends the linked rows first. A heading goes where the block changes,
+// so a block with no rows has none.
 function render() {
-  document.getElementById('teamMirrorList').replaceChildren(...view.rows.map(rowItem));
+  const items = [];
+  let block = '';
+  view.rows.forEach(function (row) {
+    const name = row.link ? 'Linked' : 'Not linked';
+    if (name !== block) items.push(blockHeading(name));
+    block = name;
+    items.push(rowItem(row));
+  });
+  document.getElementById('teamMirrorList').replaceChildren(...items);
   renderSummary();
 }
 
