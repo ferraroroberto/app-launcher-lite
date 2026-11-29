@@ -211,7 +211,7 @@ flowchart LR
   - Restart app runs the repo's own tray restart, waits for the new build and reloads
   - Restart session-host first shows how many live terminal sessions it will end, and runs only on a second tap, Restart anyway
   - a failed, timed-out or unconfirmed restart says so and does not reload
-- **States:** refused without the passkey (or the PC itself), a restart already running, restarted, failed, not confirmed, timed out
+- **States:** refused without the passkey (or the PC itself), a restart already running, restarted, restarted on a build that is not the checkout's, restarted with the build not confirmed, failed, not confirmed, timed out
 - **Why:** the fleet's vendored page-foot restart sheet; the app declares its two targets in app/webapp/restart_targets.py
 
 ## Code
