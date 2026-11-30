@@ -140,11 +140,16 @@ def prune(keep_hours: int, now: Optional[float] = None) -> int:
     return removed
 
 
-def create(mime: str, keep_hours: int, now: Optional[float] = None) -> Optional[str]:
-    """Start a take and return its id; ``None`` when keeping recordings is off."""
-    prune(keep_hours, now)
-    if keep_hours <= 0:
-        return None
+def create(mime: str, keep_hours: Optional[int], now: Optional[float] = None) -> Optional[str]:
+    """Start a take and return its id; ``None`` when keeping recordings is off.
+
+    ``keep_hours=None`` means the owner's window is unknown: the take is kept
+    and no older one is deleted.
+    """
+    if keep_hours is not None:
+        prune(keep_hours, now)
+        if keep_hours <= 0:
+            return None
     runtime_files.make_dirs(recordings_dir())
     take_id = uuid.uuid4().hex
     meta = {

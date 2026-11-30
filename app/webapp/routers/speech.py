@@ -86,8 +86,15 @@ async def speech_test(request: Request) -> Dict[str, Any]:
     )
 
 
-def _keep_hours(request: Request) -> int:
+def _keep_hours(request: Request) -> Optional[int]:
+    """Settings' keep window; ``None`` while the settings file cannot be read."""
     cfg: WebappConfig = request.app.state.webapp_config
+    if cfg.load_error:
+        logger.warning(
+            "⚠️ new take kept, no older recording pruned: the keep window is "
+            "unknown (%s)", cfg.load_error,
+        )
+        return None
     return cfg.speech_keep_recordings_hours
 
 

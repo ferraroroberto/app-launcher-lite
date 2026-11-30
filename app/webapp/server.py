@@ -468,9 +468,19 @@ async def _session_retention_tick(app: FastAPI) -> None:
 
 
 def _prune_recordings(app: FastAPI) -> None:
-    """Drop dictation takes past Settings' keep window; a failure never blocks boot."""
+    """Drop dictation takes past Settings' keep window; a failure never blocks boot.
+
+    An unreadable config file loads as defaults, so the owner's window is
+    unknown and nothing is deleted.
+    """
     cfg = getattr(app.state, "webapp_config", None)
     if cfg is None:
+        return
+    if cfg.load_error:
+        _log.warning(
+            "⚠️ dictation recording prune skipped, nothing deleted: the keep "
+            "window is unknown (%s)", cfg.load_error,
+        )
         return
     try:
         recordings.prune(cfg.speech_keep_recordings_hours)
