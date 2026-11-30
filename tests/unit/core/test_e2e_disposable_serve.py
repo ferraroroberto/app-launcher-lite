@@ -1,0 +1,73 @@
+"""The disposable webapp keeps a client's idle connection open.
+
+Whatever server module the e2e autoboot spawns is started here with a stub
+app. ``http.client`` reuses its socket without checking it first, so a server
+that closed it while idle fails the second request every time, where a pooled
+client fails only when it sends just as the close happens.
+"""
+
+from __future__ import annotations
+
+import http.client
+import pathlib
+import re
+import socket
+import subprocess
+import sys
+import time
+from typing import Any
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent.parent
+# The stub app's import path for the server process (pytest imports this file
+# under a shorter name).
+_THIS_MODULE = ".".join(pathlib.Path(__file__).relative_to(REPO_ROOT).with_suffix("").parts)
+_NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+# Past hypercorn's 5 s default idle timeout.
+_IDLE_S = 6.5
+
+
+async def stub_app(scope: dict, receive: Any, send: Any) -> None:
+    if scope["type"] != "http":
+        return
+    await send({"type": "http.response.start", "status": 200, "headers": [(b"content-length", b"2")]})
+    await send({"type": "http.response.body", "body": b"ok"})
+
+
+def _autoboot_server_module() -> str:
+    source = (REPO_ROOT / "tests" / "e2e" / "fixtures" / "autoboot.py").read_text(encoding="utf-8")
+    modules = re.findall(r'"-m",\s*"([\w.]+)"', source)
+    assert len(modules) == 1, f"expected one -m spawn in autoboot.py, found {modules}"
+    return modules[0]
+
+
+def _get(conn: http.client.HTTPConnection) -> bytes:
+    conn.request("GET", "/")
+    return conn.getresponse().read()
+
+
+def test_the_autoboot_server_keeps_an_idle_connection_open() -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    server = subprocess.Popen(
+        [sys.executable, "-m", _autoboot_server_module(), "--port", str(port),
+         "--app", f"{_THIS_MODULE}:stub_app"],
+        cwd=str(REPO_ROOT), stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW,
+    )
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        deadline = time.monotonic() + 20
+        while True:
+            try:
+                conn.connect()
+                break
+            except OSError:
+                assert server.poll() is None and time.monotonic() < deadline, "server did not start"
+                time.sleep(0.1)
+        assert _get(conn) == b"ok"
+        time.sleep(_IDLE_S)
+        assert _get(conn) == b"ok"
+    finally:
+        conn.close()
+        server.kill()
+        server.wait(timeout=10)

@@ -176,9 +176,11 @@ def test_webapp_cmd_runs_serve(monkeypatch):
 def test_disposable_webapp_spawns_launch_serve(relpath):
     """The e2e autoboot spawns the webapp inside a module with subprocess side
     effects, so a static check of its argv catches drift: it launches
-    ``app.webapp.serve``, never uvicorn."""
+    ``app.webapp.serve`` (through its keep-alive wrapper), never uvicorn."""
     src = (_REPO_ROOT / relpath).read_text(encoding="utf-8")
-    assert re.search(r'"-m",\s*"app\.webapp\.serve"', src), relpath
+    assert re.search(r'"-m",\s*"tests\.e2e\._disposable_serve"', src), relpath
+    wrapper = (_REPO_ROOT / "tests" / "e2e" / "_disposable_serve.py").read_text(encoding="utf-8")
+    assert "return serve.main(argv)" in wrapper
     assert re.search(r'"--loop",\s*LOOP_FACTORY', src), relpath
     assert '"uvicorn"' not in src, relpath
 
