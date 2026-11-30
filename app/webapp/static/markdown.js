@@ -140,6 +140,15 @@ function renderFence(info, codeLines) {
 // carries generated-section markers this way; they read as noise on a page.
 const COMMENT_LINE = /^\s*&lt;!--.*--&gt;\s*$/;
 
+// Lists a closed leading `---` block into `out`; returns the line the body
+// starts on.
+function renderFrontmatter(lines, out) {
+  const end = lines[0] === '---' ? lines.indexOf('---', 1) : -1;
+  if (end < 0) return 0;
+  out.push(renderFence('yaml', lines.slice(1, end)));
+  return end + 1;
+}
+
 // `opts.hideComments` drops such a line as a blank one; Chat leaves it off, so
 // a reply that quotes a comment still shows it. `opts.frontmatter` shows a
 // leading `---` block as a YAML listing instead of one run-on paragraph.
@@ -166,11 +175,7 @@ export function renderMarkdown(text, opts) {
     if (listTag) { out.push('</' + listTag + '>'); listTag = null; }
   }
 
-  let first = 0;
-  if (opts && opts.frontmatter && lines[0] === '---') {
-    const end = lines.indexOf('---', 1);
-    if (end > 0) { out.push(renderFence('yaml', lines.slice(1, end))); first = end + 1; }
-  }
+  const first = opts && opts.frontmatter ? renderFrontmatter(lines, out) : 0;
 
   for (let i = first; i < lines.length; i++) {
     const line = lines[i];
