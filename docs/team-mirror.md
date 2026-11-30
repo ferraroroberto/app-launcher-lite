@@ -25,7 +25,7 @@ The team URL's host picks the route:
 |---|---|---|
 | github.com | `gh pr create`, then `gh pr merge --squash` | `gh pr create` |
 | any other https or ssh host | `glab mr create`, then `glab mr merge --squash` | `glab mr create` |
-| a local path or `file://` | pushes straight to the team branch | pushes a `mirror/<date-time>` branch |
+| a local path or `file://` | pushes straight to the team branch | pushes a `mirror/<date-time>-<commit>` branch |
 
 The push signs in through git's credential manager and `gh` through its own sign-in; `glab` gets the [GitLab sign-in](gitlab.md#sign-in). `glab` names the project by its full URL and runs outside any checkout. Lite stores no password or token. When the host refuses the merge (a protected branch, a required review), the result is "PR opened" with its link, and nothing is recorded as published until a later publish merges.
 

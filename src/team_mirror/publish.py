@@ -441,7 +441,8 @@ def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], any
         return {"result": "needs_confirmation", "team_changes": team}
     commit = snapshot.make_commit(prep.repo, prep.tree, prep.team_sha, identity, f"{title}\n\n{body}\n")
     remote = forge.remote_of(ctx.link.team_url)
-    branch = f"mirror/{now:%Y-%m-%d-%H%M%S}"
+    # The commit keeps two publishes within one second off one branch, where the second push would be refused.
+    branch = f"mirror/{now:%Y-%m-%d-%H%M%S}-{commit[:8]}"
     direct = remote.kind == forge.LOCAL and mode == MODE_MERGE
     snapshot.push(prep.repo, ctx.link.team_url, commit, ctx.link.branch if direct else branch)
     if result.findings:  # only an accepted override pushes with findings
