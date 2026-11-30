@@ -132,7 +132,7 @@ def test_desktop_project_filter_is_as_wide_as_the_backlog_column(
         failing["columns"][col] = []
     _mock_board(authed_page, failing)
     # The rail layout starts at 1100px; 1099px is the full-bleed one below it.
-    for width in (1280, 1100, 1099):
+    for width in (1280, 1100, 1099, 800, 700):
         authed_page.set_viewport_size({"width": width, "height": 900})
         _open_board(authed_page, base_url)
         expect(authed_page.locator("#boardStatus")).to_contain_text("no GitLab group")

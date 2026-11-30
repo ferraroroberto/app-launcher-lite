@@ -1505,7 +1505,7 @@ flowchart LR
   - merge requests and pipeline jobs, one row each
   - a project whose default-branch pipeline is red, one row each with a CI failed chip that opens the failed pipeline on GitLab
 - **States:**
-  - empty line
+  - empty line; on the desktop grid a one-line strip whose sentence is cut when the window is narrow, whole on hover
   - a project whose pipelines could not be read, one row with a CI unknown chip
 
 ### `board.done` Done today
