@@ -21,8 +21,11 @@ for the run) and `{data_dir}` (a fresh temporary folder, also exported under
 `data_dir_env` when that is set), so the smoke never shares a port or state
 with a live instance. With `ready_path` the smoke is a server: it is started,
 `GET http://127.0.0.1:{port}<ready_path>` is polled until it answers 200, the
-server runs `settle_s` more seconds and its process tree is stopped. Without
-`ready_path` the smoke runs to completion and must exit 0.
+server runs `settle_s` more seconds. Without `ready_path` the smoke runs to
+completion and must exit 0. Either way every process it started is then
+stopped, one whose parent already exited included, and the scratch folder is
+removed once they have exited; a folder that cannot be removed is named in a
+warning and does not change the verdict.
 
 Opt-in, per adopter, in its own `.fleet.toml`:
 
@@ -49,11 +52,14 @@ Vendor-verbatim (manifest key `clean_tree_ratchet`), stdlib-only.
 from __future__ import annotations
 
 import argparse
+import ctypes
+import functools
 import hashlib
 import importlib
 import importlib.util
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -63,9 +69,11 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
+from typing import IO
 
 
 def _load_sibling(name: str) -> ModuleType:
@@ -332,28 +340,127 @@ def _ready(url: str) -> bool:
         return False
 
 
-def _stop_tree(proc: subprocess.Popen[bytes]) -> None:
-    """Stop the smoke and every child it started; a re-exec'ing venv launcher leaves the server as a child."""
-    if proc.poll() is not None:
-        return
-    if sys.platform == "win32":
+# A Windows job keeps its members when their parent exits, which a walk down parent
+# ids (`taskkill /T`) does not; the smoke starts suspended so no child starts outside it.
+_CREATE_SUSPENDED = 0x00000004
+_JOB_MEMBER_ACCESS = 0x0001 | 0x0100 | 0x0800  # terminate, set quota, suspend/resume
+_SYNCHRONIZE = 0x00100000
+_JOB_PID_LIST = 3  # JobObjectBasicProcessIdList
+_JOB_MAX_PIDS = 1024
+
+
+class _PidList(ctypes.Structure):
+    _fields_ = [("assigned", ctypes.c_uint32), ("listed", ctypes.c_uint32),
+                ("pids", ctypes.c_size_t * _JOB_MAX_PIDS)]
+
+
+if sys.platform == "win32":
+    class _Job:
+        """The suspended process `pid` and every process it goes on to start, in one job object."""
+
+        def __init__(self, pid: int) -> None:
+            self._k32 = k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            handle, dword = ctypes.c_void_p, ctypes.c_uint32
+            # An undeclared restype is a 32-bit int, which truncates a HANDLE.
+            k32.CreateJobObjectW.restype = k32.OpenProcess.restype = handle
+            k32.CreateJobObjectW.argtypes = (handle, ctypes.c_wchar_p)
+            k32.OpenProcess.argtypes = (dword, ctypes.c_int, dword)
+            k32.AssignProcessToJobObject.argtypes = (handle, handle)
+            k32.QueryInformationJobObject.argtypes = (handle, ctypes.c_int, handle, dword, handle)
+            k32.TerminateJobObject.argtypes = (handle, ctypes.c_uint)
+            k32.WaitForSingleObject.argtypes = (handle, dword)
+            k32.CloseHandle.argtypes = (handle,)
+            resume = ctypes.WinDLL("ntdll").NtResumeProcess
+            resume.argtypes = (handle,)
+            self._job = k32.CreateJobObjectW(None, None)
+            member = k32.OpenProcess(_JOB_MEMBER_ACCESS, False, pid)
+            try:
+                if not (self._job and member and k32.AssignProcessToJobObject(self._job, member)):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                if resume(member) != 0:
+                    raise OSError(f"NtResumeProcess failed for pid {pid}")
+            finally:
+                if member:
+                    k32.CloseHandle(member)
+
+        def _members(self) -> list[int]:
+            found = _PidList()
+            if not self._k32.QueryInformationJobObject(self._job, _JOB_PID_LIST, ctypes.byref(found),
+                                                       ctypes.sizeof(found), None):
+                error = ctypes.WinError(ctypes.get_last_error())
+                raise NotConfirmed(f"the smoke's processes cannot be listed: {error}")
+            return list(found.pids[:found.listed])
+
+        def stop(self, proc: subprocess.Popen[bytes]) -> None:
+            """Terminate every member and return once each has exited, its open files closed."""
+            deadline = time.monotonic() + STOP_TIMEOUT_S
+            while pids := self._members():
+                # Handles taken before the kill: a process signals only after its files are closed.
+                opened = (self._k32.OpenProcess(_SYNCHRONIZE, False, pid) for pid in pids)
+                handles = [h for h in opened if h]
+                self._k32.TerminateJobObject(self._job, 1)
+                for member in handles:
+                    self._k32.WaitForSingleObject(member, max(0, int((deadline - time.monotonic()) * 1000)))
+                    self._k32.CloseHandle(member)
+                if time.monotonic() > deadline:
+                    raise NotConfirmed(f"the smoke's processes {pids} did not stop within {STOP_TIMEOUT_S}s")
+            self._k32.CloseHandle(self._job)
+            proc.wait(timeout=STOP_TIMEOUT_S)  # so `returncode` is set
+
+
+    def _hold_tree(proc: subprocess.Popen[bytes]) -> Callable[[], None]:
+        """Take hold of the suspended smoke and let it run; the call that stops everything it started."""
         try:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True,
-                           stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, timeout=STOP_TIMEOUT_S, check=False)
-        except (OSError, subprocess.TimeoutExpired):
+            job = _Job(proc.pid)
+        except OSError as exc:
             proc.kill()
-    else:
+            proc.wait(timeout=STOP_TIMEOUT_S)
+            raise NotConfirmed(f"the smoke could not be held in a job object: {exc}") from exc
+        return functools.partial(job.stop, proc)
+else:
+    def _group_gone(proc: subprocess.Popen[bytes], timeout_s: float) -> bool:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() <= deadline:
+            proc.poll()  # an unreaped smoke still counts as a member
+            try:
+                os.killpg(proc.pid, 0)
+            except (ProcessLookupError, PermissionError):  # macOS answers EPERM for a group of zombies
+                return True
+            time.sleep(0.05)
+        return False
+
+    def _stop_group(proc: subprocess.Popen[bytes]) -> None:
+        """Stop the smoke's process group, which outlives the smoke's own exit."""
         try:
             os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(timeout=STOP_TIMEOUT_S / 3)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            return
+            # An orphan nobody reaps still answers for the group, so after SIGKILL only the smoke is waited on.
+            if not _group_gone(proc, STOP_TIMEOUT_S / 3):
+                os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            proc.wait(timeout=STOP_TIMEOUT_S)
+        except subprocess.TimeoutExpired as exc:
+            raise NotConfirmed(f"the smoke (pid {proc.pid}) did not stop within {STOP_TIMEOUT_S}s") from exc
+
+    def _hold_tree(proc: subprocess.Popen[bytes]) -> Callable[[], None]:
+        """The call that stops everything the smoke started (its own session's process group)."""
+        return functools.partial(_stop_group, proc)
+
+
+def _start_smoke(
+    argv: list[str], root: Path, env: dict[str, str], log: IO[bytes]
+) -> tuple[subprocess.Popen[bytes], Callable[[], None]]:
+    """Start the smoke; also return the call that stops everything it started and waits for the exit."""
+    held = _CREATE_SUSPENDED if sys.platform == "win32" else 0
     try:
-        proc.wait(timeout=STOP_TIMEOUT_S)
-    except subprocess.TimeoutExpired as exc:
-        raise NotConfirmed(f"the smoke (pid {proc.pid}) did not stop within {STOP_TIMEOUT_S}s") from exc
+        proc = subprocess.Popen(  # noqa: S603 -- the argv the repo itself declares
+            argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+            creationflags=_NO_WINDOW | held, start_new_session=sys.platform != "win32",
+        )
+    except OSError as exc:
+        raise NotConfirmed(f"the smoke could not start: {exc}") from exc
+    return proc, _hold_tree(proc)
 
 
 def _tail(log_path: Path) -> str:
@@ -381,26 +488,21 @@ def run_smoke(root: Path, cfg: Config) -> str:
     Raises `NotConfirmed` when it does not start, is not ready, dies or exits non-zero:
     a smoke that never ran cannot show that the tree stays clean.
     """
-    with tempfile.TemporaryDirectory(prefix="clean-tree-smoke-") as scratch:
-        data_dir = Path(scratch) / "data"
-        # runtime-write-exempt: inside the run's own TemporaryDirectory, removed on exit
+    scratch = Path(tempfile.mkdtemp(prefix="clean-tree-smoke-"))
+    try:
+        data_dir = scratch / "data"
+        # runtime-write-exempt: inside the run's own temporary folder, removed on exit
         data_dir.mkdir()
-        log_path = Path(scratch) / "smoke.log"
+        log_path = scratch / "smoke.log"
         port = free_port()
         argv = expand(cfg.smoke, port, str(data_dir))
         env = dict(os.environ, PYTHONUNBUFFERED="1")
         if cfg.data_dir_env:
             env[cfg.data_dir_env] = str(data_dir)
         started = time.monotonic()
-        # runtime-write-exempt: inside the run's own TemporaryDirectory, removed on exit
+        # runtime-write-exempt: inside the run's own temporary folder, removed on exit
         with log_path.open("wb") as log:
-            try:
-                proc = subprocess.Popen(  # noqa: S603 -- the argv the repo itself declares
-                    argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                    creationflags=_NO_WINDOW, start_new_session=sys.platform != "win32",
-                )
-            except OSError as exc:
-                raise NotConfirmed(f"the smoke could not start: {exc}") from exc
+            proc, stop = _start_smoke(argv, root, env, log)
             try:
                 if cfg.ready_path is not None:
                     url = f"http://127.0.0.1:{port}{cfg.ready_path}"
@@ -419,11 +521,21 @@ def run_smoke(root: Path, cfg: Config) -> str:
                     time.sleep(cfg.settle_s)
                     summary = f"ran to completion in {time.monotonic() - started:.1f}s"
             except NotConfirmed as exc:
-                _stop_tree(proc)
+                stop()
                 log.flush()
                 raise NotConfirmed(f"{exc}; last smoke output:\n{_tail(log_path)}") from exc
-            _stop_tree(proc)
+            stop()
         return summary
+    finally:
+        _remove_scratch(scratch)
+
+
+def _remove_scratch(scratch: Path) -> None:
+    """Remove the run's scratch folder; one that cannot go is named, and never changes the verdict."""
+    try:
+        shutil.rmtree(scratch)
+    except OSError as exc:
+        print(f"clean tree ratchet: WARN: could not remove the scratch folder {scratch}: {exc}")
 
 
 # ---------------------------------------------------------------- baseline
