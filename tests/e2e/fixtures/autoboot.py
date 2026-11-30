@@ -270,7 +270,7 @@ def boot_webapp(iso: Isolation, servers: Servers, sh_port: int) -> str:
 
     def _spawn_webapp(port: int) -> subprocess.Popen:
         wa_cmd = [
-            sys.executable, "-m", "app.webapp.serve",
+            sys.executable, "-m", "tests.e2e._disposable_serve",
             "--host", "127.0.0.1", "--port", str(port),
             "--log-level", "warning",
             "--loop", LOOP_FACTORY,

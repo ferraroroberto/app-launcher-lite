@@ -112,15 +112,31 @@ function Phase($message) {
     Log-Progress "==> phase: $message"
 }
 
+# restore-shots:begin
+# The e2e phase rewrites tests/e2e/shots/ and only the shot stage, the last one,
+# puts them back. While this holds the epoch second that phase started, a red
+# stage restores them on its way out, so a failed run leaves the tree as it was.
+$script:unrestoredShotsSince = $null
+
+function Restore-RecapturedShots {
+    if ($null -eq $script:unrestoredShotsSince) { return }
+    $since = $script:unrestoredShotsSince.ToString([Globalization.CultureInfo]::InvariantCulture)
+    $script:unrestoredShotsSince = $null
+    Phase "restoring the shots this red run recaptured (its verdict below does not change this one)..."
+    & $python scripts/shot_baseline.py --check-tree --since $since | Out-Host
+}
+
 function Fail($message) {
     Write-Host ""
     Write-Host "[X] $message" -ForegroundColor Red
     Write-Host ("Failed after {0:n1}s." -f $sw.Elapsed.TotalSeconds) -ForegroundColor Red
     Log-Progress ("FAILED: {0} (after {1:n1}s)" -f $message, $sw.Elapsed.TotalSeconds)
+    Restore-RecapturedShots
     Remove-Item Env:\LAUNCHER_VERIFY_PROGRESS_LOG -ErrorAction SilentlyContinue
     Write-GateResult "FAIL"
     exit 1
 }
+# restore-shots:end
 
 # Every ratchet stage reads the whole tree, so none is path-routed. Exit 3 means
 # the count could not be established, which is its own failure and never a pass;
@@ -354,6 +370,7 @@ try {
             $e2eArgs = $e2eBase + @($workerPlan.Args) + $browserArgs
             # Taken before the run: a shot written after it was recaptured by it.
             $shotSince = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0
+            $script:unrestoredShotsSince = $shotSince
             $projLabel = if ($e2eBrowsers) { $e2eBrowsers } else { "Chromium + WebKit/iPhone" }
             $workerLabel = if ($workerPlan.Workers -gt 1) { "$($workerPlan.Workers) workers" } else { "serial" }
             Phase "pytest e2e ($e2eTargetLabel, $projLabel, $workerLabel, auto-booted)..."
@@ -442,6 +459,8 @@ try {
                     & $python scripts/shot_baseline.py --baseline
                 }
                 $shotExit = $LASTEXITCODE
+                # 0 and 1 mean the comparison ran, which restores what it compared.
+                if ($shotExit -eq 0 -or $shotExit -eq 1) { $script:unrestoredShotsSince = $null }
             }
             finally {
                 Remove-Item Env:\LAUNCHER_E2E_AUTOBOOT -ErrorAction SilentlyContinue

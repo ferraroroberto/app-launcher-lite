@@ -107,6 +107,7 @@ A ScriptBlock gate has no script path of its own, so the shared box load lock is
 
 - A tray on `:8465` may be running or not. Autoboot picks a free port for its own webapp and always spawns its own disposable session-host on another free port, never the live `:8466`, whose sessions are real Copilot PTYs. The tray is left untouched.
 - It serves HTTPS with `webapp/certificates/` when a cert pair exists, plain HTTP otherwise. Subprocess output goes to `webapp/e2e-autoboot-*.log`.
+- It runs the real launcher through `tests/e2e/_disposable_serve.py`, which keeps idle connections open far longer than hypercorn's 5 s default. The suite's clients pool connections, and a request sent as the server closes one is lost (`RemoteDisconnected`, `socket hang up`).
 - It reads and writes its own temp config (`LAUNCHER_WEBAPP_CONFIG`), built from a per-run disposable `auth_token` and pinned paths, so no test can mutate `config/webapp_config.json` and no live credential reaches a test run.
 - It scans only the launch-target checkout for projects, so the Coding list is deterministic.
 - Its audit trail (`webapp/sessions`) and upload directory are redirected so a throwaway session never lands in the real ones.
@@ -133,6 +134,8 @@ git diff --stat -- tests/e2e/shots
 ```
 
 then stage the changed PNGs. A drift that is not deliberate means something on screen is unpinned: fix the capture, never widen the bands. Exit 3 is NOT CONFIRMED and fails.
+
+A gate that fails after the browser phase started, but before this stage, restores the shots that run recaptured, so a red run leaves `tests/e2e/shots/` as it found it.
 
 ### Gate runtime and workers
 

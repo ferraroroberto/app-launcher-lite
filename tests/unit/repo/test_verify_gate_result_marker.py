@@ -26,6 +26,8 @@ import sys
 
 import pytest
 
+from src.git_utils import git_env
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent.parent
 GATE_PS1 = REPO_ROOT / "scripts" / "verify-before-ship.ps1"
 POWERSHELL = (pathlib.Path(os.environ.get("SystemRoot", r"C:\Windows"))
@@ -104,6 +106,45 @@ def test_terminating_error_reports_itself_on_stdout_instead_of_vanishing(
     # ...and it must say what went wrong on stdout, not only on stderr.
     assert any("aborted on an unhandled error" in line for line in lines), lines
     assert any("already exists" in line for line in lines), lines
+
+
+@windows_only
+def test_a_red_stage_restores_the_recaptured_shots(tmp_path: pathlib.Path) -> None:
+    """The gate's real ``Fail`` in a throwaway repo, after a capture rewrote a
+    committed shot: the shot is put back and the verdict stays the last line."""
+    shots = tmp_path / "tests" / "e2e" / "shots"
+    shots.mkdir(parents=True)
+    (shots / "a.png").write_bytes(b"committed")
+    (tmp_path / "scripts").mkdir()
+    shutil.copy2(REPO_ROOT / "scripts" / "shot_baseline.py", tmp_path / "scripts")
+    (tmp_path / ".fleet.toml").write_text("[shot_baseline]\nenabled = true\n", encoding="utf-8")
+    for args in (["init", "-q"], ["add", "."]):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, env=git_env(),
+                       creationflags=_NO_WINDOW, timeout=60)
+    text = _gate_text()
+    handlers = text[text.index("# restore-shots:begin"):text.index("# restore-shots:end")]
+    script = tmp_path / "red.ps1"
+    script.write_text(
+        f"$python = '{sys.executable}'\n"
+        "$sw = [System.Diagnostics.Stopwatch]::StartNew()\n"
+        "function Phase($m) { Write-Host $m }\n"
+        "function Log-Progress($m) { }\n"
+        'function Write-GateResult($v) { Write-Host "GATE-RESULT: $v" }\n'
+        f"{handlers}\n"
+        "$script:unrestoredShotsSince = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0 - 5\n"
+        "Set-Content -Path tests/e2e/shots/a.png -Value 'recaptured'\n"
+        "Fail 'Playwright e2e suite failed.'\n",
+        encoding="utf-8",
+    )
+    run = subprocess.run(
+        [str(POWERSHELL), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+        cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, timeout=120,
+    )
+
+    assert run.returncode == 1, f"stdout={run.stdout!r} stderr={run.stderr!r}"
+    assert (shots / "a.png").read_bytes() == b"committed", run.stdout
+    assert _stdout_lines(run)[-1] == "GATE-RESULT: FAIL"
 
 
 def _gate_text() -> str:
