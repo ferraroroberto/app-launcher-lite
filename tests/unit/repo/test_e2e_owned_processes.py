@@ -9,6 +9,7 @@ stand-in worker process and kill that worker hard, the way a timeout does.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -105,13 +106,70 @@ def test_sweep_kills_recorded_processes_only(tmp_path: Path, monkeypatch: pytest
         # A recycled pid: same number, different creation time, never ours.
         with ledger.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps({"pid": unrecorded.pid, "create_time": 1.0}) + "\n")
-        reaped, survivors = sweep_ledger(ledger)
-        assert survivors == []
+        reaped, survivors, unreadable = sweep_ledger(ledger)
+        assert survivors == [] and unreadable == []
         assert len(reaped) >= 2  # the launcher and its interpreter
         assert recorded.wait(timeout=5) is not None
         assert unrecorded.poll() is None
     finally:
         _kill_quietly([recorded.pid, unrecorded.pid])
+
+
+# One of several workers recording at once through the real record_owned. The
+# fake family makes each writer's append a different length, as the gate's are,
+# and uses pids that cannot exist.
+_RECORDER = (
+    "import os, sys, time, types\n"
+    "from tests.e2e import _owned_processes as owned\n"
+    "size = int(sys.argv[2])\n"
+    "class Fake:\n"
+    "    pid = 999999000 + size\n"
+    "    def create_time(self): return 1.0 + size / 7\n"
+    "    def children(self, recursive=False): return [Fake()] * size\n"
+    "owned.psutil.Process = lambda pid: Fake()\n"
+    "print('ready', flush=True)\n"
+    "while not os.path.exists(sys.argv[1]): time.sleep(0.001)\n"
+    "for _ in range(200): owned.record_owned(types.SimpleNamespace(pid=0))\n"
+)
+
+
+def test_concurrent_records_leave_every_line_whole(tmp_path: Path) -> None:
+    ledger, go = tmp_path / "pids.jsonl", tmp_path / "go"
+    env = {**os.environ, "LAUNCHER_E2E_PID_LEDGER": str(ledger)}
+    writers = [
+        subprocess.Popen(
+            [sys.executable, "-c", _RECORDER, str(go), str(size)], cwd=str(REPO_ROOT),
+            env=env, stdout=subprocess.PIPE, text=True, creationflags=_FLAGS,
+        )
+        for size in range(6)
+    ]
+    try:
+        for writer in writers:
+            writer.stdout.readline()
+        go.touch()
+        assert [writer.wait(timeout=60) for writer in writers] == [0] * 6
+    finally:
+        _kill_quietly([writer.pid for writer in writers])
+    lines = ledger.read_text(encoding="utf-8").splitlines()
+    pids = [json.loads(line)["pid"] for line in lines]
+    # Writer n records itself and n children, 200 times; none lost or torn.
+    assert len(pids) == 200 * sum(range(1, 7))
+
+
+def test_sweep_with_a_torn_line_stops_the_rest_and_is_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    ledger = tmp_path / "pids.jsonl"
+    ledger.write_text("3}\n", encoding="utf-8")  # the tail of an overwritten entry
+    monkeypatch.setenv("LAUNCHER_E2E_PID_LEDGER", str(ledger))
+    recorded = _sleeper()
+    try:
+        record_owned(recorded)
+        assert main([str(ledger)]) == 3
+        assert capsys.readouterr().out.startswith("ORPHANS=unknown")
+        assert recorded.wait(timeout=5) is not None
+    finally:
+        _kill_quietly([recorded.pid])
 
 
 def test_sweep_without_a_ledger_is_unknown(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:

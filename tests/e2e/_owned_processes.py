@@ -33,6 +33,8 @@ from typing import Any, List, Optional, Sequence, Tuple
 
 import psutil
 
+from src._json_io import file_lock
+
 logger = logging.getLogger(__name__)
 
 LEDGER_ENV = "LAUNCHER_E2E_PID_LEDGER"
@@ -167,8 +169,11 @@ def record_owned(proc: subprocess.Popen) -> None:
     except psutil.Error as exc:
         logger.warning("⚠️ autoboot: could not record pid %d in %s: %s", proc.pid, ledger, exc)
         return
-    with open(ledger, "a", encoding="utf-8") as handle:
-        handle.write("".join(line + "\n" for line in lines))
+    # Windows appends as seek-to-end then write, so xdist workers recording at
+    # once overwrite each other's lines unless they take turns.
+    with file_lock(Path(f"{ledger}.lock"), label="e2e pid ledger"):
+        with open(ledger, "a", encoding="utf-8") as handle:
+            handle.write("".join(line + "\n" for line in lines))
 
 
 def _still_ours(pid: int, create_time: float) -> Optional[psutil.Process]:
@@ -179,18 +184,26 @@ def _still_ours(pid: int, create_time: float) -> Optional[psutil.Process]:
         return None
 
 
-def sweep_ledger(ledger: Path) -> Tuple[List[str], List[str]]:
-    """Kill every recorded process still alive; return (reaped, survivors).
+def sweep_ledger(ledger: Path) -> Tuple[List[str], List[str], List[str]]:
+    """Kill every recorded process still alive; return (reaped, survivors, unreadable).
 
-    Each entry is described as ``pid <n> <name>``. Raises ``ValueError`` on a
-    ledger line that does not parse, since that one could hide a live pid.
+    Processes are described as ``pid <n> <name>``. ``unreadable`` names each
+    ledger line that does not parse: it could hide a live pid, so the caller
+    must not read the sweep as clean, but the other lines are still acted on.
     """
     targets: List[psutil.Process] = []
-    for raw in ledger.read_text(encoding="utf-8").splitlines():
+    unreadable: List[str] = []
+    lines = ledger.read_text(encoding="utf-8", errors="replace").splitlines()
+    for number, raw in enumerate(lines, start=1):
         if not raw.strip():
             continue
-        entry = json.loads(raw)
-        proc = _still_ours(int(entry["pid"]), float(entry["create_time"]))
+        try:
+            entry = json.loads(raw)
+            pid, create_time = int(entry["pid"]), float(entry["create_time"])
+        except (ValueError, KeyError, TypeError) as exc:
+            unreadable.append(f"line {number}: {type(exc).__name__}: {exc}")
+            continue
+        proc = _still_ours(pid, create_time)
         if proc is not None and proc.pid not in {t.pid for t in targets}:
             targets.append(proc)
     described = [_describe(p) for p in targets]
@@ -201,7 +214,7 @@ def sweep_ledger(ledger: Path) -> Tuple[List[str], List[str]]:
             pass
     _, alive = psutil.wait_procs(targets, timeout=_KILL_WAIT_S)
     survivors = [_describe(p) for p in alive]
-    return [d for d in described if d not in survivors], survivors
+    return [d for d in described if d not in survivors], survivors, unreadable
 
 
 def _describe(proc: psutil.Process) -> str:
@@ -224,15 +237,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"ORPHANS=unknown no ledger at {ledger}")
         return 3
     try:
-        reaped, survivors = sweep_ledger(ledger)
-    except (OSError, ValueError, KeyError) as exc:
+        reaped, survivors, unreadable = sweep_ledger(ledger)
+    except OSError as exc:
         print(f"ORPHANS=unknown unreadable ledger {ledger}: {exc}")
         return 3
     if survivors:
         print(f"ORPHANS=stuck {len(survivors)} recorded process(es) survived the kill: "
               + ", ".join(survivors))
         return 1
-    print(f"ORPHANS=reaped:{len(reaped)}" + "".join(f"\n  {r}" for r in reaped))
+    stopped = "".join(f"\n  {r}" for r in reaped)
+    if unreadable:
+        print(f"ORPHANS=unknown unreadable ledger {ledger}: {'; '.join(unreadable)} "
+              f"(reaped:{len(reaped)} from the other lines)" + stopped)
+        return 3
+    print(f"ORPHANS=reaped:{len(reaped)}" + stopped)
     return 0
 
 
