@@ -15,7 +15,8 @@
  * building blocks every part shares), transcript-steps.js (step lines, the
  * items under them, an opened step's card), transcript-media.js (image
  * thumbnails and sent-file cards, and the media cache) and
- * transcript-chips.js (file chips in a reply).
+ * transcript-chips.js (file chips in a reply). The question card is
+ * transcript-decisions.js's.
  */
 
 import { state } from '../state.js';
@@ -24,6 +25,7 @@ import { renderMarkdown } from '../markdown.js';
 import { terminalJsonApi } from '../webauthn.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { brandIcon } from '../dom-utils.js';
+import { isQuestion, renderQuestion } from './transcript-decisions.js';
 import { TRANSCRIPT_AGENTS } from '../session-modes.js';
 import { chevron, firstLine, fmtTime, linkify } from './transcript-text.js';
 import { isSentFile, renderSentFiles, thumbs } from './transcript-media.js';
@@ -131,7 +133,7 @@ async function copyTurn(entries, kind, sid) {
 //
 // A turn reads as one piece: the user's prompt is a right-aligned bubble, and
 // everything the agent does until the next prompt (each reply fragment, the
-// step lines between them) sits in ONE block under
+// step lines between them, a question card) sits in ONE block under
 // one header: the agent's mark and name, the time, copy for the whole turn,
 // and collapse — never one card per text fragment, each with its own
 // "Agent · time" and copy. The prompt is plain text
@@ -428,7 +430,7 @@ function renderAgentTurn(first, agent, edited, sid) {
 
 // The header, recomputed from the parts the turn now holds — after every
 // merge, a pending tail coming and going, or an older page joining it.
-// A turn with no reply is "silent": with the steps
+// A turn with no reply and no question card is "silent": with the steps
 // hidden it would be a header over nothing, so it hides with them. Its step
 // lines are recomputed here too, since a run's duration ends at whatever
 // part follows it. `live` is the step in progress, if any.
@@ -447,12 +449,12 @@ export function syncTurnHead(li, live) {
   markSilent(li);
 }
 
-// With the steps hidden, a turn with no reply and no Edited
+// With the steps hidden, a turn with no reply, no question card and no Edited
 // card would be a header over nothing, so it hides with them. The Edited card
 // keeps it: the work still has a trace.
 export function markSilent(li) {
   const quiet = !turnReplies(li).length && !li._trEdited &&
-    !li._trParts.querySelector(':scope > .tr-file-item');
+    !li._trParts.querySelector(':scope > .tr-ask-item, :scope > .tr-file-item');
   li.classList.toggle('tr-turn-silent', quiet);
 }
 // The one place entries become list nodes: appends `entries` to
@@ -499,6 +501,8 @@ export function appendEntries(container, entries, opts) {
       addPart(turn, renderReply(e, opts.session));
     } else if (isSentFile(e)) {
       addPart(turn, renderSentFiles(e, opts.session));
+    } else if (isQuestion(e)) {
+      addPart(turn, renderQuestion(e));
     } else {
       const last = turn._trParts.lastElementChild;
       if (last && last.classList.contains('tr-run') && (!opts.pending || ownRuns.has(last))) {

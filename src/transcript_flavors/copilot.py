@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from src.transcript_flavors import _shared
+from src.transcript_flavors import _shared, ask_user_question
 from src.transcript_flavors._shared import (
     NO_CAP,
     SYSTEM_TEXT_CAP,
@@ -133,6 +133,11 @@ def copilot_entries(lines: List[Line], *, uncapped: bool = False) -> List[Entry]
     * ``apply_patch`` (the edit tool GPT-family models get) takes the patch
       text itself as ``arguments``; each file section becomes its own step
       after the call, sharing the call's result.
+    * An ``ask_user`` call carries its form as ``ask`` and its id as
+      ``call_id``, so Chat draws a question card. How it ended rides on the
+      result as ``ask_outcome``, and the picks as ``ask_answers``, read from
+      the ``human_response.recorded`` line Copilot writes just before it
+      (:mod:`src.transcript_flavors.ask_user_question`). A sub-agent's own call stays a tool row.
     * ``data.reasoningText`` is readable thinking and folds as ``thinking``
       (14 of 68 assistant messages here). Its neighbours
       ``reasoningOpaque``, ``encryptedContent`` and ``reasoningBlocks``
@@ -173,12 +178,13 @@ def copilot_entries(lines: List[Line], *, uncapped: bool = False) -> List[Entry]
     entries: List[Entry] = []
     open_calls: Dict[str, Entry] = {}
     patch_steps: Dict[str, List[Entry]] = {}    # call id → the per-file steps of its patch
+    ask_answers: Dict[str, Any] = {}            # call id → what the user answered its question
     for offset, raw in lines:
         obj = _loads(raw)
         if obj is None:
             continue
         data = obj.get("data") if isinstance(obj.get("data"), dict) else {}
-        _copilot_event(entries, open_calls, patch_steps, obj.get("type"), data, offset,
+        _copilot_event(entries, open_calls, patch_steps, ask_answers, obj.get("type"), data, offset,
                        obj.get("timestamp"), assistant_cap, user_cap)
     return entries
 
@@ -199,7 +205,7 @@ def _turn_last_assistant_text(entries: List[Entry]) -> Optional[str]:
 
 def _copilot_event(
     entries: List[Entry], open_calls: Dict[str, Entry], patch_steps: Dict[str, List[Entry]],
-    kind: Any, data: Dict[str, Any],
+    ask_answers: Dict[str, Any], kind: Any, data: Dict[str, Any],
     offset: int, ts: Any, assistant_cap: int, user_cap: int,
 ) -> None:
     """Append what one event contributes; plumbing events add nothing."""
@@ -246,6 +252,7 @@ def _copilot_event(
             summary=_tool_summary(data.get("arguments")),
             result=None, result_truncated=False, sidechain=False,
         ), _tool_action(str(data.get("toolName") or ""), data.get("arguments")), _tool_description(data.get("arguments")))
+        _mark_question(entry, data, call_id)
         entries.append(entry)
         if call_id:
             open_calls[call_id] = entry
@@ -255,12 +262,18 @@ def _copilot_event(
             patch_steps[call_id] = siblings
         return
 
+    if kind == "human_response.recorded":
+        _record_answers(ask_answers, data)
+        return
+
     if kind == "tool.execution_complete":
         text, failed = _copilot_outcome(data)
+        question = open_calls.get(str(data.get("toolCallId") or ""))
         _attach_result(
             entries, open_calls, data.get("toolCallId"),
             text, offset, ts, False, error=failed,
         )
+        _finish_question(question or entries[-1], data, ask_answers)
         _finish_patch_steps(patch_steps.pop(str(data.get("toolCallId") or ""), []), text, failed)
         return
 
@@ -270,6 +283,42 @@ def _copilot_event(
             entries.append(_text_entry(
                 "system", offset, ts, text, SYSTEM_TEXT_CAP,
                 label=str(data.get("errorType") or "error"), sidechain=False))
+
+
+def _mark_question(entry: Entry, data: Dict[str, Any], call_id: str) -> None:
+    """Give an ``ask_user`` call's entry the form its question card draws."""
+    if data.get("toolName") != ask_user_question.TOOL_NAME or data.get("parentToolCallId"):
+        return
+    form = ask_user_question.form_from_arguments(data.get("arguments"))
+    if form is not None and call_id:
+        entry["ask"] = ask_user_question.form_for_card(form)
+        entry["call_id"] = call_id
+
+
+def _record_answers(ask_answers: Dict[str, Any], data: Dict[str, Any]) -> None:
+    """Keep what the user answered: the line repeats the form, so it reads the
+    same when the call itself is on an earlier page."""
+    response = data.get("response")
+    if not isinstance(response, dict) or response.get("responseKind") != ask_user_question.TOOL_NAME:
+        return
+    form = ask_user_question.form_from_arguments(response)
+    if form is not None:
+        ask_answers[str(data.get("toolCallId") or "")] = ask_user_question.answers_from_content(
+            form, response.get("content"))
+
+
+def _finish_question(entry: Entry, data: Dict[str, Any], ask_answers: Dict[str, Any]) -> None:
+    """Put how a question ended on the entry that carries its result: the
+    call, or the standalone result when the call is on an earlier page."""
+    outcome = ask_user_question.outcome_from_result(data)
+    if outcome is None:
+        return
+    if entry.get("kind") == "tool_call" and "ask" not in entry:
+        return
+    entry["ask_outcome"] = outcome
+    answers = ask_answers.get(str(data.get("toolCallId") or ""))
+    if outcome == "answered" and answers is not None:
+        entry["ask_answers"] = answers
 
 
 def _patch_siblings(data: Dict[str, Any], offset: int, ts: Any) -> List[Entry]:

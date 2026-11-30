@@ -22,7 +22,10 @@
  * render disabled. A detached session whose agent was never probed for
  * console input keeps the composer but not ➤ Send.
  *
- * Entries become list nodes in transcript-render.js, which is handed the
+ * Copilot's ask_user question renders as a card that answers through its own
+  * route (/answer), not /input, which frames text as a paste; that card lives
+  * in transcript-decisions.js, which reads and mutates this module's `view`.
+  * Entries become list nodes in transcript-render.js, which is handed the
  * open session rather than reading `view`; this module owns paging, live
  * refresh, the outbox cursor, the Edited N files card and the composer.
  *
@@ -83,6 +86,7 @@ import { detachedSendRefused } from '../sessions.js';
 import { mountComposer } from '../composer.js';
 import { voiceDictationAvailable } from '../voice.js';
 import { mountScrollerPill, scrollerIsAway } from '../latest-pill.js';
+import { syncDecisionCards } from './transcript-decisions.js';
 import {
   appendEntries, isAgentTurn, isTurn, openLinksOnThePc, syncTurnHead,
 } from './transcript-render.js';
@@ -396,6 +400,7 @@ function applyLive(settled, pending, toolErrors, files) {
   // The first read of a session nobody has prompted yet says "Nothing in the
   // transcript yet"; that line has to go once a turn lands on a live tick.
   if (view.entries.length) hideState();
+  syncDecisionCards();
   syncAuto();
   syncLiveStep();
   if (stick) els.transcriptBody.scrollTop = els.transcriptBody.scrollHeight;
@@ -677,6 +682,7 @@ async function loadNewest() {
   view.pendingNodes = pending.length
     ? renderPending(pending, view.toolErrors, null)
     : [];
+  syncDecisionCards();
   syncAuto();
   syncLiveStep();
   view.cursor = body.next_cursor;
@@ -754,9 +760,11 @@ export async function loadOlder() {
     appendEntries(frag, mergeFiles(older, files), chatOpts(toolErrors || view.toolErrors || 'reported', false));
     joinOlderTurn(frag);
     els.transcriptList.insertBefore(frag, els.transcriptList.firstChild);
-    // Older entries join `view.entries` too.
+    // Older entries join `view.entries` too, so a question on an older page
+    // can find its result and never reads as the pending one.
     view.settled = older.concat(view.settled || []);
     view.entries = view.settled.concat(view.pending || []);
+    syncDecisionCards();
     syncAuto();
   }
   const foundTurn = older.some(isTurn);

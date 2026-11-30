@@ -1,0 +1,225 @@
+"""Coding tab: answer a live session's pending ``ask_user`` question from the
+Chat pane's card.
+
+``POST /api/claude-code/sessions/{sid}/answer`` re-checks at send time that the
+call is still the one waiting, then works through Copilot's form on the
+terminal one field at a time: read the screen, write what brings it to the
+answer, read it again, and press Enter only once it shows exactly that
+(:mod:`src.session_view.ask_form`). Raw keys, never ``/input``: the form takes
+keystrokes, and ``/input`` frames text as a paste.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set
+
+from fastapi import APIRouter, HTTPException, Request
+
+from app.webapp.route_pools import SESSION_FILES, run_on
+from app.webapp.routers._helpers import audit_off_loop, maybe_json
+from app.webapp.routers.session_screen import (
+    _copilot_screen,
+    _PartialAnswer,
+    _refuse_if_host_unreachable,
+    _type_into_pty,
+)
+from app.webapp.routers.session_transcript import resolve_source
+from src import audit
+from src.session_view import ask_form
+from src.transcript_flavors.ask_user_question import (
+    AnswerError,
+    AskForm,
+    Target,
+    form_from_arguments,
+    pending_ask,
+    targets,
+)
+from src.transcript_flavors.copilot_turn import TAIL_BYTES
+from src.webapp_config import WebappConfig
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+# The card shows a refusal as-is, so each is worded for the reader.
+_NOT_WAITING = "This question is no longer waiting for an answer"
+_NOT_SHOWN = ("The terminal doesn't show this question where it can be answered, so nothing "
+              "was sent: answer it in the terminal")
+_BUSY = "This question is already being answered"
+
+# How long the terminal gets to show a write's effect, and how often it is
+# looked at: a repaint caught half-way must not be taken for the result.
+_SETTLE_S = 2.5
+_POLL_S = 0.25
+# Writes one field may take: a row per option to toggle, plus a few for the
+# text box. Past this the form is not behaving as read.
+_MAX_WRITES = 30
+
+# Sessions with an answer being typed: two cards typing into one form at once
+# would answer it with a mix of both.
+_answering: Set[str] = set()
+
+
+class _Stopped(Exception):
+    """The terminal stopped showing what the answer needs."""
+
+
+def _tail(path: Path) -> str:
+    with open(path, "rb") as handle:
+        handle.seek(0, 2)
+        handle.seek(max(0, handle.tell() - TAIL_BYTES))
+        return handle.read().decode("utf-8", errors="replace")
+
+
+class _Typist:
+    """Types one answer into one session's form; ``sent`` counts the writes."""
+
+    def __init__(self, cfg: WebappConfig, session: Dict[str, Any], form: AskForm) -> None:
+        self.cfg, self.session, self.form = cfg, session, form
+        self.sid = str(session.get("session_id"))
+        self.sent = 0
+
+    async def _write(self, data: str) -> None:
+        await _type_into_pty(self.cfg.session_host_port, self.sid, [(data, False)])
+        self.sent += 1
+
+    async def _lines(self) -> List[str]:
+        return await _copilot_screen(self.cfg, self.session) or []
+
+    async def _field(self, index: int) -> ask_form.Screen:
+        """Field ``index`` once the terminal shows it."""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + _SETTLE_S
+        while True:
+            screen = ask_form.read_form(await self._lines(), self.form, index)
+            if screen is not None:
+                return screen
+            if loop.time() >= end:
+                raise _Stopped()
+            await asyncio.sleep(_POLL_S)
+
+    async def _changed(self, index: int, before: ask_form.Screen) -> ask_form.Screen:
+        """Field ``index`` once it differs from ``before`` and two reads agree."""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + _SETTLE_S
+        last: Optional[ask_form.Screen] = None
+        while True:
+            screen = await self._field(index)
+            if screen != before and screen == last:
+                return screen
+            if loop.time() >= end:
+                raise _Stopped()
+            last = screen
+            await asyncio.sleep(_POLL_S)
+
+    async def _set_field(self, index: int, target: Target) -> None:
+        field = self.form.fields[index]
+        screen = await self._field(index)
+        settled = False
+        for _ in range(_MAX_WRITES):
+            settled = settled or ask_form.box_settled(field, target, screen)
+            data = ask_form.next_write(field, target, screen, settled)
+            if data is None:
+                return
+            await self._write(data)
+            screen = await self._changed(index, screen)
+        raise _Stopped()
+
+    async def answer(self, wanted: List[Target]) -> None:
+        for index, target in enumerate(wanted):
+            await self._set_field(index, target)
+            await self._write(ask_form.ENTER)
+
+
+@router.post("/api/claude-code/sessions/{sid}/answer")
+async def session_answer(sid: str, request: Request) -> Dict[str, Any]:
+    """Answer the session's pending ``ask_user`` (Tailscale + passkey).
+
+    Body: ``{"tool_use_id": str, "answers": [...]}``, one answer per field in
+    the shape :func:`src.transcript_flavors.ask_user_question.targets` takes.
+
+    Checked **at send time**, not trusted from the card: the call named must be
+    the one call the event log leaves waiting, or it is a 409 and nothing is
+    typed. The form is the log's own copy, never the client's.
+
+    ``delivered`` is ``"unconfirmed"`` on success: Enter went in on a screen
+    that showed the answer, and the agent's result landing in the transcript is
+    the confirmation. A 409 means nothing was typed; a failure part-way is a
+    502, since the half-filled form has to be looked at.
+    """
+    cfg: WebappConfig = request.app.state.webapp_config
+    body = await maybe_json(request)
+    call_id = body.get("tool_use_id")
+    if not isinstance(call_id, str) or not call_id:
+        raise HTTPException(status_code=400, detail="tool_use_id must be a string")
+    reason, _flavor, path, _agent, _why, session = await resolve_source(sid, cfg)
+    _refuse_if_host_unreachable(reason)
+    if reason == "session_not_found":
+        raise HTTPException(status_code=409, detail="This session is no longer running")
+    if path is None or session is None:
+        raise HTTPException(status_code=409, detail=_NOT_WAITING)
+    form = await _pending_form(sid, path, call_id)
+    try:
+        wanted = targets(form, body.get("answers"))
+    except AnswerError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if str(session.get("kind") or "pty") == "remote":
+        raise HTTPException(
+            status_code=409,
+            detail="Chat can't see a detached session's screen, so nothing was sent: "
+                   "answer it in the PC console",
+        )
+    if sid in _answering:
+        raise HTTPException(status_code=409, detail=_BUSY)
+    _answering.add(sid)
+    try:
+        typed = await _type_answer(_Typist(cfg, session, form), wanted)
+    finally:
+        _answering.discard(sid)
+    return {"ok": True, "delivered": "unconfirmed", "steps": typed}
+
+
+async def _pending_form(sid: str, path: Path, call_id: str) -> AskForm:
+    """The waiting call's form; 409 when ``call_id`` is not the one waiting."""
+    try:
+        pending = pending_ask(await run_on(SESSION_FILES, _tail, path))
+    except OSError as exc:
+        logger.info("ℹ️ answer %s: event log unreadable: %s", sid[:8], exc)
+        raise HTTPException(
+            status_code=409, detail="The session's event log can't be read, so nothing was sent"
+        ) from exc
+    if pending is None or pending["id"] != call_id:
+        logger.info("ℹ️ answer %s refused: question ...%s is not the pending one", sid[:8], call_id[-8:])
+        raise HTTPException(status_code=409, detail=_NOT_WAITING)
+    return form_from_arguments(pending["arguments"]) or AskForm("")
+
+
+async def _type_answer(typist: _Typist, wanted: List[Target]) -> int:
+    """Type the answer; the number of writes, or an :class:`HTTPException`
+    saying whether anything went in."""
+    sid, why, socket_failed = typist.sid, "", False
+    try:
+        await typist.answer(wanted)
+    except _Stopped:
+        why = "the terminal stopped showing the question"
+    except _PartialAnswer as exc:
+        typist.sent += exc.sent
+        why, socket_failed = exc.detail, True
+    # Counts only, never the answer, which may be private.
+    await audit_off_loop(
+        audit.session_log, sid, "answer", steps=typist.sent,
+        reason="error" if why else "unverified", detail=why[:200],
+    )
+    if not why:
+        logger.info("⌨️ answer %s typed (%d writes); the transcript confirms it", sid[:8], typist.sent)
+        return typist.sent
+    logger.info("⚠️ answer %s stopped after %d writes: %s", sid[:8], typist.sent, why[:200])
+    if typist.sent == 0:
+        raise HTTPException(
+            status_code=502 if socket_failed else 409,
+            detail="Answer not sent: nothing reached the question" if socket_failed else _NOT_SHOWN,
+        )
+    raise HTTPException(status_code=502, detail="Answer only partly sent: check the terminal")

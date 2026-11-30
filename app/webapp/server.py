@@ -53,6 +53,7 @@ from app.webapp.routers import (
     jobs,
     misc,
     progress,
+    session_answer,
     session_folder_trust,
     session_screen,
     session_transcript,
@@ -659,6 +660,7 @@ def create_app() -> FastAPI:
     app.include_router(claude_code.router)
     app.include_router(session_transcript.router)
     app.include_router(session_screen.router)
+    app.include_router(session_answer.router)
     app.include_router(session_folder_trust.router)
     app.include_router(desktop_screen.router)
     app.include_router(board.router)
