@@ -16,7 +16,7 @@ Runtimes live in `CLAUDE.md` and only there: they are a property of the machine 
 
 ## Playwright suite
 
-A `pytest-playwright` suite under `tests/e2e/` holds a boot smoke test and one focused regression test per behaviour worth pinning, in one folder per tab (`apps/`, `board/`, `chat/`, `coding/`, `jobs/`, `session/`, `settings/`, `terminal/`, ...). Every test runs on Chromium-desktop; tests whose outcome depends on the engine or the phone shape also run on WebKit projected onto an iPhone viewport (the `iphone` marker). Real Android Chrome is checked on a device, not here: see [android.md](android.md).
+A `pytest-playwright` suite under `tests/e2e/` holds a boot smoke test and one focused regression test per behaviour worth pinning, in one folder per tab (`apps/`, `board/`, `chat/`, `coding/`, `jobs/`, `session/`, `settings/`, `terminal/`, ...). Every test runs on Chromium-desktop; tests whose outcome depends on the engine or the phone shape also run on WebKit projected onto an iPhone viewport (the `iphone` marker). Real Android Chrome is checked on a device, not here: see [android.md](android.md). Playwright's WebKit build for Windows has no Web Audio, so there the Settings speech walk skips its two browser-conversion steps with a warning and runs the rest.
 
 One-time setup:
 
