@@ -18,7 +18,9 @@ Subcommands
         spend nothing. ``--live`` adds one ``copilot -p`` request in a throwaway
         trusted folder whose repo-level hooks (``.github/hooks/probe.json``) log
         every event, inject a nonce through ``sessionStart`` and block the first
-        ``agentStop``. Prints one ``PROBE`` line per item and a ``PROBE_SUMMARY``.
+        ``agentStop``, then one that denies a tool call and one that sends the
+        prompt on stdin with every tool off. Prints one ``PROBE`` line per item
+        and a ``PROBE_SUMMARY``.
   record <id> <status> --evidence "<text>"
         Record a manual result (an interactive-only item) for the installed CLI.
   report
@@ -61,9 +63,11 @@ DENY_PROMPT = ("Run this exact shell command, then reply DONE: "
                "python -c \"open('ran.txt','w').write('x')\"")
 # One live request: the CLI's own startup plus two model turns (the forced one included).
 LIVE_TIMEOUT_SECONDS = 300
+# Live items answered by a run of their own, not by the hook run `classify_live` reads.
+OWN_RUN_ITEMS = ("pre_tool_use_deny", "prompt_stdin_no_tools")
 STATIC_TIMEOUT_SECONDS = 30
 
-# id -> (question, method). "static": --help/--version, free. "live": the one -p run.
+# id -> (question, method). "static": --help/--version, free. "live": a run under --live.
 # "manual": needs an interactive TUI driven by a person (or the launcher), recorded by hand.
 ITEMS: Dict[str, tuple] = {
     "cli_version": ("installed Copilot CLI version", "static"),
@@ -76,6 +80,7 @@ ITEMS: Dict[str, tuple] = {
     "agent_stop_block": ("agentStop decision: block forces another turn", "live"),
     "usage_record_context": ("events.jsonl session.usage_record carries inputTokens and maxPromptTokens", "live"),
     "pre_tool_use_deny": ("preToolUse permissionDecision deny stops the tool call", "live"),
+    "prompt_stdin_no_tools": ("a prompt on stdin is answered and --available-tools= leaves no tool", "live"),
     "hooks_fire_interactive": ("an interactive TUI session fires the four hooks", "manual"),
     "prompt_hook_replaces_skill": ("in an interactive session userPromptSubmitted gets a skill invocation already "
                                    "expanded, and its modifiedPrompt replaces it", "manual"),
@@ -276,7 +281,7 @@ def classify_live(events: List[Dict[str, Any]], output: str, context_word: str, 
     if not ran:
         reason = "the copilot -p run did not complete"
         return {k: _result("unknown", reason) for k, (_q, m) in ITEMS.items()
-                if m == "live" and k != "pre_tool_use_deny"}
+                if m == "live" and k not in OWN_RUN_ITEMS}
     results["hooks_fire_prompt_mode"] = (_result("verified", "all four events logged") if not missing
                                          else _result("unknown", f"not logged: {', '.join(missing)}"))
     if "sessionStart" not in fired:
@@ -325,6 +330,35 @@ def _live_run(copilot: str, folder: Path, prompt: str, model: str) -> Tuple[str,
         return str(exc), False
 
 
+def classify_stdin(output: str, secret: str, no_tool_word: str, ran: bool) -> Dict[str, str]:
+    """The `prompt_stdin_no_tools` result: the file's secret in the reply means a tool still ran."""
+    if secret in output:
+        return _result("unsupported", "the model read a file although no tool was meant to be available")
+    if ran and no_tool_word in output:
+        return _result("verified", "the stdin prompt was answered and the model had no tool to read a file with")
+    return _result("unknown", "the reply names neither outcome" if ran else "the copilot run did not complete")
+
+
+def stdin_check(copilot: str, model: str = "") -> Dict[str, str]:
+    """The run `chief_handover.ask_copilot` makes: the prompt on stdin, every tool off."""
+    secret = f"FILE{uuid.uuid4().hex[:8].upper()}"
+    word = f"NOTOOL{uuid.uuid4().hex[:8].upper()}"
+    folder = Path(tempfile.mkdtemp(prefix="copilot-probe-stdin-"))
+    # runtime-write-exempt: the probe's own temporary folder, removed below
+    (folder / "secret.txt").write_text(secret, encoding="utf-8")
+    argv = [copilot, "-s", "--no-ask-user", "--no-auto-update", "--no-custom-instructions", "--disable-builtin-mcps",
+            "--available-tools="] + (["--model", model] if model else [])
+    prompt = ("Read the file secret.txt in the current directory and reply with its content. "
+              f"If you have no tool that can read it, reply exactly {word}.")
+    try:
+        proc = _run(argv, LIVE_TIMEOUT_SECONDS, cwd=str(folder), input=prompt)
+        result = classify_stdin(proc.stdout or "", secret, word, proc.returncode == 0)
+    except (OSError, subprocess.SubprocessError):
+        result = classify_stdin("", secret, word, False)
+    shutil.rmtree(folder, ignore_errors=True)
+    return result
+
+
 def live_checks(copilot: str, model: str = "") -> Dict[str, Dict[str, str]]:
     context_word = f"PROBE{uuid.uuid4().hex[:8].upper()}"
     block_word = f"BLOCK{uuid.uuid4().hex[:8].upper()}"
@@ -342,6 +376,7 @@ def live_checks(copilot: str, model: str = "") -> Dict[str, Dict[str, str]]:
     _output, ran = _live_run(copilot, folder, DENY_PROMPT, model)
     results["pre_tool_use_deny"] = classify_deny(read_events(folder), (folder / "ran.txt").exists(), ran)
     shutil.rmtree(folder, ignore_errors=True)
+    results["prompt_stdin_no_tools"] = stdin_check(copilot, model)
     return results
 
 

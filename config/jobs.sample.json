@@ -11,6 +11,14 @@
         { "name": "since", "kind": "date", "flag": "--since" },
         { "name": "verbose", "kind": "bool", "flag": "--verbose", "default": false }
       ]
+    },
+    {
+      "id": "chief-handover-distill",
+      "name": "Chief handover distill (sample)",
+      "script_path": "C:\\path\\to\\your\\projects-root\\app-launcher-lite\\copilot\\skills\\_lib\\chief_ops.py",
+      "args": "handover-distill",
+      "schedule": { "type": "weekly", "day": "SUN", "at": "05:00" },
+      "exit_outcomes": { "3": "deferred" }
     }
   ]
 }

@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,6 +23,8 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "skills" / "_lib"))
+
+import chief_handover  # noqa: E402
 
 from chief import lite_merge  # noqa: E402
 
@@ -68,6 +71,18 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(glab.calls[0], ["mr", "merge", "feat/12-x", "--repo", "me/demo", "--auto-merge", "--squash",
                                          "--remove-source-branch", "--yes"])
         self.assertTrue(self.run_merge(fake_glab(0, "merged"))[1].startswith("MERGE=merged"))
+
+    def test_a_merge_in_flight_is_what_the_handover_distill_sees_as_busy(self) -> None:
+        seen = []
+        glab = fake_glab(0, "merged")
+
+        def watched(args):
+            seen.append(chief_handover.busy_reason(self.state, time.time()))
+            return glab(args)
+
+        self.run_merge(watched)
+        self.assertTrue(seen[0].startswith("chief busy (a merge is running in "), seen)
+        self.assertIsNone(chief_handover.busy_reason(self.state, time.time()))
 
     def test_refusal_names_gitlabs_reason_and_asks_once(self) -> None:
         glab = fake_glab(1, "opened", stderr="\nERROR: pipeline failed\n")

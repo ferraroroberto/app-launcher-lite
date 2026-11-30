@@ -46,6 +46,9 @@ Subcommands
       newest Copilot `session.usage_record` (inputTokens / maxPromptTokens).
   compact-due             `COMPACT_DUE` / `COMPACT_NOT_DUE` / `COMPACT_OFF` against the
       Settings threshold; `COMPACT_DUE=unknown` (exit 1) when unreadable.
+  handover-distill [--model M] [--full]   rewrite the handover log into
+      `chief-handover-current.md` plus a dated archive (`HANDOVER_DISTILL=done|nothing`;
+      `skipped: chief busy` exits 3); the log itself is never written.
   self-compact | lane-compact   queue `/compact <focus>` on the caller's own
       session behind `chief/compact.py`'s refusals (`COMPACT_QUEUED`).
   mr-create <N> [--timeout S]   open the branch's merge request with `--yes` and a
@@ -99,6 +102,8 @@ from pathlib import Path
 from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chief_handover  # noqa: E402
+
 from chief import (  # noqa: E402
     doctor,
     drain,
@@ -133,6 +138,7 @@ def build_parser() -> argparse.ArgumentParser:
     lite_sweep.add_parser(sub)
     drain.add_parsers(sub)
     lite_compact.add_compact_parsers(sub)
+    chief_handover.add_parser(sub)
     doctor.add_parser(sub)
     return parser
 
