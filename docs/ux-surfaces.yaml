@@ -1629,7 +1629,7 @@ surfaces:
     reach:
       - the gear in any tab header
     holds:
-      - Documents, Appearance, Agents, Sessions, Board, Performance, Connections and This PC groups
+      - Documents, Data structure, Appearance, Agents, Sessions, Board, Performance, Connections and This PC groups
     does:
       - a tab switch leaves it
     states:
@@ -1639,6 +1639,8 @@ surfaces:
         via: the groups
       - to: settings.document
         via: a document row
+      - to: settings.data-structure
+        via: the Data structure group
       - to: settings.copilot
         via: Coding agent
       - to: settings.chief
@@ -1683,6 +1685,41 @@ surfaces:
       - Full screen on Edge, on but out of full screen after a reload or the back gesture, adds a Tap anywhere to go full screen line
       - Install as app shows Installed, Ready, Blocked, Not offered or Unavailable, with a sentence under the group
       - Awake with lid closed is hidden on a machine that cannot set it, and shows its own status line
+
+  - id: settings.data-structure
+    area: settings
+    title: Data structure group
+    root: data-surface
+    reach:
+      - Settings › Data structure
+    holds:
+      - "one row per Lite database: how many tables it has, or Unknown"
+    does:
+      - a tap opens that database's sheet
+      - the files are read each time Settings opens, never on a poll
+    states:
+      - Checking… while an answer is awaited, when the row opens nothing
+      - Unknown when the database could not be read; never an empty one
+    links:
+      - to: settings.data-structure-sheet
+        via: a database row
+
+  - id: settings.data-structure-sheet
+    area: settings
+    title: Data structure sheet
+    root: data-surface
+    reach:
+      - Settings › Data structure › a database
+    holds:
+      - the tables as a list or a diagram of their links
+      - one table with its neighbours, columns, links and indexes
+      - Copy Mermaid, and Try again when the database could not be read
+    does:
+      - a tap on a table opens it with the tables it links to; the back arrow returns to all tables
+      - structure only, never a row of data
+    states:
+      - a declared link is solid; one inferred from a column name is dashed and says so
+      - a database that could not be read says why
 
   - id: settings.document
     area: settings

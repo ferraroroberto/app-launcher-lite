@@ -21,7 +21,7 @@ Walked 2026-11-18 against build `52a7d40`, at widths 390, 1280, themes light, da
 | [Jobs](#jobs) | 10 |
 | [Team OS](#team-os) | 7 |
 | [Board](#board) | 16 |
-| [Settings](#settings) | 18 |
+| [Settings](#settings) | 20 |
 | [Keys and gestures](#keys-and-gestures) | 4 |
 
 ## Chrome
@@ -244,8 +244,8 @@ flowchart LR
   s35(["Links sheet · Terminal"])
   s34(["Rename session · Terminal"])
   s7(["Confirm dialog · Chrome"])
-  s97(["Chief sheet · Settings"])
-  s105(["Folders sheet · Settings"])
+  s99(["Chief sheet · Settings"])
+  s107(["Folders sheet · Settings"])
   s31(["Overlay session menu · Terminal"])
   s40(["Turn cards and step lines · Chat"])
   s0 -->|"Code"| s11
@@ -262,12 +262,12 @@ flowchart LR
   s16 -->|"Links"| s35
   s16 -->|"Rename"| s34
   s16 -->|"Stop"| s7
-  s16 -->|"Chief settings"| s97
-  s17 -->|"Chief settings"| s97
+  s16 -->|"Chief settings"| s99
+  s17 -->|"Chief settings"| s99
   s18 -->|"row kebab"| s20
   s18 -->|"preset dropdown"| s19
   s18 -->|"Sync all"| s21
-  s18 -->|"Open Settings"| s105
+  s18 -->|"Open Settings"| s107
   s18 -->|"row tap"| s29
   s20 -->|"Show changes"| s27
   s22 -->|"an unlinked row, or a linked row's kebab"| s24
@@ -601,7 +601,7 @@ flowchart LR
   s27(["Changes overlay · Code"])
   s7(["Confirm dialog · Chrome"])
   s88(["Session drawer · Board"])
-  s114(["Composer keys · Keys and gestures"])
+  s116(["Composer keys · Keys and gestures"])
   s15 -->|"row tap"| s29
   s16 -->|"Links"| s35
   s16 -->|"Rename"| s34
@@ -618,7 +618,7 @@ flowchart LR
   s31 -->|"Changed files"| s27
   s31 -->|"Stop and kill"| s7
   s88 -->|"Terminal"| s29
-  s114 -->|"keys button"| s36
+  s116 -->|"keys button"| s36
 ```
 
 ### `terminal.overlay` Session overlay
@@ -858,12 +858,12 @@ flowchart LR
   s46["Quality sheet"]
   s47["Readout"]
   s2(["PC load sheet · Chrome"])
-  s113(["Screen view keys · Keys and gestures"])
+  s115(["Screen view keys · Keys and gestures"])
   s2 -->|"Screen View live"| s44
   s44 -->|"Quality"| s46
   s44 -->|"Paste to PC"| s45
   s44 -->|"readout switch"| s47
-  s113 -->|"Screen view"| s44
+  s115 -->|"Screen view"| s44
 ```
 
 ### `screen.view` Screen view
@@ -1213,14 +1213,14 @@ flowchart LR
   s75["Skill file"]
   s76["Weekly recap"]
   s0(["Primary navigation · Chrome"])
-  s105(["Folders sheet · Settings"])
+  s107(["Folders sheet · Settings"])
   s7(["Confirm dialog · Chrome"])
   s0 -->|"Team"| s70
   s70 -->|"Skills"| s71
   s70 -->|"Weekly recap"| s76
   s71 -->|"model picker"| s72
   s71 -->|"row kebab"| s73
-  s71 -->|"Open Settings"| s105
+  s71 -->|"Open Settings"| s107
   s73 -->|"Read"| s74
   s74 -->|"a file"| s75
   s75 -->|"Delete log"| s7
@@ -1547,62 +1547,67 @@ A group list in a pane; every row that holds more than a switch opens a sheet wi
 flowchart LR
   s93["Settings"]
   s94["Settings rows"]
-  s95["Document sheet"]
-  s96["GitHub Copilot sheet"]
-  s97["Chief sheet"]
-  s98["Chief model menu"]
-  s99["GitLab sheet"]
-  s100["Local hub sheet"]
-  s101["Speech to text sheet"]
-  s102["Serve over sheet"]
-  s103["Launch preset menu"]
-  s104["API tokens sheet"]
-  s105["Folders sheet"]
-  s106["Chat folder menu"]
-  s107["Passkeys sheet"]
-  s108["Terminal sheet"]
-  s109["Performance sheet"]
-  s110["Diagnostics sheet"]
+  s95["Data structure group"]
+  s96["Data structure sheet"]
+  s97["Document sheet"]
+  s98["GitHub Copilot sheet"]
+  s99["Chief sheet"]
+  s100["Chief model menu"]
+  s101["GitLab sheet"]
+  s102["Local hub sheet"]
+  s103["Speech to text sheet"]
+  s104["Serve over sheet"]
+  s105["Launch preset menu"]
+  s106["API tokens sheet"]
+  s107["Folders sheet"]
+  s108["Chat folder menu"]
+  s109["Passkeys sheet"]
+  s110["Terminal sheet"]
+  s111["Performance sheet"]
+  s112["Diagnostics sheet"]
   s1(["Tab header · Chrome"])
   s16(["Session menu · Code"])
   s17(["Stopped chief menu · Code"])
   s18(["Projects · Code"])
   s71(["Skills · Team OS"])
   s1 -->|"gear"| s93
-  s16 -->|"Chief settings"| s97
-  s17 -->|"Chief settings"| s97
-  s18 -->|"Open Settings"| s105
-  s71 -->|"Open Settings"| s105
+  s16 -->|"Chief settings"| s99
+  s17 -->|"Chief settings"| s99
+  s18 -->|"Open Settings"| s107
+  s71 -->|"Open Settings"| s107
   s93 -->|"the groups"| s94
-  s93 -->|"a document row"| s95
-  s93 -->|"Coding agent"| s96
-  s93 -->|"Chief"| s97
-  s93 -->|"GitLab"| s99
-  s93 -->|"Speed limits"| s109
-  s93 -->|"Serve over"| s102
-  s93 -->|"Speech to text"| s101
-  s93 -->|"Local hub"| s100
-  s93 -->|"API tokens"| s104
-  s93 -->|"Folders"| s105
-  s93 -->|"Passkeys"| s107
-  s93 -->|"Terminal"| s108
-  s93 -->|"Diagnostics"| s110
-  s96 -->|"preset kebab"| s103
-  s97 -->|"model"| s98
-  s97 -->|"Chief prompt"| s95
-  s105 -->|"a folder's kebab"| s106
+  s93 -->|"a document row"| s97
+  s93 -->|"the Data structure group"| s95
+  s93 -->|"Coding agent"| s98
+  s93 -->|"Chief"| s99
+  s93 -->|"GitLab"| s101
+  s93 -->|"Speed limits"| s111
+  s93 -->|"Serve over"| s104
+  s93 -->|"Speech to text"| s103
+  s93 -->|"Local hub"| s102
+  s93 -->|"API tokens"| s106
+  s93 -->|"Folders"| s107
+  s93 -->|"Passkeys"| s109
+  s93 -->|"Terminal"| s110
+  s93 -->|"Diagnostics"| s112
+  s95 -->|"a database row"| s96
+  s98 -->|"preset kebab"| s105
+  s99 -->|"model"| s100
+  s99 -->|"Chief prompt"| s97
+  s107 -->|"a folder's kebab"| s108
 ```
 
 ### `settings.pane` Settings
 
 - **Root:** `data-surface`
 - **Reach:** the gear in any tab header
-- **Holds:** Documents, Appearance, Agents, Sessions, Board, Performance, Connections and This PC groups
+- **Holds:** Documents, Data structure, Appearance, Agents, Sessions, Board, Performance, Connections and This PC groups
 - **Does:** a tab switch leaves it
 - **States:** the Documents group is hidden until the server lists documents; an unreadable list shows Couldn't read the documents list with Retry
 - **Leads to:**
   - [Settings rows](#settingsgroups-settings-rows) (the groups)
   - [Document sheet](#settingsdocument-document-sheet) (a document row)
+  - [Data structure group](#settingsdata-structure-data-structure-group) (the Data structure group)
   - [GitHub Copilot sheet](#settingscopilot-github-copilot-sheet) (Coding agent)
   - [Chief sheet](#settingschief-chief-sheet) (Chief)
   - [GitLab sheet](#settingsgitlab-gitlab-sheet) (GitLab)
@@ -1632,6 +1637,34 @@ flowchart LR
   - Full screen on Edge, on but out of full screen after a reload or the back gesture, adds a Tap anywhere to go full screen line
   - Install as app shows Installed, Ready, Blocked, Not offered or Unavailable, with a sentence under the group
   - Awake with lid closed is hidden on a machine that cannot set it, and shows its own status line
+
+### `settings.data-structure` Data structure group
+
+- **Root:** `data-surface`
+- **Reach:** Settings › Data structure
+- **Holds:** one row per Lite database: how many tables it has, or Unknown
+- **Does:**
+  - a tap opens that database's sheet
+  - the files are read each time Settings opens, never on a poll
+- **States:**
+  - Checking… while an answer is awaited, when the row opens nothing
+  - Unknown when the database could not be read; never an empty one
+- **Leads to:** [Data structure sheet](#settingsdata-structure-sheet-data-structure-sheet) (a database row)
+
+### `settings.data-structure-sheet` Data structure sheet
+
+- **Root:** `data-surface`
+- **Reach:** Settings › Data structure › a database
+- **Holds:**
+  - the tables as a list or a diagram of their links
+  - one table with its neighbours, columns, links and indexes
+  - Copy Mermaid, and Try again when the database could not be read
+- **Does:**
+  - a tap on a table opens it with the tables it links to; the back arrow returns to all tables
+  - structure only, never a row of data
+- **States:**
+  - a declared link is solid; one inferred from a column name is dashed and says so
+  - a database that could not be read says why
 
 ### `settings.document` Document sheet
 
@@ -1863,14 +1896,14 @@ Inputs that are not elements.
 
 ```mermaid
 flowchart LR
-  s111["Swipe a row"]
-  s112["Long-press hint"]
-  s113["Screen view keys"]
-  s114["Composer keys"]
+  s113["Swipe a row"]
+  s114["Long-press hint"]
+  s115["Screen view keys"]
+  s116["Composer keys"]
   s44(["Screen view · Screen"])
   s36(["On-screen keys · Terminal"])
-  s113 -->|"Screen view"| s44
-  s114 -->|"keys button"| s36
+  s115 -->|"Screen view"| s44
+  s116 -->|"keys button"| s36
 ```
 
 ### `keys.swipe-row` Swipe a row
@@ -2024,6 +2057,7 @@ flowchart LR
 | [Drawer menu](#boarddrawer-menu-drawer-menu) | Stop | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Settings](#settingspane-settings) | the groups | [Settings rows](#settingsgroups-settings-rows) |
 | [Settings](#settingspane-settings) | a document row | [Document sheet](#settingsdocument-document-sheet) |
+| [Settings](#settingspane-settings) | the Data structure group | [Data structure group](#settingsdata-structure-data-structure-group) |
 | [Settings](#settingspane-settings) | Coding agent | [GitHub Copilot sheet](#settingscopilot-github-copilot-sheet) |
 | [Settings](#settingspane-settings) | Chief | [Chief sheet](#settingschief-chief-sheet) |
 | [Settings](#settingspane-settings) | GitLab | [GitLab sheet](#settingsgitlab-gitlab-sheet) |
@@ -2036,6 +2070,7 @@ flowchart LR
 | [Settings](#settingspane-settings) | Passkeys | [Passkeys sheet](#settingspasskeys-passkeys-sheet) |
 | [Settings](#settingspane-settings) | Terminal | [Terminal sheet](#settingsterminal-terminal-sheet) |
 | [Settings](#settingspane-settings) | Diagnostics | [Diagnostics sheet](#settingsdiagnostics-diagnostics-sheet) |
+| [Data structure group](#settingsdata-structure-data-structure-group) | a database row | [Data structure sheet](#settingsdata-structure-sheet-data-structure-sheet) |
 | [GitHub Copilot sheet](#settingscopilot-github-copilot-sheet) | preset kebab | [Launch preset menu](#settingspreset-menu-launch-preset-menu) |
 | [Chief sheet](#settingschief-chief-sheet) | model | [Chief model menu](#settingschief-model-menu-chief-model-menu) |
 | [Chief sheet](#settingschief-chief-sheet) | Chief prompt | [Document sheet](#settingsdocument-document-sheet) |

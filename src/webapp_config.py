@@ -32,6 +32,7 @@ from urllib.parse import urlencode, urlparse, urlunparse
 from src._json_io import atomic_write_json
 from src.agents import DEFAULT_AGENT
 from src.app_config import resolve_session_host_port, resolve_webapp_port
+from src.data_structure import default_rows
 
 # isort: off
 # Grid layout: one name per line would push this module past the structure ratchet's file-size cap.
@@ -300,6 +301,10 @@ class WebappConfig:
     # src.documents checks a row's fields when it is used and drops a bad one,
     # so a hand edit never stops the config from loading.
     documents: list = field(default_factory=list)
+    # Settings > Data structure: the databases whose tables it shows, each
+    # {id, label, file} with `file` a bare name in this app's runtime-data folder.
+    # src.data_structure checks a row when it is used and drops a bad one.
+    data_structure: list = field(default_factory=default_rows)
     # Team Mirror links, {project, team_url, branch, leave_out} rows
     # (`src.team_mirror.links`), checked when used so a bad row drops alone.
     # Saved on this computer only, never in either repo.

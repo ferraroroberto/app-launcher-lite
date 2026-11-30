@@ -46,6 +46,12 @@
         </button>
       </template>
 
+      <!-- Data structure: the app's own SQLite files, one row each. The
+           vendored component builds the rows and their sheet; data-structure.js
+           asks when Settings opens. -->
+      <h2 id="dataStructureGroupTitle" class="settings-overline">Data structure</h2>
+      <section class="card settings-group" id="dataStructure" aria-labelledby="dataStructureGroupTitle" data-surface="settings.data-structure"></section>
+
       <h2 class="settings-overline">Appearance</h2>
       <div class="card settings-group">
         <!-- Text size (#1134): the escape from the viewport zoom lock (WCAG
