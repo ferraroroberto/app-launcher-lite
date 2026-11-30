@@ -17,6 +17,7 @@
       owned port held by another checkout's process (or replaces that checkout
       with -ReplaceOtherCheckout), waits for the owned ports to be free, and its
       build check passes only when the answering pid runs from this checkout.
+      Port listeners are read from netstat, and an unreadable table fails.
       Vendored for the lite fork so the tray has zero external dependencies;
       this repo-local copy replaces the machine-shared
       %USERPROFILE%\.claude\tray\tray_lifecycle.ps1. Keep ASCII-only.
@@ -302,15 +303,43 @@ function Wait-ProcessGone {
     return -not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)
 }
 
+# The listener table comes from netstat, not Get-NetTCPConnection: that lookup goes through WMI,
+# which can answer "no matching objects" for a live listener while other queries run, and that
+# reads as a free port.
+function Get-NetstatLines {
+    $lines = @(& (Join-Path $env:SystemRoot 'System32\netstat.exe') -ano)
+    if ($LASTEXITCODE -ne 0) { throw ("could not read the TCP listener table (netstat exited {0})" -f $LASTEXITCODE) }
+    return $lines
+}
+
+# The listeners on $Port as Address and ProcessId. A listener is a row whose foreign address is
+# the all-zero wildcard, because netstat localises the state word. Windows always has listeners,
+# so a table with none is a failed read, never a free port.
+function Get-PortListeners {
+    param([int] $Port)
+    $rows = 0
+    $found = @()
+    foreach ($line in (Get-NetstatLines)) {
+        $parts = @(-split $line)
+        if ($parts.Count -lt 4 -or $parts[0] -ne 'TCP' -or @('0.0.0.0:0', '[::]:0') -notcontains $parts[2]) { continue }
+        $rows++
+        $colon = $parts[1].LastIndexOf(':')
+        if ([int] $parts[1].Substring($colon + 1) -ne $Port) { continue }
+        $found += [pscustomobject]@{ Address = $parts[1].Substring(0, $colon).Trim('[', ']'); ProcessId = [int] $parts[-1] }
+    }
+    if ($rows -eq 0) { throw "could not read the TCP listener table (netstat listed no listener)" }
+    return $found
+}
+
 # The PIDs listening on $Port on a loopback or wildcard address: the ones a 127.0.0.1 probe
 # reaches and that keep the webapp from binding 0.0.0.0. A listener bound to one other address
 # (Tailscale serving the same port number on the tailnet addresses) coexists with the webapp, so
 # it neither blocks a restart nor counts as holding the port.
 function Get-ProbeListenerPids {
-    param([int] $Port)
-    return @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
-        Where-Object { @('0.0.0.0', '::', '127.0.0.1', '::1') -contains [string] $_.LocalAddress } |
-        Select-Object -ExpandProperty OwningProcess -Unique)
+    param([int] $Port, [object[]] $Listeners = @(Get-PortListeners $Port))
+    return @($Listeners |
+        Where-Object { @('0.0.0.0', '::', '127.0.0.1', '::1') -contains $_.Address } |
+        Select-Object -ExpandProperty ProcessId -Unique)
 }
 
 # Returns the number of owned holders that were still alive after the kill. A stop that was
@@ -318,9 +347,9 @@ function Get-ProbeListenerPids {
 function Invoke-ReclaimPorts {
     $survivors = 0
     foreach ($port in (Get-OwnedPorts)) {
-        $holders = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
-            Select-Object -ExpandProperty OwningProcess -Unique)
-        $probed = @(Get-ProbeListenerPids $port)
+        $listeners = @(Get-PortListeners $port)
+        $holders = @($listeners | Select-Object -ExpandProperty ProcessId -Unique)
+        $probed = @(Get-ProbeListenerPids $port $listeners)
         foreach ($ownerProcessId in $holders) {
             $cim = Get-CimInstance Win32_Process -Filter ("ProcessId = {0}" -f $ownerProcessId) -ErrorAction SilentlyContinue
             if (-not $cim) { continue }

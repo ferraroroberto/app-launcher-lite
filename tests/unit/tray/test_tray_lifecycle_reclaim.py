@@ -42,6 +42,10 @@ $VenvDir = $env:TL_VENV
 $ScriptDir = $env:TL_SCRIPTDIR
 $Ports = $env:TL_PORTS
 if ($env:TL_NO_STOP) { function Stop-Process { } }
+# Windows can answer this lookup with nothing for a live listener while other queries run, so
+# every scenario runs with it answering nothing: the script must not depend on it.
+function Get-NetTCPConnection { }
+if ($env:TL_NO_TABLE) { function Get-NetstatLines { } }
 # A fake `git worktree list`: the checkouts git would report for this repo.
 if ($env:TL_WORKTREES) { function Get-RepoWorktreeRoots { return @(ConvertFrom-Json $env:TL_WORKTREES) } }
 if ($env:TL_MODE -eq 'list') {
@@ -479,8 +483,17 @@ class TestAnotherCheckoutOnTheOwnedPort:
         proc, port, pid = _spawn_listener(stranger, role="webapp")
         listeners.append(proc)
         out = self._restart_reclaim(tmp_path, mine, port, replace=True)
-        assert "THROWN=restart refused" in out and "not a checkout of this app" in out
+        assert "THROWN=restart refused" in out and "not a checkout of this app" in out, (
+            f"reclaim said {out!r}; stranger PID {pid} alive={_alive(pid)}"
+        )
         assert _alive(pid)
+
+    def test_a_listener_table_that_cannot_be_read_is_never_a_free_port(self, tmp_path: Path) -> None:
+        out = _run_ps(tmp_path, {
+            "TL_VENV": str(tmp_path / ".venv"), "TL_SCRIPTDIR": str(tmp_path), "TL_PORTS": "1",
+            "TL_MODE": "portsfree", "TL_NO_TABLE": "1",
+        })
+        assert out.startswith("THROWN=could not read the TCP listener table"), out
 
     def test_build_check_rejects_an_answer_from_another_checkout(self, tmp_path, listeners) -> None:
         mine, other = tmp_path / "app-launcher-lite", tmp_path / "old-install" / "app-launcher-lite"
