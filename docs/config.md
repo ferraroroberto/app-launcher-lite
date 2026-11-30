@@ -130,7 +130,7 @@ Settings > Connections > **Speech to text**; the request and recording behaviour
 | `speech_base_url` | `""` | Base `http(s)` URL of an OpenAI-shaped speech server; audio goes to `<base>/audio/transcriptions`. |
 | `speech_model` | `""` | Model name sent with each upload; omitted when empty. |
 | `speech_api_key` | `""` | Bearer key sent when set. A secret, never returned by the API. |
-| `speech_keep_recordings_hours` | `24` | Hours each dictation take stays on disk, 0–720; `0` keeps none. |
+| `speech_keep_recordings_hours` | `24` | Hours each dictation take stays on disk, 0–720; `0` keeps none. While the config file cannot be read the window is unknown and nothing is deleted. |
 
 ### Auth and terminal
 

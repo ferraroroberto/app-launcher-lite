@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import os
 import time
+from types import SimpleNamespace
 
 import pytest
 
+from app.webapp import server
 from src import recordings
 from src.clients import speech_audio
+from src.webapp_config import WEBAPP_CONFIG_PATH_ENV, load_webapp_config
 from tests import fake_speech_backend
 
 BASE = "/api/transcribe/recordings"
@@ -91,14 +94,52 @@ def test_a_finished_take_takes_no_more_chunks_and_ids_are_checked(webapp_client)
     assert client.get(f"{BASE}/{'0' * 32}/audio").status_code == 404
 
 
+def _day_old_take():
+    """A take just past the default 24 h window."""
+    stale = time.time() - 25 * 3600
+    take_id = recordings.create("audio/webm", 24, now=stale)
+    recordings.append(take_id, b"old", 1)
+    for path in recordings.recordings_dir().glob(f"{take_id}.*"):
+        os.utime(path, (stale, stale))
+    return take_id
+
+
+def _kept():
+    return {r["id"] for r in recordings.list_takes()}
+
+
+def _unreadable_config(monkeypatch, tmp_path):
+    target = tmp_path / "unreadable_config.json"
+    target.write_bytes(b"{broken")
+    monkeypatch.setenv(WEBAPP_CONFIG_PATH_ENV, str(target))
+    cfg = load_webapp_config()
+    assert cfg.load_error
+    return cfg
+
+
+def test_an_unreadable_config_prunes_nothing_at_start(monkeypatch, tmp_path):
+    old = _day_old_take()
+    app = SimpleNamespace(state=SimpleNamespace(webapp_config=_unreadable_config(monkeypatch, tmp_path)))
+    server._prune_recordings(app)
+    assert _kept() == {old}
+
+
+def test_an_unreadable_config_prunes_nothing_when_a_take_begins(webapp_client, monkeypatch, tmp_path):
+    client, app, _ = webapp_client
+    old = _day_old_take()
+    cfg = _unreadable_config(monkeypatch, tmp_path)
+    # Defaults leave dictation off, which refuses the take before any pruning;
+    # switch it on so the pruning rule itself is what is under test.
+    cfg.speech_enabled, cfg.speech_base_url = True, "http://127.0.0.1:9/v1"
+    monkeypatch.setattr(app.state, "webapp_config", cfg)
+    new = _start(client)
+    assert _kept() == {old, new}
+
+
 def test_retention_prunes_old_takes_and_zero_keeps_none(webapp_client):
     client, _, _ = webapp_client
     _on(client)
-    old = recordings.create("audio/webm", 24, now=time.time() - 25 * 3600)
-    recordings.append(old, b"old", 1)
-    stale = time.time() - 25 * 3600
-    for path in recordings.recordings_dir().glob(f"{old}.*"):
-        os.utime(path, (stale, stale))
+    _day_old_take()
     fresh = _start(client)
     assert [r["id"] for r in client.get(BASE).json()["recordings"]] == [fresh]
 
