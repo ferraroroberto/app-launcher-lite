@@ -1248,7 +1248,7 @@ flowchart LR
   - a filter box
   - one row per skill found under the Team OS folder, each with a kebab
 - **States:**
-  - empty - No team-os skills found, with an Open Settings action that opens the Folders sheet
+  - empty - No team-os skills found (names .github/skills), with an Open Settings action that opens the Folders sheet
   - filtered to nothing - No skills match the filter, with Clear filter
   - an error line in a status strip
 - **Leads to:**

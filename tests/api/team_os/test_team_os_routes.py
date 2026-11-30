@@ -367,6 +367,21 @@ class TestContentBrowser:
         assert resp.status_code == 400
         assert "escape" in resp.json()["detail"].lower()
 
+    def test_a_github_layout_lists_reads_the_recap_and_deletes_a_log(self, team_os_client):
+        client, _, overrides = team_os_client
+        team_os = overrides["team_os_dir"]
+        (team_os / ".claude").rename(team_os / ".github")
+        ledger = team_os / ".github" / "skills" / "_recap" / "memory" / "ledger.json"
+        ledger.parent.mkdir(parents=True)
+        ledger.write_text("{}", encoding="utf-8")
+        body = client.get("/api/team-os/skills").json()
+        assert body["available"] is True
+        assert [s["id"] for s in body["skills"]] == ["journal-daily"]
+        assert client.get("/api/team-os/recap-status").json()["ledger_exists"] is True
+        log = ".github/skills/journal-daily/conversations/2026-06-01-1917-trial.md"
+        resp = client.request("DELETE", f"/api/team-os/file?path={log}")
+        assert resp.status_code == 200, resp.text
+
     # --- delete: conversation logs only ---------------------------------
     def _conv_path(self, team_os):
         rel = (

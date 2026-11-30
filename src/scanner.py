@@ -232,28 +232,52 @@ def _first_paragraph(path: Path) -> str:
     return ""
 
 
-def skills_dir_for(life_os_dir: Path) -> Path:
-    """The skills root inside a skills checkout (``.claude/skills``)."""
-    return life_os_dir / ".claude" / "skills"
+# The project skill folders Copilot reads, the winner of a duplicate first.
+_SKILL_ROOTS = (".github/skills", ".claude/skills")
+
+
+def skills_dirs_for(life_os_dir: Path) -> List[Path]:
+    """The skills roots a skills checkout has, highest precedence first."""
+    return [d for d in (life_os_dir / rel for rel in _SKILL_ROOTS) if d.is_dir()]
 
 
 def scan_skills(life_os_dir: Path) -> List[Skill]:
-    """List the skills under ``<life_os_dir>/.claude/skills``.
+    """List a checkout's skills, merged over :func:`skills_dirs_for`.
+
+    A skill whose folder or slash-command a higher-precedence root already
+    took is shadowed, as Copilot itself resolves a duplicate name.
+    """
+    roots = skills_dirs_for(life_os_dir)
+    if not roots:
+        logger.warning(f"⚠️ no skills dir under {life_os_dir} ({', '.join(_SKILL_ROOTS)})")
+        return []
+
+    results: List[Skill] = []
+    folders: set = set()
+    commands: set = set()
+    for root in roots:
+        found = [
+            s for s in _scan_skills_root(root)
+            if s.id.casefold() not in folders and s.command.casefold() not in commands
+        ]
+        folders.update(s.id.casefold() for s in found)
+        commands.update(s.command.casefold() for s in found)
+        results.extend(found)
+    results.sort(key=lambda s: s.name.lower())
+    return results
+
+
+def _scan_skills_root(skills_root: Path) -> List[Skill]:
+    """The skills directly under one skills root, unsorted.
 
     Modelled on :func:`scan_project_dirs`: every direct child directory
     whose name does **not** start with ``_`` (scaffolding) and isn't VCS
     noise becomes a :class:`Skill`. ``SKILL.md`` frontmatter supplies the
     slash-command ``name`` and the ``description``; both fall back
     gracefully (folder name, then ``description.md`` first paragraph).
-    Results are sorted alphabetically by display name. A skill whose
-    folder name and frontmatter name are both invalid slugs is dropped —
-    it could not be launched safely anyway.
+    A skill whose folder name and frontmatter name are both invalid slugs
+    is dropped — it could not be launched safely anyway.
     """
-    skills_root = skills_dir_for(life_os_dir)
-    if not skills_root.is_dir():
-        logger.warning(f"⚠️ skills dir does not exist: {skills_root}")
-        return []
-
     results: List[Skill] = []
     for child in skills_root.iterdir():
         try:
@@ -295,7 +319,6 @@ def scan_skills(life_os_dir: Path) -> List[Skill]:
                 icon=icon if _SKILL_ICON_RE.match(icon) else "",
             )
         )
-    results.sort(key=lambda s: s.name.lower())
     return results
 
 
