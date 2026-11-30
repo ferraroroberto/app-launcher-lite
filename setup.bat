@@ -1,10 +1,12 @@
 @echo off
 chcp 65001 >nul
 REM ============================================================================
-REM  SETUP - install App Launcher Lite on this PC, or bring its setup up to date
+REM  SETUP - install this app on this PC, or bring its setup up to date
 REM ----------------------------------------------------------------------------
-REM  The scaffold's setup.bat plus one app step. What is specific to the app is
-REM  declared in the [install] tables of .fleet.toml.
+REM  Vendored verbatim as setup.bat at the repo root (manifest key setup_bat);
+REM  never edit the copy. What is specific to the app is declared in the
+REM  [install] table of .fleet.toml, and an after-install step of its own goes
+REM  in scripts\setup_after.bat (below).
 REM  Safe to run any number of times; it never overwrites what this PC has
 REM  configured. The work is src\installer.py (docs\install.md):
 REM    setup.bat            create .venv, install requirements, create missing
@@ -25,10 +27,14 @@ REM                         live copy
 REM    setup.bat -InPlace [-WhatIf] [-Json]
 REM                         the same from the install itself: clone its origin
 REM                         to <folder>.incoming first
-REM  A plain run (also with -Startup) then offers the Copilot hooks and skills
-REM  (copilot\install.py); -WhatIf, -Json, -MigrateFrom, -Replace and -InPlace
-REM  do not.
-REM  (PWA/tray icons are committed in the repo -- no generation step needed.)
+REM  AFTER-INSTALL STEP: scripts\setup_after.bat, the repo's own file, is called
+REM  when it is there, after a run that ended with exit code 0, -WhatIf runs
+REM  included. It gets this run's arguments as typed, the repo root as current
+REM  folder and PY_EXE / PY_ARGS (the python that ran the installer). Under
+REM  -WhatIf it must change nothing. Under -Json its output goes to stderr, so
+REM  the report stays the whole of stdout. Its exit code becomes this run's, so
+REM  it ends with `exit /b`. -InPlace and -Replace reach it through the
+REM  -MigrateFrom they run in the moved clone (not under -WhatIf).
 REM  A batch file, not a .ps1, so the PowerShell execution policy (AllSigned
 REM  included) never refuses it. Keep this file ASCII-only: cmd.exe reads ahead
 REM  in the codepage that was active before chcp 65001 ran.
@@ -77,46 +83,16 @@ if defined IN_PLACE goto :in_place
 REM  -I: isolated mode keeps src\ off sys.path, so the app's src package is never
 REM  imported before its requirements exist.
 "%PY_EXE%" %PY_ARGS% -I "%SCRIPT_DIR%src\installer.py" %*
-if errorlevel 1 exit /b %ERRORLEVEL%
+REM  Not `if errorlevel 1`: a crashed python exits with a negative code.
+if not "%ERRORLEVEL%"=="0" exit /b %ERRORLEVEL%
+set "AFTER=%SCRIPT_DIR%scripts\setup_after.bat"
+if not exist "%AFTER%" exit /b 0
+for %%A in (%*) do for %%J in (-Json --json) do if /i "%%~A"=="%%J" goto :after_json
+call "%AFTER%" %*
+exit /b %ERRORLEVEL%
 
-REM  A verified migration also moves app cards still pointing at a -new or -e2e copy beside this
-REM  folder (-InPlace and -Replace get here through their own -MigrateFrom).
-for %%A in (%*) do if /i "%%~A"=="-MigrateFrom" goto :repoint
-
-REM  -WhatIf changes nothing, -Json prints one report that nothing may follow, and
-REM  -MigrateFrom has already started the app: none of them asks or prints more.
-for %%A in (%*) do for %%S in (-WhatIf -Json -MigrateFrom) do if /i "%%~A"=="%%S" exit /b 0
-
-set "VENV_PY=%SCRIPT_DIR%.venv\Scripts\python.exe"
-echo.
-echo The Copilot side (the session-state and chief hooks, and the issue skills) installs
-echo into ~\.copilot. It writes nothing else: not ~\.claude, no trust or agent settings.
-echo Coming from fleet-config-lite? Answer n and follow
-echo docs\migrating-from-fleet-config-lite.md instead.
-set "ANSWER="
-set /p "ANSWER=Install it now? [y/N] "
-if /i not "%ANSWER%"=="y" goto copilot_skipped
-"%VENV_PY%" copilot\install.py || goto copilot_failed
-goto copilot_done
-:copilot_failed
-echo.
-echo The Copilot install did not finish. Fix what it printed, then run:
-echo   .venv\Scripts\python.exe copilot\install.py
-exit /b 1
-:copilot_skipped
-echo Skipped. Install it later with:
-echo   .venv\Scripts\python.exe copilot\install.py
-:copilot_done
-
-echo.
-echo ============================================================================
-echo  Setup complete. Start the tray with:  tray.bat
-echo  Or run the webapp standalone:        scripts\webapp.bat
-echo ============================================================================
-exit /b 0
-
-:repoint
-"%PY_EXE%" %PY_ARGS% -B -m src.launching.repoint_cards %*
+:after_json
+call "%AFTER%" %* 1>&2
 exit /b %ERRORLEVEL%
 
 :in_place
