@@ -13,7 +13,13 @@ from typing import List
 import pytest
 
 from src.team_mirror import forge, publish, scan, snapshot, state
-from src.team_mirror.links import LinkError, MirrorLink, checked_link, parse_links, with_link
+from src.team_mirror.links import (
+    LinkError,
+    MirrorLink,
+    checked_link,
+    parse_links,
+    with_link,
+)
 from tests._fake_glab import FakeGlab
 from tests._team_mirror_repos import (
     LEAVE_OUT,
