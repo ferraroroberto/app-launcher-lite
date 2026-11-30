@@ -1441,7 +1441,8 @@ surfaces:
       - the card under Backlog
     holds:
       - the chief's lanes, its queue and what waits on the owner, for the repos of the GitLab group only
-      - group unknown on a row whose repo could not be checked against the group
+      - Checking GitLab… on a row whose repo the first GitLab refresh has yet to check against the group
+      - group unknown on a row whose repo could not be checked against the group, with the reason as a line under the plan's age
       - Clear merged
       - a row's note, when it has one
     links:

@@ -233,9 +233,37 @@ function isParked(q) {
 // The server could not tell whether the row's repo is in the GitLab group, so
 // it kept the row and marked it. A chip, because the meta text ellipsizes on a
 // phone and this must still read; `is-group-unknown` lets the chips wrap under
-// the ref there, so the chip never costs the issue number.
+// the ref there, so the chip never costs the issue number. `loading` is only
+// the first GitLab read still to land; every other reason is a real unknown.
+const GROUP_UNKNOWN_WHY = {
+  failed: 'the GitLab project list could not be read',
+  empty: 'GitLab listed no project in the group',
+  full: 'the GitLab project list stops at 100 and does not name the repo',
+  unread: 'the project list of this GitLab group has not been read yet',
+  'no-group': 'no GitLab group is set in Settings',
+};
+
+function groupWhy(row) {
+  const why = GROUP_UNKNOWN_WHY[row.group_unknown_why];
+  return why ? 'Group unknown: ' + why + '.' : '';
+}
+
 function groupChips(row) {
-  return row.group_unknown ? [chip('group unknown', 'neutral', 'board-plan-chip')] : [];
+  if (!row.group_unknown) return [];
+  const loading = row.group_unknown_why === 'loading';
+  const el = chip(loading ? 'Checking GitLab…' : 'group unknown', 'neutral', 'board-plan-chip');
+  el.title = groupWhy(row);
+  return [el];
+}
+
+// The reasons again as text under the plan's age: a phone has no hover to read
+// a chip's title with.
+function groupWhyLines(plan, filter) {
+  const rows = [].concat(plan.waiting_on_owner || [], plan.lanes || [], plan.queue || []);
+  const whys = rows.filter(function (r) { return planRowShown(r, filter); }).map(groupWhy);
+  return Array.from(new Set(whys.filter(Boolean))).map(function (text) {
+    return planLine('board-plan-group-why', text);
+  });
 }
 
 // A queue row: the issue title leads, the meta is `repo#N` (then the model),
@@ -431,7 +459,7 @@ export function renderChiefPlan(body, liveRead) {
     } else if (run === 'unknown') {
       nodes.push(planLine('board-plan-chief', 'Chief status unknown — session-host unreachable.'));
     }
-    nodes.push(planLine('board-plan-age', age));
+    nodes.push(planLine('board-plan-age', age), ...groupWhyLines(plan, filter));
     const waiting = plan.waiting_on_owner || [];
     // Positions, not items: an answer's key is its place in the whole list.
     const shown = [];

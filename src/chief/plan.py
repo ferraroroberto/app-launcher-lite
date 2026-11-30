@@ -21,7 +21,8 @@ Queue rows gain a ``ref_url`` the same way, and lanes from their ``item``: the c
 
 The Board shows only the configured GitLab group's work: given a membership
 check, a lane, queue row or question of a repo outside the group is left out,
-and one whose membership is not established stays with ``group_unknown``. A row
+and one whose membership is not established stays with ``group_unknown`` and,
+when the check says why, ``group_unknown_why``. A row
 that names no repo is fleet-wide and always stays. When a question is left out,
 the others carry ``position``, their place in the chief's file, so an id-less
 one keeps its answer key.
@@ -36,7 +37,18 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    Union,
+)
 from urllib.parse import urlsplit
 
 from src.chief.queue_status import QueueStatus
@@ -58,8 +70,8 @@ _WAITING_FIELDS = ("text", "ref", "repo", "detail", "recommendation")
 # a label to show.
 _STRING_ONLY_FIELDS = frozenset({"model"})
 MAX_OPTIONS = 4
-# ``repo -> True / False / None (not established)``: gitlab.membership.
-Membership = Callable[[str], Optional[bool]]
+# ``repo -> True / False / why not established (a str, or None)``: gitlab.membership.
+Membership = Callable[[str], Union[bool, str, None]]
 _REF = re.compile(r"^([A-Za-z0-9._-]*)#(\d+)$")
 
 
@@ -105,8 +117,10 @@ def _in_group(
         member = member_of(repo) if repo else True
         if member is False:
             continue
-        if member is None:
+        if member is not True:
             row["group_unknown"] = True
+            if member:
+                row["group_unknown_why"] = member
         kept.append(row)
     return kept
 

@@ -28,7 +28,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 from urllib.parse import quote
 
 from src.clients import glab_cli
@@ -492,32 +492,45 @@ def _refresh_ci(group: str, host: str, fetched_at: str, previous: Dict[str, Any]
 
 # ------------------------------------------------------------------ group membership
 
-def _members(group: str, host: str, ci: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The group's project list out of a CI read, ``None`` when it proves nothing.
+def _members(group: str, host: str, ci: Dict[str, Any]) -> Dict[str, Any]:
+    """The group's project list out of a CI read; ``gap`` says why it proves nothing.
 
     A failed read, and a list with no project in it, cannot say a repo is outside.
     """
-    paths = ci.pop("paths", None)
-    if ci["error"] or not paths:
-        return None
-    return {"group": group, "host": host, "paths": frozenset(paths), "truncated": ci["truncated"]}
+    paths = ci.pop("paths", None) or []
+    gap = "failed" if ci["error"] else "" if paths else "empty"
+    return {
+        "group": group, "host": host, "paths": frozenset(paths),
+        "truncated": ci["truncated"], "gap": gap,
+    }
 
 
-def membership(group: str, host: str = "") -> Callable[[str], Optional[bool]]:
-    """``repo -> True`` (a project of ``group``), ``False`` (not one) or ``None``.
+def membership(group: str, host: str = "") -> Callable[[str], Union[bool, str]]:
+    """``repo -> True`` (a project of ``group``), ``False`` (not one) or why not known.
 
-    A memory read of the last refresh's project list. ``None`` is not
-    established: no list for this group and host, or the repo is not on a list
-    that filled a page and may be missing projects.
+    A memory read of the last refresh's project list. The reason is ``loading``
+    (no refresh has finished since the start), ``failed``, ``empty``, ``full``
+    (not on a list that filled a page and may be missing projects), ``unread``
+    (the last refresh was of another group or host) or ``no-group``.
     """
-    members = snapshot()["members"]
-    if not members or (members["group"], members["host"]) != ((group or "").strip(), host):
-        return lambda repo: None
+    group = (group or "").strip()
+    snap = snapshot()
+    members = snap["members"]
+    if not group:
+        why = "no-group"
+    elif members and (members["group"], members["host"]) == (group, host):
+        why = members["gap"]
+    elif snap["error"]:
+        why = "failed"
+    else:
+        why = "loading" if snap["fetched_at"] is None else "unread"
+    if why:
+        return lambda repo: why
 
-    def check(repo: str) -> Optional[bool]:
+    def check(repo: str) -> Union[bool, str]:
         if repo.lower() in members["paths"]:
             return True
-        return None if members["truncated"] else False
+        return "full" if members["truncated"] else False
 
     return check
 

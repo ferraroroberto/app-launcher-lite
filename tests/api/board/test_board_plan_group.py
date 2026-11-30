@@ -33,13 +33,16 @@ _PROJECT = {"id": 1, "path": "tool", "builds_access_level": "disabled"}
 @pytest.fixture
 def read_plan(webapp_client, monkeypatch):
     """``read(projects)``: refresh with that group project list (``None``: the
-    read fails), then the plan route's answer."""
+    read fails), then the plan route's answer. ``read()``: no refresh yet."""
     client, app, _ = webapp_client
     app.state.webapp_config.gitlab_group = "grp"
     Path(app.state.webapp_config.chief_plan_file).write_text(json.dumps(_PLAN), encoding="utf-8")
     forge.reset_cache()
 
-    def read(projects):
+    def read(projects=...):
+        if projects is ...:
+            return client.get("/api/board/chief-plan").json()
+
         def run(argv, **kwargs):
             path = argv[argv.index("api") + 1]
             listing = "/projects?" in path
@@ -69,13 +72,26 @@ def test_a_repo_outside_the_group_is_left_out(read_plan):
     assert not any(row.get("group_unknown") for row in [*plan["lanes"], *plan["queue"]])
 
 
-@pytest.mark.parametrize("projects", [
-    None,  # the list read failed
-    [],  # a list with nothing in it proves nothing
-    [{**_PROJECT, "id": n, "path": f"p{n}"} for n in range(100)],  # a full page: there may be more
+def _whys(plan):
+    return {row.get("group_unknown_why") for row in [*plan["lanes"], *plan["queue"]]}
+
+
+def test_before_the_first_refresh_the_check_is_loading_not_unknown(read_plan):
+    plan = read_plan()
+    assert _repos(plan) == (["tool", "public-clone"], ["tool", "public-clone"])
+    assert _whys(plan) == {"loading"}
+    # The refresh landing settles it, with nothing carried over.
+    assert _whys(read_plan([_PROJECT])) == {None}
+
+
+@pytest.mark.parametrize(("projects", "why"), [
+    (None, "failed"),  # the list read failed
+    ([], "empty"),  # a list with nothing in it proves nothing
+    ([{**_PROJECT, "id": n, "path": f"p{n}"} for n in range(100)], "full"),  # there may be more
 ])
-def test_unknown_membership_keeps_every_row_and_says_so(read_plan, projects):
+def test_unknown_membership_keeps_every_row_and_says_so(read_plan, projects, why):
     plan = read_plan(projects)
+    assert _whys(plan) == {why}
     assert _repos(plan) == (["tool", "public-clone"], ["tool", "public-clone"])
     assert len(plan["waiting_on_owner"]) == 3
     assert all(row["group_unknown"] for row in [*plan["lanes"], *plan["queue"]])
