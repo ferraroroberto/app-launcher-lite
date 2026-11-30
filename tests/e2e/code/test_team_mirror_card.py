@@ -47,7 +47,8 @@ LIST = {
 ALL_LINKED = {**LIST, "projects": [*LIST["projects"][:3], _row("alpha", "unchecked", source="unknown")]}
 
 PREVIEW_BETA = {
-    "project": "beta", "host": "github", "identity": LIST["identity"], "up_to_date": False, "behind": 3,
+    "project": "beta", "host": "github", "identity": LIST["identity"], "up_to_date": False,
+    "new_commits": 3, "publish_recorded": True,
     "changes": [{"status": "A", "path": "app/util.py"}, {"status": "M", "path": "README.md"},
                 {"status": "D", "path": "old.txt"}],
     "scan": {"state": "clear", "findings": [], "unknown": {}, "scanned": 12},

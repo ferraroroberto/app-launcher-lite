@@ -188,16 +188,25 @@ def _in_history(prep: _Fetched, sha: str) -> bool:
     return bool(sha) and snapshot.has_commit(prep.repo, sha) and snapshot.is_ancestor(prep.repo, sha, prep.personal_sha)
 
 
-def _behind(prep: _Fetched) -> Optional[int]:
-    """Commits since the last merged publish; None when that point is not known."""
-    since = str(prep.last.get("personal_sha") or "")
+def _count_since(prep: _Fetched, since: str) -> Optional[int]:
+    """Personal commits after ``since``; None when that point is not known."""
     return snapshot.count_between(prep.repo, since, prep.personal_sha) if _in_history(prep, since) else None
+
+
+def _behind(prep: _Fetched) -> Optional[int]:
+    """A status row's count: commits since the last merged publish."""
+    return _count_since(prep, str(prep.last.get("personal_sha") or ""))
+
+
+def _sent_point(prep: _Fetched) -> str:
+    """Where the PR text and the preview's count start: the last publish sent, merged or not."""
+    # A state row with no ``sent_sha`` still bounds both by its merged publish.
+    return str(prep.last.get("sent_sha") or prep.last.get("personal_sha") or "")
 
 
 def _pr_commits(prep: _Fetched) -> Tuple[List[str], str]:
     """The subjects the PR text describes, and the line it says instead when there are none."""
-    # A state row with no ``sent_sha`` still bounds the list by its merged publish.
-    since = str(prep.last.get("sent_sha") or prep.last.get("personal_sha") or "")
+    since = _sent_point(prep)
     if not since:
         return [], "No earlier publish is recorded on this computer, so no commits are listed."
     if not _in_history(prep, since):
@@ -363,7 +372,8 @@ def _preview(ctx: Context, moment: datetime) -> Dict[str, Any]:
     return {
         **base,
         "up_to_date": False,
-        "behind": _behind(prep),
+        "new_commits": _count_since(prep, _sent_point(prep)),
+        "publish_recorded": bool(_sent_point(prep)),
         "changes": [{"status": c.status, "path": c.path} for c in changes],
         "scan": result.as_dict(),
         "team_changes": team,

@@ -20,7 +20,7 @@ import { plural, agoText } from '../shared/format.js';
 import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
-import { rowState } from './team-mirror-state.js';
+import { rowState, sinceWords } from './team-mirror-state.js';
 import { planRows } from './team-mirror-plan.js';
 import { publishAllProgress, wirePublishAll } from './team-mirror-publish-all.js';
 
@@ -466,8 +466,7 @@ function renderPreview(p) {
     syncPublishButton();
     return;
   }
-  const behind = p.behind == null ? 'first publish' : plural(p.behind, 'commit', 'commits') + ' since the last publish';
-  summary.textContent = plural(p.changes.length, 'file changes', 'files change') + ' · ' + behind +
+  summary.textContent = plural(p.changes.length, 'file changes', 'files change') + ' · ' + sinceWords(p) +
     (p.identity ? ' · as ' + p.identity.name : ' · no commit author set on this computer');
   const files = document.getElementById('teamMirrorFiles');
   files.replaceChildren();

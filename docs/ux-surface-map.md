@@ -505,6 +505,7 @@ flowchart LR
 - **Reach:** a linked row in Team mirrors
 - **Holds:**
   - how many files change, each marked added, changed or deleted
+  - the commits since the last publish sent from this computer, or first publish, or previous publish point unknown
   - the privacy scan result, findings grouped by file with a count, each with its line number, rule and line, the match marked
   - when the findings can be overridden, a Publish anyway switch saying how many findings in how many files will go to the team repo
   - with no usable term list, one line naming the cause and the fix, and a How to write the list link

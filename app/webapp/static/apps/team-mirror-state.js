@@ -1,4 +1,5 @@
-/* The context line and the one state pill of a linked Team mirrors row.
+/* The context line and the one state pill of a linked Team mirrors row, and the
+ * Publish sheet's commit count.
  *
  * Kept free of the DOM so a plain-Node test walks every state
  * (tests/js/team_mirror_state.test.mjs). A row has exactly one pill: a second
@@ -15,6 +16,14 @@ export function stateWords(s) {
   if (s.team_changes) return { words: 'Team changed', tone: 'attention' };
   if (s.behind != null) return { words: s.behind + ' to publish', tone: 'attention' };
   return { words: s.published_before ? 'To publish' : 'Never published', tone: 'attention' };
+}
+
+// The Publish sheet's count, from a preview `p`: it starts where the PR text
+// does, at the last publish sent. A recorded point the app's history no longer
+// has is said as unknown, never as a first publish.
+export function sinceWords(p) {
+  if (p.new_commits != null) return p.new_commits + (p.new_commits === 1 ? ' commit' : ' commits') + ' since the last publish';
+  return p.publish_recorded ? 'previous publish point unknown' : 'first publish';
 }
 
 // `s` is the row's status (possibly empty), `checking` whether its check is

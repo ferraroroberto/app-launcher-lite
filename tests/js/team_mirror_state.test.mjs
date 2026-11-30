@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 
-const { rowState } = await import('../../app/webapp/static/apps/team-mirror-state.js');
+const { rowState, sinceWords } = await import('../../app/webapp/static/apps/team-mirror-state.js');
 
 const TONES = new Set(['accent', 'attention', 'neutral', 'danger']);
 let seen = 0;
@@ -46,6 +46,12 @@ assert.deepEqual(rowState({ state: 'behind', behind: 1, stale: true }, false, fa
 assert.deepEqual(rowState({ state: 'error' }, false, false),
   { meta: 'Could not check', pill: { words: 'unknown', tone: 'neutral' }, aged: true });
 assert.deepEqual(rowState({}, true, false), { meta: 'Checking…', pill: { words: 'unknown', tone: 'neutral' }, aged: false });
+
+// The Publish sheet's count: no record and a lost record are said apart.
+assert.equal(sinceWords({ new_commits: 1, publish_recorded: true }), '1 commit since the last publish');
+assert.equal(sinceWords({ new_commits: 0, publish_recorded: true }), '0 commits since the last publish');
+assert.equal(sinceWords({ new_commits: null, publish_recorded: false }), 'first publish');
+assert.equal(sinceWords({ new_commits: null, publish_recorded: true }), 'previous publish point unknown');
 
 // Publish all (team-mirror-plan.js): behind apps are planned with or without
 // team changes, every tap with nothing to run has a reason, and a privacy match
