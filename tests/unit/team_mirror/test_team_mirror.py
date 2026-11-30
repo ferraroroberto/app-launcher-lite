@@ -162,14 +162,41 @@ def test_a_hand_merge_sent_before_pushes_were_kept_is_still_lites(world):
     assert (row["behind"], row["team_changes"]) == (1, 0)
 
 
+@pytest.mark.parametrize("merge", ["open", "by_hand", "by_hand_after_a_team_commit"])
+def test_the_preview_count_starts_where_its_description_does(world, merge):
+    team, personal, seed, ctx = world["team"], world["personal"], world["seed"], world["ctx"]
+    out = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True)
+    if merge == "by_hand":
+        _squash_by_hand(team, out["branch"])
+    elif merge == "by_hand_after_a_team_commit":
+        # The squash's tree is neither side's, so Lite cannot tell it is its own request.
+        _team_commit(world, "TEAM.md", "docs: team note")
+        g(seed, "fetch", "-q", str(team), out["branch"])
+        g(seed, "merge", "-q", "--squash", "FETCH_HEAD")
+        g(seed, "commit", "-q", "-m", "Mirror update")
+        g(seed, "push", "-q", str(team), "main")
+    write(personal, "app/util.py", b"X = 2\n")
+    commit_all(personal, "fix: bump util")
+
+    shown = publish.preview(ctx)
+
+    assert (shown["new_commits"], shown["pr_body"]) == (1, "- fix: bump util")
+    # The row's count still starts at a publish Lite saw merge.
+    assert publish.status(ctx)["behind"] == (1 if merge == "by_hand" else None)
+
+
 def test_no_usable_previous_point_is_one_line_not_the_history(world):
     personal, ctx = world["personal"], world["ctx"]
-    assert publish.preview(ctx)["pr_body"] == "No earlier publish is recorded on this computer, so no commits are listed."
+    never = publish.preview(ctx)
+    assert (never["new_commits"], never["publish_recorded"]) == (None, False)
+    assert never["pr_body"] == "No earlier publish is recorded on this computer, so no commits are listed."
     publish.publish(ctx, confirm_team_changes=True)
     write(personal, "app/util.py", b"X = 2\n")
     g(personal, "add", "-A")
     g(personal, "commit", "-q", "--amend", "-m", "feat: add util, reworded")  # the published commit is gone
-    assert publish.preview(ctx)["pr_body"] == (
+    lost = publish.preview(ctx)
+    assert (lost["new_commits"], lost["publish_recorded"]) == (None, True)
+    assert lost["pr_body"] == (
         "Previous publish point unknown: it was not found in the app's main history, so no commits are listed.")
 
 
