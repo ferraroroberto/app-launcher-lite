@@ -393,23 +393,24 @@ A failed run also publishes one `job-failed` event into the chief's mailbox (`sr
 
 ## Missed-fire coverage
 
-Alerting covers a run that failed and the stuck chip covers one that never ended; `src/jobs/coverage.py` covers one that never **started** (a missing, disabled or never-created Task Scheduler entry). Two halves, both from data the tab already reads:
+Alerting covers a run that failed and the stuck chip covers one that never ended; `src/jobs/coverage.py` covers one that never **started** (a missing, disabled or never-created Task Scheduler entry, or one that runs a file that has moved). Three checks, all from data the tab already reads or one cached query:
 
 - **Structural.** Every non-paused scheduled job needs an **enabled** `\AppLauncherLite\<id>` entry (every fan-out slot for `daily_times`), read from the same cached bulk query as `next_run`.
-- **Behavioural.** The schedule is expanded across the last `COVERAGE_WINDOW_DAYS` (3) via `upcoming_fires` and each elapsed slot is matched against run records.
+- **Target.** Each entry's registered action must run what the app would register today (`src/jobs/task_targets.py`), compared file by file so another spelling of the same path (case, junction, mapped drive) matches. An action naming a file that does not exist is `target_missing`; any other difference is `target_stale`; both name the entry and what it runs. This catches a launcher or checkout move, `session_less` and `elevated` entries included, since the app never re-registers those. An action that cannot be read is `unknown`, never `ok`. Only the installed checkout may call a command stale: a worktree's own paths differ from every real entry, so there a difference is `unknown`. The check reports and never re-registers.
+- **Behavioural.** The schedule is expanded across the last `COVERAGE_WINDOW_DAYS` (3) via `upcoming_fires` and each elapsed slot is matched against run records. A `minutes` / `hourly` job is instead `missed_fire` once no run was recorded for two intervals plus the 15 min grace and none is still in progress.
 
 The never-flag rules keep it from crying wolf:
 
 | Rule | Why |
 | --- | --- |
 | Paused and `schedule: none` jobs are `exempt` | nothing to miss |
-| `minutes` / `hourly` skip the behavioural half | too dense to enumerate; the structural half still catches a deleted entry |
+| `minutes` / `hourly` are judged on silence, not slot by slot | too dense to enumerate; one lost interval is routine after a reboot or a wake, so two must pass, and with no run record at all the answer is `unknown` |
 | A slot is missed only 15 min after it (`MISSED_FIRE_GRACE_SECONDS`) | Task Scheduler starts late, a waking machine very late |
 | Any run record near the slot counts as a fire | including `skipped` (a cooldown no-op did fire) and a manual run |
 | The window never reaches past `added_at` or the oldest retained run at the 20-run cap | a pruned record is not evidence |
 | A failed `schtasks` query is `unknown`, never "missing" | an unestablished fact gets its own state |
 
-`GET /api/jobs` decorates each row with `coverage` (`{state, detail, problems, missing_tasks, disabled_tasks, missed_count, missed_fires}`, `state` one of `ok` / `problem` / `unknown` / `exempt`); only `problem` renders, as a **not firing** pill. A lifespan tick re-scans on an interval so alerting does not depend on the tab being open, and is skipped on a disposable instance (the autoboot webapp, identified by `LAUNCHER_SESSION_HOST_PORT`). Pings reuse the global Pushover channel gated by `notify_on_failure` and are de-duplicated through `webapp/jobs/coverage-alerts.json`: a job re-alerts when its problem signature changes or the class's repeat interval passes, and a recovered job is dropped so its next break alerts at once.
+`GET /api/jobs` decorates each row with `coverage` (`{state, detail, problems, missing_tasks, disabled_tasks, interactive_tasks, offset_pinned_tasks, missing_target_tasks, stale_target_tasks, missed_count, missed_fires}`, `state` one of `ok` / `problem` / `unknown` / `exempt`); only `problem` renders, as a **not firing** pill. A lifespan tick re-scans on an interval so alerting does not depend on the tab being open, and is skipped on a disposable instance (the autoboot webapp, identified by `LAUNCHER_SESSION_HOST_PORT`). Pings reuse the global Pushover channel gated by `notify_on_failure` and are de-duplicated through `webapp/jobs/coverage-alerts.json`: a job re-alerts when its problem signature changes or the class's repeat interval passes, and a recovered job is dropped so its next break alerts at once.
 
 **Script missing.** Pre-flight proves a script existed at save time; `GET /api/jobs` adds `script_missing` per row (`true` only when the path is established absent; paused jobs, scriptless kinds and an unanswerable path read `false`) and the row shows a **script missing** chip. Nothing edits `jobs.json`.
 
@@ -419,6 +420,8 @@ Each problem class has its own wording, in `src/jobs/coverage.py::PROBLEM_ANNOUN
 | --- | --- | --- | --- |
 | `task_missing` | 🕳️ *name* — Task Scheduler entry missing | `error` | 24 h |
 | `task_disabled` | 🚫 *name* — Task Scheduler entry disabled | `error` | 24 h |
+| `target_missing` | 🕳️ *name* — Task Scheduler target file missing | `error` | 24 h |
+| `target_stale` | 🧭 *name* — Task Scheduler entry runs an outdated command | `warning` | 24 h |
 | `offset_pinned_trigger` | 🕐 *name* — trigger pinned to a UTC offset (drifts at DST) | `warning` | 24 h |
 | `missed_fire` | 🕳️ *name* — scheduled run never fired | `error` | 24 h |
 | `principal_interactive` | 🔒 *name* — will not fire while logged out | `warning` | 7 d |

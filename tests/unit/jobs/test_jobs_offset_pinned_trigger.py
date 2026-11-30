@@ -19,7 +19,7 @@ import pytest
 from src import jobs as jobs_mod
 from src.jobs import coverage as jobs_coverage
 from src.jobs import schtasks as jobs_schtasks
-from src.jobs import schtasks_offsets
+from src.jobs import schtasks_xml
 from src.jobs.config import Job, Schedule
 
 _TASK = "\\AppLauncherLite\\backup"
@@ -99,11 +99,13 @@ _XML = """\
 
 
 def test_xml_dump_flags_only_triggers_carrying_an_offset():
-    assert schtasks_offsets._parse_trigger_offsets(_XML) == {
+    jobs_schtasks.invalidate_next_run_cache()
+    assert schtasks_xml.registered_task_offset_pins(_runner([])) == {
         "\\AppLauncherLite\\pinned": True,
         "\\AppLauncherLite\\utc": True,
         "\\AppLauncherLite\\local": False,
     }
+    jobs_schtasks.invalidate_next_run_cache()
 
 
 def _runner(calls: List[List[str]], *, rc: int = 0, stdout: str = _XML):
@@ -117,14 +119,14 @@ def _runner(calls: List[List[str]], *, rc: int = 0, stdout: str = _XML):
 def test_offset_pins_query_is_cached_and_reports_failure_as_none():
     jobs_schtasks.invalidate_next_run_cache()
     calls: List[List[str]] = []
-    pins = schtasks_offsets.registered_task_offset_pins(_runner(calls))
+    pins = schtasks_xml.registered_task_offset_pins(_runner(calls))
     assert pins is not None and pins["\\AppLauncherLite\\pinned"] is True
-    schtasks_offsets.registered_task_offset_pins(_runner(calls))
+    schtasks_xml.registered_task_offset_pins(_runner(calls))
     assert len(calls) == 1
 
     jobs_schtasks.invalidate_next_run_cache()
     assert (
-        schtasks_offsets.registered_task_offset_pins(_runner([], rc=1, stdout="")) is None
+        schtasks_xml.registered_task_offset_pins(_runner([], rc=1, stdout="")) is None
     )
     jobs_schtasks.invalidate_next_run_cache()
 
@@ -154,9 +156,9 @@ def _schtasks_runner(*, folder_exists: bool, stderr: str, extra_listing: str = "
 
 def test_missing_task_folder_is_no_tasks_and_logs_nothing(caplog):
     jobs_schtasks.invalidate_next_run_cache()
-    schtasks_offsets._warned.clear()
+    schtasks_xml._warned.clear()
     with caplog.at_level("WARNING"):
-        pins = schtasks_offsets.registered_task_offset_pins(
+        pins = schtasks_xml.registered_task_offset_pins(
             _schtasks_runner(folder_exists=False, stderr=_MISSING_FOLDER_STDERR)
         )
     assert pins == {}
@@ -165,7 +167,7 @@ def test_missing_task_folder_is_no_tasks_and_logs_nothing(caplog):
 
 
 def test_other_xml_failure_stays_unknown_and_logs_once(caplog):
-    schtasks_offsets._warned.clear()
+    schtasks_xml._warned.clear()
     runner = _schtasks_runner(
         folder_exists=True,
         stderr="ERROR: Access is denied.",
@@ -174,8 +176,8 @@ def test_other_xml_failure_stays_unknown_and_logs_once(caplog):
     with caplog.at_level("WARNING"):
         for _ in range(3):
             jobs_schtasks.invalidate_next_run_cache()
-            assert schtasks_offsets.registered_task_offset_pins(runner) is None
-    warnings = [r for r in caplog.records if "pinned-offset check" in r.getMessage()]
+            assert schtasks_xml.registered_task_offset_pins(runner) is None
+    warnings = [r for r in caplog.records if "schtasks XML query failed" in r.getMessage()]
     assert len(warnings) == 1
     assert "Access is denied" in warnings[0].getMessage()
     jobs_schtasks.invalidate_next_run_cache()
