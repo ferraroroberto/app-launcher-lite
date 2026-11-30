@@ -137,8 +137,8 @@ def read_values(runner: Optional[Runner] = None) -> Reading:
 
 
 def payload(runner: Optional[Runner] = None) -> Dict[str, Any]:
-    """The ``/api/config`` block: the live state and, when it is not on or off,
-    the reason, so the page can say why instead of guessing."""
+    """The ``/api/settings/lid-keep-awake`` block: the live state and, when it is
+    not on or off, the reason, so the page can say why instead of guessing."""
     state: LidState
     try:
         reading = read_values(runner)

@@ -184,8 +184,8 @@ const composerKit = group(function () {
 // the Code or Board tab, and Settings opens from a header's gear, so none of
 // it draws the first screen. Loaded, it draws the config the boot already
 // read, and a load that lands during a Settings visit reads what a visit
-// reads (the token count, the documents list), whose own tab listeners
-// were not yet attached when the visit began.
+// reads (the token count, the documents list, the lid switch), whose own tab
+// listeners were not yet attached when the visit began.
 const settingsPane = group(function () {
   return Promise.all([
     import('./settings/settings-sheets.js'),
@@ -208,7 +208,7 @@ const settingsPane = group(function () {
     const fetchConfig = m[9].fetchConfig;
     s.network.wireNetworkAccess(fetchConfig);
     s.presets.wireLaunchPresets(m[9].savePresets);
-    s.lid.wireLidKeepAwake(function () { return fetchConfig(); });
+    s.lid.wireLidKeepAwake();
     // Settings > Full screen on Edge: the row stays hidden in any other
     // browser. Same localStorage prefix as the theme and text size.
     m[7].bindFullscreen(document.getElementById('fullscreenRow'), 'app-launcher');
@@ -222,7 +222,6 @@ const settingsPane = group(function () {
     const textSize = document.getElementById('textSizeControl');
     if (textSize) m[8].bindTextSize(textSize, 'app-launcher');
     if (state.config) {
-      s.lid.renderLidKeepAwake(state.config);
       s.performance.renderPerformance(state.config);
       s.speech.renderSpeech(state.config);
       s.serving.renderServing(state.config);
@@ -234,6 +233,7 @@ const settingsPane = group(function () {
     if (state.tab === 'settings') {
       m[5].ensureLoaded();
       m[6].fetchList(true);
+      s.lid.loadLidKeepAwake();
     }
     return s;
   });
@@ -450,11 +450,6 @@ export function renderSettingsValues() {
 export function renderPerformance(cfg) {
   const s = settingsPane.loaded();
   if (s) s.performance.renderPerformance(cfg);
-}
-
-export function renderLidKeepAwake(body) {
-  const s = settingsPane.loaded();
-  if (s) s.lid.renderLidKeepAwake(body);
 }
 
 export function renderSpeech(cfg) {

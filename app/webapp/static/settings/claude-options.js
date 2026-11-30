@@ -14,7 +14,7 @@
 import { els, state } from '../state.js';
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import {
-  renderLaunchPresetsEditor, renderLidKeepAwake, renderMirrorBrowser, renderNetworkAccess, renderPerformance,
+  renderLaunchPresetsEditor, renderMirrorBrowser, renderNetworkAccess, renderPerformance,
   renderServing, renderSettingsValues, renderSpeech, setTeamOsModelOptions,
 } from '../lazy-views.js';
 import { setSwitch } from '../_vendored/switch/switch.js';
@@ -54,7 +54,6 @@ export async function fetchConfig(shouldApply) {
   if (els.bootAutostartToggle) {
     setSwitch(els.bootAutostartToggle, !!body.boot_autostart_enabled);
   }
-  renderLidKeepAwake(body);
   renderChiefAutoCompact(body);
   if (els.chiefDoorbellToggle) {
     setSwitch(els.chiefDoorbellToggle, body.chief_doorbell === true);
