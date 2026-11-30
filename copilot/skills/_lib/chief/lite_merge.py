@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import chief_plan
+import gate_evidence
 import gitlab_namespace
 
 from . import journal, launcher, rails
@@ -148,7 +149,9 @@ def cmd_merge(args: argparse.Namespace, glab: Optional[Glab] = None) -> int:
     host = gitlab_namespace.resolve_host(launcher.REPOS_ROOT / repo)
     run = glab or functools.partial(launcher.run_glab, host=host)
     try:
-        verdict, mr, reason = merge(project, args.branch, run, host)
+        # The marker tells `handover-distill` a merge is in flight.
+        with gate_evidence.inflight_marker(Path.cwd(), "a merge"):
+            verdict, mr, reason = merge(project, args.branch, run, host)
     except Unknown as exc:
         print(f"MERGE=unknown reason={exc}")
         return 1

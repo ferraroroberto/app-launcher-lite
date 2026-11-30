@@ -93,6 +93,21 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(out["hookSpecificOutput"]["additionalContext"], out["additionalContext"])
         self.assertIsNone(chief_guard.on_session_start(self.chief_payload(), "lane-9"))
 
+    def test_session_start_hands_back_the_distilled_state_and_what_came_after(self) -> None:
+        log = self.state / "chief-handover.md"
+        log.write_text("old checkpoint\n", encoding="utf-8")
+        sections = "".join(f"{name}\n- distilled\n" for name in chief_guard.chief_handover.SECTIONS)
+        code, line = chief_guard.chief_handover.distill(
+            self.state, now=log.stat().st_mtime + 3600, ask=lambda *_: sections)
+        self.assertEqual(code, 0, line)
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write("new checkpoint\n")
+        text = chief_guard.on_session_start(self.chief_payload(), "chief-1")["additionalContext"]
+        self.assertIn("chief-handover-current.md", text.splitlines()[0])
+        self.assertIn("- distilled", text)
+        self.assertTrue(text.endswith("new checkpoint"), text[-200:])
+        self.assertNotIn("old checkpoint", text)
+
     def test_agent_stop_holds_once_for_a_due_compaction(self) -> None:
         self.lines["compact-due"] = "COMPACT_DUE percent=82 threshold=30\n"
         first = chief_guard.on_agent_stop(self.chief_payload(), "chief-1")

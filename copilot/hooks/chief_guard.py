@@ -8,9 +8,11 @@ CLI 1.0.112 by ``scripts/copilot_probe.py``: ``sessionStart`` ``additionalContex
 reaches the model, ``agentStop`` ``decision: block`` forces another turn, and
 ``preToolUse`` ``permissionDecision: deny`` stops the tool call.
 
-- ``sessionStart``, the chief only: hand back the handover log
-  (``<state dir>/chief-handover.md``) as ``additionalContext``, so a fresh
-  boot, a resume or a compaction never starts the chief without its intent.
+- ``sessionStart``, the chief only: hand back the handover as
+  ``additionalContext``, so a fresh boot, a resume or a compaction never starts
+  the chief without its intent: the distilled current state plus what
+  ``<state dir>/chief-handover.md`` gained since, or that log's tail when nothing
+  usable is distilled (``skills/_lib/chief_handover.py``).
 - ``agentStop``, the chief only, never while already continuing after a hold
   (``stop_hook_active``): hold the turn end once per window when the context is
   due for compaction (``chief_ops.py compact-due``) or when worker slots sit idle
@@ -64,6 +66,7 @@ REPO = Path(__file__).resolve().parent.parent
 CHIEF_OPS = REPO / "skills" / "_lib" / "chief_ops.py"
 # Appended, never inserted: `skills/_lib` must not shadow this folder's `_lib` module.
 sys.path.append(str(CHIEF_OPS.parent))
+import chief_handover  # noqa: E402
 import lite_config  # noqa: E402
 
 ASK_TOOL = "ask_user"
@@ -95,7 +98,6 @@ SKILL_BLOCK_RE = re.compile(
 FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
 # The skills Lite's `skills_dir` setting may provide instead of the bundled copies.
 ISSUE_SKILLS = ("issue-add", "issue-start", "issue-yolo", "issue-finish")
-HANDOVER_FILENAME = "chief-handover.md"
 # The handover is prose the chief wrote for itself; past this it is truncated, newest kept.
 HANDOVER_MAX_CHARS = 24000
 # Each hold fires at most once per window, so a hold can never loop the chief. Lite's
@@ -226,15 +228,7 @@ def on_agent_stop(payload: Dict[str, Any], sid: str) -> Optional[Dict[str, Any]]
 def on_session_start(payload: Dict[str, Any], sid: str) -> Optional[Dict[str, Any]]:
     if not is_chief(payload, sid):
         return None
-    path = chief_inbox.state_dir() / HANDOVER_FILENAME
-    try:
-        log = path.read_text(encoding="utf-8")
-        text = ("Your handover log (" + HANDOVER_FILENAME + "), as you last wrote it. Live Board and GitLab "
-                "state win on facts; this carries intent.\n\n" + log[-HANDOVER_MAX_CHARS:])
-    except FileNotFoundError:
-        text = f"No handover log yet: start {path.as_posix()} at the first checkpoint."
-    except OSError as exc:
-        text = f"The handover log could not be read ({type(exc).__name__}); live data is all you have."
+    text = chief_handover.injection(chief_inbox.state_dir(), HANDOVER_MAX_CHARS)
     # Both spellings: Copilot's own and the Claude Code shape it also reads.
     return {"additionalContext": text,
             "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
