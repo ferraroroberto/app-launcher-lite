@@ -34,8 +34,8 @@ RUNTIME_FILES = (
     "webapp/certificates/cert.pem", "webapp/sessions/x.json", "webapp/jobs/x/run.json", "webapp/outbox/x.txt",
     "webapp/briefs/x.md", "webapp/verify-progress.log", "webapp/spawned-apps.json", "webapp/chief-pointer.json",
     "webapp/restart-baseline.json", "webapp/terminal-themes.json", "webapp/e2e-autoboot-pids.jsonl",
-    ".launcher-tmp/x.png", ".proof/x.png", "tmp/scratch.txt", "gate.log", ".tray.pid", ".pytest_cache/x",
-    ".ruff_cache/x", "app/__pycache__/x.pyc", "node_modules/x/index.js",
+    "webapp/e2e-autoboot-pids.jsonl.lock", ".launcher-tmp/x.png", ".proof/x.png", "tmp/scratch.txt", "gate.log",
+    ".tray.pid", ".pytest_cache/x", ".ruff_cache/x", "app/__pycache__/x.pyc", "node_modules/x/index.js",
 )
 SAMPLES = ("config/apps.sample.json", "config/config.sample.json", "config/webapp_config.sample.json",
            "config/jobs.sample.json")
