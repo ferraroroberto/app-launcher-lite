@@ -162,7 +162,8 @@ python <base-dir>/../_lib/owner_check/cli.py finish <repo>#<N> --pr <MR> --verif
 - `--verified yes`: the repro or the acceptance re-ran and passed in this run.
   `scheduled`: all of it did except a criterion only a later scheduled run
   shows. `no`: one `--gap` per criterion no session can prove, class `device`,
-  `owner-account`, `physical` or `third-party`. Prove the rest first.
+  `owner-account`, `physical`, `third-party`, `input-device`,
+  `desktop-session` or `second-machine`. Prove the rest first.
 - `--run` is what the owner copies: repeat it, one per step, `<where>` one of
   `terminal`, `elevated`, `browser`, `phone`, `screen`. `--expect` is what they
   see when it worked.
