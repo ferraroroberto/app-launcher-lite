@@ -216,9 +216,10 @@
   font-size: var(--font-body-sm);
   line-height: 1.4;
 }
-/* Question cards (the Board's answer sheet): the card surface and 14px
-   inset. Options are list rows on a hairline (design.md list-row), each a
-   button: number, bold label, muted description, a check once picked. */
+/* Question cards (Copilot's ask_user in Chat, the Board's answer sheet): the
+   card surface and 14px inset, never folded into a run. Options are list rows
+   on a hairline (design.md list-row), each a button: number, bold label, muted
+   description, a check once picked. */
 .tr-ask {
   border-radius: var(--radius);
   background: var(--card);
@@ -233,6 +234,8 @@
   color: var(--muted);
 }
 .tr-ask-head .icon { width: 16px; height: 16px; flex: none; }
+.tr-ask-q { padding-top: 12px; }
+.tr-ask-q + .tr-ask-q { margin-top: 12px; border-top: 1px solid var(--line-muted); }
 .tr-ask-header {
   display: inline-block;
   padding: 2px 8px;
@@ -255,6 +258,8 @@
   color: var(--muted);
   line-height: 1.45;
 }
+.tr-ask-message { white-space: pre-wrap; }
+.tr-ask-typed { color: var(--fg); overflow-wrap: anywhere; }
 .tr-ask-options { display: flex; flex-direction: column; margin-top: 8px; }
 .tr-ask-opt {
   display: flex;
@@ -291,7 +296,8 @@
 .tr-ask-desc { font-size: var(--font-body-sm); color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
 .tr-ask-mark { flex: none; visibility: hidden; color: var(--accent); }
 .tr-ask-mark .icon { width: 18px; height: 18px; }
-/* A selected option wears the accent tint the user's own turn does. */
+/* A selected option (a live pick, or the recorded answer) wears the accent
+   tint the user's own turn does. */
 .tr-ask-opt[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent-border-soft);
@@ -342,6 +348,10 @@
 }
 .tr-ask-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-ask-file-remove { --icon-btn-box: var(--hit-min); flex: none; }
+/* Row-sized: .button-tint stretches to width:100% for its full-width uses,
+   which squeezes the text field beside it to a sliver. */
+.tr-ask-send { flex: none; width: auto; padding: 0 16px; }
+.tr-ask-submit { margin-top: 12px; }
 /* The transcript's preformatted surface for a tool result (`.tr-pre`). A
    chat fence has its own `.md-block` frame
    (above); it keeps the wrap-not-scroll choice below.

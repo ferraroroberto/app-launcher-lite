@@ -4,8 +4,9 @@
 Neither route reads the transcript. They read the PTY's current screen
 (:mod:`src.session_view.vt_screen`) and/or type keystrokes into the PTY, so
 they share nothing with the transcript pager but the session lookup.
-:mod:`app.webapp.routers.session_folder_trust` types its answer through the
-same writer.
+:mod:`app.webapp.routers.session_folder_trust` and
+:mod:`app.webapp.routers.session_answer` type their answers through the same
+writer.
 
 ``POST .../model`` switches a live session's model with Copilot's own
 ``/model`` command, and ``GET .../context`` reads the session's context-window

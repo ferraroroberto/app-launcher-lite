@@ -1,5 +1,6 @@
-/* The `.tr-ask-opt` option button the Board's answer sheet builds
-   (answer-item.js), styled by the `.tr-ask-*` rows. */
+/* The `.tr-ask-opt` option button the transcript's question card
+   (transcript-decisions.js) and the Board's answer sheet (answer-item.js)
+   build, styled by the `.tr-ask-*` rows. */
 
 import { icon } from '../_vendored/icons/icons.js';
 

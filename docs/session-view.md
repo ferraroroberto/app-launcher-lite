@@ -96,7 +96,11 @@ The newest turns load first in bounded pages; **Load older** (or scrolling to th
 
 ## Answering a question the agent asks
 
-Copilot's ask tool is `ask_user`. Chat draws no question card for it: answer in the Terminal. Whether `ask_user` blocks under autopilot is **unknown** until probed (see [Not ported yet](#not-ported-yet)).
+A Copilot `ask_user` call shows in Chat as a question card: its message, then one section per field with numbered options and a typed answer, or a text or number box. A lone single-choice question answers on a tap; anything else has a **Submit** button. Defaults start picked, and a text or number may stay empty beside other fields, as in the terminal. Answered, declined and cancelled questions stay as history with the picks marked.
+
+`POST .../answer` types the answer into Copilot's own form. It first checks that the call is still the one the event log leaves waiting. It then goes one field at a time: read the terminal's screen, write what brings the field to the answer, read it again, and press Enter only once the screen shows exactly that. A form the screen does not plainly show (another tab, a scrolled timeline, a clipped list) is refused with nothing sent. If the form stops matching part-way, the card locks and says to check the terminal. The agent's result landing in the transcript is the confirmation.
+
+A question the card cannot represent (an unknown field type, an empty form) says to answer it in the terminal, and a detached session's card points at the PC console, since Chat cannot see its screen. Under **autopilot** Copilot declines `ask_user` by itself within a second, so the card shows it as declined. The shapes and keys were probed on Copilot CLI 1.0.117 (`src/transcript_flavors/ask_user_question.py`, `src/session_view/ask_form.py`).
 
 ## Resuming a session
 
@@ -144,4 +148,4 @@ An opened card whose call is unmarked says the outcome was never recorded. A ses
 
 ## Not ported yet
 
-These are **unknown** or planned, not working: `/compact` with a focus argument, a remote-control link captured and copied from the launcher, plan approval and question cards in Chat, and a writer for the Board's `.proof/` reports (the Chat view's context ring is shipped). The `unknown` items were last probed on 1.0.105; the installed CLI is 1.0.114, on which the doorbell's composer keys are verified ([docs/board.md](board.md#the-chief)). Verified on CLI 1.0.105: interactive and `-p` sessions fire the four hooks (`sessionStart`, `userPromptSubmitted`, `agentStop`, `sessionEnd`), and `events.jsonl`'s `session.usage_record` carries `inputTokens` and `maxPromptTokens`.
+These are **unknown** or planned, not working: `/compact` with a focus argument, a remote-control link captured and copied from the launcher, plan approval in Chat, and a writer for the Board's `.proof/` reports (the Chat view's context ring is shipped). The `unknown` items were last probed on 1.0.105; the installed CLI is 1.0.114, on which the doorbell's composer keys are verified ([docs/board.md](board.md#the-chief)). Verified on CLI 1.0.105: interactive and `-p` sessions fire the four hooks (`sessionStart`, `userPromptSubmitted`, `agentStop`, `sessionEnd`), and `events.jsonl`'s `session.usage_record` carries `inputTokens` and `maxPromptTokens`.

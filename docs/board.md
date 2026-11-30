@@ -137,7 +137,7 @@ The hooks flip status only on a few events. Two resume paths fire no hook: answe
 | `turn-failed` | Copilot only: the turn's last model round closed without a reply (Copilot's "No response was returned"). The session sits at its prompt until the message is sent again. | Your turn |
 | `idle-finished` | The turn ended clean with nothing pending and the session's repo has no still-open issue-workflow marker. | Bot's turn |
 
-`idle-finished` is downgraded to `awaiting-input` while the session's repo still has an open active-issue marker (a clean stop is an absence of evidence, not proof the work is done), and it requires positive evidence: "could not check" always falls back to `awaiting-input`. The `idle` raw status never goes through the split. Whether `ask_user` blocks under autopilot is an open probe.
+`idle-finished` is downgraded to `awaiting-input` while the session's repo still has an open active-issue marker (a clean stop is an absence of evidence, not proof the work is done), and it requires positive evidence: "could not check" always falls back to `awaiting-input`. The `idle` raw status never goes through the split. Under autopilot Copilot declines `ask_user` by itself, so it never waits there.
 
 ## Owner checks
 

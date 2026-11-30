@@ -1,0 +1,114 @@
+"""Chat question card checks: Copilot's ask_user as a card, answered from Chat, and how each ending reads.
+
+Run from a test that already has the chat open on the fake clock."""
+
+from __future__ import annotations
+
+import json as _json
+import re
+
+from playwright.sync_api import Page, expect
+
+from tests.e2e.chat._support import _SID, _tick, _Transcript, _turn
+from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS
+
+
+def _field(title: str, kind: str, options: list[str], default) -> dict:
+    return {"title": title, "description": "", "kind": kind, "options": options, "default": default}
+
+
+_FRUIT = [_field("Fruit", "single", ["Red apple", "Yellow banana"], [])]
+_LUNCH = [
+    _field("Dish", "single", ["Pizza", "Soup"], [2]),
+    _field("Sides", "multi", ["Fries, salted", "Rice"], []),
+    _field("People", "number", [], "3"),
+]
+
+
+def _ask(call_id: str, offset: int, fields: list[dict], **ended) -> dict:
+    return {
+        "kind": "tool_call", "timestamp": "2026-11-30T10:01:02Z", "name": "ask_user",
+        "summary": "Pick one", "call_id": call_id, "ask": {"message": "Pick one", "fields": fields},
+        "result": "User responded" if ended else None, "result_truncated": False,
+        "sidechain": False, "offset": offset, **ended,
+    }
+
+
+def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> None:
+    posts: list[dict] = []
+    failing: list[tuple[int, str]] = []
+
+    def _answer(route) -> None:
+        posts.append(route.request.post_data_json)
+        status, detail = failing.pop() if failing else (200, "")
+        body = {"detail": detail} if detail else {"ok": True, "delivered": "unconfirmed", "steps": 2}
+        route.fulfill(status=status, content_type="application/json", body=_json.dumps(body))
+
+    page.route(re.compile(r".*/api/claude-code/sessions/" + _SID + r"/answer$"), _answer)
+    tr.append(
+        _ask("call_typed", 400, _FRUIT, ask_outcome="answered",
+             ask_answers=[{"picked": [], "text": "kiwi"}]),
+        _ask("call_declined", 410, _FRUIT, ask_outcome="declined"),
+        _ask("call_empty", 420, []),
+        _turn("assistant", "moving on", 430),
+        _ask("call_live", 500, _FRUIT),
+    )
+    _tick(page, tr)
+
+    def card(call_id: str):
+        return page.locator(f'#transcriptList .tr-ask-item[data-call-id="{call_id}"]')
+
+    # Endings are history: what was typed, or that there was no answer.
+    live = card("call_live")
+    expect(live.locator(".tr-ask-opt:enabled")).to_have_count(2, timeout=OVERLAY_OPEN_MS)
+    expect(card("call_typed").locator(".tr-ask-typed")).to_have_text("Typed answer: “kiwi”")
+    expect(card("call_declined").locator(".tr-ask-status")).to_contain_text("Declined")
+    expect(page.locator("#transcriptList .tr-ask-opt:enabled")).to_have_count(2)
+    send = live.locator(".tr-ask-send")
+    expect(send).to_be_disabled()
+    # The text field keeps its width beside Send.
+    boxes = [live.locator(sel).bounding_box() for sel in (".tr-ask-input", ".tr-ask-send")]
+    assert boxes[0]["width"] > boxes[1]["width"]
+
+    # A refusal with nothing typed leaves the card live to try again.
+    failing.append((409, "The terminal doesn't show this question"))
+    live.locator(".tr-ask-opt").nth(1).click()
+    expect(live.locator(".tr-ask-opt:enabled")).to_have_count(2)
+    # One tap answers a lone single choice, and the card locks until it lands.
+    live.locator(".tr-ask-opt").nth(1).click()
+    expect(live.locator(".tr-ask-status")).to_contain_text("Answer sent")
+    expect(live.locator(".tr-ask-opt:enabled")).to_have_count(0)
+    assert posts == [{"tool_use_id": "call_live", "answers": [{"options": [2]}]}] * 2
+    tr.entries[-1] = _ask("call_live", 500, _FRUIT, ask_outcome="answered",
+                          ask_answers=[{"picked": [2], "text": ""}])
+    tr.append(_ask("call_lunch", 600, _LUNCH))
+    _tick(page, tr)
+    expect(card("call_live").locator('.tr-ask-opt[aria-pressed="true"] .tr-ask-label')).to_have_text("Yellow banana")
+
+    # Several fields: defaults start picked, Submit waits for every choice.
+    lunch = card("call_lunch")
+    submit = lunch.locator(".tr-ask-submit")
+    expect(lunch.locator('.tr-ask-opt[aria-pressed="true"] .tr-ask-label')).to_have_text("Soup")
+    expect(submit).to_be_disabled()
+    sides = lunch.locator('.tr-ask-q[data-q="1"]')
+    sides.locator(".tr-ask-opt").first.click()
+    sides.locator(".tr-ask-input").fill("slaw")
+    people = lunch.locator('.tr-ask-q[data-q="2"] .tr-ask-input')
+    expect(people).to_have_value("3")
+    people.fill("many")
+    expect(submit).to_be_disabled()
+    people.fill("")
+    failing.append((502, "Answer only partly sent: check the terminal"))
+    submit.click()
+    # Half sent: no retry is offered, and the card says where to look.
+    expect(lunch.locator(".tr-ask-status")).to_have_text("Answer only partly sent: check the terminal")
+    expect(submit).to_be_hidden()
+    assert posts[-1]["answers"] == [{"options": [2]}, {"options": [1], "text": "slaw"}, {"text": ""}]
+
+    # A form the card cannot represent says where to answer it.
+    tr.entries[-1] = _ask("call_lunch", 600, _LUNCH, ask_outcome="cancelled")
+    tr.append(_ask("call_odd", 700, []))
+    _tick(page, tr)
+    expect(lunch.locator(".tr-ask-status")).to_contain_text("Cancelled")
+    expect(card("call_odd").locator(".tr-ask-status")).to_contain_text("answer it in the terminal")
+    expect(card("call_odd").locator("button")).to_have_count(0)

@@ -551,6 +551,18 @@ interval_s = 5
 why        = "rebuilds only while a read arrived within the demand window, and does nothing otherwise"
 
 [[request_budget.loops]]
+path       = "app/webapp/routers/session_answer.py"
+function   = "_Typist._field"
+interval_s = 0.25
+why        = "bounded wait, inside one answer the owner just sent, for the terminal to show the question's field; ends after 2.5 s"
+
+[[request_budget.loops]]
+path       = "app/webapp/routers/session_answer.py"
+function   = "_Typist._changed"
+interval_s = 0.25
+why        = "bounded wait, inside one answer the owner just sent, for the terminal to show a write's effect; ends after 2.5 s"
+
+[[request_budget.loops]]
 path       = "app/webapp/manager.py"
 function   = "WebappManager._await_answer"
 interval_s = 0.4

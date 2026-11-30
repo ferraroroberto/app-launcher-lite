@@ -802,6 +802,25 @@ surfaces:
         via: HTML document card
       - to: chat.turn-cards
         via: a finished turn
+      - to: chat.question-card
+        via: an agent question
+
+  - id: chat.question-card
+    area: chat
+    title: Agent question card
+    root: data-surface
+    reach:
+      - the agent called ask_user
+    holds:
+      - the question with its fields, each with numbered options and a typed answer, or a text or number box
+      - a Submit button for anything but a lone single choice
+    does:
+      - tapping an option answers a lone single-choice question at once
+      - the answer is typed into Copilot's form in the terminal, and Enter goes in only once the screen shows it
+      - the card locks until the agent's answer lands in the transcript, then shows what was picked
+    states:
+      - answered, declined and cancelled questions are plain history with nothing to tap
+      - a question the card cannot represent, or one in a detached session, says where to answer it
 
   - id: chat.turn-cards
     area: chat

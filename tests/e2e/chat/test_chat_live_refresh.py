@@ -10,6 +10,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e import _fake_clock
+from tests.e2e.chat._question_card import check_a_question_is_answered_from_its_card
 from tests.e2e.chat._support import (
     _BACKOFF_MAX_MS,
     _OTHER_SID,
@@ -123,6 +124,8 @@ def test_new_turns_appear_with_no_user_action(authed_page: Page, base_url: str) 
     _check_forced_read_via_load_new(page, tr, open_turn)
 
     _check_pull_up_forces_a_read(page, tr)
+
+    check_a_question_is_answered_from_its_card(page, tr)
 
     _check_a_moved_log_reloads_its_whole_history(page, tr)
 
