@@ -32,7 +32,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Callable, NamedTuple, Optional, Tuple
 
 sys.path.append(str(Path(__file__).resolve().parent))
 from fleet_core.hooks_state import atomic_write_text, state_dir  # noqa: E402
@@ -217,7 +217,7 @@ def write_archive(state: Path, data: bytes, day: str) -> Path:
 
 def build_prompt(previous: str, added: str) -> str:
     headings = "\n".join(SECTIONS)
-    return f"""You maintain the handover of a fleet chief: the notes a long-running orchestrator reads when it wakes up.
+    return f"""You maintain the handover of the Chief: the notes a long-running orchestrator reads when it wakes up.
 Rewrite the material below into its CURRENT state. Reply with markdown only: exactly these four level-2 sections, in
 this order, with nothing before or after them.
 

@@ -103,6 +103,7 @@ from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chief_handover  # noqa: E402
+
 from chief import (  # noqa: E402
     doctor,
     drain,
