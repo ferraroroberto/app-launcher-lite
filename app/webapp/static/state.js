@@ -427,6 +427,7 @@ export const els = {
   tokenCopyBtn: document.getElementById('tokenCopyBtn'),
   documentsSection: document.getElementById('documentsSection'),
   documentsGroup: document.getElementById('documentsGroup'),
+  dataStructure: document.getElementById('dataStructure'),
   documentsError: document.getElementById('documentsError'),
   documentsRetry: document.getElementById('documentsRetry'),
   documentRowTemplate: document.getElementById('documentRowTemplate'),

@@ -184,7 +184,7 @@ const composerKit = group(function () {
 // the Code or Board tab, and Settings opens from a header's gear, so none of
 // it draws the first screen. Loaded, it draws the config the boot already
 // read, and a load that lands during a Settings visit reads what a visit
-// reads (the token count, the documents list, the lid switch), whose own tab
+// reads (the token count, the documents list, the data structure, the lid switch), whose own tab
 // listeners were not yet attached when the visit began.
 const settingsPane = group(function () {
   return Promise.all([
@@ -203,6 +203,7 @@ const settingsPane = group(function () {
     import('./settings/mirror-browser.js'),
     import('./settings/launch-presets-settings.js'),
     import('./settings/serving.js'),
+    import('./settings/data-structure.js'),
   ]).then(function (m) {
     const s = { sheets: m[0], performance: m[1], lid: m[2], speech: m[10], network: m[11], mirror: m[12], presets: m[13], serving: m[14] };
     const fetchConfig = m[9].fetchConfig;
@@ -218,6 +219,7 @@ const settingsPane = group(function () {
     s.sheets.wireSettingsSheets();
     m[5].wireTokens();
     m[6].wireDocuments();
+    m[15].wireDataStructure();
     // Settings > Text size: the pre-paint boot script reads the same key.
     const textSize = document.getElementById('textSizeControl');
     if (textSize) m[8].bindTextSize(textSize, 'app-launcher');

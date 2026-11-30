@@ -38,6 +38,7 @@ from tests.e2e.fixtures.ui import (
     open_settings_sheet,
 )
 from tests.e2e.fixtures.waits import wait_until
+from tests.e2e.settings._data_structure import mock_schema, walk_data_structure
 from tests.e2e.settings._hub import walk_hub_sheet
 from tests.e2e.settings._launch_presets import walk_launch_presets
 from tests.e2e.settings._performance import walk_performance_sheet
@@ -46,7 +47,7 @@ from tests.e2e.settings._speech import walk_speech_sheet
 
 pytestmark = pytest.mark.smoke
 
-_GROUPS = ["Appearance", "Agents", "Sessions", "Board", "Performance", "Connections", "This PC"]
+_GROUPS = ["Data structure", "Appearance", "Agents", "Sessions", "Board", "Performance", "Connections", "This PC"]
 _SHEETS = [
     "copilotSheet", "chiefSheet", "gitlabSheet", "performanceSheet", "servingSheet", "speechSheet", "hubSheet", "tokensSheet",
     "foldersSheet",
@@ -120,6 +121,7 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
             status=200, content_type="application/json", body='{"state": "local", "this_pc": true}'
         ),
     )
+    schema_asks = mock_schema(authed_page)
     authed_page.goto(base_url, wait_until="domcontentloaded")
     open_settings(authed_page)
     _assert_groups_render_with_values_matching_the_saved_config(authed_page, cfg)
@@ -146,6 +148,7 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
     expect(authed_page.locator("dialog.settings-sheet[open]")).to_have_count(0)
     expect(authed_page.locator("#paneSettings")).to_be_visible()
 
+    walk_data_structure(authed_page, schema_asks)
     walk_speech_sheet(authed_page, base_url, auth_token)
     walk_hub_sheet(authed_page, base_url, auth_token)
     walk_performance_sheet(authed_page, base_url, auth_token)

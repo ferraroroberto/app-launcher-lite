@@ -59,6 +59,7 @@ app-launcher-lite/
 │   ├── installer_*.py          # setup.bat -MigrateFrom / -Replace / -InPlace and their [install.migrate] declaration, vendored
 │   ├── git_upstream/           # ahead/behind against origin and the guarded fast-forward
 │   ├── documents/              # Settings > Documents: allowlist validation, path jail, read
+│   ├── data_structure/         # Settings > Data structure: which of the app's SQLite files are shown (read by the vendored schema_routes.py)
 │   ├── auth/                   # job-scoped API tokens, the passkey (WebAuthn) gate, the self-signed TLS certificate
 │   ├── middleware/             # the webapp's auth gate: trust (loopback / tailnet), credentials, route guard table, bearer, the unreadable-config refusal
 │   ├── clients/                # loopback HTTP clients (shared base, session-host) and the GitLab client (gitlab.py, via glab)

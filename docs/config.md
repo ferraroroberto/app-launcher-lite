@@ -161,6 +161,7 @@ Settings > Connections > **Speech to text**; the request and recording behaviour
 | `request_budget_scale` | `1.0` | Multiplier on every request budget, so a slow PC logs fewer breaches. |
 | `large_upload_max_mb` | `2048` | Limit for the composer's **Attach large file (not read)**, 1–10240 MB; the ordinary attach keeps its fixed 12 MB. |
 | `outbox_scratch_roots` | `["%TEMP%/claude"]` | Folders, besides a session's own, an agent may send a file to Chat from. `%VAR%` and `~` expand; Settings › Folders validates each on save. |
+| `data_structure` | the app's two databases | Settings › Data structure: the databases shown, each `{id, label, file}` with `file` a bare name in Lite's runtime-data folder. A row that does not fit is dropped with a warning in the log ([Features](features.md#settings)). |
 | `documents` | `[]` | Files the reading sheet may show, each `{id, title, repo, path}` ([Documents](documents.md)). |
 | `session_retention_days` | `365` | A daily sweep deletes per-session logs and transcripts older than this; live sessions are never touched. `0` keeps everything. While the config file cannot be read the window is unknown and nothing is deleted. Hand-edit only. |
 

@@ -9,6 +9,7 @@ import logging
 from typing import Any, Callable, Dict, List
 
 from src import request_timing
+from src.data_structure import default_rows
 from src.launching.presets import load_launch_presets
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,14 @@ def _load_api_tokens(raw: dict) -> list:
         for token in (raw.get("api_tokens") or [])
         if isinstance(token, dict)
     ]
+
+
+def _load_data_structure(raw: dict) -> list:
+    """``data_structure`` — a list of *records*, whose fields ``src.data_structure``
+    checks when used. An empty list reads as unset, like every list setting."""
+    rows = raw.get("data_structure")
+    kept = [dict(row) for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+    return kept or default_rows()
 
 
 def _load_documents(raw: dict) -> list:
@@ -77,6 +86,7 @@ def _load_request_budgets(raw: dict) -> Dict[str, List[float]]:
 CUSTOM_LOADERS: Dict[str, Callable[[dict], Any]] = {
     "secrets": _load_secrets,
     "api_tokens": _load_api_tokens,
+    "data_structure": _load_data_structure,
     "documents": _load_documents,
     "team_mirrors": _load_team_mirrors,
     "launch_presets": load_launch_presets,

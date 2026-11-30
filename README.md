@@ -97,6 +97,8 @@ Directories (projects dir and ignore globs, apps scan root, team-os dir), GitLab
 
 **Performance** (Settings) makes every poll spacing, thread pool and cache limit adjustable, with Standard and Light machine presets and a read-only health line, and applies a change without a restart ([docs/performance.md](docs/performance.md)).
 
+**Data structure** (Settings) shows the tables and links of Lite's own databases, read-only and never a row of data ([docs/features.md](docs/features.md#settings)).
+
 **Diagnostics** saves the last 15 minutes, hour or 3 hours of every Lite log to one redacted, time-ordered text file on the PC and offers it for download; `.\.venv\Scripts\python.exe scripts/launcher.py diagnostics --minutes 60` does the same from the command line ([docs/diagnostics.md](docs/diagnostics.md)).
 
 **Prevent lock** (Settings › This PC, off by default) keeps the PC from locking for being idle: while on, Lite moves the pointer 1 px every 15 s and holds a keep-awake request; it never clicks, skips a beat after real input and changes no power setting ([docs/prevent-lock.md](docs/prevent-lock.md)).
