@@ -20,7 +20,7 @@ import { plural, agoText } from '../shared/format.js';
 import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
-import { rowState, sinceWords } from './team-mirror-state.js';
+import { originWords, rowState, sinceWords } from './team-mirror-state.js';
 import { planRows } from './team-mirror-plan.js';
 import { publishAllProgress, wirePublishAll } from './team-mirror-publish-all.js';
 
@@ -290,10 +290,10 @@ async function removeLink() {
 
 // `why` is what keeps Publish off while there is no preview to read it from;
 // `opened` counts the sheet's openings, so a late answer for an earlier one is dropped.
-// `running` is the opening whose publish is in flight, and `finished` turns the
-// bottom button into Close once this opening's publish has ended.
+// `running` is the opening whose publish is in flight (`pulling`, its pull), and
+// `finished` turns the bottom button into Close once this opening's publish has ended.
 const pub = {
-  row: null, preview: null, why: '', opened: 0, running: null, finished: false,
+  row: null, preview: null, why: '', opened: 0, running: null, pulling: null, finished: false,
   merge: true, confirm: false, anyway: false,
   mergeSwitch: null, confirmSwitch: null, anywaySwitch: null,
 };
@@ -362,7 +362,10 @@ function anywayRow(findings) {
   return row;
 }
 
-function renderScan(host, scan) {
+// `behind` is the app's copy lagging its origin: pulling is the way out then,
+// so the override is neither offered nor mentioned.
+function renderScan(host, scan, behind) {
+  const override = !!scan.review && !behind;
   host.replaceChildren();
   // Every new result is a new review: the switch starts off.
   pub.anyway = false;
@@ -383,7 +386,7 @@ function renderScan(host, scan) {
   }
   // The term list's line already carries the chip.
   if (!unknown['term-list']) head.appendChild(chip('blocked', 'danger'));
-  const found = scan.review
+  const found = override
     ? ' Privacy scan found personal data. Fix these in the app and preview again, or publish anyway.'
     : ' Privacy scan found personal data. Fix these in the app, then preview again.';
   head.appendChild(document.createTextNode(scan.findings.length ? found : ' Privacy scan could not run, so nothing is published.'));
@@ -402,12 +405,13 @@ function renderScan(host, scan) {
     list.appendChild(li);
   });
   host.appendChild(list);
-  if (scan.review) host.appendChild(anywayRow(scan.findings));
+  if (override) host.appendChild(anywayRow(scan.findings));
 }
 
 // Every reason Publish is off, each in its own words; '' when it can be pressed.
 function blockedReason() {
   if (pub.running === pub.opened) return 'a publish is running';
+  if (pub.pulling === pub.opened) return 'a pull is running';
   const p = pub.preview;
   if (!p) return pub.why;
   if (p.up_to_date) return 'there is nothing to publish';
@@ -457,6 +461,48 @@ function renderTeamChanges(p) {
   });
 }
 
+// The pull button, offered only when the server says a fast-forward of a clean
+// checkout is possible.
+function setPullButton(offered, pulling) {
+  const btn = document.getElementById('teamMirrorPull');
+  btn.hidden = !offered;
+  btn.disabled = pulling;
+  btn.textContent = pulling ? 'Pulling…' : 'Pull and preview again';
+}
+
+// The line on the app's own copy against its origin, with the pull under it.
+function renderOrigin(project, origin) {
+  const text = originWords(project, origin);
+  document.getElementById('teamMirrorOrigin').hidden = !text;
+  document.getElementById('teamMirrorOriginText').textContent = text;
+  setPullButton(!!(origin && origin.can_pull), false);
+}
+
+async function pullNow() {
+  const row = pub.row;
+  if (!row) return;
+  const opened = pub.opened;
+  pub.pulling = opened;
+  setPullButton(true, true);
+  syncPublishButton();
+  let refused = '';
+  try {
+    const r = await terminalJsonApi(projectPath(row.project, '/pull'), { method: 'POST' });
+    if (r.outcome !== 'pulled' && r.outcome !== 'up-to-date') refused = r.reason || r.outcome;
+  } catch (exc) {
+    refused = exc.message || 'the pull failed';
+  }
+  if (pub.pulling === opened) pub.pulling = null;
+  if (pub.opened !== opened) return;
+  if (!refused) {
+    openPreview(row);
+    return;
+  }
+  document.getElementById('teamMirrorOriginText').textContent = 'Not pulled: ' + refused + '.';
+  setPullButton(true, false);
+  syncPublishButton();
+}
+
 function renderPreview(p) {
   pub.preview = p;
   document.getElementById('teamMirrorPreviewBody').hidden = false;
@@ -464,8 +510,12 @@ function renderPreview(p) {
   leftOut.hidden = !(p.left_out || []).length;
   leftOut.textContent = 'Left out: ' + (p.left_out || []).join(', ');
   const summary = document.getElementById('teamMirrorPreviewSummary');
+  renderOrigin(pub.row.project, p.origin);
   if (p.up_to_date) {
-    summary.textContent = 'The team repo already matches this app.';
+    // "Already" is claimed only for a copy known not to lag.
+    summary.textContent = originWords(pub.row.project, p.origin)
+      ? 'The team repo matches this copy of the app.'
+      : 'The team repo already matches this app.';
     document.getElementById('teamMirrorFiles').replaceChildren();
     document.getElementById('teamMirrorScan').replaceChildren();
     document.getElementById('teamMirrorTeamChanges').hidden = true;
@@ -477,7 +527,7 @@ function renderPreview(p) {
   const files = document.getElementById('teamMirrorFiles');
   files.replaceChildren();
   p.changes.forEach(function (c) { files.appendChild(fileLine(c)); });
-  renderScan(document.getElementById('teamMirrorScan'), p.scan);
+  renderScan(document.getElementById('teamMirrorScan'), p.scan, !!(p.origin && p.origin.behind));
   renderTeamChanges(p);
   document.getElementById('teamMirrorPrBody').value = p.pr_body || '';
   syncPublishButton();
@@ -543,7 +593,12 @@ function outcome(r) {
     return { text: 'MR opened, merge not confirmed: ' + r.note + '.', done: true, warn: true, url: r.url };
   }
   if (r.result === 'branch_pushed') return { text: 'Pushed to the branch ' + r.branch + '.', done: true };
-  if (r.result === 'up_to_date') return { text: 'Already up to date.', done: true };
+  if (r.result === 'up_to_date') {
+    if (r.origin && r.origin.state === 'unknown') {
+      return { text: 'Nothing to publish from this copy. Whether it is current is unknown.', done: true, warn: true };
+    }
+    return { text: 'Already up to date.', done: true };
+  }
   if (r.result === 'blocked') {
     const text = r.stale_review ? 'The findings changed since this preview: check them again.' : 'The privacy scan stopped the publish.';
     return { text: text, done: false };
@@ -589,7 +644,8 @@ async function publishNow() {
     showResult(o);
     // The publish's own checks outrank the preview's: keep what they found.
     if (r.result === 'blocked' && r.scan) {
-      renderScan(document.getElementById('teamMirrorScan'), r.scan);
+      renderOrigin(row.project, r.origin);
+      renderScan(document.getElementById('teamMirrorScan'), r.scan, !!(r.origin && r.origin.behind));
       pub.preview = { ...pub.preview, scan: r.scan, can_publish: false, pr_body: body.pr_body };
     }
     if (r.result === 'no_identity') pub.preview = { ...pub.preview, identity: null };
@@ -646,6 +702,7 @@ export function wireTeamMirror(card) {
     else publishNow();
   });
   document.getElementById('teamMirrorRefresh').addEventListener('click', refreshAll);
+  document.getElementById('teamMirrorPull').addEventListener('click', pullNow);
   wirePublishAll({
     rows: function () { return view.rows; },
     checking: function () { return new Set(checks.keys()); },

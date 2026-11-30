@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 
-const { rowState, sinceWords } = await import('../../app/webapp/static/apps/team-mirror-state.js');
+const { originWords, rowState, sinceWords } = await import('../../app/webapp/static/apps/team-mirror-state.js');
 
 const TONES = new Set(['accent', 'attention', 'neutral', 'danger']);
 let seen = 0;
@@ -53,6 +53,15 @@ assert.equal(sinceWords({ new_commits: 0, publish_recorded: true }), '0 commits 
 assert.equal(sinceWords({ new_commits: null, publish_recorded: false }), 'first publish');
 assert.equal(sinceWords({ new_commits: null, publish_recorded: true }), 'previous publish point unknown');
 
+// The sheet's line on the app's own copy: a lag names its count and the pull,
+// and a fetch that failed says unknown, never current.
+for (const origin of [undefined, { state: 'current' }, { state: 'no_origin' }]) assert.equal(originWords('x', origin), '');
+assert.equal(originWords('x', { state: 'behind', behind: 2 }),
+  'Your copy of x is 2 commits behind its origin. Pull it, then preview again.');
+const unread = { state: 'unknown', behind: 0, reason: 'its origin could not be fetched' };
+assert.equal(originWords('x', unread), 'Whether your copy of x is current is unknown: its origin could not be fetched.');
+assert.match(originWords('x', { ...unread, behind: 1 }), /unknown: .* already 1 commit behind its origin\. Pull it/);
+
 // Publish all (team-mirror-plan.js): behind apps are planned with or without
 // team changes, every tap with nothing to run has a reason, and a privacy match
 // is skipped, never published over.
@@ -78,6 +87,8 @@ assert.deepEqual(plan.afterPublish({ result: 'blocked', scan: { state: 'blocked'
   { key: 'skipped', reason: 'privacy match, open it to review' });
 assert.equal(plan.afterPublish({ result: 'blocked', scan: { state: 'unknown', findings: [] } }).key, 'skipped');
 assert.deepEqual(plan.afterPublish({ result: 'merged' }), { key: 'merged' });
+assert.deepEqual(plan.afterPublish({ result: 'up_to_date', origin: { state: 'current' } }), { key: 'current' });
+assert.equal(plan.afterPublish({ result: 'up_to_date', origin: unread }).key, 'skipped');
 assert.equal(plan.afterPublish({ result: 'merge_queued', url: 'u' }).key, 'open');
 assert.deepEqual(plan.afterPublish({ result: 'no_identity', error: 'set git' }), { key: 'failed', reason: 'set git' });
 assert.deepEqual(plan.tally([{ project: 'a', key: 'failed' }, { project: 'b', key: 'merged' }, { project: 'c', key: 'failed' }]),

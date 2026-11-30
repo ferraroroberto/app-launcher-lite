@@ -8,6 +8,7 @@
 ``POST   /api/team-mirror/test-access``         -> ``{ok, error}`` from a read-only ``ls-remote``
 ``POST   /api/team-mirror/{project}/preview``   -> what a publish would do, nothing written
 ``GET    /api/team-mirror/{project}/preview-step`` -> ``{step}``: what the running preview is doing
+``POST   /api/team-mirror/{project}/pull``      -> fast-forwards the app folder, or says why not
 ``POST   /api/team-mirror/{project}/publish``   -> ``{result, ...}`` (``mode``, ``confirm_team_changes``, ``pr_body``,
                                                  ``publish_anyway``)
 
@@ -162,6 +163,15 @@ async def preview(project: str, request: Request) -> Dict[str, Any]:
 @router.get("/api/team-mirror/{project}/preview-step")
 async def preview_step(project: str) -> Dict[str, str]:
     return {"step": publish.preview_step(project)}
+
+
+@router.post("/api/team-mirror/{project}/pull")
+async def pull_project(project: str, request: Request) -> Dict[str, Any]:
+    ctx = await _linked(request, project)
+    try:
+        return await run_on(OUTBOUND, publish.pull, ctx)
+    except publish.PublishBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/api/team-mirror/{project}/publish")

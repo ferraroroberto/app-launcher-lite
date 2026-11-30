@@ -3,8 +3,9 @@
 One scratch repo per project lives under the runtime data root. It fetches
 the personal main from the live app folder (read-only: a fetch *from* a repo
 never writes to it) and the team main from the team URL, builds the snapshot
-tree in its own index, and commits it with ``commit-tree``. The live app
-folder is never checked out, committed to or pushed from.
+tree in its own index, and commits it with ``commit-tree``. Nothing here
+checks out, commits to or pushes from the live app folder; the fetch of its own
+origin and the owner's pull are :mod:`src.team_mirror.origin`.
 
 Nothing is checked out: the snapshot lives in the scratch index alone, and
 the scan reads the tree's own blobs through ``cat-file``, which are the very

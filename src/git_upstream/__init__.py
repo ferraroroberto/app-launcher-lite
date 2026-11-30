@@ -321,6 +321,19 @@ def _working_state(repo: Path) -> Optional[Tuple[Optional[str], bool]]:
     return branch, dirty
 
 
+def checkout_blocker(repo: Path, default_branch: str) -> Optional[str]:
+    """Why the checkout itself may not take a fast-forward; ``None`` when it is clean and on the default branch."""
+    working = _working_state(Path(repo))
+    if working is None:
+        return "git status failed"
+    branch, dirty = working
+    if dirty:
+        return "dirty"
+    if branch != default_branch:
+        return "not on " + default_branch
+    return None
+
+
 def sync_repo(repo: Path, default_branch: Optional[str], *, do_fetch: bool = True) -> SyncOutcome:
     """Fetch, then fast-forward only a clean, on-default, behind-only repo."""
     repo = Path(repo)
@@ -330,14 +343,9 @@ def sync_repo(repo: Path, default_branch: Optional[str], *, do_fetch: bool = Tru
         return SyncOutcome(SKIPPED, "fetch failed")
     if not default_branch:
         return SyncOutcome(SKIPPED, "default branch unknown")
-    working = _working_state(repo)
-    if working is None:
-        return SyncOutcome(SKIPPED, "git status failed")
-    branch, dirty = working
-    if dirty:
-        return SyncOutcome(SKIPPED, "dirty")
-    if branch != default_branch:
-        return SyncOutcome(SKIPPED, "not on " + default_branch)
+    blocker = checkout_blocker(repo, default_branch)
+    if blocker:
+        return SyncOutcome(SKIPPED, blocker)
     counts = ahead_behind(repo, default_branch)
     if counts is None:
         return SyncOutcome(SKIPPED, "cannot compare with origin/" + default_branch)
