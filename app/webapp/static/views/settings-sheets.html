@@ -366,6 +366,11 @@
           <p class="opt-hint">Fixed values and rules, shown so you can see how the chief behaves. These cannot be changed here.</p>
           <dl id="chiefFixedList" class="context-sheet-list chief-fixed-list" aria-labelledby="chiefFixedTitle"></dl>
           <ul id="chiefFixedRules" class="chief-fixed-rules"></ul>
+          <div class="row">
+            <span>Chief prompt</span>
+            <button data-track="chief.prompt" type="button" class="button-ghost" data-open-document="chief-prompt" aria-haspopup="dialog" aria-describedby="chiefPromptHelp">Open</button>
+          </div>
+          <p id="chiefPromptHelp" class="field-help">The prompt the chief starts from, read from this PC.</p>
         </div>
         <div class="detail-actions">
           <button data-track="chief.done" type="button" class="button-primary detail-save-btn" data-sheet-close>Done</button>

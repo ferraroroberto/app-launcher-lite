@@ -9,8 +9,10 @@ Markdown rendered, a table in its own scroller and a Mermaid block drawn as an
 SVG; a block that will not parse keeps its code listing and a one-line note;
 the diagram follows the light and dark theme; nothing scrolls the page
 sideways at 390px; a document that cannot be read says why and Retry works;
-and the Changed files Preview draws the same diagrams through the same
-renderer.
+the Chief sheet's
+Chief prompt row opens its document with the updated time and Back returns to
+the Chief sheet; and the Changed files Preview draws the same diagrams through
+the same renderer.
 """
 
 from __future__ import annotations
@@ -21,7 +23,11 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.fixtures.ui import open_settings
+from tests.e2e.fixtures.ui import (
+    close_settings_sheets,
+    open_settings,
+    open_settings_sheet,
+)
 from tests.e2e.session.test_changed_file_view import (
     _as_phone,
     _mock_file_routes,
@@ -281,14 +287,27 @@ def _assert_copy_markdown_copies_the_raw_file(page: Page) -> None:
     expect(copy).to_be_hidden()
 
 
+def _assert_the_chief_prompt_row_opens_over_the_chief_sheet(page: Page) -> None:
+    page.unroute_all()
+    asked = _mock_documents(page)
+    open_settings_sheet(page, "chiefSheet")
+    page.locator("#chiefSheet [data-open-document='chief-prompt']").click()
+    expect(page.locator("#documentBody h1")).to_have_text("Sample guide")
+    expect(page.locator("#documentUpdated")).to_contain_text("Updated")
+    assert asked == ["chief-prompt"]
+    page.locator("#documentSheet [data-sheet-back]").click()
+    expect(page.locator("#chiefSheet")).to_be_visible()
+    close_settings_sheets(page)
+
+
 def test_documents_list_states_a_failed_read_github_and_the_copy(
     authed_page: Page, base_url: str
 ) -> None:
     """One page through the group's other states, each step leaving the next
     one's start: no documents hides the group and an unread list says so with
     Retry; a document that cannot be read says why and Retry works; Open on
-    GitHub opens the page and hides without a remote; and Copy Markdown
-    copies the raw file."""
+    GitHub opens the page and hides without a remote; Copy Markdown copies
+    the raw file; and the Chief prompt row opens over the Chief sheet."""
     page = authed_page
     # iOS and Playwright's WebKit gate the real clipboard; the contract here is
     # the text handed to writeText, so capture it in both engines.
@@ -303,6 +322,7 @@ def test_documents_list_states_a_failed_read_github_and_the_copy(
     page.locator("#documentSheet [data-sheet-back]").click()
     expect(page.locator("#documentSheet")).to_be_hidden()
     _assert_copy_markdown_copies_the_raw_file(page)
+    _assert_the_chief_prompt_row_opens_over_the_chief_sheet(page)
 
 
 @pytest.mark.iphone

@@ -9,7 +9,7 @@
  *
  * A "Copy Markdown" button copies the open document's raw file text, and a
  * row elsewhere in Settings (`data-open-document="<id>"`, e.g. the Chief
- * sheet's Grok Bot directive) opens the same sheet over its own sheet.
+ * sheet's Chief prompt) opens the same sheet over its own sheet.
  *
  * The group is hidden when nothing is configured. A list that could not be
  * read is a muted row with Retry, never an empty group.
@@ -123,7 +123,7 @@ async function loadDocument(id) {
   els.documentUpdated.textContent = changedText(body.updated) + ' · ' + body.repo;
   setGithub(body.github_url);
   setRaw(body.content || '');
-  els.documentBody.innerHTML = renderMarkdown(body.content || '', { hideComments: true });
+  els.documentBody.innerHTML = renderMarkdown(body.content || '', { hideComments: true, frontmatter: true });
   els.documentBody.scrollTop = 0;
   await renderMermaidIn(els.documentBody);
 }

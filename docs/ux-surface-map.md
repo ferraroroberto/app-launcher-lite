@@ -1587,6 +1587,7 @@ flowchart LR
   s93 -->|"Diagnostics"| s110
   s96 -->|"preset kebab"| s103
   s97 -->|"model"| s98
+  s97 -->|"Chief prompt"| s95
   s105 -->|"a folder's kebab"| s106
 ```
 
@@ -1633,9 +1634,12 @@ flowchart LR
 ### `settings.document` Document sheet
 
 - **Root:** `data-surface`
-- **Reach:** a row in the Documents group
+- **Reach:**
+  - a row in the Documents group
+  - Chief prompt in the Chief sheet
 - **Holds:**
-  - the document's text
+  - when the file last changed, and its repo
+  - the document's text, a leading frontmatter block listed as YAML
   - Copy Markdown and Open on GitHub
   - Retry when the read failed
   - Done
@@ -1675,6 +1679,7 @@ flowchart LR
   - Automations - Doorbell, Fallback check in minutes, Auto-drain queue, Auto-compact with its threshold and Job failures
   - Timings - Doorbell re-ring in seconds, Unread mail alert, Re-offer claimed mail and Turn-end hold in minutes
   - How the chief works - the fixed timings, each with its value and reason, and the fixed rules, read-only
+  - a Chief prompt row with Open
   - a one-line explanation under every control
   - Done
 - **Does:**
@@ -1684,7 +1689,9 @@ flowchart LR
   - model, context and effort apply when the chief next starts; Same as Coding agent follows that sheet
   - a chief model outside the Copilot list starts on Copilot's own pick, with a warning
   - the Skills folder saves on blur; empty uses the bundled issue skills, and a lane start is refused while one is missing
-- **Leads to:** [Chief model menu](#settingschief-model-menu-chief-model-menu) (model)
+- **Leads to:**
+  - [Chief model menu](#settingschief-model-menu-chief-model-menu) (model)
+  - [Document sheet](#settingsdocument-document-sheet) (Chief prompt)
 
 ### `settings.chief-model-menu` Chief model menu
 
@@ -2029,6 +2036,7 @@ flowchart LR
 | [Settings](#settingspane-settings) | Diagnostics | [Diagnostics sheet](#settingsdiagnostics-diagnostics-sheet) |
 | [GitHub Copilot sheet](#settingscopilot-github-copilot-sheet) | preset kebab | [Launch preset menu](#settingspreset-menu-launch-preset-menu) |
 | [Chief sheet](#settingschief-chief-sheet) | model | [Chief model menu](#settingschief-model-menu-chief-model-menu) |
+| [Chief sheet](#settingschief-chief-sheet) | Chief prompt | [Document sheet](#settingsdocument-document-sheet) |
 | [Folders sheet](#settingsfolders-folders-sheet) | a folder's kebab | [Chat folder menu](#settingsoutbox-menu-chat-folder-menu) |
 | [Screen view keys](#keysscreen-screen-view-keys) | Screen view | [Screen view](#screenview-screen-view) |
 | [Composer keys](#keyscomposer-composer-keys) | keys button | [On-screen keys](#terminalkeys-popover-on-screen-keys) |

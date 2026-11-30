@@ -141,7 +141,8 @@ function renderFence(info, codeLines) {
 const COMMENT_LINE = /^\s*&lt;!--.*--&gt;\s*$/;
 
 // `opts.hideComments` drops such a line as a blank one; Chat leaves it off, so
-// a reply that quotes a comment still shows it.
+// a reply that quotes a comment still shows it. `opts.frontmatter` shows a
+// leading `---` block as a YAML listing instead of one run-on paragraph.
 export function renderMarkdown(text, opts) {
   const hideComments = !!(opts && opts.hideComments);
   // A file saved with Windows line endings must read like any other: a stray
@@ -165,7 +166,13 @@ export function renderMarkdown(text, opts) {
     if (listTag) { out.push('</' + listTag + '>'); listTag = null; }
   }
 
-  for (let i = 0; i < lines.length; i++) {
+  let first = 0;
+  if (opts && opts.frontmatter && lines[0] === '---') {
+    const end = lines.indexOf('---', 1);
+    if (end > 0) { out.push(renderFence('yaml', lines.slice(1, end))); first = end + 1; }
+  }
+
+  for (let i = first; i < lines.length; i++) {
     const line = lines[i];
     if (line.trim().startsWith('```')) {
       flushPara(); flushList();
