@@ -22,6 +22,10 @@ done. A turn end with a background shell or sub-agent still running carries
 ``busy: true``, a clean one ``busy: false``; when the file cannot be read the
 flag is left out, which the contract reads as unknown.
 
+A session the chief stopped itself (``.stopped-<sid>.stamp`` in the inbox,
+written by ``chief_ops.py stop``) gets no event. A mark that cannot be read
+counts as absent and is logged, so the chief is still woken.
+
 Called from ``session_state.main`` on the same hook invocation, so installing it
 needs no new hook registration. Cheap and fail-open: a session without
 ``APP_LAUNCHER_SESSION_ID`` returns before any I/O; an unreadable registry is
@@ -34,6 +38,7 @@ import importlib.util
 import json
 import logging
 import os
+import stat
 import sys
 import tempfile
 import time
@@ -147,9 +152,45 @@ def turn_end_state(path: str) -> Tuple[str, Dict[str, Any]]:
 
 def stamp_path(directory: Path, kind: str, sid: str) -> Path:
     """The marker whose mtime is when ``kind`` was last published for ``sid``. The reaper and the
-    reconciler (``src/chief_session_end.py``, ``src/chief_reconcile.py``) read and write the same
+    reconciler (``src/chief_session_end.py``, ``src/chief/reconcile.py``) read and write the same
     names, so one event is published once whichever of them sees it first."""
     return directory / f".{kind}-{sid}.stamp"
+
+
+def _marked(stamp: Path) -> bool:
+    """True only when ``stamp`` is confirmed present; one that cannot be read is logged, never
+    taken as a reason to stay silent."""
+    try:
+        info = stamp.stat()
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        reason = type(exc).__name__
+    else:
+        if stat.S_ISREG(info.st_mode):
+            return True
+        reason = "not a file"
+    logger.info("ℹ️ chief_inbox: dedupe not established, cannot read %s (%s)", stamp.name, reason)
+    _lib.note_decision(stamp.parent.parent, "mailbox",
+                       f"dedupe not established: cannot read {stamp.name} ({reason}), publishing")
+    return False
+
+
+def _retracted(directory: Path, sid: str, published: Path) -> bool:
+    """Take ``published`` back when the stop mark landed while it was being written: ``stop``
+    writes the mark before it sweeps, so one of the two sees the event."""
+    if not _marked(stamp_path(directory, "stopped", sid)):
+        return False
+    try:
+        published.unlink()
+    except FileNotFoundError:
+        pass  # the sweep or a reader took it
+    except OSError as exc:
+        logger.info("ℹ️ chief_inbox: %s of stopped %s not removed (%s)", published.name, sid, exc)
+        return False
+    _lib.note_decision(directory.parent, "mailbox",
+                       f"event {published.name} for {sid}: taken back, chief stopped it")
+    return True
 
 
 def _touch(stamp: Path) -> None:
@@ -205,6 +246,12 @@ def record(payload: Dict[str, Any], hook_event: str) -> Optional[Path]:
         return None
     if row is None:
         return None
+    directory = state_dir() / INBOX_DIRNAME
+    if _marked(stamp_path(directory, "stopped", sid)):
+        logger.info("ℹ️ chief_inbox: %s for %s skipped -- the chief stopped it", hook_event, sid)
+        _lib.note_decision(directory.parent, "mailbox",
+                           f"{hook_event} for {sid}: skipped, chief stopped it")
+        return None
     event_name, kind = EVENTS[hook_event]
     transcript = str(payload.get("transcript_path") or "")
     extra: Dict[str, Any] = {}
@@ -232,7 +279,6 @@ def record(payload: Dict[str, Any], hook_event: str) -> Optional[Path]:
     entry["excerpt_source"] = "transcript" if excerpt else None
     if excerpt is None:
         entry["excerpt_unavailable"] = unavailable
-    directory = state_dir() / INBOX_DIRNAME
     # runtime-write-exempt: the inbox under the user state dir (state_dir()), never this repo
     directory.mkdir(parents=True, exist_ok=True)
     # A failed turn is one kind of turn end: it shares the turn-end stamp and debounce, so the
@@ -245,7 +291,7 @@ def record(payload: Dict[str, Any], hook_event: str) -> Optional[Path]:
         return None
     if kind == "session-end":
         stamp = stamp_path(directory, kind, sid)
-        if stamp.exists():
+        if _marked(stamp):
             logger.info("ℹ️ chief_inbox: session-end for %s already published -- skipped", sid)
             _lib.note_decision(directory.parent, "mailbox",
                                f"session-end for {sid}: skipped, already published")
@@ -254,6 +300,8 @@ def record(payload: Dict[str, Any], hook_event: str) -> Optional[Path]:
         _touch(stamp)
     else:
         published = _publish(directory, entry, now)
+    if _retracted(directory, sid, published):
+        return None
     _lib.note_decision(directory.parent, "mailbox",
                        f"event written {published.name} kind={kind} lane={sid} "
                        f"issue={entry['repo']}#{entry['number']}")

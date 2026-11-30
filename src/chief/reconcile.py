@@ -21,6 +21,9 @@ than :data:`GRACE_SECONDS` that the lane's mailbox stamp does not already
 cover gets one event, published and stamped exactly as the hook would, so the
 doorbell rings once for it.
 
+A lane the chief stopped itself (the stop mark,
+:mod:`src.chief_session_end`) gets no event.
+
 A turn whose last model round closed without a reply is published as
 ``turn-failed`` instead (:mod:`src.transcript_flavors.copilot_turn`), dated by
 that round's close when no turn-end marker followed it, so a failed turn the
@@ -51,9 +54,11 @@ from src.chief_session_end import (
     KIND_SESSION_END,
     KIND_TURN_END,
     KIND_TURN_FAILED,
+    chief_stopped,
     make_event,
     publish,
     read_registry,
+    retract_if_stopped,
     stamp_mtime,
     stamp_path,
     touch_stamp,
@@ -175,6 +180,8 @@ def _lane_transcripts(state_rows: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[s
 def _publish_once(
     inbox: Path, sid: str, reg_row: Dict[str, Any], agent: str, kind: str, evidence: Evidence,
 ) -> Optional[Path]:
+    if chief_stopped(inbox, sid):
+        return None  # quiet: a stopped lane reaches here on every tick
     turn = kind != KIND_SESSION_END
     event = make_event(
         sid, reg_row, agent, datetime.now(timezone.utc), kind=kind,
@@ -193,6 +200,8 @@ def _publish_once(
         logger.warning(f"❌ chief reconcile: {kind} for {sid[:8]} not published: {exc}")
         return None
     touch_stamp(stamp_path(inbox, KIND_TURN_END if turn else KIND_SESSION_END, sid))
+    if retract_if_stopped(inbox, sid, path):
+        return None
     logger.info(
         f"✅ chief reconcile: {kind} published for {sid[:8]} "
         f"({event['repo']}#{event['number']}); its hook never reported it"

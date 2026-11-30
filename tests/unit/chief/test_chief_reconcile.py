@@ -285,3 +285,91 @@ def test_a_user_exit_mid_round_is_a_session_end_not_a_failed_turn(lane: Lane) ->
     lane.transcript(LANE, *_failed_turn(), _line("session.shutdown", T0 + 1))
     lane.run(now=T0 + 600)
     assert [e["kind"] for e in lane.events()] == ["session-end"]
+
+
+# ---- the stop mark: a lane the chief stopped wakes nobody ---------------------
+
+
+def _hook(lane: Lane, monkeypatch: pytest.MonkeyPatch):
+    """The worker's hook, pointed at this lane's scratch state dir."""
+    monkeypatch.syspath_prepend(str(REPO / "copilot" / "hooks"))
+    sys.modules.pop("chief_inbox", None)
+    import chief_inbox
+
+    monkeypatch.setenv("COPILOT_HOOKS_STATE_DIR", str(lane.root))
+    monkeypatch.setenv("APP_LAUNCHER_SESSION_ID", LANE)
+    return chief_inbox
+
+
+def _mark_stopped(lane: Lane) -> None:
+    """The mark `stop` writes; `copilot/tests/test_chief_lanes.py` pins the same name."""
+    lane.inbox.mkdir(exist_ok=True)
+    (lane.inbox / f".stopped-{LANE}.stamp").write_text("", encoding="utf-8")
+
+
+def _reap(lane: Lane) -> list:
+    reaped = mock.Mock(session_id=LANE, agent="copilot")
+    return publish_session_ends([reaped], registry=lane.registry, inbox=lane.inbox)
+
+
+def test_hook_reaper_and_reconciler_give_one_session_end_even_after_its_ack(
+    lane: Lane, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hook = _hook(lane, monkeypatch)
+    lane.transcript(LANE, _line("session.shutdown", T0 + 10))
+    published = hook.record({}, "sessionEnd")
+    assert _reap(lane) == [] and lane.run(now=T0 + 600) == []
+    assert [e["kind"] for e in lane.events()] == ["session-end"]
+    published.unlink()  # the chief acked it
+    assert _reap(lane) == [] and lane.run(now=T0 + 1200) == [] and hook.record({}, "sessionEnd") is None
+    assert lane.events() == []
+
+
+def test_a_stopped_lane_gets_nothing_from_hook_reaper_or_reconciler(
+    lane: Lane, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hook = _hook(lane, monkeypatch)
+    lane.transcript(LANE, *_finished_turn(), _line("session.shutdown", T0 + 10))
+    _mark_stopped(lane)
+    assert hook.record({}, "agentStop") is None and hook.record({}, "sessionEnd") is None
+    assert _reap(lane) == [] and lane.run(now=T0 + 600) == []
+    assert count_pending(lane.inbox, int(time.time() * 1000)) == 0
+
+
+@pytest.mark.parametrize("writer", ["hook", "reaper", "reconciler"])
+def test_a_stop_landing_while_an_event_is_written_takes_it_back(
+    lane: Lane, monkeypatch: pytest.MonkeyPatch, writer: str,
+) -> None:
+    """The writer checked the mark before ``stop`` wrote it, and ``stop`` swept before the event landed."""
+    hook = _hook(lane, monkeypatch)
+    lane.transcript(LANE, _line("session.shutdown", T0 + 10))
+    module, name, act = {
+        "hook": (hook, "_publish", lambda: hook.record({}, "sessionEnd")),
+        "reaper": (chief_session_end, "publish", lambda: _reap(lane)),
+        "reconciler": (reconcile, "publish", lambda: lane.run(now=T0 + 600)),
+    }[writer]
+    real = getattr(module, name)
+
+    def publish_after_the_stop(*args, **kwargs):
+        _mark_stopped(lane)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, publish_after_the_stop)
+    assert not act()
+    assert lane.events() == []
+
+
+@pytest.mark.parametrize("writer", ["hook", "reaper", "reconciler"])
+def test_an_unreadable_mark_or_stamp_still_publishes_and_says_so(
+    lane: Lane, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, writer: str,
+) -> None:
+    hook = _hook(lane, monkeypatch)
+    lane.transcript(LANE, _line("session.shutdown", T0 + 10))
+    for kind in ("stopped", "session-end"):  # a folder where the marker file belongs cannot be read as one
+        chief_session_end.stamp_path(lane.inbox, kind, LANE).mkdir(parents=True)
+    act = {"hook": lambda: hook.record({}, "sessionEnd"), "reaper": lambda: _reap(lane),
+           "reconciler": lambda: lane.run(now=T0 + 600)}[writer]
+    with caplog.at_level("INFO"):
+        assert act()
+    assert [e["kind"] for e in lane.events()] == ["session-end"]
+    assert "dedupe not established" in caplog.text

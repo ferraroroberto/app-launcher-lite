@@ -41,7 +41,7 @@ from chief.steer_delivery import (
     recent_output_window,
 )
 
-from . import digest, launcher, mailbox, rails
+from . import digest, launcher, lite_stop, mailbox, rails
 
 # Slash commands that start lane work. Their end must reach the chief's mailbox, which only a
 # chief-managed session's hooks write, so a plain `open`, or a `say` into a session that is not
@@ -701,6 +701,7 @@ def cmd_stop(args: argparse.Namespace) -> int:
             raise
         return _stop_after_timeout(args.base_url, resolved_sid, mode)
     print(f"STOPPED sid={resolved_sid} mode={mode}")
+    print(lite_stop.record_stop(resolved_sid))
     return 0
 
 
@@ -718,6 +719,7 @@ def _stop_after_timeout(base_url: str, sid: str, mode: str) -> int:
         print(f"STILL_LIVE sid={sid} mode={mode} (stop timed out; the board still shows the session alive)")
         return 1
     print(f"STOPPED sid={sid} mode={mode} (stop timed out; the board no longer shows a live session)")
+    print(lite_stop.record_stop(sid))
     return 0
 
 
