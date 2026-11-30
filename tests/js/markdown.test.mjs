@@ -191,6 +191,17 @@ console.log('markdown tables + lists + quotes: OK');
 }
 console.log('markdown hideComments: OK');
 
+// A skill file's leading `---` block is a listing, only when asked for and closed.
+{
+  const src = ['---', 'name: sample', 'description: invented', '---', '# Title'].join('\r\n');
+  const html = renderMarkdown(src, { frontmatter: true });
+  assert.match(html, /<pre[^>]*>[\s\S]*name: sample\ndescription: invented[\s\S]*<\/pre>/);
+  assert.ok(html.includes('<h1>Title</h1>') && !html.includes('---'), html);
+  assert.ok(renderMarkdown(src).includes('--- name: sample'), 'off by default');
+  assert.ok(renderMarkdown('---\nunclosed', { frontmatter: true }).includes('unclosed'));
+}
+console.log('markdown frontmatter: OK');
+
 // A document saved with Windows line endings renders like one saved with \n.
 {
   const src = ['# Title', '', 'one', '- a', '- b', '', '```mermaid', 'graph TD', '```', '| h |', '|---|', '| c |'];

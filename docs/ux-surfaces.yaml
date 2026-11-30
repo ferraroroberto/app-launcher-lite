@@ -1688,8 +1688,10 @@ surfaces:
     root: data-surface
     reach:
       - a row in the Documents group
+      - Chief prompt in the Chief sheet
     holds:
-      - the document's text
+      - when the file last changed, and its repo
+      - the document's text, a leading frontmatter block listed as YAML
       - Copy Markdown and Open on GitHub
       - Retry when the read failed
       - Done
@@ -1734,6 +1736,7 @@ surfaces:
       - Automations - Doorbell, Fallback check in minutes, Auto-drain queue, Auto-compact with its threshold and Job failures
       - Timings - Doorbell re-ring in seconds, Unread mail alert, Re-offer claimed mail and Turn-end hold in minutes
       - How the chief works - the fixed timings, each with its value and reason, and the fixed rules, read-only
+      - a Chief prompt row with Open
       - a one-line explanation under every control
       - Done
     does:
@@ -1746,6 +1749,8 @@ surfaces:
     links:
       - to: settings.chief-model-menu
         via: model
+      - to: settings.document
+        via: Chief prompt
 
   - id: settings.chief-model-menu
     area: settings
