@@ -1095,7 +1095,7 @@ flowchart LR
 - **Holds:**
   - the next scheduled runs
   - a button on its title that opens the schedule
-- **States:** loading, empty and error lines
+- **States:** placeholder rows while loading, and empty and error lines
 - **Leads to:** [Schedule sheet](#jobsagenda-sheet-schedule-sheet) (Next up title)
 
 ### `jobs.agenda-sheet` Schedule sheet
