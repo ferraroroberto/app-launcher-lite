@@ -223,6 +223,8 @@ def _clean_item(raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "kind": kind,
         # A label with no readable block: shown with a "no note" chip, never hidden.
         "block": bool(raw.get("block")),
+        # Why there is none (`missing`, `unrepairable`, `unknown`), or what the note lacks.
+        "note": str(raw.get("note") or ""),
         "reason": str(raw.get("reason") or ""),
         # The back-fill boilerplate never travels as a Try: "generic" says the
         # recorded one was it, and try_lines/try_from carry what the issue itself

@@ -2,7 +2,7 @@
 
 Lite: fleet-config's `owner_check/github.py` speaks `gh`. The lite fleet's forge
 is GitLab, so this module keeps that module's name and every function the
-verbatim `cli`, `backfill`, `reclassify` and `repair` call, and answers them
+`cli`, `backfill`, `reclassify` and `repair` modules call, and answers them
 through `glab`. A call that fails raises `GhError` (the name the callers catch);
 callers turn that into the `unknown` state, never into "nothing to do". Tests
 replace `_glab` and never touch the network.
@@ -40,6 +40,13 @@ from no_window import NO_WINDOW  # noqa: E402
 from owner_check import block  # noqa: E402
 
 GLAB_TIMEOUT_SECONDS = 60
+# An item's `note` state: whether the owner can act from the card alone.
+NOTE_COMPLETE = "complete"
+NOTE_NO_RUN = "no-run"
+NOTE_MISSING = "missing"
+# `repair` tried: nothing honest to write from, or GitLab did not answer.
+NOTE_UNREPAIRABLE = "unrepairable"
+NOTE_UNKNOWN = "unknown"
 # A fleet-wide list is ~2 calls per repo plus one notes read per labelled issue.
 LIST_WORKERS = 6
 # The checkout holding copilot/ (copilot/skills/_lib): its .fleet.toml carries the
@@ -154,9 +161,29 @@ def _labels(raw: Any) -> List[str]:
     return [plain_label(str(name)) for name in raw or []]
 
 
+def _pages(path: str) -> List[Any]:
+    """Every row of a paged list: `glab api --paginate` prints one JSON array per page, back to back."""
+    out = _glab(["api", "--paginate", path]).strip()
+    decoder = json.JSONDecoder()
+    rows: List[Any] = []
+    at = 0
+    while at < len(out):
+        try:
+            page, at = decoder.raw_decode(out, at)
+        except ValueError as exc:
+            raise GhError(f"unparseable glab api output: {exc}") from exc
+        if not isinstance(page, list):
+            raise GhError("glab api output was not a list")
+        rows.extend(page)
+        while at < len(out) and out[at].isspace():
+            at += 1
+    return rows
+
+
 def _notes(repo: str, number: int) -> List[str]:
-    rows = _json(["api", _api(repo, f"issues/{number}/notes?sort=asc&per_page=100")])
-    return [str(r.get("body") or "") for r in rows or [] if isinstance(r, dict) and not r.get("system")]
+    # Every page: the newest note is last, and a missed one is written again by `repair`.
+    rows = _pages(_api(repo, f"issues/{number}/notes?sort=asc&per_page=100"))
+    return [str(r.get("body") or "") for r in rows if isinstance(r, dict) and not r.get("system")]
 
 
 def fetch_issue(repo: str, number: int) -> Dict[str, Any]:
@@ -188,9 +215,9 @@ def _status(diff: Dict[str, Any]) -> str:
 
 def pr_files(repo: str, pr: int) -> List[Tuple[str, str]]:
     """`(status, path)` per changed file of merge request `pr`, readable after merge."""
-    diffs = _json(["api", "--paginate", _api(repo, f"merge_requests/{pr}/diffs?per_page=100")])
+    diffs = _pages(_api(repo, f"merge_requests/{pr}/diffs?per_page=100"))
     return [(_status(d), str(d.get("new_path") or d.get("old_path") or ""))
-            for d in diffs or [] if isinstance(d, dict)]
+            for d in diffs if isinstance(d, dict)]
 
 
 def pr_body(repo: str, pr: int) -> str:
@@ -289,6 +316,7 @@ def _item(repo: str, row: Dict[str, Any], kind: str) -> Dict[str, Any]:
     latest = block.latest_block(str(c.get("body") or "") for c in row.get("comments") or []) or {}
     # A label with no block of its own kind is still an item; its fields stay empty, never invented.
     own = latest if latest.get("kind") == kind else {}
+    run, expect = own.get("run", []), own.get("expect", "")
     return {
         "repo": repo,
         "number": row.get("number"),
@@ -300,8 +328,9 @@ def _item(repo: str, row: Dict[str, Any], kind: str) -> Dict[str, Any]:
         "block": bool(own),
         "reason": own.get("reason", ""),
         "try": own.get("try", ""),
-        "run": own.get("run", []),
-        "expect": own.get("expect", ""),
+        "run": run,
+        "expect": expect,
+        "note": NOTE_COMPLETE if run and expect else NOTE_NO_RUN if own else NOTE_MISSING,
         "proof": own.get("proof", []),
         "since": own.get("since", ""),
     }

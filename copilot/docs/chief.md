@@ -91,7 +91,9 @@ Two sessions on one repo collide in the study phase, long before either cuts a b
 
 ## Owner checks and drain
 
-`skills/_lib/owner_check/` is fleet-config's owner-check package. `block.py`, `rule.py`, `backfill.py`, `reclassify.py` and `repair.py` are byte-identical ports. `cli.py` is upstream's with one later line (its `clear` matches merged siblings on the whole step). A note's `run` lines (where each runs, and the literal command) and `expect` are read and listed, but Lite's `mark` and `finish` do not write them yet, so a note Lite posts carries neither and the Board says no command is recorded. The forge seam `github.py` keeps upstream's module name and every function they call, but answers through `glab` against GitLab: issue view, notes and closing merge requests via `glab api`, labels via `glab issue update`, and merge request files via the `diffs` API. A failed call raises `GhError`, which every caller reports as `unknown`. The launcher's Board (`cli.py list --json`, `clear`), lite `issue-start`'s gate (`cli.py gate <repo>#<N>`), `dispatch`'s owner rail and `plan add --kind owner` all read it.
+`skills/_lib/owner_check/` is fleet-config's owner-check package. `step.py` and `reclassify.py` are byte-identical ports; `cli.py`, `block.py`, `rule.py`, `backfill.py`, `repair.py` and `__init__.py` are edited here (see Port provenance). A note carries the owner's exact step: `run` lines (where each happens, and the literal command, URL or screen) and `expect`. `mark`, `finish` (when the rule says required) and `amend` refuse a note without both, exit 2, and refuse a vague one, a secret value or a drive-letter path (`<root>` stands for the projects folder). `classify` refuses a vague step in an issue draft. `amend <repo>#<N> --run "<where>: <text>" --expect "<text>"` adds the step to an open note, keeping its reason and date. Lite's `issue-finish` runs `finish` after the issue closes.
+
+`list` writes a missing note itself (`--no-repair` reads only), from the unticked checklist lines of the issue and its closing merge requests, never with an invented command. Each item carries a `note` state: `complete`, `no-run`, `missing`, `unrepairable` (nothing on the issue names a step) or `unknown` (GitLab did not answer, and `list` exits 3). An issue carrying both labels with one note open is left `missing` for the other, because a second note would hide the first. The forge seam `github.py` keeps upstream's module name and every function they call, but answers through `glab` against GitLab: issue view, notes and closing merge requests via `glab api`, labels via `glab issue update`, and merge request files via the `diffs` API. A failed call raises `GhError`, which every caller reports as `unknown`. The launcher's Board (`cli.py list --json`, `clear`), lite `issue-start`'s gate (`cli.py gate <repo>#<N>`), `dispatch`'s owner rail and `plan add --kind owner` all read it.
 
 Labels are plain `needs-owner` and `needs-validation` by default, which work on any GitLab tier. Opting in with `[owner_check] label_scope = "<scope>"` in this repo's `.fleet.toml` writes GitLab scoped labels instead (`<scope>::needs-owner`, one of a kind per issue). Reads map them back to the plain name, so every reader's `"needs-owner" in labels` check is unchanged. On gitlab.com's free tier the one-of-a-kind rule is not enforced (an issue held both scoped labels at once), so scoped labels behave as plain ones there. The fleet is every sibling checkout with a GitLab remote. GitLab numbers merge requests apart from issues, so a "PR" in the package's vocabulary is a merge request iid.
 
@@ -130,7 +132,7 @@ A missed wake surfaces on its own. A ring counts only when the session host conf
 
 ## Port provenance
 
-These files are byte-identical copies of `fleet-config`'s `skills/_lib/` at commit `173b70a`, re-vendored by replacing the file whole, never by editing it here. `tests/test_chief_port.py` fails when one drifts from its hash. The hashes are of the LF bytes; a CRLF checkout is normalised before hashing.
+These files are byte-identical copies of `fleet-config`'s `skills/_lib/` at commit `173b70a` (`owner_check/step.py`: `dd97072`), re-vendored by replacing the file whole, never by editing it here. `tests/test_chief_port.py` fails when one drifts from its hash. The hashes are of the LF bytes; a CRLF checkout is normalised before hashing.
 
 | File | sha256 |
 |---|---|
@@ -146,7 +148,7 @@ These files are byte-identical copies of `fleet-config`'s `skills/_lib/` at comm
 | `skills/_lib/chief/mailbox.py` | `50c0498fb8edb3f2b99bd92bf328fa6ca377b11e98659804dbfd7e8fe2129a79` |
 | `skills/_lib/chief/digest.py` | `152d2db0e73381b17ac77905376ba6d1b197f7f322625874e28182ef0addfd29` |
 | `skills/_lib/owner_check/reclassify.py` | `95dc261cc8ac241a21c02202a2e32cc9e478c2a990460b5dfc7836cfe3223211` |
-| `skills/_lib/owner_check/repair.py` | `f1a536abd71bfa76278ce3c3023d076422f92870efa52c676c26c39a786c7636` |
+| `skills/_lib/owner_check/step.py` | `a8dc386a5b68a5c942744cae6cf9387fcab50a7797b7742898fbe444e8628e7e` |
 | `skills/_lib/chief/steer_delivery.py` | `164f17148fbcc86f4c9ae776f189c4d2bb18c439a85e9d8428f4b8243e7e5dae` |
 | `skills/_lib/gate_evidence.py` | `af2e9ae0fd22973e5b6e41c2a120033f96d342e3e518ad8de1f3f61efe9b504f` |
 | `skills/_lib/fleet_core/utf8_stdio.py` | `563f14f98d11b4b31f218d98066e532a0930aef53e8cb8a71f6affef2deacae5` |
@@ -156,13 +158,15 @@ These files are byte-identical copies of `fleet-config`'s `skills/_lib/` at comm
 | `skills/_lib/worktree/claim.py` | `4e3f157759f1fb6dc066bb46a39797c1a2030d14445dd3eba3dacc94a3ed82cc` |
 | `skills/_lib/worktree/service_probe.py` | `30d82159a90f1cb2979fbfa5bde3442526ecb103f63dc1b2a347622d279b66f5` |
 
-These ports are edited here, so they are no longer byte-identical with that commit: personal names and paths in their comments and messages are reworded, `fleet_repo_scan.py` reads the fleet owner from `config/config.json` and `owner_check/backfill.py` reads machine-local repo aliases from it. Their hashes pin what Lite ships; a re-vendor takes these changes along or lands them upstream first.
+These ports are edited here, so they are no longer byte-identical with that commit: personal names and paths in their comments and messages are reworded, `fleet_repo_scan.py` reads the fleet owner from `config/config.json`, `owner_check/backfill.py` reads machine-local repo aliases from it and `owner_check/repair.py` also reads GitLab merge request links and never writes over another open kind's note. `owner_check/cli.py` is `dd97072` with one help string reworded. Their hashes pin what Lite ships; a re-vendor takes these changes along or lands them upstream first.
 
 | File | sha256 |
 |---|---|
 | `skills/_lib/chief/rails.py` | `797a7874b3c18575c6a47e3b2b4fe12b272493d0e8f6465b8c2254ce1a9f5e26` |
 | `skills/_lib/owner_check/block.py` | `e92e4a802d49d8d4de1104885389a892ec5a5f7ba1da525bed61e76b70f5bbb2` |
-| `skills/_lib/owner_check/__init__.py` | `4ad3782556180558d0b3f0341ff8eefbd13ad52310c2e394fe55ab48ace697fc` |
+| `skills/_lib/owner_check/__init__.py` | `7b689d488d8e24aa4f445d10317a70183b67ce466ac25c4643b331beb412cda3` |
+| `skills/_lib/owner_check/repair.py` | `55762d441152983068d79ef203f6821a042e36cb52fd6f5c5af55e9ada56f3a9` |
+| `skills/_lib/owner_check/cli.py` | `a2765773de5651bdcbee5b1bd5b4438055aec56a5d391ca4d5b37604ff5f3dd1` |
 | `skills/_lib/owner_check/rule.py` | `250a9a9c1f6241f0e8a62f849f23feea69d5cd09a5587842285ad870ef00d1c5` |
 | `skills/_lib/owner_check/backfill.py` | `69273f54d7d18d82df316cd40b82fcc0df84d1302954c718717327ab5b3a85bb` |
 | `skills/_lib/fleet_core/fleet_repo_scan.py` | `7377bc409d9f226a6376cecbdf23fbd3ac2d287cd2f181b9522fb8f701e995ef` |

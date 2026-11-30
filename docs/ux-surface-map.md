@@ -1448,6 +1448,7 @@ flowchart LR
   - the chief's row with a mailbox unread chip, only while the doorbell is on and a mailbox event has waited 15 minutes
   - the owner-check groups Before you start, Validate to close and Try what shipped, one fold each
   - an unfolded owner check's command block with Copy and its expected result, each missing one said on its own line
+  - on an owner check with no note, a no note or note unconfirmed chip and, unfolded, why there is none
 - **Does:**
   - a row unfolds its detail in place
   - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
