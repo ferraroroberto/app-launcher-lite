@@ -57,7 +57,7 @@ class Verdict:
 
 def _pr_number(proof: Sequence[str]) -> Optional[int]:
     for link in proof:
-        m = re.search(r"/pull/(\d+)", link)
+        m = re.search(r"/(?:pull|-/merge_requests)/(\d+)", link)
         if m:
             return int(m.group(1))
     return None

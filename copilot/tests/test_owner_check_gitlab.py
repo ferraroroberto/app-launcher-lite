@@ -238,6 +238,20 @@ class ListRepairTests(unittest.TestCase):
             self.assertEqual(forge._notes("demo", 5), ["first", BLOCK])
 
 
+class ReclassifyTests(unittest.TestCase):
+    def test_the_merge_request_in_a_proof_link_is_re_read(self) -> None:
+        url = "https://gitlab.com/example-org/demo/-/merge_requests/9"
+        note = block.format_block(block.VALIDATE_AFTER, "involves a third-party account", "try it",
+                                  [url], "2026-11-17")
+        diffs = f"api --paginate {API}/merge_requests/9/diffs"
+        fake = _forge(["needs-validation"], [note], **{diffs: []})
+        code, out = _cli(["reclassify", "--repo", "demo"], fake)
+        self.assertEqual(code, 0, out)
+        self.assertIn("RECLASS would-clear demo#5 dropped=no third-party account involved", out)
+        self.assertTrue([call for call in fake.calls if " ".join(call).startswith(diffs)], fake.calls)
+        self.assertEqual(_posted(fake), [])
+
+
 class DrainIntakeTests(unittest.TestCase):
     def test_gitlab_rows_feed_the_verbatim_intake(self) -> None:
         body = "<!-- audit-managed: kind=slop -->\n- [ ] remove the dead helper"
