@@ -771,6 +771,8 @@ function renderLane(col, allCards, openItem, body, ghLoaded, liveRead, extra) {
   if (empty.dataset.sig !== sig) {
     empty.dataset.sig = sig;
     empty.replaceChildren(emptyStateEl(col.glyph, text, action));
+    // The desktop strip may ellipsize the sentence; hover still reads it all.
+    empty.querySelector('.empty-state-message').title = text;
     if (action.refresh) markRefreshAction(empty);
   }
   empty.hidden = total > 0 || finished.length > 0;

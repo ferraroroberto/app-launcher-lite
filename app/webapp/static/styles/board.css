@@ -712,6 +712,10 @@ a.chief-answer-ref::before {
     min-width: 0;
     padding: 0 14px 0 0;
   }
+  /* A <details> wraps its body in its own box, and that box is the strip's
+     flex item: without this it stays as wide as the unwrapped sentence. Its
+     own rule, so an engine without the pseudo-element drops only this one. */
+  .board-columns > .board-col.is-empty[open]::details-content { min-width: 0; }
   /* Done's "Show earlier" sits inline after the sentence, in the same line. */
   .board-columns > .board-col.is-empty > .collapse-body { display: flex; align-items: center; gap: 12px; }
   .board-columns > .board-col.is-empty .board-empty { flex: 1; min-width: 0; }
