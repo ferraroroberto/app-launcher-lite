@@ -28,7 +28,7 @@ The coding agent is **GitHub Copilot CLI** (`copilot`) and the forge is **GitLab
 
 ## Jobs
 
-Remote-fireable scripts backed by `config/jobs.json`: define a job once (script, typed params, optional schedule) and every trigger — phone tap, scoped-token URL, Task Scheduler slot, webhook, chain — runs through one executor that writes a uniform run record. Schedules materialise under `\AppLauncherLite\` in Windows Task Scheduler. Failure alerts go through Pushover, missed-fire coverage and a stuck-run watchdog guard unattended runs, and run history is searchable. Full reference: [Jobs tab](jobs-tab.md).
+Remote-fireable scripts backed by `config/jobs.json`: define a job once (script, typed params, optional schedule) and every trigger — phone tap, scoped-token URL, Task Scheduler slot, webhook, chain — runs through one executor that writes a uniform run record. Schedules materialise under `\AppLauncherLite\` in Windows Task Scheduler. Failure alerts go through Pushover, missed-fire coverage (which also names a schedule still running a moved or missing file) and a stuck-run watchdog guard unattended runs, and run history is searchable. Full reference: [Jobs tab](jobs-tab.md).
 
 ## Team OS
 
