@@ -34,6 +34,7 @@ def _row(project, state, link=True, stale=False, source="gitlab", **status):
 LIST = {
     "identity": {"name": "Work Robot", "email": "robot@team-host.test"},
     "refresh_minutes": 30,
+    "default_leave_out": ["LICENSE"],
     # The server's order: linked or not, then GitLab, GitHub and the rest, each A to Z.
     "projects": [
         _row("beta", "behind", behind=3, team_changes=1, published_before=True,
@@ -54,7 +55,7 @@ PREVIEW_BETA = {
     "scan": {"state": "clear", "findings": [], "unknown": {}, "scanned": 12},
     "team_changes": [{"sha": "abc1234", "subject": "docs: team note"}],
     "needs_confirmation": True, "pr_title": "Mirror update", "pr_body": "- feat: add util",
-    "pr_body_source": "subjects", "can_publish": True,
+    "pr_body_source": "subjects", "can_publish": True, "left_out": ["private", "LICENSE"],
 }
 
 PREVIEW_DELTA = {
@@ -198,7 +199,8 @@ def _a_publish_ends_in_close(page: Page, sent: dict) -> None:
     _row_loc(page, "beta").locator(".action-row-main").click()
     expect(sheet.locator("#teamMirrorFiles li")).to_have_count(3)
     expect(sheet.locator("#teamMirrorTeamList")).to_contain_text("docs: team note")
-    publish = sheet.locator("#teamMirrorPublish")
+    expect(sheet.locator("#teamMirrorLeftOut")).to_have_text("Left out: private, LICENSE")
+    publish =sheet.locator("#teamMirrorPublish")
     expect(publish).to_have_text("Publish and merge")
     expect(publish).to_be_disabled()
     expect(why).to_have_text("Publish is off: the team's changes are not confirmed.")
@@ -374,6 +376,7 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     _row_loc(page, "alpha").locator(".action-row-main").click()
     expect(link).to_be_visible()
     expect(link.locator("#teamMirrorAuthor")).to_contain_text("Work Robot")
+    expect(link.locator("#teamMirrorLeaveOutInput")).to_have_value("LICENSE")
     link.locator("#teamMirrorUrlInput").fill("https://github.com/team-org/alpha.git")
     link.locator("#teamMirrorLeaveOutInput").fill("private\nlocal.cfg\n")
     link.locator("#teamMirrorTestAccess").click()

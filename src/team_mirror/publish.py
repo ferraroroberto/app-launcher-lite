@@ -361,7 +361,7 @@ def _preview(ctx: Context, moment: datetime) -> Dict[str, Any]:
     prep = _prepare(ctx, "preview")
     identity = work_identity(prep.repo)
     base = {"project": ctx.project, "host": forge.remote_of(ctx.link.team_url).kind,
-            "identity": identity.__dict__ if identity else None}
+            "identity": identity.__dict__ if identity else None, "left_out": list(ctx.link.leave_out)}
     if prep.up_to_date:
         return {**base, "up_to_date": True, "changes": [], "can_publish": False}
     title = _title(moment)

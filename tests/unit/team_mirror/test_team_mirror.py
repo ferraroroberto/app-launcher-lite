@@ -13,7 +13,13 @@ from typing import List
 import pytest
 
 from src.team_mirror import forge, publish, scan, snapshot, state
-from src.team_mirror.links import LinkError, MirrorLink, checked_link, parse_links
+from src.team_mirror.links import (
+    LinkError,
+    MirrorLink,
+    checked_link,
+    parse_links,
+    with_link,
+)
 from tests._fake_glab import FakeGlab
 from tests._team_mirror_repos import (
     LEAVE_OUT,
@@ -547,6 +553,7 @@ def test_preview_lists_changes_and_the_drafted_text(world):
     assert out["pr_body_source"] == "subjects" and out["pr_body"]
     assert out["scan"]["state"] == "clear" and out["can_publish"] and out["needs_confirmation"]
     assert out["identity"] == {"name": WORK_NAME, "email": WORK_EMAIL}
+    assert out["left_out"] == list(LEAVE_OUT)
 
 
 def test_check_access_names_each_problem(world):
@@ -580,4 +587,35 @@ def test_checked_link_refuses_with_the_field(row, field):
 def test_parse_links_drops_a_bad_row_only():
     links = parse_links([{"project": "app", "team_url": "https://github.com/o/r", "leave_out": ["a\\b/"]},
                          {"project": "", "team_url": "x"}, "junk"])
-    assert list(links) == ["app"] and links["app"].leave_out == ("a/b",) and links["app"].branch == "main"
+    assert list(links) == ["app"] and links["app"].leave_out == ("a/b", "LICENSE") and links["app"].branch == "main"
+
+
+def test_license_is_left_out_by_default_and_a_removal_is_kept():
+    row = {"project": "app", "team_url": "https://github.com/o/r"}
+    # A row saved before the default existed: its own paths first and unchanged.
+    assert parse_links([{**row, "leave_out": ["z", "a"]}])["app"].leave_out == ("z", "a", "LICENSE")
+    assert parse_links([{**row, "leave_out": ["LICENSE", "a"]}])["app"].leave_out == ("LICENSE", "a")
+    assert parse_links([row])["app"].leave_out == ("LICENSE",)
+    # The Link sheet's list is the owner's own, and stays so through save and reload.
+    removed = checked_link({**row, "leave_out": ["a"]})
+    assert removed.leave_out == ("a",)
+    assert parse_links(with_link([], removed))["app"].leave_out == ("a",)
+    assert parse_links(with_link([], checked_link({**row, "leave_out": []})))["app"].leave_out == ()
+    # Saving another link writes the default into the rows it carries along.
+    other = checked_link({"project": "zed", "team_url": row["team_url"], "leave_out": []})
+    assert with_link([{**row, "leave_out": ["a"]}], other)[0]["leave_out"] == ["a", "LICENSE"]
+
+
+def test_a_left_out_license_is_neither_published_nor_scanned(world):
+    personal, team = world["personal"], world["team"]
+    write(personal, "LICENSE", f"Copyright {TERM}\n".encode())
+    commit_all(personal, "docs: licence")
+    [link] = parse_links([{**world["ctx"].link.as_row(), "leave_out": list(LEAVE_OUT), "leave_out_set": False}]).values()
+
+    out = publish.publish(dataclasses.replace(world["ctx"], link=link), confirm_team_changes=True)
+
+    # The listed term sits only in LICENSE, so a scan that was given it would have blocked.
+    assert out["result"] == "merged"
+    assert "LICENSE" not in files_at(team, "main")
+    kept = dataclasses.replace(link, leave_out=LEAVE_OUT)
+    assert publish.publish(dataclasses.replace(world["ctx"], link=kept))["result"] == "blocked"

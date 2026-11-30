@@ -1,6 +1,7 @@
 """Team Mirror: publish a project to its team repo as one snapshot commit.
 
-``GET    /api/team-mirror``                     -> ``{identity, projects: [{project, link, source, status}]}``
+``GET    /api/team-mirror``                     -> ``{identity, default_leave_out, projects: [{project, link,
+                                                 source, status}]}``
 ``GET    /api/team-mirror-status/{project}``    -> one linked project's status row (``?refresh=1``)
 ``PUT    /api/team-mirror/links/{project}``     -> save the link (``team_url``, ``branch``, ``leave_out``)
 ``DELETE /api/team-mirror/links/{project}``     -> remove it
@@ -92,6 +93,7 @@ async def list_mirrors(request: Request) -> Dict[str, Any]:
     return {
         "identity": identity.__dict__ if identity else None,
         "refresh_minutes": publish.STATUS_TTL_SECONDS // 60,
+        "default_leave_out": list(links.DEFAULT_LEAVE_OUT),
         "projects": rows,
     }
 

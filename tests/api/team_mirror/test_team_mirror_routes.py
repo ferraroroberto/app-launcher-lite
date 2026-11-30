@@ -118,6 +118,7 @@ def test_the_list_fetches_nothing_and_each_row_is_checked_on_its_own(mirror_env,
     assert rows["other-app"]["status"]["state"] == "not_linked"
     assert rows["shared-app"]["status"]["state"] == "unchecked" and rows["shared-app"]["host"] == "local"
     assert body["refresh_minutes"] == 30 and body["identity"]["name"] == "Work Robot"
+    assert body["default_leave_out"] == ["LICENSE"]
 
     checked = client.get("/api/team-mirror-status/shared-app").json()
     assert checked["state"] == "behind" and not checked["stale"]

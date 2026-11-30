@@ -491,7 +491,7 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** an unlinked row in Team mirrors, or a linked row's kebab
 - **Holds:**
-  - the team repo URL, the branch, and the leave-out paths, one per line
+  - the team repo URL, the branch, and the leave-out paths, one per line, a new link starting with LICENSE
   - the commit author, read from this computer's git config
   - Test access and its result, Remove link for a saved link, Save link
 - **Does:**
@@ -505,6 +505,7 @@ flowchart LR
 - **Reach:** a linked row in Team mirrors
 - **Holds:**
   - how many files change, each marked added, changed or deleted
+  - a Left out line naming the link's leave-out paths, when it has any
   - the commits since the last publish sent from this computer, or first publish, or previous publish point unknown
   - the privacy scan result, findings grouped by file with a count, each with its line number, rule and line, the match marked
   - when the findings can be overridden, a Publish anyway switch saying how many findings in how many files will go to the team repo

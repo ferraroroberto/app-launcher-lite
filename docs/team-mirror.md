@@ -11,11 +11,17 @@ The rows are grouped by whether they are linked, then by the forge of the projec
 ## What a publish does
 
 1. Lite fetches the personal main and the team main into a scratch repo it owns under the runtime data root; nothing is checked out there. The live app folder is only read: a fetch from it writes nothing there. The personal main is the remote-tracking `origin/main` when there is one, so an unpushed local commit is never published.
-2. It lays out the personal main's tree in the scratch index, removes the link's leave-out paths, and writes that tree. Files git ignores (`.env`, local config, the venv) are never in a commit tree, so they cannot be published.
+2. It lays out the personal main's tree in the scratch index, removes the link's leave-out paths, and writes that tree. Files git ignores (`.env`, local config, the venv) are never in a commit tree, so they cannot be published. `LICENSE` is a [leave-out path by default](#leave-out-paths).
 3. The privacy scan reads every file of that tree, from the same git blobs a push sends, plus the PR title and text. A match stops the publish and names the file, line and rule, unless the owner chose [Publish anyway](#publish-anyway).
 4. If the team main has commits this computer did not publish, the publish stops and lists them until the owner confirms a second time, because publishing makes the team copy identical to the personal main again. A first publish onto a seeded team repo asks the same way.
 5. Lite commits the tree with the team main as its only parent, author and committer both this computer's global git identity, and pushes it. A push is never forced, so a team main that moved in between refuses the push.
 6. It records two things in `team-mirror-state.json` in the runtime data root. The personal commit it sent is recorded once the push and any request are made, merged or not, so the next [PR text](#pr-text) covers only what changed since. The pushed commit and its tree are kept with it, for the last 20 pushes. The published personal commit and the resulting team commit are recorded when Lite sees the merge, or when a later check finds a team-main commit that is one of those pushes, merged one, or carries one's tree (a request the owner merged by hand on the forge), so the next team-side check knows where the mirror left off.
+
+## Leave-out paths
+
+A link's leave-out paths are repo paths that never reach the team repo; a folder takes everything under it. The privacy scan never reads them, Up to date ignores them in the personal repo, and a team repo that holds one has it deleted by the next publish. The Publish sheet names them on its **Left out** line.
+
+`LICENSE` at the repo root is left out by default, because a personal repo's licence names its owner and must not be pushed to a team repo. A new link starts with it in the Link sheet, and a saved link that has not been given it yet gets it when loaded, after its own paths. To publish a project's `LICENSE`, delete that line in the Link sheet and save: the removal is kept. Only the exact name `LICENSE` is covered, so a `LICENSE.md` or `LICENSE.txt` needs a line of its own.
 
 ## Where it publishes
 
@@ -132,7 +138,7 @@ The list itself never fetches: it shows each row's last saved answer, which surv
 
 | Route | Gate | What it does |
 |---|---|---|
-| `GET /api/team-mirror` | token | every app's row from its saved status, with no fetch, and the work identity |
+| `GET /api/team-mirror` | token | every app's row from its saved status, with no fetch, the work identity and the default leave-out paths |
 | `GET /api/team-mirror-status/{app}` | token | one linked app's row, checked now when the saved one is due; `?refresh=1` checks regardless |
 | `PUT /api/team-mirror/links/{app}` | passkey | saves `team_url`, `branch`, `leave_out` |
 | `DELETE /api/team-mirror/links/{app}` | passkey | removes the link |

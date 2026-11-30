@@ -5,13 +5,17 @@ name under ``projects_dir``, ``leave_out`` repo-relative paths (a folder takes
 everything under it) that never reach the team repo. Loading is lenient, so a
 hand edit drops one row and never the config; saving goes through
 :func:`checked_link`, which refuses a bad row with the field it is about.
+
+A saved row also holds ``leave_out_set``, which says its list is as the owner
+saved it. A row without it gains :data:`DEFAULT_LEAVE_OUT` on load; a row with
+it is taken as written, so a removed default stays removed.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -20,6 +24,9 @@ from src.git_utils import run_git
 logger = logging.getLogger(__name__)
 
 DEFAULT_BRANCH = "main"
+# Left out unless the owner removes it: a personal repo's licence names its
+# owner and grants rights that a team repo must not receive.
+DEFAULT_LEAVE_OUT: Tuple[str, ...] = ("LICENSE",)
 
 # git's own ref-name rules, narrowed to what a team main branch is ever called.
 _BRANCH_RE = re.compile(r"^(?!.*\.\.)(?!/)(?!.*//)[A-Za-z0-9._/-]{1,100}(?<![./])$")
@@ -49,6 +56,7 @@ class MirrorLink:
             "team_url": self.team_url,
             "branch": self.branch,
             "leave_out": list(self.leave_out),
+            "leave_out_set": True,
         }
 
 
@@ -86,7 +94,10 @@ def _checked_leave_out(raw: Any) -> Tuple[str, ...]:
 
 
 def checked_link(raw: Any) -> MirrorLink:
-    """One row from the browser, validated; :class:`LinkError` names the bad field."""
+    """One row, validated; :class:`LinkError` names the bad field.
+
+    A ``leave_out`` the row carries is the owner's own; a row with none gets the default.
+    """
     if not isinstance(raw, dict):
         raise LinkError("project", "a link must be an object")
     project = str(raw.get("project") or "").strip()
@@ -95,7 +106,14 @@ def checked_link(raw: Any) -> MirrorLink:
     branch = str(raw.get("branch") or DEFAULT_BRANCH).strip()
     if not _BRANCH_RE.match(branch):
         raise LinkError("branch", f"{branch!r} is not a branch name")
-    return MirrorLink(project, _checked_url(raw.get("team_url")), branch, _checked_leave_out(raw.get("leave_out")))
+    leave_out = _checked_leave_out(raw.get("leave_out", list(DEFAULT_LEAVE_OUT)))
+    return MirrorLink(project, _checked_url(raw.get("team_url")), branch, leave_out)
+
+
+def _with_defaults(link: MirrorLink) -> MirrorLink:
+    """``link`` with any missing default path appended after the owner's own."""
+    added = tuple(path for path in DEFAULT_LEAVE_OUT if path not in link.leave_out)
+    return replace(link, leave_out=link.leave_out + added)
 
 
 def parse_links(raw: Any) -> Dict[str, MirrorLink]:
@@ -104,6 +122,8 @@ def parse_links(raw: Any) -> Dict[str, MirrorLink]:
     for row in raw if isinstance(raw, list) else []:
         try:
             link = checked_link(row)
+            if not row.get("leave_out_set"):
+                link = _with_defaults(link)
         except LinkError as exc:
             logger.warning("⚠️ team mirror: a saved link was skipped (%s: %s)", exc.field, exc)
             continue
