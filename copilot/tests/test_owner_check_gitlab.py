@@ -83,7 +83,7 @@ class ForgeTests(unittest.TestCase):
     def test_fetch_issue_maps_gitlab_to_the_callers_shape(self) -> None:
         fake = FakeGlab({"issue view": _issue(["owner::needs-owner", "bug"]),
                          "api projects/example-org%2Fdemo/issues/5/closed_by": [{"web_url": "mr-url"}],
-                         "api projects/example-org%2Fdemo/issues/5/notes": [
+                         "api --paginate projects/example-org%2Fdemo/issues/5/notes": [
                              {"body": "hi", "system": False}, {"body": "label added", "system": True}]})
         with mock.patch.object(forge, "_glab", fake):
             issue = forge.fetch_issue("demo", 5)
@@ -99,7 +99,7 @@ class ForgeTests(unittest.TestCase):
 
     def test_cli_gate_blocks_and_unknowns(self) -> None:
         fake = FakeGlab({"issue view": _issue(["needs-owner"]), "api projects/example-org%2Fdemo/issues/5/closed_by": [],
-                         "api projects/example-org%2Fdemo/issues/5/notes": [{"body": BLOCK}]})
+                         "api --paginate projects/example-org%2Fdemo/issues/5/notes": [{"body": BLOCK}]})
         out = io.StringIO()
         with mock.patch.object(forge, "_glab", fake), contextlib.redirect_stdout(out):
             code = cli.main(["gate", "demo#5"])
@@ -133,6 +133,109 @@ class ForgeTests(unittest.TestCase):
     def test_merge_requests_are_never_issues_on_gitlab(self) -> None:
         self.assertFalse(forge.is_pull_request("demo", 5))
         self.assertEqual(forge.pr_url("demo", 7), "https://gitlab.com/example-org/demo/-/merge_requests/7")
+
+
+STEP = ["--run", "terminal: <root>\\demo\\tray.bat --restart", "--expect", "the tray icon comes back"]
+API = "projects/example-org%2Fdemo"
+
+
+def _forge(labels, notes=(), mrs=(), **answers) -> FakeGlab:
+    """Issue 5 with these labels, note bodies and closing merge requests; `answers` override."""
+    row = _issue(list(labels))
+    return FakeGlab({
+        **answers,
+        **{f"issue list --repo example-org/demo --all --label {label}": [row] for label in labels},
+        "issue list": [],
+        "issue view": row,
+        f"api {API}/issues/5/closed_by": [{"web_url": url} for url in mrs],
+        f"api --paginate {API}/issues/5/notes": [{"body": text} for text in notes],
+        "issue note": "", "issue update": "", "label create": "",
+    })
+
+
+def _cli(argv, fake) -> tuple:
+    out = io.StringIO()
+    with mock.patch.object(forge, "_glab", fake), contextlib.redirect_stdout(out):
+        code = cli.main(argv)
+    return code, out.getvalue()
+
+
+def _posted(fake) -> list:
+    return [call[-1] for call in fake.calls if call[:2] == ["issue", "note"]]
+
+
+def _list(fake) -> tuple:
+    code, out = _cli(["list", "--repo", "demo", "--json"], fake)
+    return code, {item["kind"]: item for item in json.loads(out)["items"]}
+
+
+class StepTests(unittest.TestCase):
+    """The writers post only a note the owner can act on."""
+
+    def test_mark_finish_and_amend_refuse_a_note_with_no_exact_step(self) -> None:
+        writers = (["mark", "demo#5", "--kind", "validate-after", "--reason", "r", "--try", "open it"],
+                   ["finish", "demo#5", "--pr", "9", "--verified", "no", "--gap", "device:the mic level moves",
+                    "--try", "open it"],
+                   ["amend", "demo#5"])
+        bad = (([], "--run"),
+               (["--run", "terminal: tray.bat --restart"], "--expect"),
+               (["--run", "terminal: run the documented command", "--expect", "the icon comes back"], "documented"),
+               (["--run", "browser: https://example.com", "--expect", "it works"], "--expect"),
+               (["--run", "terminal: Q:\\fleet\\tray.bat", "--expect", "the icon comes back"], "<root>"))
+        for extra, named in bad:
+            for argv in writers:
+                fake = _forge(["bug"], **{f"api {API}/merge_requests/9": {},
+                                          f"api --paginate {API}/merge_requests/9/diffs": []})
+                code, out = _cli(argv + extra, fake)
+                self.assertEqual((code, _posted(fake)), (2, []), (argv, extra, out))
+                self.assertIn(named, out)
+
+    def test_mark_posts_the_step_and_gate_prints_it(self) -> None:
+        fake = _forge([])
+        code, out = _cli(["mark", "demo#5", "--kind", "before-start", "--reason", "r",
+                          "--try", "restart the tray and say done", *STEP], fake)
+        self.assertEqual(code, 0, out)
+        _, out = _cli(["gate", "demo#5"], _forge(["needs-owner"], _posted(fake)))
+        self.assertIn("RUN=terminal: <root>\\demo\\tray.bat --restart", out)
+        self.assertIn("EXPECT=the tray icon comes back", out)
+
+    def test_amend_adds_the_step_and_keeps_the_rest_of_the_note(self) -> None:
+        fake = _forge(["needs-owner"], [BLOCK])
+        code, out = _cli(["amend", "demo#5", *STEP], fake)
+        self.assertEqual(code, 0, out)
+        note = block.parse_block(_posted(fake)[0])
+        self.assertEqual((note["kind"], note["try"], note["since"], note["expect"]),
+                         ("before-start", "create it", "2026-11-17", "the tray icon comes back"))
+        self.assertFalse([call for call in fake.calls if call[:2] == ["issue", "update"]])
+
+
+class ListRepairTests(unittest.TestCase):
+    def test_a_missing_note_is_written_from_the_closing_merge_request(self) -> None:
+        action = "sign up for the paid mail service first"
+        fake = _forge(["needs-owner"], mrs=["https://gitlab.com/example-org/demo/-/merge_requests/9"],
+                      **{f"api {API}/merge_requests/9": {"description": f"- [ ] {action}"}})
+        code, items = _list(fake)
+        item = items["before-start"]
+        self.assertEqual((code, item["note"], item["try"]), (0, forge.NOTE_NO_RUN, action))
+        self.assertEqual(len(_posted(fake)), 1)
+
+    def test_what_cannot_be_written_is_its_own_state(self) -> None:
+        for answers, state, code in (({}, forge.NOTE_UNREPAIRABLE, 0),
+                                     ({"issue view": forge.GhError("401")}, forge.NOTE_UNKNOWN, 3)):
+            fake = _forge(["needs-owner"], **answers)
+            fake.answers.update(answers)
+            got, items = _list(fake)
+            self.assertEqual((got, items["before-start"]["note"], _posted(fake)), (code, state, []))
+
+    def test_an_issue_with_both_labels_is_not_noted_again_on_every_list(self) -> None:
+        fake = _forge(["needs-owner", "needs-validation"], [BLOCK])
+        _list(fake)
+        self.assertEqual(_posted(fake), [])
+
+    def test_a_long_thread_is_read_past_its_first_page(self) -> None:
+        pages = json.dumps([{"body": "first"}]) + json.dumps([{"body": BLOCK}])
+        with mock.patch.object(forge, "_glab", return_value=pages):
+            self.assertEqual(forge._notes("demo", 5), ["first", BLOCK])
 
 
 class DrainIntakeTests(unittest.TestCase):

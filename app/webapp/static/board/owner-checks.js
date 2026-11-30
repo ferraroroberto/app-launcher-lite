@@ -146,7 +146,7 @@ export function details(item, cls) {
   const nodes = [];
   if (item.unblocks && item.unblocks.length) nodes.push(labelled(cls, 'Unblocks', item.unblocks.join(', ')));
   if (!item.block) {
-    nodes.push(missing(cls, 'No command recorded: the issue has the label but no readable owner-check note. Open the issue to see what it needs.'));
+    nodes.push(missing(cls, (NO_NOTE[item.note] || NO_NOTE.missing) + ' Open the issue to see what it needs.'));
     return nodes;
   }
   if (item.reason) nodes.push(labelled(cls, 'Why', item.reason));
@@ -154,6 +154,13 @@ export function details(item, cls) {
   nodes.push.apply(nodes, stepNodes(item, cls));
   return nodes;
 }
+
+// Why a labelled issue has no note, by the list's `note` state.
+const NO_NOTE = {
+  missing: 'No command recorded: the issue has the label but no readable owner-check note.',
+  unrepairable: 'No command recorded: no note could be written, because nothing on the issue names a step.',
+  unknown: 'No command recorded: writing the missing note was not confirmed. The next refresh tries again.',
+};
 
 // What the note does not hold, said as its own line.
 function missing(cls, text) {
@@ -237,7 +244,8 @@ function itemRow(item, onAnswer) {
   const title = item.title || item.ref;
   const meta = [item.ref, unblocksText(item)].filter(Boolean).join(' · ');
   const tail = markText(item) || sinceText(item.since);
-  const chips = item.block ? [] : [chip('no note', 'attention', 'board-owner-unknown')];
+  const noNote = item.note === 'unknown' ? 'note unconfirmed' : 'no note';
+  const chips = item.block ? [] : [chip(noNote, 'attention', 'board-owner-unknown')];
   const row = actionRow({
     className: 'board-item board-owner-row' + (waiting(item) ? '' : ' is-answered'),
     title: title,

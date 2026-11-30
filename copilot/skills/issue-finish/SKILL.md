@@ -150,3 +150,25 @@ git fetch --prune
 
 Confirm the MR merged and the issue closed (`glab issue view <N>` shows
 closed). Report the MR URL and the one-line outcome.
+
+### 6. Owner check
+
+After the issue closed, ask whether the owner has to try it:
+
+```
+python <base-dir>/../_lib/owner_check/cli.py finish <repo>#<N> --pr <MR> --verified yes|scheduled|no [--gap <class>:<criterion>] --try "<what the owner does>" --run "<where>: <exact command, URL or screen>" --expect "<what success looks like>"
+```
+
+- `--verified yes`: the repro or the acceptance re-ran and passed in this run.
+  `scheduled`: all of it did except a criterion only a later scheduled run
+  shows. `no`: one `--gap` per criterion no session can prove, class `device`,
+  `owner-account`, `physical` or `third-party`. Prove the rest first.
+- `--run` is what the owner copies: repeat it, one per step, `<where>` one of
+  `terminal`, `elevated`, `browser`, `phone`, `screen`. `--expect` is what they
+  see when it worked.
+- Teammates can read the note: no secret or config value and no drive-letter
+  path (write `<root>` for the projects folder, `%USERPROFILE%` for the user
+  profile). Never invent a command: give only a step you can state exactly.
+
+Exit 2 → fix what its `reason=` names and re-run. Report the `OWNER_CHECK=`
+line as printed; `unknown` is its own state, never `none`.

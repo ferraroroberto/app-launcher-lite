@@ -71,6 +71,12 @@ def test_the_exact_step_reaches_the_board_and_its_absence_stays_empty(cli):
     assert second["run"] == [] and second["expect"] == ""
 
 
+def test_why_an_issue_has_no_note_reaches_the_board(cli):
+    responses, _ = cli
+    responses["list"] = (3, json.dumps({"items": [dict(ITEMS[1], note="unrepairable")], "unknown": []}))
+    assert owner_checks.refresh("fleet")["items"][0]["note"] == "unrepairable"
+
+
 def test_a_failed_refresh_keeps_the_older_items(cli):
     responses, _ = cli
     owner_checks.refresh("fleet")

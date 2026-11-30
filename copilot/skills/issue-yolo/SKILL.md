@@ -28,6 +28,8 @@ uninterrupted run.
    the `/e2e` skill — proportionate e2e for the diff (`skip`/`static`/`full`,
    fail-safe `full`); it carries the gate's result if the slice already ran.
    A red slice blocks shipping; the tier + reason go in the report.
-4. **Ship:** follow `/issue-finish` steps 1-5 — acceptance walk, docs, push,
-   MR with `Closes #<N>`, merge, land back on the updated default branch.
-5. **Report:** MR URL, what shipped, what was verified, anything left open.
+4. **Ship:** follow `/issue-finish` steps 1-6 — acceptance walk, docs, push,
+   MR with `Closes #<N>`, merge, land back on the updated default branch, then
+   the owner check with its `--run` and `--expect`.
+5. **Report:** MR URL, what shipped, what was verified, the `OWNER_CHECK=`
+   line, anything left open.
