@@ -1,13 +1,15 @@
 """Settings > Speech to text, walked inside the Settings sheets test: the sheet
 saves each field, the row value follows the switch, and the connection test
 shows each of its three states; Recent recordings plays, transcribes and copies a
-kept take, converting it to WAV in the browser first."""
+kept take, converting it to WAV in the browser first where the engine can."""
 
 from __future__ import annotations
 
 import io
 import json
 import re
+import sys
+import warnings
 import wave
 from pathlib import Path
 
@@ -144,6 +146,18 @@ def walk_kept_phone_take_transcribes_and_failures_say_why(
         serve.close()
 
 
+def walk_browser_conversion(page: Page, base_url: str, auth_token: str) -> None:
+    """The walks that need the browser to convert a take. Playwright's WebKit
+    build for Windows has no Web Audio, so the page sends no WAV there and they
+    are skipped with a warning. Web Audio missing anywhere else stays a failure."""
+    if (sys.platform == "win32" and page.context.browser.browser_type.name == "webkit"
+            and not page.evaluate("!!(window.OfflineAudioContext || window.webkitOfflineAudioContext)")):
+        warnings.warn("speech browser-conversion walks skipped: Playwright's WebKit on Windows has no Web Audio")
+        return
+    walk_kept_take_converts_in_the_browser(page, base_url, auth_token)
+    walk_kept_phone_take_transcribes_and_failures_say_why(page, base_url, auth_token)
+
+
 def walk_speech_sheet(page: Page, base_url: str, auth_token: str) -> None:
     reset = dict(speech_enabled=False, speech_base_url="", speech_model="", speech_api_key="")
     set_speech(base_url, auth_token, **reset)
@@ -174,8 +188,7 @@ def walk_speech_sheet(page: Page, base_url: str, auth_token: str) -> None:
             page.unroute("**/api/speech/test")
 
         walk_recent_recordings(page, base_url, auth_token)
-        walk_kept_take_converts_in_the_browser(page, base_url, auth_token)
-        walk_kept_phone_take_transcribes_and_failures_say_why(page, base_url, auth_token)
+        walk_browser_conversion(page, base_url, auth_token)
 
         page.locator("#speechApiKeyClear").click()
         expect(page.locator("#speechApiKeyState")).to_have_text("No key set.")
