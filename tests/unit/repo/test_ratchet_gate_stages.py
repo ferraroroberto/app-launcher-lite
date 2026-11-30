@@ -40,7 +40,8 @@ _BASELINES = {"clean_tree": '{"version": 1, "paths": []}\n',
 _INSTALLABLE = {
     "docs/install.md": "## Install\n\n## Update\n\n## Migrate\n",
     ".fleet.toml": "port = 8099\n[install.migrate]\ncopy = []\n[install.endpoint]\n[vendored]\n" + "".join(
-        f"{key} = {{}}\n" for key in ("installer", "installer_migrate", "installer_declaration", "installer_inplace")),
+        f"{key} = {{}}\n"
+        for key in ("installer", "installer_migrate", "installer_declaration", "installer_inplace", "ports_scan")),
 }
 # A term list that answers every rule; the throwaway repo has no origin, so the handle comes from it.
 _TERMS = 'names = []\nhandles = ["sample-handle"]\nemails = []\ndomains = []\napps = []\n'
@@ -104,8 +105,8 @@ def _stage(name: str) -> str:
     ("port_host", {"src/a.py": "def broken(:\n"}, 1, ["port host ratchet NOT CONFIRMED ("]),
     ("port_host", {"src/a.py": "PORT = 8501\n"}, 1, ["port host ratchet failed", "src/a.py", "port-literal"]),
     ("port_host", {"src/a.py": "x = 1\n"}, 0, ["STAGE-PASSED"]),
-    ("install_standard", {"src/installer_declaration.py": "", "src/installer_migrate.py": "def broken(:\n"}, 1,
-     ["install standard ratchet NOT CONFIRMED ("]),
+    ("install_standard", {"src/installer_declaration.py": "", "src/installer_migrate.py": "def broken(:\n",
+                          "src/ports_scan.py": ""}, 1, ["install standard ratchet NOT CONFIRMED ("]),
     ("install_standard", {}, 1, ["install standard ratchet failed", "installer-vendored", "src/installer.py"]),
     ("install_standard", _INSTALLABLE, 0, ["STAGE-PASSED"]),
     ("clean_tree", {"smoke.py": "raise SystemExit(1)\n"}, 1, ["clean tree ratchet NOT CONFIRMED ("]),
@@ -145,7 +146,7 @@ def test_stage_verdict(tmp_path, monkeypatch, name: str, files: dict[str, str], 
         shutil.copy2(REPO_ROOT / "scripts" / "request_budget_scan.py", tmp_path / "scripts")
     if files is _INSTALLABLE:
         (tmp_path / "src").mkdir()
-        for module in REPO_ROOT.glob("src/installer*.py"):
+        for module in (*REPO_ROOT.glob("src/installer*.py"), REPO_ROOT / "src" / "ports_scan.py"):
             shutil.copy2(module, tmp_path / "src")
         shutil.copy2(REPO_ROOT / "setup.bat", tmp_path)
     baseline =_BASELINES.get(name, '{"version": 1, "entries": []}\n')
