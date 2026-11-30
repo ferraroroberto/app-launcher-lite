@@ -313,9 +313,8 @@ def _labelled(repo: str, label: str) -> List[Dict[str, Any]]:
 
 
 def _item(repo: str, row: Dict[str, Any], kind: str) -> Dict[str, Any]:
-    latest = block.latest_block(str(c.get("body") or "") for c in row.get("comments") or []) or {}
     # A label with no block of its own kind is still an item; its fields stay empty, never invented.
-    own = latest if latest.get("kind") == kind else {}
+    own = block.open_block((str(c.get("body") or "") for c in row.get("comments") or []), kind) or {}
     run, expect = own.get("run", []), own.get("expect", "")
     return {
         "repo": repo,
@@ -376,7 +375,7 @@ def step_key(note: Dict[str, Any]) -> str:
 
 
 def same_try_siblings(repo: str, number: int, kind: str, latest: Dict[str, Any]) -> List[int]:
-    """Other issues in `repo` labelled for `kind` whose latest block carries the same step."""
+    """Other issues in `repo` labelled for `kind` whose note of that kind carries the same step."""
     try_text = str(latest.get("try") or "")
     if not try_text:
         return []

@@ -169,6 +169,24 @@ def _list(fake) -> tuple:
     return code, {item["kind"]: item for item in json.loads(out)["items"]}
 
 
+class StatefulGlab(FakeGlab):
+    """A posted note is there on the next read of issue 5."""
+
+    def __call__(self, args) -> str:
+        out = super().__call__(args)
+        if list(args[:2]) == ["issue", "note"]:
+            self.answers[f"api --paginate {API}/issues/5/notes"].append({"body": args[-1]})
+        return out
+
+
+def _both_labels(*notes) -> FakeGlab:
+    """Issue 5 carrying both owner labels, with a concrete owner action in its body."""
+    labels = ["needs-owner", "needs-validation"]
+    row = {**_issue(labels), "description": "- [ ] sign up for the paid mail service"}
+    rows = {f"issue list --repo example-org/demo --all --label {label}": [row] for label in labels}
+    return StatefulGlab(_forge(labels, notes).answers | rows | {"issue view": row})
+
+
 class StepTests(unittest.TestCase):
     """The writers post only a note the owner can act on."""
 
@@ -227,10 +245,33 @@ class ListRepairTests(unittest.TestCase):
             got, items = _list(fake)
             self.assertEqual((got, items["before-start"]["note"], _posted(fake)), (code, state, []))
 
-    def test_an_issue_with_both_labels_is_not_noted_again_on_every_list(self) -> None:
-        fake = _forge(["needs-owner", "needs-validation"], [BLOCK])
-        _list(fake)
+    def test_both_labels_with_no_note_get_one_note_each_and_only_once(self) -> None:
+        fake = _both_labels()
+        for argv in (["list"], ["list"], ["repair", "--apply"]):
+            code, out = _cli([*argv, "--repo", "demo"], fake)
+            self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(block.parse_block(text)["kind"] for text in _posted(fake)), sorted(block.LABELS))
+
+    def test_both_labels_with_a_note_each_are_read_and_never_rewritten(self) -> None:
+        notes = [block.format_block(kind, "why", f"the {kind} step", (), "2026-11-17")
+                 for kind in (block.BEFORE_START, block.VALIDATE_AFTER)]
+        fake = _both_labels(*notes)
+        _, items = _list(fake)
+        self.assertEqual({kind: item["try"] for kind, item in items.items()},
+                         {kind: f"the {kind} step" for kind in block.LABELS})
+        _, out = _cli(["repair", "--repo", "demo", "--apply"], fake)
+        self.assertIn("before=0", out)
+        # The gate reads its own note under the newer note of the other kind.
+        _, out = _cli(["gate", "demo#5"], fake)
+        self.assertIn("TRY=the before-start step", out)
         self.assertEqual(_posted(fake), [])
+
+    def test_a_cleared_block_ends_the_notes_of_both_kinds(self) -> None:
+        notes = [block.format_block(kind, "why", "try it", (), "2026-11-17")
+                 for kind in (block.BEFORE_START, block.VALIDATE_AFTER)]
+        cleared = block.format_block(block.CLEARED, "answered", "", (), "2026-11-18", answer="ok")
+        _, out = _cli(["list", "--repo", "demo", "--no-repair"], _both_labels(*notes, cleared))
+        self.assertEqual(out.count("note=missing"), 2, out)
 
     def test_a_long_thread_is_read_past_its_first_page(self) -> None:
         pages = json.dumps([{"body": "first"}]) + json.dumps([{"body": BLOCK}])
