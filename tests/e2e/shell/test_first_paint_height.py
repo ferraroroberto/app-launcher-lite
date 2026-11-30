@@ -166,12 +166,17 @@ def test_next_up_and_running_cards_keep_their_height_when_their_data_arrives(
     page = _fresh_page(authed_page)
     try:
         _answer(page, r".*/api/jobs(\?.*)?$", _JOBS)
-        held = [_Held(page, r".*/api/jobs/agenda(\?.*)?$", _AGENDA)]
+        _answer(page, r".*/api/jobs/agenda(\?.*)?$", _AGENDA)
+        # The Jobs code loads on the tab's first visit, with the pane already on
+        # screen: hold it, so the first measure is the served markup's own paint.
+        held = [_Held(page, r".*/static/(js-bundle/jobs-[A-Z0-9]+|jobs)\.js(\?.*)?$")]
         page.goto(f"{base_url}/", wait_until="domcontentloaded")
         page.locator("#tabJobs").click()
         _assert_stable(
             page, "#jobsNextUpCard", held,
-            lambda: expect(page.locator("#jobsNextUpList li")).to_have_count(3, timeout=10_000),
+            # The placeholders are three rows too, so wait on the card's state.
+            lambda: expect(page.locator("#jobsNextUpCard")).to_have_attribute(
+                "data-state", "ready", timeout=10_000),
         )
     finally:
         page.close()

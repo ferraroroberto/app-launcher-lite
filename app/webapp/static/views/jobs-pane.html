@@ -32,7 +32,15 @@
             <span class="drill-row-chevron" aria-hidden="true">›</span>
           </button>
         </h3>
-        <ul id="jobsNextUpList" class="card-list action-rows" aria-label="Next fires"></ul>
+        <!-- Three placeholder rows at the loaded height, in the markup so the
+             first paint already holds them: jobs-agenda.js loads only on the
+             tab's first visit, with the card on screen. It replaces them with
+             the answer. -->
+        <ul id="jobsNextUpList" class="card-list action-rows" aria-label="Next fires" aria-busy="true">
+          <li class="action-row jobs-fire-row is-pending" aria-hidden="true"><div class="action-row-main is-inert has-avatar"><span class="jobs-fire-time">–</span><span class="action-row-text"><span class="action-row-title">–</span><span class="action-row-meta"><span class="action-row-meta-text">–</span></span></span></div></li>
+          <li class="action-row jobs-fire-row is-pending" aria-hidden="true"><div class="action-row-main is-inert has-avatar"><span class="jobs-fire-time">–</span><span class="action-row-text"><span class="action-row-title">–</span><span class="action-row-meta"><span class="action-row-meta-text">–</span></span></span></div></li>
+          <li class="action-row jobs-fire-row is-pending" aria-hidden="true"><div class="action-row-main is-inert has-avatar"><span class="jobs-fire-time">–</span><span class="action-row-text"><span class="action-row-title">–</span><span class="action-row-meta"><span class="action-row-meta-text">–</span></span></span></div></li>
+        </ul>
         <div id="jobsNextUpState" class="empty-state" hidden></div>
       </section>
 

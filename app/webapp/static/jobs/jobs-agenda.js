@@ -107,8 +107,7 @@ function setNextUpState(name, glyph, message) {
   if (card) card.dataset.state = name;
   const box = els.jobsNextUpState;
   if (!box) return;
-  // Loading draws its rows instead (renderNextUp), not a block.
-  box.hidden = name === 'ready' || name === 'loading';
+  box.hidden = name === 'ready';
   if (box.hidden) return;
   box.innerHTML = icon(glyph, 'empty-state-icon');
   const p = document.createElement('p');
@@ -131,39 +130,15 @@ function nextUpRows(occurrences) {
   return rows;
 }
 
-// While the schedule is being read the card already holds NEXT_UP_COUNT rows
-// of the final height, each a dash: the answer fills them in place,
-// so the content under the card does not move when it lands. They are inert
-// and hidden from a reader; the list says it is busy instead.
-function pendingRow() {
-  const time = document.createElement('span');
-  time.className = 'jobs-fire-time';
-  time.textContent = '–';
-  const row = actionRow({
-    className: 'jobs-fire-row is-pending',
-    title: '–',
-    meta: '–',
-    metaSplit: true,
-    avatar: time,
-    inert: true,
-  });
-  row.li.setAttribute('aria-hidden', 'true');
-  return row.li;
-}
-
+// Draws an answered fetch. Until one lands the card keeps the placeholder
+// rows jobs-pane.html serves, one per NEXT_UP_COUNT.
 function renderNextUp() {
   const host = els.jobsNextUpList;
   if (!host) return;
   host.replaceChildren();
   host.removeAttribute('aria-busy');
   if (!agenda) {
-    if (agendaFailed) {
-      setNextUpState('error', 'triangle-alert', 'Could not load the schedule.');
-    } else {
-      for (let i = 0; i < NEXT_UP_COUNT; i += 1) host.appendChild(pendingRow());
-      host.setAttribute('aria-busy', 'true');
-      setNextUpState('loading');
-    }
+    setNextUpState('error', 'triangle-alert', 'Could not load the schedule.');
     return;
   }
   const rows = nextUpRows(agenda.occurrences);
@@ -271,7 +246,6 @@ function onJobsVisit() {
 
 export function wireJobsAgenda() {
   if (!els.jobsNextUpList) return;
-  renderNextUp();
   renderWeekPane();
   document.addEventListener('launcher:tab', function (ev) {
     if (ev.detail && ev.detail.tab === 'jobs') onJobsVisit();

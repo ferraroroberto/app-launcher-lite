@@ -1117,7 +1117,7 @@ surfaces:
       - the next scheduled runs
       - a button on its title that opens the schedule
     states:
-      - loading, empty and error lines
+      - placeholder rows while loading, and empty and error lines
     links:
       - to: jobs.agenda-sheet
         via: Next up title
