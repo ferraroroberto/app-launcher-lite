@@ -36,7 +36,7 @@ const TERM_LIST_DOC = 'https://github.com/ferraroroberto/app-launcher-lite/blob/
 
 const SOURCE_NAMES = { gitlab: 'GitLab', github: 'GitHub' };
 
-const view = { rows: [], identity: null, refreshMinutes: 30, loaded: false };
+const view = { rows: [], identity: null, refreshMinutes: 30, defaultLeaveOut: [], loaded: false };
 // project -> its queued or running check; `failed` names the rows whose last
 // check request got no answer.
 const checks = new Map();
@@ -193,6 +193,7 @@ async function load() {
     view.rows = body.projects || [];
     view.identity = body.identity;
     view.refreshMinutes = body.refresh_minutes || 30;
+    view.defaultLeaveOut = body.default_leave_out || [];
     view.loaded = true;
     if (!view.rows.length) setAsyncState(state, 'empty', { message: 'No git projects in the projects folder.' });
     else setAsyncState(state, 'ready');
@@ -221,7 +222,9 @@ function openLink(row) {
   document.getElementById('teamMirrorLinkApp').textContent = 'App: ' + row.project;
   document.getElementById('teamMirrorUrlInput').value = link.team_url || '';
   document.getElementById('teamMirrorBranchInput').value = link.branch || 'main';
-  document.getElementById('teamMirrorLeaveOutInput').value = (link.leave_out || []).join('\n');
+  // A new link starts on the server's default; a saved one shows what it holds.
+  const leaveOut = row.link ? link.leave_out || [] : view.defaultLeaveOut;
+  document.getElementById('teamMirrorLeaveOutInput').value = leaveOut.join('\n');
   document.getElementById('teamMirrorAuthor').textContent = view.identity
     ? 'Commit author: ' + view.identity.name + ' <' + view.identity.email + '>, from this computer\'s git config'
     : 'Commit author: not set. Set git\'s global user.name and user.email on this computer first.';
@@ -457,6 +460,9 @@ function renderTeamChanges(p) {
 function renderPreview(p) {
   pub.preview = p;
   document.getElementById('teamMirrorPreviewBody').hidden = false;
+  const leftOut = document.getElementById('teamMirrorLeftOut');
+  leftOut.hidden = !(p.left_out || []).length;
+  leftOut.textContent = 'Left out: ' + (p.left_out || []).join(', ');
   const summary = document.getElementById('teamMirrorPreviewSummary');
   if (p.up_to_date) {
     summary.textContent = 'The team repo already matches this app.';

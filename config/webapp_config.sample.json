@@ -96,7 +96,7 @@
     {"id": "chief-helpers", "title": "Chief: helpers", "repo": "app-launcher-lite", "path": "copilot/docs/chief.md"},
     {"id": "chief-diagnostics", "title": "Chief: diagnostics run", "repo": "app-launcher-lite", "path": "copilot/docs/chief-diagnostics.md"}
   ],
-  "_comment_team_mirrors": "Team Mirror links: each {project, team_url, branch, leave_out} publishes a folder under projects_dir to a team repo as one snapshot commit. team_url is https, ssh or a local path; leave_out lists repo paths that never reach the team repo. mirror_scan_terms adds words the privacy scan blocks on, on top of the personal-data term list. Machine-local, never committed.",
+  "_comment_team_mirrors": "Team Mirror links: each {project, team_url, branch, leave_out} publishes a folder under projects_dir to a team repo as one snapshot commit. team_url is https, ssh or a local path; leave_out lists repo paths that never reach the team repo, LICENSE by default; a saved row also holds leave_out_set, without which LICENSE is added on load. mirror_scan_terms adds words the privacy scan blocks on, on top of the personal-data term list. Machine-local, never committed.",
   "team_mirrors": [],
   "mirror_scan_terms": [],
   "_comment_mirror_term_list_path": "Where the privacy term list the Team Mirror scan reads lives (Settings > Folders). Only the path is stored. Empty uses PERSONAL_DATA_TERMS, else ~/.config/personal-data/terms.toml; a path with no readable list blocks a publish. Format: docs/team-mirror.md.",
