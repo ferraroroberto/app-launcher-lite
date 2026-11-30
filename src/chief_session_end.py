@@ -20,8 +20,14 @@ determination (nothing was ever dispatched), and stays quiet.
 Each published event leaves a ``.<kind>-<sid>.stamp`` marker in the inbox
 whose mtime is when it was published. The worker's hook
 (``copilot/hooks/chief_inbox.py``), this reaper and the reconciler
-(``src/chief_reconcile.py``) all read and write the same names, so a session
+(``src/chief/reconcile.py``) all read and write the same names, so a session
 whose own ``SessionEnd`` hook already fired gets no second event here.
+
+``.stopped-<sid>.stamp`` is the chief's stop mark, written by
+``chief_ops.py stop`` once the stop is confirmed: no turn end or exit of that
+session is published, since the chief already knows. A marker that cannot be
+read counts as absent and is logged, so an unexpected death still wakes the
+chief.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ import json
 import logging
 import os
 import secrets
+import stat
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,6 +52,8 @@ KIND_SESSION_END = "session-end"
 KIND_TURN_END = "turn-end"
 #: A turn end whose last model round wrote no reply (``copilot/hooks/chief_inbox.py``).
 KIND_TURN_FAILED = "turn-failed"
+#: The stamp kind of the chief's stop mark; no event carries it.
+STAMP_STOPPED = "stopped"
 SOURCE_REAPER = "reaper"
 #: v1-compatible event name, so ``wait-event`` still names the event.
 LEGACY_EVENT_NAME = "SessionEnd"
@@ -125,11 +134,46 @@ def stamp_path(inbox: Path, kind: str, sid: str) -> Path:
 
 
 def stamp_mtime(stamp: Path) -> Optional[float]:
-    """The marker's mtime, ``None`` when there is none."""
+    """The marker's mtime, ``None`` when there is none or it cannot be read.
+
+    An unreadable marker is logged and counts as absent: a second wake costs
+    less than a missed one.
+    """
     try:
-        return stamp.stat().st_mtime
-    except OSError:
+        info = stamp.stat()
+    except FileNotFoundError:
         return None
+    except OSError as exc:
+        logger.info(f"ℹ️ chief dedupe not established: cannot read {stamp.name} ({exc})")
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        logger.info(f"ℹ️ chief dedupe not established: {stamp.name} is not a file")
+        return None
+    return info.st_mtime
+
+
+def chief_stopped(inbox: Path, sid: str) -> bool:
+    """True only when the stop mark for ``sid`` is confirmed present."""
+    return stamp_mtime(stamp_path(inbox, STAMP_STOPPED, sid)) is not None
+
+
+def retract_if_stopped(inbox: Path, sid: str, published: Path) -> bool:
+    """Take ``published`` back when the stop mark landed while it was being written.
+
+    ``stop`` writes the mark before it sweeps the inbox, so an event the sweep
+    was too early to see is seen here. True when the event is no longer pending.
+    """
+    if not chief_stopped(inbox, sid):
+        return False
+    try:
+        published.unlink()
+    except FileNotFoundError:
+        pass  # the sweep or a reader took it
+    except OSError as exc:
+        logger.warning(f"⚠️ chief mailbox: {published.name} of stopped {sid[:8]} not removed: {exc}")
+        return False
+    logger.info(f"ℹ️ chief stopped {sid[:8]} while its event was being published; taken back")
+    return True
 
 
 def touch_stamp(stamp: Path) -> None:
@@ -206,8 +250,9 @@ def publish_session_ends(
     inbox: Path,
     now: Optional[datetime] = None,
 ) -> List[Path]:
-    """Publish one ``session-end`` event per reaped session the registry names
-    and no earlier publish (the worker's own hook, a reconcile) has stamped.
+    """Publish one ``session-end`` event per reaped session the registry names,
+    the chief did not stop, and no earlier publish (the worker's own hook, a
+    reconcile) has stamped.
 
     Per-event write failures are logged and skipped; the reaper keeps running.
     Returns the published paths.
@@ -231,6 +276,9 @@ def publish_session_ends(
         row = rows.get(sid)
         if row is None:
             continue
+        if chief_stopped(inbox, sid):
+            logger.info(f"ℹ️ chief stopped {sid[:8]}; reaper publishes no session-end")
+            continue
         stamp = stamp_path(inbox, KIND_SESSION_END, sid)
         if stamp_mtime(stamp) is not None:
             logger.info(f"ℹ️ chief session-end for {sid[:8]} already published; reaper skips it")
@@ -239,11 +287,14 @@ def publish_session_ends(
             sid, row if isinstance(row, dict) else {}, getattr(session, "agent", ""), moment
         )
         try:
-            published.append(publish(inbox, event, now_ms))
+            path = publish(inbox, event, now_ms)
         except OSError as exc:
             logger.warning(f"❌ chief session-end for {sid[:8]} not published: {exc}")
             continue
         touch_stamp(stamp)
+        if retract_if_stopped(inbox, sid, path):
+            continue
+        published.append(path)
         logger.info(
             f"✅ chief session-end published for {sid[:8]} ({event['repo']}#{event['number']})"
         )

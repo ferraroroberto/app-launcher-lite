@@ -404,6 +404,59 @@ class OpenTests(StubbedLauncherCase):
         self.assertEqual((row["repo"], row["number"]), ("demo", None))
 
 
+class StopTests(StubbedLauncherCase):
+    """`stop` marks a confirmed stop, so the stopped lane wakes the chief for nothing."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.inbox = self.state / "chief-inbox"
+        self.mark = self.inbox / ".stopped-lane-1.stamp"
+        self.stub.routes.update({
+            "/api/board": (200, {"columns": {"claude_turn": [_card("lane-1", "demo")], "your_turn": []}}),
+            "/api/claude-code/sessions/lane-1/stop": (200, {"ok": True}),
+        })
+        lite_lanes.chief_managed.mark("lane-1", "demo", 7)
+
+    def _hook(self, event: str, sid: str = "lane-1") -> Optional[Path]:
+        with mock.patch.dict(os.environ, {"APP_LAUNCHER_SESSION_ID": sid}):
+            return chief_inbox.record({}, event)
+
+    def _stop(self) -> tuple:
+        return _ops("stop", "lane-1", "--base-url", self.stub.url)
+
+    def test_a_stopped_lane_s_later_events_leave_nothing_pending(self) -> None:
+        code, out = self._stop()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.splitlines(), ["STOPPED sid=lane-1 mode=quit", "STOP_MARK=written swept=0"])
+        self.assertTrue(self.mark.exists())
+        self.assertIsNone(self._hook("agentStop"))
+        self.assertIsNone(self._hook("sessionEnd"))
+        self.assertEqual(_ops("inbox", "--count")[1].strip(), "PENDING=0")
+
+    def test_stop_sweeps_the_unclaimed_events_and_leaves_a_claimed_one(self) -> None:
+        self._hook("agentStop")
+        self.assertEqual(_ops("inbox", "--base-url", self.stub.url)[0], 0)
+        claimed = list((self.inbox / ".claimed").iterdir())
+        self._hook("sessionEnd")
+        failed = {"kind": "turn-failed", "launcher_sid": "lane-1"}
+        (self.inbox / "1-failed.json").write_text(json.dumps(failed), encoding="utf-8")
+        lite_lanes.chief_managed.mark("lane-2", "other", 8)
+        other = self._hook("sessionEnd", "lane-2")
+        self.assertIn("STOP_MARK=written swept=2", self._stop()[1])
+        self.assertEqual(list(self.inbox.glob("*.json")), [other])
+        self.assertEqual(list((self.inbox / ".claimed").iterdir()), claimed)
+
+    def test_a_stop_that_is_not_confirmed_writes_no_mark(self) -> None:
+        live = {"columns": {"claude_turn": [_card("lane-1", "demo")]}}
+        for board, verdict in ((live, "STILL_LIVE"), (TimeoutError(), "UNCONFIRMED")):
+            with mock.patch.object(launcher, "resolve_sid_via_board", return_value=("lane-1", None)),                     mock.patch.object(launcher, "_request", side_effect=[TimeoutError(), board]):
+                code, out = self._stop()
+            self.assertEqual(code, 1, out)
+            self.assertIn(verdict, out)
+            self.assertNotIn("STOP_MARK", out)
+            self.assertFalse(self.mark.exists())
+
+
 class FileTests(StubbedLauncherCase):
     def setUp(self) -> None:
         super().setUp()
