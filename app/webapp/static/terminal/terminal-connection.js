@@ -115,10 +115,12 @@ export function stampOutput(terminal, data) {
 
 // `resized`: a later size change on a live connection. Unlike a connect, it may
 // draw nothing at all (a taller idle screen), so its quiet gap starts at once
-// instead of leaving the canvas hidden until the deadline.
+// instead of leaving the canvas hidden until the deadline. A batch still being
+// filled is this connection's own output, so the resize joins it.
 export function beginRepaintBatch(terminal, resized) {
   if (!terminal || !terminal.isFullscreen) return;
-  // Every caller (a fresh (re)connect's ws.onopen, or the first real size
+  if (resized && terminal.batchBuf) return;
+  // Every other call (a fresh (re)connect's ws.onopen, or the first real size
   // sent on a connection) means "start a clean concealment window" — never
   // preserve a batch left over from a previous call. Without this, a
   // connection that dropped mid-batch (e.g. after the server's _CLEAR_FRAME
