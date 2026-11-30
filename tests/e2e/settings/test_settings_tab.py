@@ -301,22 +301,18 @@ def test_boot_autostart_and_lid_keep_awake_switches(
 
 
 def _assert_lid_keep_awake_states(authed_page: Page, base_url: str) -> None:
-    """The lid switch paints /api/config's live `lid_keep_awake` block: hidden
-    on a PC with no lid, `mixed` with the reason when unreadable, never off.
-    Both /api/config and the POST are answered here, so no run can reach a
-    real power plan."""
+    """The lid switch paints its own live read, made once as Settings opens and
+    not at boot: hidden on a PC with no lid, `mixed` with the reason when
+    unreadable, never off. The read and the POST are answered here, so no run
+    can reach a real power plan."""
     lid = {"state": "unsupported", "reason": "This PC has no lid close setting."}
-    posts = []
+    posts, reads = [], []
 
-    def _config(route) -> None:
-        if route.request.method != "GET":
-            route.continue_()
+    def _lid(route) -> None:
+        if route.request.method == "GET":
+            reads.append(lid["state"])
+            route.fulfill(json={"lid_keep_awake": dict(lid)})
             return
-        body = route.fetch().json()
-        body["lid_keep_awake"] = dict(lid)
-        route.fulfill(json=body)
-
-    def _post(route) -> None:
         posts.append(route.request.post_data_json)
         if lid["state"] == "unknown":
             route.fulfill(status=400, json={"detail": "Windows power settings refused the request."})
@@ -324,10 +320,11 @@ def _assert_lid_keep_awake_states(authed_page: Page, base_url: str) -> None:
         lid.update(state="on" if posts[-1]["enabled"] else "off", reason=None)
         route.fulfill(json={"ok": True, "lid_keep_awake": dict(lid)})
 
-    authed_page.route("**/api/config", _config)
-    authed_page.route("**/api/settings/lid-keep-awake", _post)
+    authed_page.route("**/api/settings/lid-keep-awake", _lid)
     authed_page.goto(base_url, wait_until="domcontentloaded")
-    open_settings(authed_page)
+    with authed_page.expect_response("**/api/settings/lid-keep-awake"):
+        open_settings(authed_page)
+    assert reads == ["unsupported"]
     row = authed_page.locator("#lidKeepAwakeRow")
     toggle = authed_page.locator("#lidKeepAwakeToggle")
     expect(authed_page.locator("#bootAutostartToggle")).to_be_visible()

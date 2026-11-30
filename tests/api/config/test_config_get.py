@@ -120,8 +120,7 @@ class TestBootAutostart:
 
 
 class TestLidKeepAwake:
-    """POST /api/settings/lid-keep-awake and its /api/config block, with
-    powercfg faked: no test changes a real power plan."""
+    """GET and POST /api/settings/lid-keep-awake, with powercfg faked: no test changes a real power plan."""
 
     PLAN = "381b4222-f694-41f0-9685-ff5bb260df2e"
 
@@ -131,10 +130,11 @@ class TestLidKeepAwake:
 
         import src.desktop.lid_keep_awake as lid_mod
 
-        fake = {"values": [1, 2], "lid": True, "fail": False}
+        fake = {"values": [1, 2], "lid": True, "fail": False, "calls": 0}
 
         def run(args):
             args = list(args)
+            fake["calls"] += 1
             if fake["fail"]:
                 return subprocess.CompletedProcess(args, 1, stdout="", stderr="denied")
             if args[0] == "/q":
@@ -152,15 +152,25 @@ class TestLidKeepAwake:
         monkeypatch.setattr(lid_mod, "_run_powercfg", run)
         return fake
 
-    def test_config_reports_the_live_state(self, webapp_client, powercfg):
+    def test_the_read_reports_the_live_state(self, webapp_client, powercfg):
         client, _, _ = webapp_client
-        assert client.get("/api/config").json()["lid_keep_awake"] == {"state": "off", "reason": None}
+
+        def lid() -> dict:
+            return client.get("/api/settings/lid-keep-awake").json()["lid_keep_awake"]
+
+        assert lid() == {"state": "off", "reason": None}
         powercfg["values"] = [0, 0]
-        assert client.get("/api/config").json()["lid_keep_awake"]["state"] == "on"
+        assert lid()["state"] == "on"
         powercfg["lid"] = False
-        assert client.get("/api/config").json()["lid_keep_awake"]["state"] == "unsupported"
+        assert lid()["state"] == "unsupported"
         powercfg["fail"] = True
-        assert client.get("/api/config").json()["lid_keep_awake"]["state"] == "unknown"
+        assert lid()["state"] == "unknown"
+
+    def test_the_config_read_never_runs_powercfg(self, webapp_client, powercfg):
+        """The boot and every settings save read the config, so it spawns nothing."""
+        client, _, _ = webapp_client
+        assert client.get("/api/config").status_code == 200
+        assert powercfg["calls"] == 0
 
     def test_turning_on_then_off_round_trips_the_values(self, webapp_client, powercfg):
         client, _, _ = webapp_client

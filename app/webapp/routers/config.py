@@ -189,9 +189,6 @@ async def get_config(request: Request) -> Dict[str, Any]:
         # webapp_config.json — the Startup-folder wrapper bat's presence
         # *is* the state, so a stale cached bool can never drift from it.
         "boot_autostart_enabled": boot_autostart.is_enabled(),
-        # powercfg is a subprocess, so it is read off the event loop; a PC
-        # with no lid reports "unsupported".
-        "lid_keep_awake": await run_on(OUTBOUND, lid_keep_awake.payload),
     }
 
 
@@ -517,6 +514,14 @@ async def set_boot_autostart(request: Request) -> Dict[str, Any]:
     except OSError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, "boot_autostart_enabled": boot_autostart.is_enabled()}
+
+
+@router.get("/api/settings/lid-keep-awake")
+async def get_lid_keep_awake() -> Dict[str, Any]:
+    """The active plan's lid close action, read live; a PC with no lid reports
+    "unsupported". Its own route, not part of ``/api/config``: powercfg is a
+    subprocess, and the boot and every settings save read the config."""
+    return {"lid_keep_awake": await run_on(OUTBOUND, lid_keep_awake.payload)}
 
 
 @router.post("/api/settings/lid-keep-awake")

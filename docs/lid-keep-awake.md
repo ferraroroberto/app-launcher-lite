@@ -6,7 +6,7 @@
 
 The switch runs `powercfg` (no window, no admin rights) against the active plan, `SCHEME_CURRENT`, subgroup `SUB_BUTTONS`, setting `LIDACTION`:
 
-- **Read:** `powercfg /q SCHEME_CURRENT SUB_BUTTONS LIDACTION` gives the plan's GUID and its AC and battery values. The switch reads it every time Settings loads, so it shows what the machine holds, never a remembered value.
+- **Read:** `powercfg /q SCHEME_CURRENT SUB_BUTTONS LIDACTION` gives the plan's GUID and its AC and battery values. The switch reads it (`GET /api/settings/lid-keep-awake`) every time Settings opens, so it shows what the machine holds, never a remembered value.
 - **On:** the plan's GUID and both current values go to `webapp/lid-keep-awake.json` first (gitignored), then `/setacvalueindex` and `/setdcvalueindex` set both to `0` and `/setactive SCHEME_CURRENT` applies them. The result is read back; if Windows did not keep it, the change is rolled back and the page says so.
 - **Off:** the saved values go back to the plan they came from, even if you have switched plans since, and the saved entry is cleared. A plan that no longer exists has nothing left to restore and is dropped.
 
