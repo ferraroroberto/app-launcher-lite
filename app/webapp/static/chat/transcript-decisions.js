@@ -81,7 +81,7 @@ export function renderQuestion(e) {
   card.appendChild(head);
   if (ask.message) card.appendChild(el('p', 'tr-ask-question tr-ask-message', ask.message));
   ask.fields.forEach(function (f, i) { card.appendChild(fieldSection(li, f, i, simple)); });
-  const status = el('p', 'tr-ask-status');
+  const status = el('p', 'tr-ask-hint tr-ask-status');
   status.setAttribute('role', 'status');
   card.appendChild(status);
   if (!simple && ask.fields.length) {
@@ -135,7 +135,7 @@ function fieldSection(li, f, i, simple) {
   other.appendChild(input);
   if (simple) other.appendChild(sendButton(li, input));
   sec.appendChild(other);
-  const typed = el('p', 'tr-ask-typed');
+  const typed = el('p', 'tr-ask-hint tr-ask-typed');
   typed.hidden = true;
   sec.appendChild(typed);
   return sec;
@@ -279,9 +279,10 @@ function paintQuestion(li, mode, out, statusText) {
     const answer = (answers && answers[i]) || null;
     sec.querySelectorAll('.tr-ask-opt').forEach(function (b) {
       b.disabled = !live;
-      b.classList.toggle('tr-ask-opt--picked', !!answer && answer.picked.indexOf(Number(b.dataset.n)) !== -1);
-      // Toggle semantics only where a tap selects rather than sends.
-      if (toggles) b.setAttribute('aria-pressed', 'false');
+      // Pressed is a pick: the recorded answer, or the draft where a tap
+      // selects rather than sends (paintDraft).
+      const picked = !!answer && answer.picked.indexOf(Number(b.dataset.n)) !== -1;
+      if (picked || toggles) b.setAttribute('aria-pressed', picked ? 'true' : 'false');
       else b.removeAttribute('aria-pressed');
     });
     sec.querySelector('.tr-ask-other').hidden = !live;

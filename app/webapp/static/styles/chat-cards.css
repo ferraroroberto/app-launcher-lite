@@ -217,9 +217,9 @@
   line-height: 1.4;
 }
 /* Question cards (Copilot's ask_user in Chat, the Board's answer sheet): the
-   card surface and 14px inset, never folded into a run. Options are list rows on a hairline (design.md list-row), each a
-   button: number, bold label, muted description, a check once picked. */
-.tr-ask-item { min-width: 0; }
+   card surface and 14px inset, never folded into a run. Options are list rows
+   on a hairline (design.md list-row), each a button: number, bold label, muted
+   description, a check once picked. */
 .tr-ask {
   border-radius: var(--radius);
   background: var(--card);
@@ -252,17 +252,14 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.tr-ask-hint,
-.tr-ask-typed,
-.tr-ask-status {
+.tr-ask-hint {
   margin: 4px 0 0;
   font-size: var(--font-body-sm);
   color: var(--muted);
   line-height: 1.45;
 }
-.tr-ask-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tr-ask-message { white-space: pre-wrap; }
 .tr-ask-typed { color: var(--fg); overflow-wrap: anywhere; }
-.tr-ask-status:empty { display: none; }
 .tr-ask-options { display: flex; flex-direction: column; margin-top: 8px; }
 .tr-ask-opt {
   display: flex;
@@ -299,17 +296,14 @@
 .tr-ask-desc { font-size: var(--font-body-sm); color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
 .tr-ask-mark { flex: none; visibility: hidden; color: var(--accent); }
 .tr-ask-mark .icon { width: 18px; height: 18px; }
-/* Selected (a live pick) and picked (the recorded answer) wear the accent
+/* A selected option (a live pick, or the recorded answer) wears the accent
    tint the user's own turn does. */
-.tr-ask-opt[aria-pressed="true"],
-.tr-ask-opt--picked {
+.tr-ask-opt[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent-border-soft);
   border-radius: var(--radius-md);
 }
-.tr-ask-opt[aria-pressed="true"] .tr-ask-mark,
-.tr-ask-opt--picked .tr-ask-mark { visibility: visible; }
-.tr-ask-opt--picked .tr-ask-num,
+.tr-ask-opt[aria-pressed="true"] .tr-ask-mark { visibility: visible; }
 .tr-ask-opt[aria-pressed="true"] .tr-ask-num { background: var(--accent-fill); color: var(--accent-fg); }
 .tr-ask-other { display: flex; gap: 8px; margin-top: 8px; }
 .tr-ask-other[hidden] { display: none; }
@@ -356,8 +350,8 @@
 .tr-ask-file-remove { --icon-btn-box: var(--hit-min); flex: none; }
 /* Row-sized: .button-tint stretches to width:100% for its full-width uses,
    which squeezes the text field beside it to a sliver. */
-.tr-ask-send { flex: none; width: auto; min-height: 44px; padding: 0 16px; }
-.tr-ask-submit { width: 100%; margin-top: 12px; }
+.tr-ask-send { flex: none; width: auto; padding: 0 16px; }
+.tr-ask-submit { margin-top: 12px; }
 /* The transcript's preformatted surface for a tool result (`.tr-pre`). A
    chat fence has its own `.md-block` frame
    (above); it keeps the wrap-not-scroll choice below.

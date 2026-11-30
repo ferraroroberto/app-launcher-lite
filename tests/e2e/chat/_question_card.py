@@ -1,17 +1,16 @@
-"""Chat question card: Copilot's ask_user as a card, answered from Chat, and how each ending reads."""
+"""Chat question card checks: Copilot's ask_user as a card, answered from Chat, and how each ending reads.
+
+Run from a test that already has the chat open on the fake clock."""
 
 from __future__ import annotations
 
 import json as _json
 import re
 
-import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.chat._support import _SID, _boot, _open_chat, _tick, _turn
+from tests.e2e.chat._support import _SID, _tick, _Transcript, _turn
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS
-
-pytestmark = pytest.mark.smoke
 
 
 def _field(title: str, kind: str, options: list[str], default) -> dict:
@@ -35,9 +34,7 @@ def _ask(call_id: str, offset: int, fields: list[dict], **ended) -> dict:
     }
 
 
-@pytest.mark.iphone
-def test_a_question_is_answered_from_its_card(authed_page: Page, base_url: str) -> None:
-    page = authed_page
+def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> None:
     posts: list[dict] = []
     failing: list[tuple[int, str]] = []
 
@@ -48,7 +45,6 @@ def test_a_question_is_answered_from_its_card(authed_page: Page, base_url: str) 
         route.fulfill(status=status, content_type="application/json", body=_json.dumps(body))
 
     page.route(re.compile(r".*/api/claude-code/sessions/" + _SID + r"/answer$"), _answer)
-    tr = _boot(page, base_url)
     tr.append(
         _ask("call_typed", 400, _FRUIT, ask_outcome="answered",
              ask_answers=[{"picked": [], "text": "kiwi"}]),
@@ -57,7 +53,7 @@ def test_a_question_is_answered_from_its_card(authed_page: Page, base_url: str) 
         _turn("assistant", "moving on", 430),
         _ask("call_live", 500, _FRUIT),
     )
-    _open_chat(page)
+    _tick(page, tr)
 
     def card(call_id: str):
         return page.locator(f'#transcriptList .tr-ask-item[data-call-id="{call_id}"]')
@@ -87,7 +83,7 @@ def test_a_question_is_answered_from_its_card(authed_page: Page, base_url: str) 
                           ask_answers=[{"picked": [2], "text": ""}])
     tr.append(_ask("call_lunch", 600, _LUNCH))
     _tick(page, tr)
-    expect(card("call_live").locator(".tr-ask-opt--picked .tr-ask-label")).to_have_text("Yellow banana")
+    expect(card("call_live").locator('.tr-ask-opt[aria-pressed="true"] .tr-ask-label')).to_have_text("Yellow banana")
 
     # Several fields: defaults start picked, Submit waits for every choice.
     lunch = card("call_lunch")
