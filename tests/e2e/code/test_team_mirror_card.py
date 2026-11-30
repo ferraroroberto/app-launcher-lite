@@ -253,6 +253,40 @@ def _a_publish_ends_in_close(page: Page, sent: dict) -> None:
     expect(sheet).to_be_hidden()
 
 
+def _a_lagging_copy_is_pulled(page: Page) -> None:
+    """A copy behind its origin says so and offers the pull in place of Publish anyway."""
+    origin = {"state": "behind", "behind": 2, "can_pull": True, "reason": ""}
+    answers = [{**PREVIEW_DELTA, "origin": origin},
+               {**PREVIEW_DELTA, "origin": {**origin, "state": "current", "behind": 0, "can_pull": False}}]
+    pulls: list = []
+
+    def pull(route: Route):
+        pulls.append(route.request.method)
+        if len(pulls) == 1:
+            _json(route, {"outcome": "skipped", "reason": "dirty"})
+        else:
+            _json(route, {"outcome": "pulled", "reason": ""})
+
+    page.route("**/api/team-mirror/delta/preview", lambda r: _json(r, answers[len(pulls) // 2]))
+    page.route("**/api/team-mirror/delta/pull", pull)
+    sheet = page.locator("#teamMirrorPreviewSheet")
+    _row_loc(page, "delta").locator(".action-row-main").click()
+    line = sheet.locator("#teamMirrorOriginText")
+    expect(line).to_have_text("Your copy of delta is 2 commits behind its origin. Pull it, then preview again.")
+    expect(sheet.locator("#teamMirrorScan mark")).to_have_count(2)
+    expect(sheet.locator("#teamMirrorScan")).not_to_contain_text("publish anyway", ignore_case=True)
+    expect(sheet.locator("#teamMirrorPublish")).to_be_disabled()
+    button = sheet.locator("#teamMirrorPull")
+    button.click()
+    expect(line).to_have_text("Not pulled: dirty.")
+    # A pull that goes through previews again, with the override back on offer.
+    button.click()
+    expect(sheet.locator("#teamMirrorOrigin")).to_be_hidden()
+    expect(sheet.locator('[data-track="team-mirror-preview.publish-anyway"]')).to_be_visible()
+    assert pulls == ["POST", "POST"]
+    sheet.locator("#teamMirrorPreviewClose").click()
+
+
 def _publish_all_runs_every_app(page: Page) -> None:
     """Publish all: a tap with nothing to run says why; one confirm runs every app in order."""
     current = {"one": _row("one", "up_to_date", behind=0)}
@@ -370,6 +404,7 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     sheet.locator("#teamMirrorPreviewClose").click()
 
     _a_publish_ends_in_close(page, sent)
+    _a_lagging_copy_is_pulled(page)
 
     # Linking: Test access shows the server's sentence; Save sends the fields.
     link = page.locator("#teamMirrorLinkSheet")

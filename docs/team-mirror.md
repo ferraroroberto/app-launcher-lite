@@ -10,12 +10,29 @@ The rows are grouped by whether they are linked, then by the forge of the projec
 
 ## What a publish does
 
-1. Lite fetches the personal main and the team main into a scratch repo it owns under the runtime data root; nothing is checked out there. The live app folder is only read: a fetch from it writes nothing there. The personal main is the remote-tracking `origin/main` when there is one, so an unpushed local commit is never published.
+1. Lite first fetches the app folder's own `origin`, then fetches the personal main and the team main into a scratch repo it owns under the runtime data root; nothing is checked out there. The personal main is the remote-tracking `origin/main` when there is one, so an unpushed local commit is never published, and the fetch before it means the snapshot is never built from the origin as it stood at the last pull. A publish checks out and commits nothing in the app folder; only [the pull](#a-copy-behind-its-origin) the owner taps does.
 2. It lays out the personal main's tree in the scratch index, removes the link's leave-out paths, and writes that tree. Files git ignores (`.env`, local config, the venv) are never in a commit tree, so they cannot be published. `LICENSE` is a [leave-out path by default](#leave-out-paths).
 3. The privacy scan reads every file of that tree, from the same git blobs a push sends, plus the PR title and text. A match stops the publish and names the file, line and rule, unless the owner chose [Publish anyway](#publish-anyway).
 4. If the team main has commits this computer did not publish, the publish stops and lists them until the owner confirms a second time, because publishing makes the team copy identical to the personal main again. A first publish onto a seeded team repo asks the same way.
 5. Lite commits the tree with the team main as its only parent, author and committer both this computer's global git identity, and pushes it. A push is never forced, so a team main that moved in between refuses the push.
 6. It records two things in `team-mirror-state.json` in the runtime data root. The personal commit it sent is recorded once the push and any request are made, merged or not, so the next [PR text](#pr-text) covers only what changed since. The pushed commit and its tree are kept with it, for the last 20 pushes. The published personal commit and the resulting team commit are recorded when Lite sees the merge, or when a later check finds a team-main commit that is one of those pushes, merged one, or carries one's tree (a request the owner merged by hand on the forge), so the next team-side check knows where the mirror left off.
+
+## A copy behind its origin
+
+A preview and a publish compare the app folder's local main with its origin after fetching it:
+
+| The local copy | The Publish sheet |
+|---|---|
+| behind | "Your copy of `<app>` is N commits behind its origin. Pull it, then preview again." |
+| behind, clean, on its main, no commits of its own | the same line, with **Pull and preview again** |
+| level or ahead | nothing |
+| its origin could not be fetched, or there is nothing to compare | whether the copy is current is unknown, with the reason, never "up to date" |
+
+A folder with no `origin` has nothing to lag and shows nothing. The preview itself is already built from the fetched `origin/main`, so the line is about the checkout. While the copy is behind, the sheet does not offer [Publish anyway](#publish-anyway): pull, preview again, and judge what is left. A publish with nothing to publish whose origin could not be fetched is reported as unknown, and **Publish all** counts it as skipped.
+
+**Pull and preview again** is Sync all's fast-forward (`src/git_upstream/`): it fetches, refuses a dirty tree (untracked files count), another branch or local commits, and only ever runs `git merge --ff-only`, keeping any live file the incoming commits untrack. It never merges, rebases, stashes or resets. A refusal is shown on the line with its reason.
+
+The Mirrors list does not fetch the app folder's origin ([Status](#status)); its rows compare the `origin/main` the folder already has.
 
 ## Leave-out paths
 
@@ -87,7 +104,7 @@ The Publish sheet groups the findings by file, with a count per file, and shows 
 
 ## Publish anyway
 
-A reviewed, harmless hit (a test constant that happens to hold a listed word) can be published over. The sheet states how many findings in how many files will go to the team repo, and Publish stays off until the **Publish anyway** switch is on. The server scans again and holds the override to the findings that were reviewed: a request without the switch is refused, and so is one whose findings have changed since the preview, which the sheet then shows afresh with the switch off.
+A reviewed, harmless hit (a test constant that happens to hold a listed word) can be published over, unless the app's copy is [behind its origin](#a-copy-behind-its-origin). The sheet states how many findings in how many files will go to the team repo, and Publish stays off until the **Publish anyway** switch is on. The server scans again and holds the override to the findings that were reviewed: a request without the switch is refused, and so is one whose findings have changed since the preview, which the sheet then shows afresh with the switch off.
 
 - An `unknown` scan has no override, even beside findings: the fix is the term list.
 - A match in the PR title or text has no override either: edit it out of the PR text, and Publish can be pressed.
@@ -117,7 +134,7 @@ No other key is allowed. Saving a path in Settings stores only the path, in `con
 
 ## Speed and logs
 
-Each preview and publish logs every phase with its duration at info level: fetching the app's main, fetching the team main, building the tree, drafting the PR text, the privacy scan with its file count, and listing the changes. The hub drafts the PR text while the files are scanned, so a slow hub costs only the time it takes beyond the scan.
+Each preview and publish logs every phase with its duration at info level: fetching the app's origin, fetching the app's main, fetching the team main, building the tree, drafting the PR text, the privacy scan with its file count, and listing the changes. The hub drafts the PR text while the files are scanned, so a slow hub costs only the time it takes beyond the scan.
 
 ## Status
 
@@ -145,6 +162,7 @@ The list itself never fetches: it shows each row's last saved answer, which surv
 | `POST /api/team-mirror/test-access` | passkey | a read-only `ls-remote`, with a distinct message for a wrong URL, a refused sign-in, an unreachable host or a missing branch |
 | `POST /api/team-mirror/{app}/preview` | passkey | the changed files, scan result, team-side commits and drafted PR text, writing nothing |
 | `GET /api/team-mirror/{app}/preview-step` | passkey | `{step}`: what the running preview is doing, empty when none is |
+| `POST /api/team-mirror/{app}/pull` | passkey | fast-forwards the app folder to its origin, or answers `skipped` / `failed` with the reason |
 | `POST /api/team-mirror/{app}/publish` | passkey | `mode` (`merge` or `pr_only`), `confirm_team_changes`, an optional edited `pr_body`, `publish_anyway` (the preview's `scan.review`, sent only with the switch on); every check runs again here |
 
 ## PR text

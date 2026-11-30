@@ -1,5 +1,5 @@
 /* The context line and the one state pill of a linked Team mirrors row, and the
- * Publish sheet's commit count.
+ * Publish sheet's commit count and origin line.
  *
  * Kept free of the DOM so a plain-Node test walks every state
  * (tests/js/team_mirror_state.test.mjs). A row has exactly one pill: a second
@@ -24,6 +24,17 @@ export function stateWords(s) {
 export function sinceWords(p) {
   if (p.new_commits != null) return p.new_commits + (p.new_commits === 1 ? ' commit' : ' commits') + ' since the last publish';
   return p.publish_recorded ? 'previous publish point unknown' : 'first publish';
+}
+
+// What the Publish sheet says about the app's own copy against its origin
+// (`origin` of a preview or a publish answer); '' when there is nothing to say.
+export function originWords(project, origin) {
+  const o = origin || {};
+  const lag = o.behind ? o.behind + (o.behind === 1 ? ' commit' : ' commits') + ' behind its origin' : '';
+  if (o.state === 'behind') return 'Your copy of ' + project + ' is ' + lag + '. Pull it, then preview again.';
+  if (o.state !== 'unknown') return '';
+  const text = 'Whether your copy of ' + project + ' is current is unknown: ' + o.reason + '.';
+  return lag ? text + ' It was already ' + lag + '. Pull it, then preview again.' : text;
 }
 
 // `s` is the row's status (possibly empty), `checking` whether its check is

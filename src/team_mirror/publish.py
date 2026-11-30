@@ -1,7 +1,9 @@
 """Status, preview and publish for one linked project.
 
 All three start by fetching both mains into the scratch repo (:func:`_fetch`).
-Up to date means the snapshot tree equals the team main's tree, worked out from
+A preview and a publish first fetch the app folder's own origin
+(:mod:`src.team_mirror.origin`), so they read its newest main and can say that
+the checkout lags; a status row does not. Up to date means the snapshot tree equals the team main's tree, worked out from
 the fetched commits, so neither repo needs any bookkeeping. A status row stops
 there: it builds no tree and scans nothing, and its last answer is saved so the
 list shows it without a fetch. Preview and publish build the tree and scan every
@@ -28,7 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from src.clients import llm as llm_client
-from src.team_mirror import forge, scan, snapshot, state
+from src.team_mirror import forge, origin, scan, snapshot, state
 from src.team_mirror.links import MirrorLink, work_identity
 
 logger = logging.getLogger(__name__)
@@ -94,6 +96,7 @@ class _Fetched:
 class _Prepared(_Fetched):
     tree: str
     team_tree: str
+    copy: origin.Origin  # the app folder against its origin
 
     @property
     def up_to_date(self) -> bool:
@@ -177,11 +180,14 @@ def _adopt_hand_merge(ctx: Context, got: _Fetched) -> _Fetched:
 
 
 def _prepare(ctx: Context, run: str) -> _Prepared:
+    # Before the personal main is read: this fetch is what makes it current.
+    with _phase(ctx, run, "fetching the app's origin", "Fetching the app's origin"):
+        copy = origin.check(ctx.project_dir)
     got = _fetch(ctx, run)
     with _phase(ctx, run, "building the tree", "Building the snapshot"):
         tree = snapshot.build_tree(got.repo, got.personal_sha, ctx.link.leave_out)
     return _Prepared(got.repo, got.personal_sha, got.team_sha, got.last, tree,
-                     snapshot.tree_of(got.repo, got.team_sha))
+                     snapshot.tree_of(got.repo, got.team_sha), copy)
 
 
 def _in_history(prep: _Fetched, sha: str) -> bool:
@@ -361,7 +367,8 @@ def _preview(ctx: Context, moment: datetime) -> Dict[str, Any]:
     prep = _prepare(ctx, "preview")
     identity = work_identity(prep.repo)
     base = {"project": ctx.project, "host": forge.remote_of(ctx.link.team_url).kind,
-            "identity": identity.__dict__ if identity else None, "left_out": list(ctx.link.leave_out)}
+            "identity": identity.__dict__ if identity else None, "left_out": list(ctx.link.leave_out),
+            "origin": prep.copy.as_dict()}
     if prep.up_to_date:
         return {**base, "up_to_date": True, "changes": [], "can_publish": False}
     title = _title(moment)
@@ -410,12 +417,30 @@ def publish(
     """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}")
+    with _writing(ctx):
+        moment = now or datetime.now(timezone.utc)
+        return _publish(ctx, mode, confirm_team_changes, pr_body, publish_anyway, moment)
+
+
+def pull(ctx: Context) -> Dict[str, Any]:
+    """Fast-forward the app folder to its origin, or say why not (:func:`origin.pull`).
+
+    :class:`PublishBusy` when a check, preview or publish of it is running.
+    """
+    with _writing(ctx):
+        outcome = origin.pull(ctx.project_dir)
+        logger.info("ℹ️ team mirror: pull of %s: %s %s", ctx.project, outcome.outcome, outcome.reason)
+        return outcome.to_dict()
+
+
+@contextmanager
+def _writing(ctx: Context) -> Iterator[None]:
+    """The project's lock for a call that changes something, refused rather than queued behind another."""
     lock = _lock(ctx.project)
     if not lock.acquire(blocking=False):
         raise PublishBusy(f"{ctx.project} is being checked or published already: try again in a moment")
     try:
-        moment = now or datetime.now(timezone.utc)
-        return _publish(ctx, mode, confirm_team_changes, pr_body, publish_anyway, moment)
+        yield
     finally:
         forget_status(ctx.project, ctx.status_path)
         lock.release()
@@ -425,7 +450,7 @@ def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], any
              now: datetime) -> Dict[str, Any]:
     prep = _prepare(ctx, "publish")
     if prep.up_to_date:
-        return {"result": "up_to_date"}
+        return {"result": "up_to_date", "origin": prep.copy.as_dict()}
     identity = work_identity(prep.repo)
     if identity is None:
         return {"result": "no_identity", "error": "set git's global user.name and user.email on this computer"}
@@ -434,7 +459,7 @@ def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], any
     if result.state != scan.CLEAR and not result.allows(anyway):
         logger.warning("⚠️ team mirror: publish of %s stopped by the privacy scan (%s, %d findings)",
                        ctx.project, result.state, len(result.findings))
-        return {"result": "blocked", "scan": result.as_dict(),
+        return {"result": "blocked", "scan": result.as_dict(), "origin": prep.copy.as_dict(),
                 "stale_review": bool(anyway and result.review and anyway != result.review)}
     team = _team_changes(prep)
     if team and not confirm:

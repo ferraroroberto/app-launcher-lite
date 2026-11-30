@@ -504,6 +504,7 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** a linked row in Team mirrors
 - **Holds:**
+  - when the app's own copy is behind its origin, a line saying how many commits and to pull it, with Pull and preview again only for a clean fast-forward; when its origin could not be read, a line saying whether it is current is unknown; no Publish anyway while it is behind
   - how many files change, each marked added, changed or deleted
   - a Left out line naming the link's leave-out paths, when it has any
   - the commits since the last publish sent from this computer, or first publish, or previous publish point unknown

@@ -56,7 +56,13 @@ export function afterCheck(s) {
 // published over: that app is skipped for its own sheet.
 export function afterPublish(r) {
   if (r.result === 'merged') return { key: 'merged' };
-  if (r.result === 'up_to_date') return { key: 'current' };
+  if (r.result === 'up_to_date') {
+    // An app whose origin was not read is never reported as current.
+    if (r.origin && r.origin.state === 'unknown') {
+      return { key: 'skipped', reason: 'nothing to publish from this copy, whether it is current is unknown' };
+    }
+    return { key: 'current' };
+  }
   if (r.result === 'pr_opened' || r.result === 'merge_queued' || r.result === 'merge_unconfirmed' ||
       r.result === 'branch_pushed') {
     const why = { merge_queued: 'set to merge when its pipeline passes', branch_pushed: 'pushed to a branch' }[r.result];

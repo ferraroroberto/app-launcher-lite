@@ -180,6 +180,13 @@ def test_the_saved_term_list_path_reaches_the_preview(mirror_env):
     assert client.get("/api/team-mirror/shared-app/preview-step").json() == {"step": ""}
 
 
+def test_pull_answers_for_the_linked_app(mirror_env):
+    client, _, world = mirror_env
+    _link(client, world)
+    out = client.post("/api/team-mirror/shared-app/pull").json()
+    assert (out["outcome"], out["reason"]) == ("skipped", "no remote")
+
+
 def test_test_access_reports_a_wrong_url(mirror_env):
     client, _, world = mirror_env
     ok = client.post("/api/team-mirror/test-access", json={"team_url": str(world["team"])}).json()
@@ -200,5 +207,5 @@ def test_every_route_but_the_list_is_passkey_gated():
     assert terminal_guard_level("/api/team-mirror") is None
     assert terminal_guard_level("/api/team-mirror-status/app") is None
     for path in ("/api/team-mirror/links/app", "/api/team-mirror/test-access", "/api/team-mirror/app/preview",
-                 "/api/team-mirror/app/preview-step", "/api/team-mirror/app/publish"):
+                 "/api/team-mirror/app/preview-step", "/api/team-mirror/app/pull", "/api/team-mirror/app/publish"):
         assert terminal_guard_level(path) == "passkey"
