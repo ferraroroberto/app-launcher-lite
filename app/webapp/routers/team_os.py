@@ -12,7 +12,8 @@ specialised to the skills in the sibling ``team-os`` repo:
 
 Launch reuses the Coding tab's session-host / ConPTY machinery wholesale
 (:func:`src.launching.launcher.spawn_claude_session`, agent ``copilot`` — Copilot
-reads ``.claude/skills`` and supports ``/skill`` invocation); only three
+reads ``.github/skills`` and ``.claude/skills`` and supports ``/skill``
+invocation); only three
 things differ: the cwd is always ``team_os_dir`` (so the project skills
 resolve), the model comes from the tab's model combo (config-driven, from
 ``copilot_models``), and a bare ``/<skill>`` slash-command is passed as
@@ -57,7 +58,7 @@ from src.launching.flags import (
 )
 from src.launching.launcher import open_local_terminal_window, spawn_claude_session
 from src.life_os.stat_cache import DirListingCache
-from src.scanner import Skill, scan_skills, skills_dir_for
+from src.scanner import Skill, scan_skills, skills_dirs_for
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
@@ -108,11 +109,12 @@ def _resolve_launch_model(cfg: WebappConfig, body: Dict[str, Any]) -> str:
 
 
 _RECAP_COMMAND = "weekly-recap"
-# The ledger is (re)written only when the user promotes a recap in review, so
-# its mtime is "when the memory was last curated" — exactly the staleness clock.
-_RECAP_LEDGER_REL = ".claude/skills/_recap/memory/ledger.json"
+# Both paths are inside the ``_recap`` skill folder. The ledger is (re)written
+# only when the user promotes a recap in review, so its mtime is "when the
+# memory was last curated" — exactly the staleness clock.
+_RECAP_LEDGER_REL = "memory/ledger.json"
 # Headless drafts awaiting review land here (gitignored on the team-os side).
-_RECAP_PROPOSALS_REL = ".claude/skills/_recap/proposals"
+_RECAP_PROPOSALS_REL = "proposals"
 # The tile polls recap-status; the proposals folder changes once a week.
 _proposals_cache = DirListingCache()
 # Staleness thresholds in days: amber past DUE, red past OVERDUE.
@@ -134,6 +136,12 @@ def _recap_staleness(age_days: Optional[float]) -> str:
     if age_days > _RECAP_DUE_DAYS:
         return "due"
     return "fresh"
+
+
+def _recap_dir(team_os_dir: Path) -> Optional[Path]:
+    """The ``_recap`` skill folder, from the highest-precedence root that has one."""
+    candidates = (root / "_recap" for root in skills_dirs_for(team_os_dir))
+    return next((d for d in candidates if d.is_dir()), None)
 
 
 # ------------------------------------------------------------- path jail
@@ -266,13 +274,13 @@ async def _spawn_skill_session(
 async def list_skills(request: Request) -> Dict[str, Any]:
     """List the team-os skills, live and alphabetical (public, token-gated).
 
-    ``available`` is ``False`` when the skills dir doesn't exist (team-os
+    ``available`` is ``False`` when no skills dir exists (team-os
     not checked out, or ``team_os_dir`` mis-set) — the tab then shows
     disabled, the same way the Coding tab handles a missing projects_dir.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     team_os_dir = Path(cfg.team_os_dir)
-    available = skills_dir_for(team_os_dir).is_dir()
+    available = bool(skills_dirs_for(team_os_dir))
     try:
         team_os_root = team_os_dir.resolve()
     except (OSError, ValueError):
@@ -300,13 +308,14 @@ async def recap_status(request: Request) -> Dict[str, Any]:
     """
     cfg: WebappConfig = request.app.state.webapp_config
     team_os_dir = Path(cfg.team_os_dir)
-    available = skills_dir_for(team_os_dir).is_dir()
+    available = bool(skills_dirs_for(team_os_dir))
+    recap_dir = _recap_dir(team_os_dir)
 
     age_days: Optional[float] = None
     ledger_exists = False
     try:
-        ledger = team_os_dir / _RECAP_LEDGER_REL
-        if ledger.is_file():
+        ledger = recap_dir / _RECAP_LEDGER_REL if recap_dir else None
+        if ledger and ledger.is_file():
             ledger_exists = True
             age_days = max(0.0, (time.time() - ledger.stat().st_mtime) / 86400.0)
     except OSError:
@@ -314,8 +323,8 @@ async def recap_status(request: Request) -> Dict[str, Any]:
 
     proposal_name: Optional[str] = None
     try:
-        pdir = team_os_dir / _RECAP_PROPOSALS_REL
-        if pdir.is_dir():
+        pdir = recap_dir / _RECAP_PROPOSALS_REL if recap_dir else None
+        if pdir and pdir.is_dir():
             names = _proposals_cache.get(
                 pdir, "*.md", lambda: sorted((p.name for p in pdir.glob("*.md")), reverse=True)
             )
@@ -503,7 +512,7 @@ async def delete_file(request: Request) -> Dict[str, Any]:
     directory can be deleted — never source files (``SKILL.md``,
     ``description.md``, …) or any other private dir. The path is jailed to
     ``team_os_dir`` first, then required to live under
-    ``.claude/skills/<skill>/conversations/``. Used by the browser's
+    ``<skills root>/<skill>/conversations/``. Used by the browser's
     edit-mode 🗑️ to declutter trial-run logs.
     """
     cfg: WebappConfig = request.app.state.webapp_config
@@ -609,7 +618,7 @@ async def rename_file(request: Request) -> Dict[str, Any]:
 
 
 def _is_conversation_file(team_os_dir: Path, resolved: Path) -> bool:
-    """True only for a real log under ``.claude/skills/<skill>/conversations/``.
+    """True only for a real log under ``<skills root>/<skill>/conversations/``.
 
     The delete/rename guard — anything else (source files, other private
     dirs, files outside any skill) is rejected. The ``.gitkeep`` placeholder
@@ -618,13 +627,15 @@ def _is_conversation_file(team_os_dir: Path, resolved: Path) -> bool:
     """
     if resolved.name == ".gitkeep":
         return False
-    try:
-        skills_root = skills_dir_for(team_os_dir).resolve()
-        parts = resolved.relative_to(skills_root).parts
-    except (OSError, ValueError):
-        return False
-    # parts == (<skill>, "conversations", <file…>)
-    return len(parts) >= 3 and parts[1] == "conversations"
+    for skills_root in skills_dirs_for(team_os_dir):
+        try:
+            parts = resolved.relative_to(skills_root.resolve()).parts
+        except (OSError, ValueError):
+            continue
+        # parts == (<skill>, "conversations", <file…>)
+        if len(parts) >= 3 and parts[1] == "conversations":
+            return True
+    return False
 
 
 # --------------------------------------------------------------- walk

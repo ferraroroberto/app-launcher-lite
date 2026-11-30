@@ -146,8 +146,8 @@ class WebappConfig:
     # empty (the default) scans none and hides the group.
     mini_apps_root: str = ""
     # Root of the team-os checkout the Team OS tab surfaces: skills at
-    # `.claude/skills` (Copilot reads that folder too). Without the skills
-    # dir the tab shows disabled, as Coding does without `projects_dir`.
+    # `.github/skills` (`.claude/skills` is read too). Without either folder
+    # the tab shows disabled, as Coding does without `projects_dir`.
     team_os_dir: str = field(default_factory=_default_team_os_dir)
     # Root of the Copilot hooks/chief tree: this repo's own ``copilot/`` unless set. It is
     # the chief's working folder, and the Board and owner checks load their helpers from it.

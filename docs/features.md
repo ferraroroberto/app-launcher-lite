@@ -32,7 +32,7 @@ Remote-fireable scripts backed by `config/jobs.json`: define a job once (script,
 
 ## Team OS
 
-Surfaces the skills of a sibling `team-os` checkout (`team_os_dir`, skills under `<team_os_dir>/.claude/skills`). One tap launches a Copilot session whose working directory is the team-os repo and which opens with `/<skill>`, with the same full-control / Detached / Resume options as Coding and a per-launch model. A **weekly recap** tile shows the recap's freshness and launches `/weekly-recap`. The private-content browser (context, memory, examples, conversations) is private-network and passkey gated and path-jailed to `team_os_dir`.
+Surfaces the skills of a sibling `team-os` checkout (`team_os_dir`, skills under `<team_os_dir>/.github/skills`, with `.claude/skills` read too and `.github` winning on a duplicate name). One tap launches a Copilot session whose working directory is the team-os repo and which opens with `/<skill>`, with the same full-control / Detached / Resume options as Coding and a per-launch model. A **weekly recap** tile shows the recap's freshness and launches `/weekly-recap`. The private-content browser (context, memory, examples, conversations) is private-network and passkey gated and path-jailed to `team_os_dir`.
 
 ## Board
 

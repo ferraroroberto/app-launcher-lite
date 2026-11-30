@@ -1,7 +1,7 @@
 """The Team OS tab: skill rows, the launch model and switches, the weekly
-recap row and the read-only content browser.
+recap row, the read-only content browser and a ``.github/skills`` checkout.
 
-Every Team OS route is route-mocked with fictional data, so the test reads no
+Every Team OS route but the last check's is route-mocked with fictional data, so the test reads no
 real team-os checkout and launches no session: the launch POSTs are captured
 and answered with a detached session (which opens no terminal). The model
 combo's options come from the real disposable config, whose Copilot model list
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, Route, expect
@@ -20,6 +21,7 @@ from tests.e2e.fixtures.pages import lazy_module_url, loopback
 from tests.e2e.fixtures.sessions import auth_headers
 from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import wait_until
+from tests.e2e.team_os._github_skills import walk_github_skills
 
 pytestmark = pytest.mark.smoke
 
@@ -62,7 +64,7 @@ def _mock(page: Page) -> list:
 
 
 def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
-    authed_page: Page, base_url: str, auth_token: str
+    authed_page: Page, base_url: str, auth_token: str, tmp_path: Path
 ) -> None:
     page = authed_page
     launches = _mock(page)
@@ -135,3 +137,5 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     page.locator("#teamOsDocDone").click()
     page.locator("#teamOsBrowserDone").click()
     expect(browser).to_be_hidden()
+
+    walk_github_skills(page, base_url, auth_token, tmp_path)

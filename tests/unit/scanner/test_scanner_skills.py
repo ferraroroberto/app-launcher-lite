@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.scanner import scan_skills, skills_dir_for
+import pytest
+
+from src.scanner import scan_skills
 
 
 def _make_skill(
@@ -15,9 +17,10 @@ def _make_skill(
     description: str | None = None,
     desc_md: str | None = None,
     skill_md: bool = True,
+    root: str = ".claude",
 ) -> Path:
     """Create a skill folder with an optional frontmatter'd SKILL.md."""
-    skill_dir = skills_dir_for(life_os) / folder
+    skill_dir = life_os / root / "skills" / folder
     skill_dir.mkdir(parents=True, exist_ok=True)
     if skill_md:
         fm = ["---"]
@@ -84,3 +87,17 @@ class TestScanSkills:
 
     def test_missing_skills_dir_returns_empty(self, tmp_path: Path):
         assert scan_skills(tmp_path / "no-repo-f") == []
+
+    @pytest.mark.parametrize("roots", [(".github",), (".claude",), (".github", ".claude")])
+    def test_each_layout_lists_a_skill_once_github_first(self, tmp_path: Path, roots):
+        for root in roots:
+            _make_skill(tmp_path, "journal-daily", description=root, root=root)
+        found = scan_skills(tmp_path)
+        assert [(s.id, s.description) for s in found] == [("journal-daily", roots[0])]
+
+    def test_merges_both_folders_and_a_shared_name_is_one_skill(self, tmp_path: Path):
+        # Copilot dedupes by skill name, so another folder with the same name is shadowed.
+        _make_skill(tmp_path, "plan-new", name="plan", root=".github")
+        _make_skill(tmp_path, "plan-old", name="Plan", root=".claude")
+        _make_skill(tmp_path, "alt-text", root=".claude")
+        assert [s.id for s in scan_skills(tmp_path)] == ["alt-text", "plan-new"]
