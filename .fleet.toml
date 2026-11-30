@@ -369,6 +369,8 @@ allow_refs = [
   # Another repo's files, named as pointers (fleet-config's chief skill and a
   # sibling repo's Claude settings).
   ".claude/skills/chief/SKILL.md", ".claude/settings.json",
+  # The skills folder inside the team-os checkout the Team OS tab reads.
+  ".github/skills",
 ]
 
 # ---------------------------------------------------------------------------
