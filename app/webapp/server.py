@@ -476,10 +476,11 @@ def _prune_recordings(app: FastAPI) -> None:
     cfg = getattr(app.state, "webapp_config", None)
     if cfg is None:
         return
-    if cfg.load_error:
+    load_error = getattr(cfg, "load_error", "")
+    if load_error:
         _log.warning(
             "⚠️ dictation recording prune skipped, nothing deleted: the keep "
-            "window is unknown (%s)", cfg.load_error,
+            "window is unknown (%s)", load_error,
         )
         return
     try:
