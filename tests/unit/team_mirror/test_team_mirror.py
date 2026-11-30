@@ -526,10 +526,17 @@ def test_a_gitlab_publish_is_recorded_only_when_the_request_reads_merged(world, 
 def test_open_pr_only_on_a_local_team_repo_pushes_the_branch(world):
     team, ctx = world["team"], world["ctx"]
     before = g(team, "rev-parse", "main")
-    out = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True)
+    moment = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+    out = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True, now=moment)
     assert out["result"] == "branch_pushed"
     assert g(team, "rev-parse", "main") == before
     assert files_at(team, out["branch"]) == expected_files(world["personal"])
+
+    # A second publish within the same second gets its own branch and leaves the first one as it was.
+    again = publish.publish(ctx, mode=publish.MODE_PR_ONLY, confirm_team_changes=True, now=moment,
+                            pr_body="another description")
+    assert again["result"] == "branch_pushed" and again["branch"] != out["branch"]
+    assert [g(team, "rev-parse", p["branch"]) for p in (out, again)] == [out["commit"], again["commit"]]
 
 
 def test_preview_lists_changes_and_the_drafted_text(world):

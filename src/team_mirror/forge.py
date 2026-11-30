@@ -5,7 +5,7 @@
   both naming the project by its full URL and run through :mod:`src.clients.glab_cli`.
 * ``local`` (a path or ``file://`` URL): no PR exists, so "Publish and merge"
   pushes the commit straight to the team branch and "Open PR only" leaves it
-  on the ``mirror/<date>`` branch.
+  on the ``mirror/<date-time>-<commit>`` branch.
 
 ``gh`` signs in on its own; ``glab`` gets the sign-in
 :mod:`src.clients.glab_signin` resolves. A merge the host refuses (a protected
