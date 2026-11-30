@@ -148,7 +148,7 @@ install_standard_ratchet = { src = "scripts/install_standard_ratchet.py", sha = 
 windows_only_ratchet = { src = "scripts/windows_only_ratchet.py", sha = "48db2132dab2dfc38b6154948ca17fd1f4b9232f", dest = "scripts/windows_only_ratchet.py" }
 probe_fake_ratchet = { src = "scripts/probe_fake_ratchet.py", sha = "17bcbfc249abb63368f2d3113c4a18b54c26236e", dest = "scripts/probe_fake_ratchet.py" }
 port_host_ratchet = { src = "scripts/port_host_ratchet.py", sha = "48db2132dab2dfc38b6154948ca17fd1f4b9232f", dest = "scripts/port_host_ratchet.py" }
-clean_tree_ratchet = { src = "scripts/clean_tree_ratchet.py", sha = "48db2132dab2dfc38b6154948ca17fd1f4b9232f", dest = "scripts/clean_tree_ratchet.py" }
+clean_tree_ratchet = { src = "scripts/clean_tree_ratchet.py", sha = "4f51d319233ea852caf998a752920a968bc19c20", dest = "scripts/clean_tree_ratchet.py" }
 icons = { src = "app/webapp/static/_vendored/icons", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "app/webapp/static/_vendored/icons" }
 fullscreen = { src = "app/webapp/static/_vendored/fullscreen", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "app/webapp/static/_vendored/fullscreen" }
 switch = { src = "app/webapp/static/_vendored/switch", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "app/webapp/static/_vendored/switch" }

@@ -265,6 +265,14 @@ def _subprocess_spawns(tree: ast.AST) -> List[ast.Call]:
     ]
 
 
+def _passes_vendored_no_window(node: ast.AST | None) -> bool:
+    """True for ``_NO_WINDOW``, alone or OR'd with further creation flags:
+    an OR keeps the ``CREATE_NO_WINDOW`` bit set."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return _passes_vendored_no_window(node.left) or _passes_vendored_no_window(node.right)
+    return isinstance(node, ast.Name) and node.id == _VENDORED_NO_WINDOW
+
+
 def test_vendored_verbatim_spawns_still_suppress_the_console():
     """An exempt vendored file must still define ``_NO_WINDOW`` as
     ``subprocess.CREATE_NO_WINDOW`` on Windows and pass it on every spawn."""
@@ -286,7 +294,7 @@ def test_vendored_verbatim_spawns_still_suppress_the_console():
         assert spawns, f"{label}: no subprocess spawn found; drop its exemption"
         for call in spawns:
             flags = next((kw.value for kw in call.keywords if kw.arg == "creationflags"), None)
-            assert isinstance(flags, ast.Name) and flags.id == _VENDORED_NO_WINDOW, (
+            assert _passes_vendored_no_window(flags), (
                 f"{label}:{call.lineno} spawns without creationflags={_VENDORED_NO_WINDOW}"
             )
 
