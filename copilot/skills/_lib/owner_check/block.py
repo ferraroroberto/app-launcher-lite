@@ -1,4 +1,4 @@
-"""The owner-check comment block: one per state change, the newest one wins.
+"""The owner-check comment block: one per state change, the newest of each kind wins.
 
 Pure formatting and parsing. The format is defined in `docs/owner-check.md`; a
 block is a marker line, a bold title and `- key: value` lines, so it reads as
@@ -147,6 +147,24 @@ def latest_block(comment_bodies: Iterable[str]) -> Optional[Dict[str, object]]:
         if parsed is not None:
             latest = parsed
     return latest
+
+
+def open_block(comment_bodies: Iterable[str], kind: str) -> Optional[Dict[str, object]]:
+    """The standing note of `kind`: its newest block that no later `cleared` block ended.
+
+    An issue carries both owner labels at once, so a newer note of the other kind
+    must not make this one unreadable.
+    """
+    current = None
+    for body in comment_bodies:
+        parsed = parse_block(body)
+        if parsed is None:
+            continue
+        if parsed["kind"] == CLEARED:
+            current = None
+        elif parsed["kind"] == kind:
+            current = parsed
+    return current
 
 
 def open_kinds(label_names: Iterable[str]) -> List[str]:

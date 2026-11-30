@@ -134,7 +134,7 @@ def cmd_finish(args: argparse.Namespace) -> int:
         print("OWNER_CHECK=none")
         return _retract_own_mark(repo, number, issue, latest, args.pr)
     _print_reasons(decision.reasons)
-    if label in issue["labels"] and latest.get("kind") == block.VALIDATE_AFTER:
+    if label in issue["labels"] and block.open_block(issue["comments"], block.VALIDATE_AFTER):
         print(f"OWNER_CHECK=required APPLIED=already label={label}")
         return EXIT_REQUIRED
     if not args.try_text:
@@ -190,17 +190,16 @@ def cmd_gate(args: argparse.Namespace) -> int:
     if block.LABELS[block.BEFORE_START] not in issue["labels"]:
         print("OWNER_GATE=clear")
         return EXIT_NONE
-    latest = block.latest_block(issue["comments"]) or {}
-    found = latest.get("kind") == block.BEFORE_START
-    reason = latest.get("reason") if found else "labelled needs-owner with no owner-check block"
+    note = block.open_block(issue["comments"], block.BEFORE_START)
+    reason = note.get("reason") if note else "labelled needs-owner with no owner-check block"
     print(f"OWNER_GATE=blocked reason={reason}")
-    if found:
-        if latest.get("try"):
-            print(f"TRY={latest['try']}")
-        for line in latest.get("run", []):
+    if note:
+        if note.get("try"):
+            print(f"TRY={note['try']}")
+        for line in note.get("run", []):
             print(f"RUN={line['where']}: {line['text']}")
-        if latest.get("expect"):
-            print(f"EXPECT={latest['expect']}")
+        if note.get("expect"):
+            print(f"EXPECT={note['expect']}")
     return EXIT_REQUIRED
 
 
