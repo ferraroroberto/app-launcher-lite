@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import List
+from typing import Dict, List
 
 import pytest
 
@@ -106,25 +106,69 @@ def test_an_unreadable_registry_is_reported_and_left_alone(root: Path, caplog) -
     assert "not checked" in caplog.text
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="setup.bat is Windows-only")
-@pytest.mark.windows_only
-def test_setup_bat_repoints_after_a_migration(root: Path) -> None:
-    """The real setup.bat beside a stand-in installer: a migration ends on the repoint."""
+def _checkout(root: Path, report: str = "") -> Path:
+    """The real setup.bat and after-install step beside a stand-in installer and Copilot install."""
     app = root / "app-launcher-lite"
-    shutil.copyfile(REPO_ROOT / "setup.bat", app / "setup.bat")
+    (app / "scripts").mkdir()
+    for name in ("setup.bat", "scripts/setup_after.bat"):
+        shutil.copyfile(REPO_ROOT / name, app / name)
     shutil.copytree(REPO_ROOT / "src", app / "src",
                     ignore=shutil.ignore_patterns("__pycache__"))
-    (app / "src" / "installer.py").write_text("raise SystemExit(0)\n", encoding="ascii")
-    registry = _registry(app, [root / "app-launcher-lite-new" / "tray.bat"])
+    (app / "src" / "installer.py").write_text(f"print({report!r}, end='')\n", encoding="ascii")
+    (app / "copilot").mkdir()
+    (app / "copilot" / "install.py").write_text("raise SystemExit(0)\n", encoding="ascii")
+    return app
+
+
+def _setup(app: Path, *args: str, answer: str = "") -> "subprocess.CompletedProcess[str]":
     env = {**os.environ, "PYTHONUTF8": "1"}
     env.pop("PYTHONPATH", None)
-
-    done = subprocess.run(
-        ["cmd.exe", "/d", "/c", str(app / "setup.bat"), "-MigrateFrom", str(root / "app-launcher-lite-old")],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+    return subprocess.run(
+        ["cmd.exe", "/d", "/c", str(app / "setup.bat"), *args],
+        env=env, input=answer, capture_output=True, text=True, encoding="utf-8",
         errors="replace", timeout=120, creationflags=NO_WINDOW,
     )
 
+
+def _files(root: Path) -> Dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="setup.bat is Windows-only")
+@pytest.mark.windows_only
+def test_setup_bat_repoints_after_a_migration(root: Path) -> None:
+    app = _checkout(root, report='{"report": 1}')
+    registry = _registry(app, [root / "app-launcher-lite-new" / "tray.bat"])
+
+    done = _setup(app, "-MigrateFrom", str(root / "app-launcher-lite-old"), "-Json")
+
     assert done.returncode == 0, done.stdout + done.stderr
+    assert json.loads(done.stdout) == {"report": 1}, "the report is the whole of stdout"
     assert _bats(registry) == [str(app / "tray.bat")]
     assert "repointed" in done.stderr
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="setup.bat is Windows-only")
+@pytest.mark.windows_only
+@pytest.mark.parametrize("migrating", [False, True])
+def test_setup_bat_what_if_changes_nothing(root: Path, migrating: bool) -> None:
+    app = _checkout(root)
+    _registry(app, [root / "app-launcher-lite-new" / "tray.bat"])
+    args = ["-MigrateFrom", str(root / "app-launcher-lite-old")] if migrating else []
+    before = _files(root)
+
+    done = _setup(app, *args, "-WhatIf", answer="y\n")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _files(root) == before
+    assert done.stdout == "", "no Copilot offer"
+    assert ("would repoint" in done.stderr) is migrating
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="setup.bat is Windows-only")
+@pytest.mark.windows_only
+def test_setup_bat_plain_run_offers_the_copilot_install(root: Path) -> None:
+    done = _setup(_checkout(root), answer="n\n")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Install it now?" in done.stdout and "Setup complete" in done.stdout

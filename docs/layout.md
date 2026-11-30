@@ -3,7 +3,7 @@
 ```
 app-launcher-lite/
 ├── tray.bat                   # the day-to-day entrypoint: starts or restarts the tray
-├── setup.bat                  # one-shot fresh-clone installer
+├── setup.bat                  # one-shot fresh-clone installer, vendored; this app's after-install step is scripts/setup_after.bat
 ├── GLOSSARY.md                # the app's own words; shared words are in docs/fleet-glossary.md (vendored)
 │
 ├── app/
@@ -74,6 +74,7 @@ app-launcher-lite/
 │   └── ...                     # small single-purpose modules (password, login lockout, build info, boot autostart, runtime files, ...)
 │
 ├── scripts/                    # launcher.py (thin entry point: sys.path shim -> app/cli/main), webapp.bat (webapp without the tray), webapp_tunnel_named.bat (uvicorn + cloudflared), operator tools and the vendored ratchets
+│   ├── setup_after.bat         # setup.bat's after-install step: the card repoint after a migration, the Copilot offer
 │   ├── verify-before-ship.ps1  # the pre-ship gate: disposable webapp + session-host, no tray needed
 │   ├── run-e2e.ps1             # dev-loop e2e runner against the live tray
 │   ├── restart-session-host.ps1 # confirmation-gated :8466 restart (see CLAUDE.md, session-host)

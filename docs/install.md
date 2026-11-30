@@ -22,6 +22,8 @@ cd app-launcher-lite
 
 It then offers the Copilot hooks and skills ([copilot/docs/install.md](../copilot/docs/install.md)); answer `n` to skip them and install them later.
 
+`setup.bat` is vendored from project-scaffolding and never edited here. This app's own after-install work, the Copilot offer and the [card repoint after a migration](#migrate), is `scripts\setup_after.bat`, which `setup.bat` calls after a run that succeeded. Under `-WhatIf` that step is still called and changes nothing; under `-Json` its output goes to stderr, so the report is the whole of stdout.
+
 The optional features, each needed only for what it unlocks:
 
 - **Sign-in password** (remote sign-in): `.venv\Scripts\python.exe -m src.password set`.
