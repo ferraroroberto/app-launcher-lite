@@ -236,7 +236,9 @@ def _assert_modal_contract(page: Page) -> None:
 
 def _assert_copy_link_follows_a_late_link(page: Page, row, state: dict) -> None:
     """A view opened before its session had a link: the list is read under the
-    view until the link is there, Copy link uses it, and the reads stop."""
+    view until the link is there, Copy link uses it, and the list's reads stop.
+    The open view still reads its own row each tick (the bar's title and chip),
+    so one read per tick is that, and two is the list as well."""
     reads: list = []
     page.on("request", lambda r: reads.append(r.url)
             if r.url.endswith("/api/claude-code/sessions") else None)
@@ -253,14 +255,14 @@ def _assert_copy_link_follows_a_late_link(page: Page, row, state: dict) -> None:
     link = "https://ghe.example.com/copilot/tasks/synthetic-late-task"
     state["web_url"] = link
     with page.expect_response(re.compile(r".*/api/claude-code/sessions$")):
-        assert reads_in_one_tick() >= 1
+        assert reads_in_one_tick() == 2
 
     page.locator("#terminalMenu").click()
     page.get_by_role("menuitem", name="Copy session link").click()
     expect(page.locator("#toast")).to_have_text(re.compile("Copilot web link copied"))
     assert page.evaluate("() => window.__copied") == [link]
 
-    assert reads_in_one_tick() == 0, "the list is still read once the link is there"
+    assert reads_in_one_tick() == 1, "the list is still read once the link is there"
 
 
 @pytest.mark.iphone

@@ -22,15 +22,19 @@
  * localStorage), defaulting to Chat (Terminal with the Settings switch off). A session that can offer *neither*
  * (detached, no reader) still opens, in Chat, on the reader's reason line
  * — the overlay is the only place its Rename and Stop live.
+ *
+ * While the view is open, in either mode, it re-reads its session's row and
+ * repaints the bar from it (startViewRefresh below).
  */
 
-import { els, state } from './state.js';
-import { toast } from './api.js';
+import { els, state, SESSIONS_POLL_MS } from './state.js';
+import { jsonApi, toast } from './api.js';
 import { PROVIDER_NAMES, listedRow } from './sessions.js';
 import { chatAvailable, modeReason, rememberMode, resolveSessionMode, terminalAvailable } from './session-modes.js';
 import {
   attachTerminalPane,
   hideTerminal,
+  reclaimPtySize,
   showSessionShell,
   stashActiveTerminal,
 } from './terminal.js';
@@ -47,6 +51,8 @@ import { loadXterm } from './terminal/xterm-loader.js';
 import { closeTerminalMenu, updateLatestPill } from './terminal/terminal-bar.js';
 import { syncContextRing, wireContextRing } from './context-ring.js';
 import { wireModelChip } from './terminal/model-chip.js';
+import { refreshTerminalTitle, setTerminalTitleText } from './terminal/terminal-mirror.js';
+import { startPoll } from './_vendored/poll/poll.js';
 import { terminalComposer } from './terminal/terminal-compose.js';
 import { isWideLayout } from './layout.js';
 import { setTab } from './tabs.js';
@@ -156,6 +162,50 @@ export function markSelectedSession(sid) {
   });
 }
 
+// The open view's own read of its session's row: the main list poll pauses
+// under the overlay (main.js), so without this the title and model chip stay
+// on their first paint. It follows the view, not the xterm, because a view
+// that opened in Chat has no terminal. A direct fetch, so no list re-render.
+let viewPoll = null;
+
+function readViewRow() {
+  const view = state.sessionView;
+  if (!view) return null;
+  const askedAt = Date.now();
+  return jsonApi('/api/claude-code/sessions').then(function (body) {
+    if (state.sessionView !== view) return;
+    const row = (body.sessions || []).find(function (x) {
+      return x.session_id === view.session.session_id;
+    });
+    if (!row) return;
+    // The model picker and a pane switch repaint from the view's own session,
+    // so it has to carry the new values too.
+    Object.assign(view.session, row);
+    const t = state.terminal;
+    if (!t || t.sid !== row.session_id) {
+      setTerminalTitleText(view.session);
+      return;
+    }
+    refreshTerminalTitle(t, view.session);
+    reclaimPtySize(t, row, askedAt);
+  }).catch(function () { /* best-effort; the bar just won't refresh */ });
+}
+
+function stopViewRefresh() {
+  if (viewPoll) viewPoll.stop();
+  viewPoll = null;
+}
+
+function startViewRefresh() {
+  stopViewRefresh();
+  viewPoll = startPoll(readViewRow, SESSIONS_POLL_MS);
+}
+
+// Read the row now rather than on the next tick.
+export function kickViewRefresh() {
+  if (viewPoll) viewPoll.kick();
+}
+
 export function openSessionOverlay(session, wantMode) {
   if (!session || !session.session_id) return;
   // On a wide window the view is the Code tab's detail pane, so a session
@@ -180,13 +230,13 @@ export function openSessionOverlay(session, wantMode) {
     }, XTERM_PREFETCH_DELAY_MS);
   }
   // Panes left showing another session are stale for this one: the chat
-  // pane is closed, and an active terminal is stashed warm so its
-  // title poll can't keep writing the old title over this session's bar
-  // while Chat is showing (Terminal mode re-attaches through the cache).
+  // pane is closed, and an active terminal is stashed warm (Terminal mode
+  // re-attaches through the cache).
   if (chatPaneSession() && chatPaneSession() !== session.session_id) closeChatPane();
   if (state.terminal && state.terminal.sid !== session.session_id) stashActiveTerminal();
   showSessionShell(session);
   state.sessionView = { session: session, mode: null, awaitsLink: awaitsLink };
+  startViewRefresh();
   syncSegment('terminal', session);
   syncSegment('chat', session);
   setSessionMode(mode);
@@ -210,6 +260,7 @@ function awaitsLink() {
 
 export function closeSessionOverlay() {
   state.sessionView = null;
+  stopViewRefresh();
   syncContextRing();
   closeChatPane();
   if (els.terminalOverlay) delete els.terminalOverlay.dataset.mode;
