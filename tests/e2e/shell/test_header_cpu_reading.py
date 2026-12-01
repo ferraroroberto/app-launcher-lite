@@ -376,6 +376,7 @@ def _assert_the_sheet_shows_the_ip_and_copy_puts_exactly_it_on_the_clipboard(
     toast (the page's toast sits under a modal dialog)."""
     row = body.locator("[data-row='ip']")
     expect(row).to_have_text(re.compile(rf"IP\s*{re.escape(_IP)}\s*Copy"))
+    expect(row.locator(".usage-sheet-value code")).to_have_text(_IP)
     expect(body.locator("[data-row]").first).to_have_attribute("data-row", "ip")
     page.evaluate(
         "() => { window.__copied = []; Object.defineProperty(navigator, 'clipboard',"

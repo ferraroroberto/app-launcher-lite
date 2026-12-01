@@ -192,6 +192,7 @@ function buildListenerRow(l, isChild, hasChildren) {
     id: l.port,
     className: 'listener-row' + (isChild ? ' child' : ''),
     title: label,
+    userTitle: !isChild && !!l.app,
     meta: (l.name || '?') + ' · pid ' + l.pid,
     tail: l.this_pc_only && 'this PC only',
     label: hasChildren

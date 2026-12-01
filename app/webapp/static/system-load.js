@@ -159,7 +159,8 @@ function ipRowNode() {
 function syncIpRow() {
   const row = ipRowNode();
   const ip = state.status && state.status.private_ip;
-  row.querySelector('.usage-sheet-value').textContent = ip || 'Unknown';
+  // An address is the system's word, so it is drawn as code (COMP-11).
+  row.querySelector('.usage-sheet-value').replaceChildren(ip ? el('code', null, ip) : 'Unknown');
   row.querySelector('button').disabled = !ip;
   return row;
 }

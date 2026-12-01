@@ -348,7 +348,7 @@ flowchart LR
   - a kebab on every row
 - **Does:**
   - a row's tap opens the session in the terminal overlay, or in Chat when Open in Chat is on
-  - a stopped chief row offers Start and Resume
+  - a stopped chief row offers Start; Resume is in its kebab
 - **States:** empty - No sessions launched from here yet, with a Show projects action that opens the Projects card
 - **Leads to:**
   - [Session overlay](#terminaloverlay-session-overlay) (row tap)
@@ -382,7 +382,9 @@ flowchart LR
 
 - **Root:** `data-surface`
 - **Reach:** the kebab on the chief's row while no chief runs
-- **Holds:** Chief settings; Restart is hidden while nothing runs
+- **Holds:**
+  - Resume, which reattaches the most recent chief conversation
+  - Chief settings; Restart is hidden while nothing runs
 - **Leads to:** [Chief sheet](#settingschief-chief-sheet) (Chief settings)
 
 ### `code.projects` Projects
@@ -1767,7 +1769,7 @@ flowchart LR
   - a non-blank address is saved only when the hub answers /healthz now; a bad address or a hub that does not answer is refused with the reason, the saved value stays and the field goes back to it
   - saving a blank address turns the hub off; either change takes effect without a restart
   - the PC load sheet's Health row reads Not confirmed, with the reason, while no hub is set or the hub does not answer
-- **States:** the Settings row reads Off, or the saved host and port
+- **States:** the Settings row reads Off, This PC for a loopback address, or the saved host and port
 
 ### `settings.speech` Speech to text sheet
 

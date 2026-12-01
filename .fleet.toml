@@ -1252,7 +1252,7 @@ no_go = [
     "#boardChiefStart",
     "#boardChiefResume",
     "#codingChiefStart",
-    "#codingChiefResume",
+    "[data-item=chief-resume-btn]",
     "#claudeResume",
     "#lifeOsRecapLaunch",
     "#lifeOsResume",
@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "bc12980609e0fbeae944f6d0e4a7dd3b3b51ee44"
+synced_sha = "1437063fb412639d3ef7586bd663f60d5728631f"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1901,3 +1901,11 @@ reason = "already present: page-foot and self_restart carry that revision (#819)
 [[upstream.skipped]]
 sha = "d296e24a95e7b77b3983c92ed906f92652b6a85b"
 reason = "already present: glossary_ratchet is vendored at a newer revision (#830)"
+
+[[upstream.skipped]]
+sha = "090fbd9af9e159051d511ffd7f471a7a96679f7f"
+reason = "already present: an attach finishing after Back leaves the view closed (#561)"
+
+[[upstream.skipped]]
+sha = "3e68cb92bffc123a53c2dece26d5cbbd46b3af0d"
+reason = "already present: the phone terminal stays whole when a PC browser joins (#719)"
