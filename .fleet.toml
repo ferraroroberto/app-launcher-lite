@@ -1443,6 +1443,14 @@ module = "app/webapp/static/copilot-usage.js"
 type   = "UsageState"
 derive = "usageState"
 
+# [glossary_ratchet] -- scripts/glossary_ratchet.py fails when a tracked file gains a word the
+# fleet glossary (docs/fleet-glossary.md) or GLOSSARY.md lists under _Avoid_, beyond
+# .ratchets/glossary.json, and on a malformed or contradicting glossary entry. Existing uses
+# are baselined and may only shrink. Exit 3 (not confirmed) fails the gate.
+[glossary_ratchet]
+enabled  = true
+baseline = ".ratchets/glossary.json"
+
 # [upstream] -- the outside repo this one is built from (`url`, `branch`) and the
 # last commit of it whose work is in this tree (`synced_sha`); /upstream-sync and
 # /downstream-sync read exactly these keys and treat a table missing one as
@@ -1452,7 +1460,7 @@ derive = "usageState"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "9d1c086bb7f64d6fe5ee879d4bd5eaccd9e8093d"
+synced_sha = "f6e7f28b0ea3ac3bfc7681a800257fd2b08abb70"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1726,10 +1734,14 @@ reason = "already present: chief timings are already tunable in Settings > Chief
 sha = "9d1c086bb7f64d6fe5ee879d4bd5eaccd9e8093d"
 reason = "already present: Apps tab port listeners already read from a background sampler"
 
-# [glossary_ratchet] -- scripts/glossary_ratchet.py fails when a tracked file gains a word the
-# fleet glossary (docs/fleet-glossary.md) or GLOSSARY.md lists under _Avoid_, beyond
-# .ratchets/glossary.json, and on a malformed or contradicting glossary entry. Existing uses
-# are baselined and may only shrink. Exit 3 (not confirmed) fails the gate.
-[glossary_ratchet]
-enabled  = true
-baseline = ".ratchets/glossary.json"
+[[upstream.skipped]]
+sha = "c92113193179a7adf1a90f4b5b2131020d0fe25e"
+reason = "already present: the hub URL setting checked before saving exists here (#662)"
+
+[[upstream.skipped]]
+sha = "cfceb8ff5da49a9f2967c8481b17c05180277777"
+reason = "already present: unique app ids and the ambiguous-id refusal (#663)"
+
+[[upstream.skipped]]
+sha = "9985cf18318ed84564c1be53fed0b48470660279"
+reason = "already present: the WebKit request-budget stage runs in the gate (#653, #724)"
