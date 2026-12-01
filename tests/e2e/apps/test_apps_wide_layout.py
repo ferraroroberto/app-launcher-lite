@@ -193,6 +193,9 @@ def test_wide_idle_column_says_nothing_runs_with_the_app_count(
     page.locator("#tabApps").click()
     line = page.locator("#appsIdleLine")
     expect(line).to_have_text("Nothing running · 2 apps to start")
+    # The text is set while the line is still hidden, until the Running read
+    # answers, and a hidden node measures 0.
+    expect(line).to_be_visible()
     # One plain line: the phone's empty block and footnote stay away, and the
     # line sits on the card's own inset, level with its title.
     expect(page.locator("#runningAppsEmpty")).to_be_hidden()
