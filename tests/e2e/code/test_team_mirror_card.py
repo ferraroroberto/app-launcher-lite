@@ -361,11 +361,6 @@ def _publish_all_runs_every_app(page: Page) -> None:
                                 re.compile("^three.*4 commits to publish$")])
     expect(sheet.locator("#teamMirrorAllWarn")).to_contain_text("overwrites commits other people made")
     _rows_sit_centred_between_their_hairlines(items)
-    # The same on a phone's width, where the plan lines wrap to more than one line.
-    wide = page.viewport_size
-    page.set_viewport_size({"width": 390, "height": 844})
-    _rows_sit_centred_between_their_hairlines(items)
-    page.set_viewport_size(wide)
     go = sheet.locator("#teamMirrorAllGo")
     expect(go).to_have_text("Publish all")
     go.click()

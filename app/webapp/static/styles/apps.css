@@ -180,8 +180,7 @@
 .git-sync-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The report's head: the counts by outcome, the skip reasons wrapping under their count. */
 .git-sync-body.git-sync-summary { max-height: none; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
-/* A row that wraps to a second line (a count and its reasons, an app and its plan) carries its own
-   equal padding above and below, so its lines sit centred between the hairlines, not flush at the top. */
+/* A two-line row pads equally above and below, so it sits centred between its hairlines. */
 .git-sync-summary li,
 .team-mirror-all-list li { flex-wrap: wrap; align-content: center; gap: var(--space-xs) var(--space-sm); padding-block: var(--space-sm); }
 .git-sync-summary .git-sync-name { flex: 1; }
