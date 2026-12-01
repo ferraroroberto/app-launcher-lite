@@ -118,7 +118,7 @@ def namespace(repo: str) -> str:
 
 
 def __getattr__(name: str) -> str:
-    """`OWNER`, resolved on read: the byte-identical `cli.py` compares a qualified ref against it.
+    """`OWNER`, resolved on read: `cli.py` compares a qualified ref against it.
 
     Unresolved yields a value no real owner equals, so such a ref is refused, never accepted.
     """
