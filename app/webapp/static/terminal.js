@@ -339,8 +339,9 @@ export async function attachTerminalPane(session) {
     // Resize-dedupe + repaint-batch state. lastSentSize suppresses
     // same-size resize frames; fsSized gates the fullscreen pan path until
     // the first real fit has run; batch* is owned by terminal-connection.js.
-    // resizeSettleTimer holds a pending settled resize frame.
-    lastSentSize: null, fsSized: false, resizeSettleTimer: null,
+    // resizeSettleTimer holds a pending settled resize frame, queuedSize the
+    // size it waits on.
+    lastSentSize: null, queuedSize: null, fsSized: false, resizeSettleTimer: null,
     sentAt: 0, reclaimedAt: 0,
     batchBuf: null, batchTimer: null, batchQuietTimer: null, batchDeadline: 0,
     onShutdown: closeTerminal,
@@ -665,11 +666,20 @@ function reflowTerminal(t) {
   t.fsSized = true;
 }
 
+function sizeKey(size) {
+  return size.rows + 'x' + size.cols;
+}
+
 // The first size on a terminal is the phone's authoritative one and goes out
 // at once; every later change is settled so a keyboard sweep's intermediate
-// samples never reach the PTY.
+// samples never reach the PTY. Only a changed size restarts the settle: the
+// host observer and the viewport events re-run the sizing without one, and one
+// delivered late would otherwise keep postponing the frame.
 function queuePtySize(t) {
   if (!t.ws || t.ws.readyState !== WebSocket.OPEN) return;
+  const key = sizeKey(ptySendSize(t.term.rows, t.term.cols));
+  if (t.resizeSettleTimer && key === t.queuedSize) return;
+  t.queuedSize = key;
   if (t.resizeSettleTimer) clearTimeout(t.resizeSettleTimer);
   t.resizeSettleTimer = null;
   if (t.lastSentSize) {
@@ -689,7 +699,7 @@ function sendPtySize(t) {
   // real change on a fullscreen agent triggers the transcript
   // re-emission — batch it into a single paint (terminal-connection.js).
   const size = ptySendSize(t.term.rows, t.term.cols);
-  const key = size.rows + 'x' + size.cols;
+  const key = sizeKey(size);
   if (key === t.lastSentSize) return;
   const resized = !!t.lastSentSize;
   t.lastSentSize = key;
@@ -714,9 +724,8 @@ function reclaimPtySize(t, session, askedAt) {
   if (!t.lastSentSize || t.resizeSettleTimer ||
       askedAt - t.sentAt < SIZE_APPLY_MS) return;
   if (!session.rows || !session.cols) return;
-  const theirs = session.rows + 'x' + session.cols;
-  const ours = ptySendSize(t.term.rows, t.term.cols);
-  if (theirs === ours.rows + 'x' + ours.cols) return;
+  const theirs = sizeKey(session);
+  if (theirs === sizeKey(ptySendSize(t.term.rows, t.term.cols))) return;
   if (Date.now() - t.reclaimedAt < RECLAIM_COOLDOWN_MS) return;
   t.reclaimedAt = Date.now();
   t.lastSentSize = theirs;

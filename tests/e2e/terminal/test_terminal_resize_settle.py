@@ -13,7 +13,8 @@ resize frames the page actually put on the WebSocket. It pins:
 * nothing is sent mid-sweep;
 * a sweep that returns to where it started, or ends smaller, sends nothing;
 * a smaller box pans the canvas;
-* a sweep that ends bigger sends exactly one settled frame, with more rows.
+* a sweep that ends bigger sends exactly one settled frame, with more rows;
+* a host observer that reports the same size late does not postpone the frame.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ _AFTER_SETTLE_MS = 301
 # a keyboard sweep's burst of visualViewport events. Returns how many frames
 # went out *during* the sweep, once the page's own ResizeObserver on the host
 # has run: the fake clock does not drive it, and a delivery landing mid-jump
-# re-arms the settle past the jump, so a frame still to come reads as none.
+# would leave it open which sizing run the frame came from.
 _SWEEP = r"""
 async (heights) => {
   const host = document.getElementById('terminalHost');
@@ -51,7 +52,7 @@ async (heights) => {
   const sent = window.__resizeFrames.length - before;
   // Created after the app's observer, so it is delivered after it.
   await new Promise((done) => {
-    const seen = new ResizeObserver(() => { seen.disconnect(); done(); });
+    const seen = new window.__RealResizeObserver(() => { seen.disconnect(); done(); });
     seen.observe(host);
   });
   return sent;
@@ -62,6 +63,31 @@ async (heights) => {
 _PANNED_PX = r"""
 () => -new DOMMatrix(getComputedStyle(
   document.querySelector('#terminalHost .xterm')).transform).m42
+"""
+
+
+# The browser delivers a ResizeObserver from its rendering step, which a loaded
+# host can push into the middle of a clock jump. This holds the terminal host's
+# delivery on the fake clock for ``window.__lateMs``, so the late case happens
+# on every run instead of only on a slow one.
+_LATE_HOST_OBSERVER = r"""
+(() => {
+  const Real = window.ResizeObserver;
+  window.__RealResizeObserver = Real;
+  window.__lateMs = 0;
+  window.__lateQueued = 0;
+  window.ResizeObserver = class extends Real {
+    constructor(callback) {
+      super((entries, observer) => {
+        if (!window.__lateMs || entries[0].target.id !== 'terminalHost') {
+          return callback(entries, observer);
+        }
+        window.__lateQueued += 1;
+        setTimeout(() => callback(entries, observer), window.__lateMs);
+      });
+    }
+  };
+})();
 """
 
 
@@ -84,6 +110,7 @@ def test_keyboard_sweep_settles_to_one_floored_resize(
     page = authed_page
     _fake_clock.install(page)
     page.add_init_script(RECORD_RESIZE_FRAMES)
+    page.add_init_script(_LATE_HOST_OBSERVER)
     # Open via the session-list row — the phone path. The ?terminal= deep link
     # classifies a loopback open as the PC mirror window (#241), which never
     # sends resize frames at all.
@@ -133,9 +160,13 @@ def test_keyboard_sweep_settles_to_one_floored_resize(
     panned = page.evaluate(_PANNED_PX)
     assert panned > 250, f"a 300px box panned only {panned}px"
 
-    # 3. A box bigger than before: one frame, once it settles.
+    # 3. A box bigger than before: one frame, once it settles. The host
+    # observer reports that same size part-way through the settle, which must
+    # not start the settle again.
+    page.evaluate("window.__lateMs = 200")
     sent_mid_sweep = page.evaluate(_SWEEP, [300, 90, 800])
     assert sent_mid_sweep == 0, f"{sent_mid_sweep} resize frame(s) went out mid-sweep"
+    page.wait_for_function("window.__lateQueued >= 1")
     _fake_clock.advance(page, _AFTER_SETTLE_MS)
     grown = _frames(page)
     assert len(grown) == 1 and grown[0]["rows"] > baseline[-1]["rows"], (
