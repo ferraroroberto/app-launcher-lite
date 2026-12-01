@@ -10,6 +10,7 @@ import pytest
 
 from src.clients import gitlab as gitlab_client
 from src.progress import buckets, history, totals
+from src.progress.run_tracker import RunProgress
 
 NOW = datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc)
 STAMP = "2026-11-04T10:00:00Z"
@@ -216,8 +217,15 @@ def test_refresh_starts_a_background_refresh_and_still_answers_from_the_cache(tm
 
 def test_the_answer_carries_the_refresh_progress_and_none_before_a_first_run(tmp_path, monkeypatch):
     _write(tmp_path, monkeypatch, {})
-    monkeypatch.setattr(totals, "_progress", None)
+    monkeypatch.setattr(totals, "_progress", RunProgress())
     assert _read()["refresh"] is None
-    run = {"run": 1, "state": "running", "done": 2, "total": 26, "current": "alpha", "results": {}}
-    monkeypatch.setattr(totals, "_progress", run)
-    assert _read()["refresh"] == run
+    totals._progress.begin()
+    totals._progress.counted(26)
+    totals._progress.record({"repo": "alpha", "status": "ok"})
+    totals._progress.started("beta")
+    run = _read()["refresh"]
+    assert run.pop("started_at").endswith("Z")
+    assert run == {
+        "run": 1, "state": "running", "done": 1, "total": 26, "current": "beta",
+        "results": {"alpha": {"status": "ok"}}, "error": None, "finished_at": None,
+    }

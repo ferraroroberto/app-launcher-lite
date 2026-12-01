@@ -4,13 +4,8 @@
  * and centred against the full row height, which opens the row's floating
  * action menu (Terminal · Chat · Rename · Stop).
  *
- * The kebab replaces the gear, not the action set: the gear becomes a
- * kebab (⋮) in the same 52px slot, carrying the same menu — contents,
- * order and behaviour unchanged, only the anchor's glyph differs. No
- * disclosure chevron is rendered anywhere on the row; a chevron in place
- * of the kebab deletes the row's whole action set instead of relocating
- * it, since the actions would then be reachable only by opening the
- * overlay first.
+ * No disclosure chevron: in the kebab's place it would leave the row's
+ * actions reachable only through the overlay.
  *
  * stopSession() below is still the one "Stop and kill" path,
  * same for both kinds, called from this menu, the overlay's ⋮ menu and the

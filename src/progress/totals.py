@@ -40,6 +40,7 @@ from src import runtime_files
 from src._json_io import atomic_write_json
 from src.clients import gitlab as gitlab_client
 from src.git_utils import resolve_default_ref, run_git
+from src.progress.run_tracker import RunProgress
 from src.scanner import scan_project_dirs
 
 logger = logging.getLogger(__name__)
@@ -79,16 +80,12 @@ _REMOTE_URL = re.compile(
 _run_lock = threading.Lock()
 _in_flight = False
 
-# What the running (or last finished) refresh has done, in memory only: a
-# restart forgets it, and the saved totals keep the figures. Replaced whole,
-# never edited in place, so a reader on another thread sees one consistent run.
-RUNNING = "running"
-DONE = "done"
+# What the running (or last finished) refresh has done; the saved totals keep
+# the figures.
+_progress = RunProgress()
 RESULT_OK = "ok"
 RESULT_SKIPPED = "skipped"
 RESULT_FAILED = "failed"
-_progress: Optional[Dict[str, Any]] = None
-_run_seq = 0
 
 # (checkout, since) -> [(commit stamp, lines added, lines removed)]
 GitReader = Callable[[Path, datetime], List[Tuple[str, int, int]]]
@@ -141,6 +138,14 @@ def _view(entry: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _progress_view() -> Optional[Dict[str, Any]]:
+    """The refresh's progress with its results keyed by project."""
+    run = _progress.snapshot()
+    if run is None:
+        return None
+    return {**run, "results": {r.pop("repo"): r for r in run["results"]}}
+
+
 def snapshot(path: Optional[Path] = None) -> Dict[str, Any]:
     """The saved totals with each project's state per source; never runs git or glab."""
     store, problem = _load(path or TOTALS_FILE)
@@ -151,7 +156,7 @@ def snapshot(path: Optional[Path] = None) -> Dict[str, Any]:
     return {
         "refreshed_at": {s: store[f"{s}_refreshed_at"] for s in SOURCES},
         "in_flight": _in_flight,
-        "refresh": _progress,
+        "refresh": _progress_view(),
         "error": problem or store["error"],
         "repos": repos,
         "skipped": list(store["skipped"]),
@@ -317,15 +322,11 @@ def _begin() -> bool:
     Taken by the caller, before any thread starts, so the answer to the tap that
     began a refresh already says it is running.
     """
-    global _in_flight, _progress, _run_seq
+    global _in_flight
     if not _run_lock.acquire(blocking=False):
         return False
     _in_flight = True
-    _run_seq += 1
-    _progress = {
-        "run": _run_seq, "state": RUNNING, "done": 0, "total": None, "current": None,
-        "results": {}, "error": None, "started_at": _stamp(datetime.now(timezone.utc)), "finished_at": None,
-    }
+    _progress.begin()
     return True
 
 
@@ -343,21 +344,9 @@ def _run(
         logger.exception("❌ progress totals: the refresh stopped")
         raise
     finally:
-        _end_progress(error)
+        _progress.finish(error)
         _in_flight = False
         _run_lock.release()
-
-
-def _update_progress(**changes: Any) -> None:
-    global _progress
-    if _progress is not None:
-        _progress = {**_progress, **changes}
-
-
-def _end_progress(error: Optional[str]) -> None:
-    _update_progress(
-        state=DONE, current=None, error=error, finished_at=_stamp(datetime.now(timezone.utc)),
-    )
 
 
 def _result(failures: Dict[str, str], has_remote: bool) -> Dict[str, Any]:
@@ -402,11 +391,10 @@ def _refresh_locked(
     store["repos"] = {n: e for n, e in store["repos"].items() if n in {p["name"] for p in projects}}
     ok = dict.fromkeys(SOURCES, 0)
     failed = dict.fromkeys(SOURCES, 0)
-    results: Dict[str, Dict[str, Any]] = {}
-    _update_progress(total=len(projects))
+    _progress.counted(len(projects))
     for project in projects:
         name = project["name"]
-        _update_progress(current=name)
+        _progress.started(name)
         failures: Dict[str, str] = {}
         entry = store["repos"].setdefault(name, {})
         git_entry = entry.setdefault("git", {"days": {}})
@@ -430,8 +418,7 @@ def _refresh_locked(
         else:
             failed["gitlab"] += 1
             failures["gitlab"] = forge_entry.get("error") or "read failed"
-        results[name] = _result(failures, bool(project["gitlab"]))
-        _update_progress(done=len(results), results=dict(results))
+        _progress.record({"repo": name, **_result(failures, bool(project["gitlab"]))})
         _save(path, store)
     for source in SOURCES:
         if ok[source] or not failed[source]:

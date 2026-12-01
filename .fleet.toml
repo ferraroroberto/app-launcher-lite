@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "f7be3ba11c2f5488484c32bc9bab1b21a78d86d3"
+synced_sha = "d4509d52bbcb3e10a0a1c871f2f549e35f09c2b9"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1813,3 +1813,11 @@ reason = "already present: remote access stays closed while the config is unread
 [[upstream.skipped]]
 sha = "00bab54dcb0e1a53efba2f95bdccacfa11c5c8be"
 reason = "already present: a resumed session shows its whole history (#716, #880)"
+
+[[upstream.skipped]]
+sha = "2dfb20374d9b942fb2ccf98fc9eeda4c43bc3080"
+reason = "already present: webkit_budget_check is vendored at that revision (#724)"
+
+[[upstream.skipped]]
+sha = "14467c6b805e855e755adab74c83bdc2d03b29e5"
+reason = "already present: another checkout's process is refused in adoption and restart, in Lite's own tray helper (#721)"

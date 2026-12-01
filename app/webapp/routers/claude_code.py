@@ -21,12 +21,12 @@ from app.webapp.route_pools import BOARD_FILES, OUTBOUND, SESSION_FILES, run_on
 from app.webapp.routers._helpers import maybe_json
 from src import board, git_upstream
 from src.board.sessions import normalize_repo_name
-from src.git_upstream import sync_run
 from src.launching.vscode_workspace import (
     ensure_workspace_file,
     is_vscode_installed,
     open_workspace,
 )
+from src.progress.run_tracker import RunProgress, idle_run
 from src.registry import load_registry
 from src.request_timing import TimedExecutor
 from src.scanner import ProjectDir, git_status, scan_project_dirs
@@ -359,6 +359,8 @@ _SYNC_POOL = TimedExecutor("git-sync", max_workers=8)
 # twice and could race two fast-forwards on one checkout.
 _SYNC_LOCK = asyncio.Lock()
 _SYNC_BUSY = "a fetch or Sync all is already running"
+# The Sync all run the page counts along with.
+_SYNC_RUN = RunProgress()
 # The slow fetch cadence, and how recently a page must have asked for git
 # status for it to run: nobody looking means no network traffic.
 GIT_FETCH_INTERVAL_S = 15 * 60
@@ -393,7 +395,7 @@ def _sync_one(project: ProjectDir) -> Dict[str, Any]:
 
 def _sync_tracked(project: ProjectDir) -> Dict[str, Any]:
     """One repo of Sync all, counted in the run's progress; a crash is that repo's failure, not the run's."""
-    sync_run.started(project.name)
+    _SYNC_RUN.started(project.name)
     try:
         result = _sync_one(project)
     except Exception as exc:  # one repo must not lose the report of the others
@@ -402,7 +404,7 @@ def _sync_tracked(project: ProjectDir) -> Dict[str, Any]:
             "id": project.id, "name": project.name, "outcome": git_upstream.FAILED,
             "reason": f"{type(exc).__name__}: {exc}", "commits": 0, "restored": [], "kept_aside": [],
         }
-    sync_run.finished(result)
+    _SYNC_RUN.record(result)
     return result
 
 
@@ -436,7 +438,7 @@ async def pull_project(project_id: str, request: Request) -> Dict[str, Any]:
 @router.get("/api/claude-code/sync-all")
 async def sync_all_progress() -> Dict[str, Any]:
     """How far the running (or last) Sync all is: ``done`` of ``total`` and the ``current`` project."""
-    return sync_run.snapshot()
+    return _SYNC_RUN.snapshot() or idle_run()
 
 
 @router.post("/api/claude-code/sync-all")
@@ -455,7 +457,7 @@ async def sync_all_projects(request: Request) -> Dict[str, Any]:
     async with _SYNC_LOCK:
         loop = asyncio.get_running_loop()
         repos = _git_repos(_projects(request))
-        sync_run.begin(len(repos))
+        _SYNC_RUN.begin(len(repos))
         error: Optional[str] = None
         try:
             results = await asyncio.gather(*(loop.run_in_executor(_SYNC_POOL, _sync_tracked, p) for p in repos))
@@ -463,7 +465,7 @@ async def sync_all_projects(request: Request) -> Dict[str, Any]:
             error = f"{type(exc).__name__}: {exc}"
             raise
         finally:
-            sync_run.end(error)
+            _SYNC_RUN.finish(error)
     _git_status_cache(request).clear()
     return {"results": list(results)}
 
