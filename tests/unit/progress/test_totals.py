@@ -13,7 +13,7 @@ from typing import Any, Dict, List
 import pytest
 
 from src.clients import gitlab as gitlab_client
-from src.progress import totals
+from src.progress import run_tracker, totals
 from src.subprocess_flags import NO_WINDOW
 
 UTC = timezone.utc
@@ -293,12 +293,12 @@ def test_the_refresh_counts_projects_as_it_goes_and_ends_with_a_result_each(tmp_
 
     snap = _refresh(tmp_path, Counting({}), FakeForge({}))
     assert seen == [
-        ("alpha", totals.RUNNING, 0, 3, "alpha"),
-        ("beta", totals.RUNNING, 1, 3, "beta"),
-        ("local-only", totals.RUNNING, 2, 3, "local-only"),
+        ("alpha", run_tracker.RUNNING, 0, 3, "alpha"),
+        ("beta", run_tracker.RUNNING, 1, 3, "beta"),
+        ("local-only", run_tracker.RUNNING, 2, 3, "local-only"),
     ]
     done = snap["refresh"]
-    assert (done["state"], done["done"], done["total"], done["current"]) == (totals.DONE, 3, 3, None)
+    assert (done["state"], done["done"], done["total"], done["current"]) == (run_tracker.DONE, 3, 3, None)
     assert done["error"] is None and done["finished_at"]
     assert snap["in_flight"] is False
 
@@ -338,14 +338,14 @@ def test_start_refresh_claims_the_slot_before_its_thread_runs(tmp_path, projects
     try:
         assert started is True
         snap = totals.snapshot(tmp_path / "t.json")
-        assert snap["in_flight"] is True and snap["refresh"]["state"] == totals.RUNNING
+        assert snap["in_flight"] is True and snap["refresh"]["state"] == run_tracker.RUNNING
         assert totals.start_refresh("projects", [], "") is False  # one at a time
     finally:
         release.set()
         for thread in threading.enumerate():
             if thread.name == "progress-totals-refresh":
                 thread.join(10)
-    assert totals.snapshot(tmp_path / "t.json")["refresh"]["state"] == totals.DONE
+    assert totals.snapshot(tmp_path / "t.json")["refresh"]["state"] == run_tracker.DONE
 
 
 def test_a_refresh_that_stops_ends_its_progress_with_the_error(tmp_path, monkeypatch):
@@ -356,6 +356,6 @@ def test_a_refresh_that_stops_ends_its_progress_with_the_error(tmp_path, monkeyp
     with pytest.raises(OSError):
         _refresh(tmp_path, FakeGit({}), FakeForge({}))
     ended = totals.snapshot(tmp_path / "t.json")["refresh"]
-    assert ended["state"] == totals.DONE and "projects folder gone" in ended["error"]
+    assert ended["state"] == run_tracker.DONE and "projects folder gone" in ended["error"]
     assert totals._in_flight is False and totals._run_lock.acquire(blocking=False)
     totals._run_lock.release()
