@@ -14,6 +14,9 @@ Holds:
 - Pushover failure-notification credentials
 - auth secrets (bearer token + login password)
 
+Reading one field and carrying legacy keys over live in
+:mod:`src.webapp_settings.loaders` and :mod:`src.webapp_settings.migrations`.
+
 Config only — turning those settings into each agent's actual CLI argv is
 launch logic, and lives in :mod:`src.launching.flags` (``build_*_flags``).
 That module imports this one; never the reverse.
@@ -23,47 +26,70 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import MISSING, asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from dataclasses import fields as dataclass_fields
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import ClassVar, Dict, List, Optional, Tuple
 from urllib.parse import urlencode, urlparse, urlunparse
 
+from src import runtime_files
 from src._json_io import atomic_write_json
 from src.agents import DEFAULT_AGENT
 from src.app_config import resolve_session_host_port, resolve_webapp_port
-from src.data_structure import default_rows
-
-# isort: off
-# Grid layout: one name per line would push this module past the structure ratchet's file-size cap.
-from src import runtime_files
 from src.chief import copilot_state
 from src.chief import timings as chief_timings
+from src.data_structure import default_rows
 from src.webapp_settings import performance
 from src.webapp_settings.config_file import read_json, refuse_unreadable
-from src.webapp_settings.loaders import CUSTOM_LOADERS
+from src.webapp_settings.loaders import load_field
+from src.webapp_settings.migrations import migrate_legacy_keys
 from src.webapp_settings.values import (  # noqa: F401 — re-exported for webapp_config.<name> callers
     CREDENTIAL_KEYS,
-    DEFAULT_CHIEF_AUTO_COMPACT_THRESHOLD, DEFAULT_CHIEF_FALLBACK_MINUTES, DEFAULT_CHIEF_MODEL, DEFAULT_CHIEF_WORKER_CAP,
-    DEFAULT_CHIEF_WORKER_CAP_SCOPE, DEFAULT_COPILOT_CONTEXT, DEFAULT_COPILOT_EFFORT,
-    DEFAULT_COPILOT_MODEL, DEFAULT_COPILOT_MODELS, DEFAULT_COPILOT_MONTHLY_CREDITS, DEFAULT_HOST, DEFAULT_LARGE_UPLOAD_MAX_MB,
-    DEFAULT_MIRROR_BROWSER, DEFAULT_PORT, DEFAULT_SESSION_HOST_PORT, DEFAULT_TERMINAL_HISTORY_LINES,
-    MAX_CHIEF_AUTO_COMPACT_THRESHOLD, MAX_CHIEF_FALLBACK_MINUTES, MAX_CHIEF_WORKER_CAP, MAX_COPILOT_MONTHLY_CREDITS,
+    DEFAULT_CHIEF_AUTO_COMPACT_THRESHOLD,
+    DEFAULT_CHIEF_FALLBACK_MINUTES,
+    DEFAULT_CHIEF_MODEL,
+    DEFAULT_CHIEF_WORKER_CAP,
+    DEFAULT_CHIEF_WORKER_CAP_SCOPE,
+    DEFAULT_COPILOT_CONTEXT,
+    DEFAULT_COPILOT_EFFORT,
+    DEFAULT_COPILOT_MODEL,
+    DEFAULT_COPILOT_MODELS,
+    DEFAULT_COPILOT_MONTHLY_CREDITS,
+    DEFAULT_HOST,
+    DEFAULT_LARGE_UPLOAD_MAX_MB,
+    DEFAULT_MIRROR_BROWSER,
+    DEFAULT_PORT,
+    DEFAULT_SERVE_HTTP_PORT,
+    DEFAULT_SERVE_OVER,
+    DEFAULT_SESSION_HOST_PORT,
+    DEFAULT_SPEECH_KEEP_RECORDINGS_HOURS,
+    DEFAULT_TERMINAL_HISTORY_LINES,
+    MAX_CHIEF_AUTO_COMPACT_THRESHOLD,
+    MAX_CHIEF_FALLBACK_MINUTES,
+    MAX_CHIEF_WORKER_CAP,
+    MAX_COPILOT_MONTHLY_CREDITS,
     MAX_LARGE_UPLOAD_MAX_MB,
-    MAX_TERMINAL_HISTORY_LINES, MIN_CHIEF_AUTO_COMPACT_THRESHOLD, MIN_CHIEF_WORKER_CAP,
-    MIN_COPILOT_MONTHLY_CREDITS, MIN_LARGE_UPLOAD_MAX_MB, MIN_TERMINAL_HISTORY_LINES, SESSION_HOST_PORT_ENV,
-    DEFAULT_SPEECH_KEEP_RECORDINGS_HOURS, MAX_SPEECH_KEEP_RECORDINGS_HOURS, MIN_SPEECH_KEEP_RECORDINGS_HOURS,
-    DEFAULT_SERVE_HTTP_PORT, DEFAULT_SERVE_OVER, VALID_SERVE_OVER,
-    VALID_CHIEF_WORKER_CAP_SCOPES, VALID_COPILOT_CONTEXTS, VALID_COPILOT_EFFORTS,
-    WEBAPP_CONFIG_PATH_ENV, check_mirror_browser,
+    MAX_SPEECH_KEEP_RECORDINGS_HOURS,
+    MAX_TERMINAL_HISTORY_LINES,
+    MIN_CHIEF_AUTO_COMPACT_THRESHOLD,
+    MIN_CHIEF_WORKER_CAP,
+    MIN_COPILOT_MONTHLY_CREDITS,
+    MIN_LARGE_UPLOAD_MAX_MB,
+    MIN_SPEECH_KEEP_RECORDINGS_HOURS,
+    MIN_TERMINAL_HISTORY_LINES,
+    SESSION_HOST_PORT_ENV,
+    VALID_CHIEF_WORKER_CAP_SCOPES,
+    VALID_COPILOT_CONTEXTS,
+    VALID_COPILOT_EFFORTS,
+    VALID_SERVE_OVER,
+    WEBAPP_CONFIG_PATH_ENV,
+    check_mirror_browser,
 )
-# isort: on
 
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "webapp_config.json"
-
 
 
 def _default_projects_dir() -> str:
@@ -490,76 +516,6 @@ def _finish_load(cfg: WebappConfig, apply_env_override: bool, validate: bool = F
     return cfg
 
 
-def _coerce(value: Any, annotation: Any, default: Any) -> Any:
-    """Cast one raw JSON value to the type its dataclass field declares.
-
-    ``from __future__ import annotations`` is active, so a field's ``type``
-    arrives as the *string* ``"str"`` / ``"int"`` / ``"bool"`` / ``"list"``;
-    both spellings are accepted so this keeps working if that import ever
-    goes away. An unusable number falls back to the declared default rather
-    than raising — a hand-edited config with a null in an int field
-    shouldn't take the whole webapp down. Unknown annotations pass through
-    untouched; those are the ones that belong in ``CUSTOM_LOADERS``.
-    """
-    if annotation in (str, "str"):
-        return str(value)
-    if annotation in (bool, "bool"):
-        # A hand-edited config's non-boolean value (e.g. the string
-        # ``"false"``, truthy under `bool()`) or an unusable null (were it
-        # ever to reach here) falls back to the declared default rather
-        # than being coerced by truthiness — matching the int
-        # branch's discipline just below.
-        return value if isinstance(value, bool) else default
-    if annotation in (int, "int"):
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return default
-    if annotation in (float, "float"):
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            return default
-    if annotation in (list, "list"):
-        return [str(item) for item in value]
-    return value
-
-
-def _load_field(spec, raw: dict) -> Any:
-    """Read one :class:`WebappConfig` field out of the parsed JSON.
-
-    Two default disciplines, both inherited from the per-field block this
-    replaced and both derivable from the field itself:
-
-    - A ``default_factory`` field (every path-ish setting, plus the list and
-      dict ones) treats *any* falsy on-disk value as absent and re-derives
-      the default — an empty ``projects_dir`` means "you never set one", not
-      "scan the filesystem root".
-    - A literal-default field keeps a falsy value as authored, because that
-      is how features here are switched off: ``speech_enabled: false``
-      hides the 🎤 button, an empty ``auth_token`` disables the bearer gate.
-
-    Collapsing the two would silently re-enable whatever the user turned off,
-    so the distinction is load-bearing rather than incidental. An explicit
-    JSON ``null`` is the one falsy value treated as absent everywhere: it is
-    never a meaningful "off" for any setting here (``""`` and ``0`` are), and
-    the old per-field block turned it into ``"None"`` or a ``TypeError``
-    depending on the field.
-    """
-    custom = CUSTOM_LOADERS.get(spec.name)
-    if custom is not None:
-        return custom(raw)
-    if spec.default_factory is not MISSING:  # type: ignore[misc]
-        default = spec.default_factory()
-        value = raw.get(spec.name)
-        return _coerce(value, spec.type, default) if value else default
-    default = spec.default
-    value = raw.get(spec.name, default)
-    if value is None:
-        return default
-    return _coerce(value, spec.type, default)
-
-
 def _resolve_config_path(path: Optional[Path]) -> Path:
     """Resolve the config file path: explicit arg > ``LAUNCHER_WEBAPP_CONFIG``
     env override (e2e-gate isolation) > the repo default.
@@ -574,48 +530,6 @@ def _resolve_config_path(path: Optional[Path]) -> Path:
     if env:
         return Path(env)
     return DEFAULT_CONFIG_PATH
-
-
-# Keys renamed since a live ``config/webapp_config.json`` may have been written
-# (the file is gitignored, so a pull never rewrites it): old name -> new name.
-# ``claude_config_dir`` held the fleet-config checkout root all along, not
-# Claude's own config dir.
-_LEGACY_KEYS = {"claude_config_dir": "fleet_config_dir"}
-# The state paths whose stored value is dropped when it is the old hooks/state default.
-_STATE_PATH_KEYS = {
-    "sessions_state_file": "sessions-state.json",
-    "chief_plan_file": "chief-plan.json",
-    "chief_managed_file": "chief-managed.json",
-    "chief_inbox_dir": "chief-inbox",
-}
-
-
-def _migrate_legacy_keys(raw: Dict[str, Any], source: Path) -> Dict[str, Any]:
-    """``raw`` with each renamed key carried over to its new name, and each
-    state path that holds the old ``hooks/state`` default dropped so the
-    default (``src/chief/copilot_state.py``) applies.
-
-    In memory only: the next save writes the new name and drops the old one, so
-    the live file migrates itself the first time a setting changes. A new key
-    already present wins over the old one.
-    """
-    migrated = dict(raw)
-    for key, name in _STATE_PATH_KEYS.items():
-        value = migrated.get(key)
-        if isinstance(value, str) and copilot_state.is_legacy_default(value, name):
-            # A Settings save pins every default; read through, so a migrated machine follows its state.
-            del migrated[key]
-    for old, new in _LEGACY_KEYS.items():
-        if old not in migrated:
-            continue
-        legacy = migrated.pop(old)
-        if new not in migrated:
-            migrated[new] = legacy
-            logger.info(
-                f"ℹ️  {source.name}: key '{old}' is now '{new}'; read it under "
-                f"the new name (the file is rewritten on the next save)"
-            )
-    return migrated
 
 
 #: Load errors already warned about: the file is re-read many times per process.
@@ -667,13 +581,13 @@ def load_webapp_config(
     if not isinstance(raw, dict):
         return _unreadable(target, "it is not a JSON object", apply_env_override)
 
-    raw = _migrate_legacy_keys(raw, target)
+    raw = migrate_legacy_keys(raw, target)
 
     # One generic pass over the dataclass's own field list: the dataclass is
     # the single declaration of name, type and default both directions read.
     cfg = WebappConfig(
         **{
-            spec.name: _load_field(spec, raw)
+            spec.name: load_field(spec, raw)
             for spec in dataclass_fields(WebappConfig)
         }
     )
@@ -735,7 +649,7 @@ def append_auth_token(url: str, token: Optional[str]) -> str:
 
 #: Enum-valued settings validated by plain membership — a new
 #: enum field is one row here instead of a hand-written ``not in`` check, the
-#: same declarative-table shape ``CUSTOM_LOADERS`` above and
+#: same declarative-table shape as ``_CUSTOM_LOADERS`` in ``webapp_settings/loaders.py`` and
 #: ``middleware._TERMINAL_GUARD_RULES`` already use.
 _ENUM_VALIDATIONS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("copilot_context", VALID_COPILOT_CONTEXTS),

@@ -110,10 +110,11 @@ def test_an_unreadable_working_directory_is_unknown_by_platform(
 
 
 class _FakeSocket:
-    """A TCP socket whose connect answers with ``errno`` and records who it dialled."""
+    """A TCP socket whose connect answers with ``errno`` and records who it dialled and how long it would wait."""
 
     def __init__(self, errno: int, dialled: list) -> None:
         self._errno, self._dialled = errno, dialled
+        self._wait: Optional[float] = None
 
     def __enter__(self) -> "_FakeSocket":
         return self
@@ -121,11 +122,11 @@ class _FakeSocket:
     def __exit__(self, *_exc: object) -> None:
         return None
 
-    def settimeout(self, _seconds: float) -> None:
-        return None
+    def settimeout(self, seconds: float) -> None:
+        self._wait = seconds
 
     def connect_ex(self, address: tuple) -> int:
-        self._dialled.append(address)
+        self._dialled.append((address, self._wait))
         return self._errno
 
 
@@ -147,4 +148,8 @@ def test_connect_probes_by_platform(monkeypatch, platform: str) -> None:
         assert webapp.is_port_in_use() is listening
         assert registered_trays.port_listening(PORT) is listening
         # The wildcard bind address is not dialable on every platform; loopback is.
-        assert dialled == [("127.0.0.1", PORT)] * 2
+        # A platform that drops the packet instead of refusing it waits only this long.
+        assert dialled == [
+            (("127.0.0.1", PORT), manager._PORT_PROBE_TIMEOUT_S),
+            (("127.0.0.1", PORT), registered_trays._PORT_PROBE_TIMEOUT_S),
+        ]
