@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import socket
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import List, Optional
 
+import psutil
 import pytest
+from fastapi.testclient import TestClient
 from starlette.requests import Request
 
+from app.webapp.routers import apps as apps_router
 from app.webapp.routers import misc
 from src import app_links, private_network
 from src.diagnostics import PortOwner
@@ -164,3 +168,61 @@ def test_probe_scheme_is_unknown_unless_the_listener_answered(monkeypatch, platf
         assert app_links.probe_scheme(4242) == expected
     monkeypatch.setattr(app_links, "detect_local_scheme", lambda _port: "https")
     assert app_links.probe_scheme(4242) == "https"
+
+
+_APP_PORT = 8377
+_OTHER_DEVICE = "192.0.2.44"
+_OWN_ADDRESS = "100.64.0.9"  # this PC's address on a network it is browsed by
+_LOOPBACK_URL = f"http://127.0.0.1:{_APP_PORT}/"
+_PRIVATE_URL = f"http://{PRIVATE}:{_APP_PORT}/"
+
+
+def _fake_machine(monkeypatch, app, bound) -> None:
+    """A socket table where ``_APP_PORT`` listens on each ``bound`` address, one pid each,
+    read through both the Other ports list and the Running card."""
+    table = [
+        SimpleNamespace(pid=11 + n, status=psutil.CONN_LISTEN, laddr=SimpleNamespace(ip=ip, port=_APP_PORT))
+        for n, ip in enumerate(bound)
+    ]
+    monkeypatch.setattr(psutil, "net_connections", lambda **_kw: table)
+    monkeypatch.setattr(psutil, "net_if_addrs", lambda: {"net": [SimpleNamespace(address=_OWN_ADDRESS)]})
+    monkeypatch.setattr(psutil, "Process", lambda pid: SimpleNamespace(
+        name=lambda: "python.exe", exe=lambda: "", cwd=lambda: "", cmdline=lambda: [], ppid=lambda: 0,
+    ))
+    instance = SimpleNamespace(app_id="usage", name="Usage", kind="webapp", pid=11, started_at=1000.0)
+    monkeypatch.setattr(apps_router.app_runtime, "prune_dead", lambda: None)
+    monkeypatch.setattr(apps_router.app_runtime, "list_running", lambda: [instance])
+    monkeypatch.setattr(apps_router, "listening_port_for_pid_tree", lambda _pid: _APP_PORT)
+    monkeypatch.setattr(apps_router, "detect_local_scheme", lambda _port: "http")
+    monkeypatch.setattr(app_links, "probe_scheme", lambda _port: "http")
+    sampler = misc.listeners_sampler(app)
+    sampler.executor = _Inline()
+    sampler.read()  # the demand
+    assert sampler.maybe_scan() is True
+
+
+@pytest.mark.parametrize(("caller", "page", "bound", "url", "this_pc_only"), [
+    pytest.param(_OTHER_DEVICE, PRIVATE, ["127.0.0.1"], None, True, id="loopback-app-from-a-phone"),
+    pytest.param(_OTHER_DEVICE, PRIVATE, ["127.0.0.1", "::1"], None, True, id="both-loopbacks"),
+    pytest.param("127.0.0.1", "127.0.0.1", ["127.0.0.1"], _LOOPBACK_URL, False, id="from-this-pc"),
+    pytest.param(_OWN_ADDRESS, PHONE, ["127.0.0.1"], _LOOPBACK_URL, False, id="this-pc-by-its-own-address"),
+    pytest.param("127.0.0.1", "127.0.0.1", ["::1"], f"http://[::1]:{_APP_PORT}/", False, id="ipv6-from-this-pc"),
+    pytest.param(_OTHER_DEVICE, PRIVATE, ["0.0.0.0"], _PRIVATE_URL, False, id="all-addresses"),
+    pytest.param("127.0.0.1", "127.0.0.1", ["0.0.0.0"], _PRIVATE_URL, False, id="all-from-this-pc"),
+    pytest.param(_OTHER_DEVICE, PRIVATE, [PRIVATE], _PRIVATE_URL, False, id="private-address"),
+    # A second process answering on the network (a proxy such as `tailscale serve`).
+    pytest.param(_OTHER_DEVICE, PRIVATE, ["127.0.0.1", "100.64.0.5"], _PRIVATE_URL, False, id="proxied"),
+])
+def test_a_loopback_only_app_is_linked_only_for_this_pc(
+    webapp_client, monkeypatch, caller, page, bound, url, this_pc_only,
+) -> None:
+    _, app, _ = webapp_client
+    _fake_machine(monkeypatch, app, bound)
+    client = TestClient(app, client=(caller, 50000))
+    headers = {"host": f"{page}:8465"}
+
+    rows = [
+        client.get("/api/ports/probe", headers=headers).json()["listeners"][0],
+        client.get("/api/apps/running", headers=headers).json()["running"][0],
+    ]
+    assert [(r["url"], r.get("this_pc_only", False)) for r in rows] == [(url, this_pc_only)] * 2

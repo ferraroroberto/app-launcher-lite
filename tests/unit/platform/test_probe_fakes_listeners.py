@@ -58,6 +58,20 @@ def test_listener_pids_by_platform(monkeypatch, platform: str) -> None:
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
+def test_a_port_is_bound_wherever_any_process_listens_on_it(monkeypatch, platform: str) -> None:
+    rows = [_conn(11, "127.0.0.1"), _conn(22, "192.0.2.10"), _conn(33, "0.0.0.0", PORT + 1)]
+    if platform == "linux":
+        rows.append(_conn(None, "::1"))  # another user's socket still counts as a bind
+    _socket_table(monkeypatch, platform, rows)
+    expected = {
+        "win32": ("127.0.0.1", "192.0.2.10"),
+        "darwin": None,  # the table is refused: unknown, never "nothing" or a partial list
+        "linux": ("127.0.0.1", "192.0.2.10", "::1"),
+    }[platform]
+    assert diagnostics.listener_addresses(PORT) == expected
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
 def test_app_listeners_by_platform(monkeypatch, platform: str) -> None:
     _socket_table(monkeypatch, platform, [_conn(11, "0.0.0.0"), _conn(None, "0.0.0.0", PORT + 1)])
     monkeypatch.setattr(psutil, "Process", lambda pid: SimpleNamespace(

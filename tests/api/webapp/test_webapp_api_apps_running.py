@@ -99,6 +99,10 @@ class FakePsutil:
             raise _NoSuchProcess(pid)
         return self._procs[pid]
 
+    def net_connections(self, kind: str = "inet"):
+        # The route also reads each port's bind: never the host's own socket table.
+        return []
+
     def wait_procs(self, procs, timeout=None):
         return list(procs), []
 

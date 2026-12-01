@@ -11,6 +11,11 @@ The address, first one found:
 3. ``tailnet_host`` from ``config/config.json``. Last, because a value copied
    from another machine or left stale cannot be told from a right one.
 
+A port bound on loopback only refuses all of those. A browser on this PC gets a
+loopback link for it; any other caller gets none, marked "this PC only". Every
+socket on the port counts, so a proxy answering for the app on the network
+(``tailscale serve``) keeps the link. A bind that could not be read keeps it too.
+
 The scheme of a listener is cached only when a probe got an answer; a probe
 that failed or timed out falls back to ``http`` and is tried again.
 """
@@ -28,13 +33,13 @@ from typing import Collection, Dict, Optional, Set, Tuple
 from fastapi import Request
 
 from src import private_network
-from src.diagnostics import detect_local_scheme
-from src.middleware.trust import via_cloudflare
+from src.diagnostics import detect_local_scheme, listener_addresses
+from src.middleware.trust import is_browser_on_this_pc, via_cloudflare
 
 _log = logging.getLogger("launcher.app_links")
 
-# Each (source, host) is logged once: the running-apps poll asks every few
-# seconds. Bounded, because the page host comes from the caller's Host header.
+# Each host and loopback-only decision is logged once: the running-apps poll
+# asks every few seconds. Bounded, because the page host comes from the caller's Host header.
 _LOGGED_MAX = 64
 _logged: Set[Tuple[str, str]] = set()
 
@@ -70,15 +75,87 @@ def link_host(request: Request, tailnet_host: str) -> Optional[str]:
             break
     else:
         source, host = "nothing", ""
-    if (source, host) not in _logged and len(_logged) < _LOGGED_MAX:
-        _logged.add((source, host))
-        _log.info("ℹ️ app links: host %s from %s", host or "unknown", source)
+    _log_once((source, host), "ℹ️ app links: host %s from %s", host or "unknown", source)
     return host or None
+
+
+def _log_once(key: Tuple[str, str], message: str, *args: object) -> None:
+    if key not in _logged and len(_logged) < _LOGGED_MAX:
+        _logged.add(key)
+        _log.info(message, *args)
+
+
+def _bare_ip(address: str) -> str:
+    """A bound address without the zone the system puts after it."""
+    return address.split("%")[0]
+
+
+def _is_loopback(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(_bare_ip(address))
+    except ValueError:
+        return False
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
+
+
+def _caller_is_this_pc(request: Request) -> bool:
+    """Asked once per request: reading this PC's addresses costs per call."""
+    known = getattr(request.state, "app_links_this_pc", None)
+    if known is None:
+        client = request.client.host if request.client else ""
+        known = request.state.app_links_this_pc = is_browser_on_this_pc(client, request.headers)
+    return known
+
+
+def link_host_for_listener(
+    request: Request, host: Optional[str], port: int, addresses: Optional[Collection[str]],
+) -> Tuple[Optional[str], bool]:
+    """The host to link ``port`` at, and whether it has none because it is this PC only.
+
+    ``host`` is :func:`link_host`'s answer, kept unless every one of
+    ``addresses`` (what the port is bound on) is loopback.
+    """
+    if not addresses or not all(_is_loopback(a) for a in addresses):
+        return host, False
+    this_pc = _caller_is_this_pc(request)
+    reason = "loopback link, the caller is this PC" if this_pc else "no link, this PC only"
+    _log_once((f"port {port}", reason), "ℹ️ app links: port %d listens on loopback only: %s", port, reason)
+    if not this_pc:
+        return None, True
+    bare = sorted(_bare_ip(a) for a in addresses)
+    if "127.0.0.1" in bare:  # port-host-exempt: the loopback link a browser on this PC opens
+        return "127.0.0.1", False  # port-host-exempt: the same loopback link
+    first = "::1" if "::1" in bare else bare[0]
+    return (f"[{first}]" if ":" in first else first), False
 
 
 def app_url(host: Optional[str], scheme: str, port: int) -> Optional[str]:
     """``<scheme>://<host>:<port>/``, or ``None`` without a host."""
     return f"{scheme}://{host}:{port}/" if host else None
+
+
+# ------------------------------------------------------------ listener addresses
+
+# The Running card's poll reads each port's bind from here, so it reads the
+# socket table this seldom; short enough to follow a proxy switched on or off.
+ADDRESS_TTL_SECONDS = 30.0
+_addresses: Dict[int, Tuple[Tuple[str, ...], float]] = {}
+
+
+def port_addresses(port: int, now: Optional[float] = None) -> Optional[Tuple[str, ...]]:
+    """What ``port`` is bound on, or ``None`` when that could not be read.
+
+    Blocking (may scan), so call it off the event loop. Only an answer that
+    names an address is cached.
+    """
+    now = time.monotonic() if now is None else now
+    known = _addresses.get(port)
+    if known is not None and now - known[1] < ADDRESS_TTL_SECONDS:
+        return known[0]
+    found = listener_addresses(port)
+    if found:
+        _addresses[port] = (found, now)
+    return found
 
 
 # ------------------------------------------------------------- listener schemes
@@ -164,7 +241,8 @@ def forget_gone_listeners(live: Collection[Tuple[int, int]]) -> None:
 
 
 def reset() -> None:
-    """Forget every cached scheme and logged host (tests)."""
+    """Forget every cached scheme, address and logged line (tests)."""
     with _lock:
         _schemes.clear()
+    _addresses.clear()
     _logged.clear()
