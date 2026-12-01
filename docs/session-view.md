@@ -86,6 +86,7 @@ The conversation keeps itself up to date while you read, with no pull-to-refresh
 - **Only for the chat you are looking at.** A window showing Terminal fetches no chat, a closed view fetches nothing, and a backgrounded tab does one catch-up fetch when you return.
 - **Incremental.** Only what the agent appended is fetched and added at the bottom, so scroll position and open tool-call groups are undisturbed. An unchanged session costs one file-size check.
 - **A session that ends** stops refreshing and says so.
+- **A session that moves to another history file** (a resume, `/clear`) reloads the chat from that file. A read asked for while that page is loading (Load new, the check after a send, a returning tab) waits for it and starts from the position the page reached.
 - **The turn in progress** shows as one line in the bottom strip (`⏱ 15:02 · 10 actions · Running Bash`): elapsed time since your last message, the tool calls made, the newest step. It rides the refresh read, so it costs no request.
 
 **Reload** restarts refresh after repeated network failures and re-reads from scratch; **Load new** forces the live read now and says *No new messages* when there are none. On the phone, a pull up past the bottom is Load new and a pull down at the top loads older turns.

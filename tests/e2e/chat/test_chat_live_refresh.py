@@ -25,12 +25,20 @@ from tests.e2e.chat._support import (
     _Transcript,
     _turn,
 )
-from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, stable_read
+from tests.e2e.fixtures.waits import (
+    OVERLAY_OPEN_MS,
+    flush_requests,
+    stable_read,
+    wait_until,
+)
 
 pytestmark = pytest.mark.smoke
 
 # state.js SESSIONS_POLL_MS.
 _SESSIONS_POLL_MS = 5_000
+# session-transcript.js SENT_REFRESH_MS: how long after a send or an answer the
+# pane nudges the live poll.
+_SENT_REFRESH_MS = 3_000
 
 
 def _check_forced_read_via_load_new(page: Page, tr, open_turn) -> None:
@@ -80,12 +88,28 @@ def _check_pull_up_forces_a_read(page: Page, tr) -> None:
 def _check_a_moved_log_reloads_its_whole_history(page: Page, tr) -> None:
     """#713: the forward cursor belongs to one log. When a resume moves the
     session to another, its history sits below that offset, so a tick that only
-    appended would never show it."""
+    appended would never show it.
+
+    A read asked for while that page is still on the wire (Load new, or the
+    nudge after an answer) waits for it: made at once it would carry the old
+    log's cursor, and its answer would drop what the page drew."""
+    # Spend the last answer's nudge first: left armed it can fire during the
+    # reload on its own, and the read below must be the only one made then.
+    _fake_clock.advance(page, _SENT_REFRESH_MS + 1)
     tr.log_id = "log-b"
     tr.entries[:] = [_turn("user", "from the earlier run", 10)]
+    tr.hold_pages = True
     _tick(page, tr)
+    wait_until(page, lambda: tr.held_pages, "the reload's page read")
+    tr.hold = True
+    _menu_item(page, "Load new messages").click()
+    flush_requests(page)
+    tr.release_pages()
     chat = page.locator("#transcriptList")
     expect(chat).to_contain_text("from the earlier run", timeout=OVERLAY_OPEN_MS)
+    tr.release()
+    _tick(page, tr)  # a later read, so the one held above has landed
+    expect(chat).to_contain_text("from the earlier run")
     expect(chat).not_to_contain_text("opening conftest now")
 
 
@@ -367,10 +391,6 @@ def test_a_reply_arriving_after_tool_calls_is_unfolded_and_a_user_fold_stays(
     expect(turns.first).not_to_have_attribute("open", "")
     expect(turns.nth(1)).to_have_attribute("open", "")
 
-
-# session-transcript.js SENT_REFRESH_MS: how long after a send the pane
-# nudges the live poll.
-_SENT_REFRESH_MS = 3_000
 
 _CONFIRMED_SEND = {
     "ok": True, "submit": True, "delivered": True, "ingested": True,
