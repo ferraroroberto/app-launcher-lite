@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "38a44dc84d69a5e4124e74284140534e0c708a4b"
+synced_sha = "731cef23462fbc95b25c34f7030c73fc78c8e96a"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1857,3 +1857,15 @@ reason = "already present: rows and cols are parsed safely (#747)"
 [[upstream.skipped]]
 sha = "b507715036e233445e30be3556ef55351e7ec330"
 reason = "already present: no session files are deleted while the config is unreadable (#711)"
+
+[[upstream.skipped]]
+sha = "25fd16266bcbe24c0f7446983fc278f9126fdceb"
+reason = "already present: vendored files at the same or a newer revision (#755)"
+
+[[upstream.skipped]]
+sha = "d4a284636bf0a7cfa5d10dc5a2e69ddae05b1ccb"
+reason = "already present: the personal-data ratchet is vendored (#755, #774)"
+
+[[upstream.skipped]]
+sha = "ae6e5e6fe47fdbb32ab4e4f2e906641ab92f93eb"
+reason = "already present: vendored files at that revision or newer (#761)"

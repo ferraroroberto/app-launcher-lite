@@ -145,7 +145,7 @@ def _leg_list_row_copies_the_same_link(page: Page, base_url: str, sid: str, row:
     provider link, then the launcher link once the poll carries none."""
     item = page.locator(f'.session-item[data-session-id="{sid}"]')
 
-    def copy_from_row(expected: str, toast: str) -> None:
+    def copy_from_row(expected: str, toast: str, arrives: str = "") -> None:
         # A fresh load, so the row is drawn from the list this leg expects.
         page.goto(base_url, wait_until="domcontentloaded")
         done = page.evaluate("() => window.__copied.length")
@@ -153,6 +153,14 @@ def _leg_list_row_copies_the_same_link(page: Page, base_url: str, sid: str, row:
         entry = open_row_menu(page).locator("[data-item=session-copy-link-btn]")
         expect(entry).to_be_visible()
         surface(page, "code.session-menu")
+        if arrives:
+            row.update(web_url=arrives)
+            page.evaluate(_LIVE_STATE_SETUP)
+            page.evaluate(
+                "([sid, url]) => { const st = window.__state; st.sessions = st.sessions.map("
+                "(s) => s.session_id === sid ? { ...s, web_url: url } : s); }",
+                [sid, arrives],
+            )
         entry.click()
         page.wait_for_function("(n) => window.__copied.length === n", arg=done + 1, timeout=5_000)
         assert page.evaluate("() => window.__copied.at(-1)") == expected
@@ -162,6 +170,9 @@ def _leg_list_row_copies_the_same_link(page: Page, base_url: str, sid: str, row:
     copy_from_row(row["web_url"], "Copilot web link copied")
     row.update(web_url="")
     copy_from_row(f"{base_url}/?session={sid}", "Launcher link copied")
+    # The list gains the link while the row's menu is open: its row wins over
+    # the older one the menu was drawn from.
+    copy_from_row(_COPILOT_WEB_URL, "Copilot web link copied", arrives=_COPILOT_WEB_URL)
 
 
 def _open_overlay(page: Page, base_url: str, sid: str) -> None:
@@ -243,7 +254,9 @@ def test_menu_copy_link_and_rename_update_the_bar(
     # Last, because it mutates the page's own state: the bare ?session=
     # deep-link shape, where the sessions list does not carry the row and the
     # overlay holds a bare {session_id, name} with no web_url. It must land on
-    # the launcher link, never on `undefined`, and say what that link is.
+    # the launcher link, never on `undefined`, and say what that link is. The
+    # server's row has no link either: a view with none keeps the list poll
+    # running, which restores the row.
     authed_page.evaluate(
         "(sid) => { window.__state.sessions = [];"
         " window.__state.sessionView.session = {session_id: sid, name: sid}; }",

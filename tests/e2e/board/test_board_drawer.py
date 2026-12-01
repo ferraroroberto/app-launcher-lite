@@ -18,6 +18,7 @@ from tests.e2e.board._support import (
 from tests.e2e.fixtures.pages import lazy_module_url
 from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import wait_until
+from tests.e2e.jobs.test_jobs_log_copy import _CLIPBOARD_MOCK
 
 pytestmark = pytest.mark.smoke
 
@@ -191,8 +192,13 @@ def test_board_drawer_chat_opens_chat_mode_for_the_same_session(
     authed_page: Page, base_url: str
 ) -> None:
     """#984: the drawer's Chat button opens the session overlay in Chat mode
-    (#982) for the card's own session, closing the drawer."""
-    _mock_board(authed_page)
+    (#982) for the card's own session, closing the drawer. The card's provider
+    link goes along: Copy link uses it while the sessions list lacks the row."""
+    link = "https://ghe.example.com/copilot/tasks/synthetic-card-task"
+    payload = _board_payload()
+    payload["columns"]["your_turn"][0]["web_url"] = link
+    _mock_board(authed_page, payload)
+    authed_page.add_init_script(_CLIPBOARD_MOCK)
     _mock_exchange(authed_page)
     transcript_calls: list = []
 
@@ -228,6 +234,11 @@ def test_board_drawer_chat_opens_chat_mode_for_the_same_session(
     expect(authed_page.locator("#transcriptList")).to_contain_text("Merge fixed")
     assert transcript_calls, "Chat mode never read the session's transcript"
     assert all("/sessions/s-wait/" in u for u in transcript_calls)
+
+    authed_page.locator("#terminalMenu").click()
+    authed_page.get_by_role("menuitem", name="Copy session link").click()
+    expect(authed_page.locator("#toast")).to_have_text(re.compile("Copilot web link copied"))
+    assert authed_page.evaluate("() => window.__copied") == [link]
 
 
 def test_board_drawer_survives_a_board_poll_mid_interaction(

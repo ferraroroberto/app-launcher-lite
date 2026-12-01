@@ -26,6 +26,7 @@
 
 import { els, state } from './state.js';
 import { toast } from './api.js';
+import { PROVIDER_NAMES, listedRow } from './sessions.js';
 import { chatAvailable, modeReason, rememberMode, resolveSessionMode, terminalAvailable } from './session-modes.js';
 import {
   attachTerminalPane,
@@ -185,11 +186,26 @@ export function openSessionOverlay(session, wantMode) {
   if (chatPaneSession() && chatPaneSession() !== session.session_id) closeChatPane();
   if (state.terminal && state.terminal.sid !== session.session_id) stashActiveTerminal();
   showSessionShell(session);
-  state.sessionView = { session: session, mode: null };
+  state.sessionView = { session: session, mode: null, awaitsLink: awaitsLink };
   syncSegment('terminal', session);
   syncSegment('chat', session);
   setSessionMode(mode);
   markSelectedSession(session.session_id);
+}
+
+// Whether the viewed session could still gain a provider link: its task id is
+// written after launch and Copy link reads the list's row, so the list poll
+// keeps running under the view until the link is there or cannot come.
+function awaitsLink() {
+  const v = state.sessionView;
+  const row = listedRow(v.session.session_id);
+  if (row) {
+    v.listed = true;
+    return row.kind === 'pty' && row.alive !== false && !!PROVIDER_NAMES[row.agent] && !row.web_url;
+  }
+  // A row gone from a list that still has others has ended. An empty list
+  // proves nothing: it is also what an unreachable session-host reads as.
+  return !v.listed || !state.sessions.length;
 }
 
 export function closeSessionOverlay() {
