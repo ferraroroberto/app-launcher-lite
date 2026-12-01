@@ -425,8 +425,16 @@ def _session_retention_days(cfg: object) -> int:
     Unlike the coverage interval, a config object *without* the key reads as
     off, not as the schema default: this tick deletes, so an absent setting
     must never arm it. A real :class:`~src.webapp_config.WebappConfig` always
-    carries the field, so this only matters for stubs and garbage.
+    carries the field, but the owner's window is unknown when the file could not
+    be read (the values are defaults) or its retention value is no window.
     """
+    error = getattr(cfg, "load_error", "") or getattr(cfg, "retention_error", "")
+    if error:
+        _log.warning(
+            "⚠️ session retention sweep skipped, nothing deleted: the "
+            "retention window is unknown (%s)", error,
+        )
+        return 0
     try:
         return max(0, int(getattr(cfg, "session_retention_days", 0) or 0))
     except (TypeError, ValueError):
@@ -441,9 +449,6 @@ async def _session_retention_tick(app: FastAPI) -> None:
     session-host, so its "live" list would protect none of the real sessions.
     The config is re-read each cycle so a Settings save that swaps
     ``app.state.webapp_config`` is honoured without a restart.
-
-    An unreadable config file loads as defaults, so the owner's window is
-    unknown and nothing is swept.
     """
     from src import session_retention
 
@@ -451,13 +456,7 @@ async def _session_retention_tick(app: FastAPI) -> None:
     while True:
         cfg = getattr(app.state, "webapp_config", None)
         days = _session_retention_days(cfg)
-        load_error = getattr(cfg, "load_error", "")
-        if load_error:
-            _log.warning(
-                "⚠️ session retention sweep skipped, nothing deleted: the "
-                "retention window is unknown (%s)", load_error,
-            )
-        elif cfg is not None and days > 0:
+        if cfg is not None and days > 0:
             try:
                 await run_on(
                     SESSION_FILES, session_retention.run_scheduled_sweep,
