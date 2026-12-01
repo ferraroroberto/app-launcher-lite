@@ -24,6 +24,9 @@ list is the file `PERSONAL_DATA_TERMS` names, else
 `~/.config/personal-data/terms.toml`, with one string list per rule:
 `names`, `handles`, `emails`, `domains`, `apps`. A rule with no terms to read
 is `unknown`, never a pass: the other rules still run, and the exit code is 3.
+`handle-default` with only one of its two sources (no `handles` key to read, or
+no GitHub `origin`) is partly measured: what it finds counts, and a rewrite
+never lowers its baselined counts.
 
 A single hit keeps its exception with `<rule>-exempt: <reason>` on its line or
 on the comment line right above it. One exemption is built in: `term-name` on a
@@ -186,11 +189,12 @@ class Config:
 
 @dataclass(frozen=True)
 class Terms:
-    """What the term rules and `handle-default` match, and why a rule has nothing to match."""
+    """What the term rules and `handle-default` match, and why a rule has nothing, or only part, to match."""
 
     patterns: dict[str, re.Pattern[str]] = field(default_factory=dict)  # term rule -> pattern
     handle: re.Pattern[str] | None = None
     unknown: dict[str, str] = field(default_factory=dict)  # rule -> reason
+    partial: dict[str, str] = field(default_factory=dict)  # rule -> why only some of its terms were read
 
     def redact(self, text: str) -> str:
         """`text` with every listed term masked, for anything about to be printed."""
@@ -330,9 +334,17 @@ def load_terms(root: Path) -> Terms:
             patterns[rule] = _term_pattern(listed[key])
     owner = origin_owner(root)
     handles = tuple(dict.fromkeys([*([owner] if owner else []), *((listed or {}).get("handles", ()))]))
+    partial: dict[str, str] = {}
     if not handles:
         unknown["handle-default"] = "no GitHub `origin` remote and no `handles` in a term list"
-    return Terms(patterns, _handle_pattern(handles) if handles else None, unknown)
+    else:
+        # Either source alone misses the other's handles, so an unfound hit is not a removed one.
+        missing = [] if owner else ["no GitHub `origin` remote"]
+        if "term-handle" in unknown:
+            missing.append(unknown["term-handle"])
+        if missing:
+            partial["handle-default"] = " and ".join(missing)
+    return Terms(patterns, _handle_pattern(handles) if handles else None, unknown, partial)
 
 
 # ------------------------------------------------------------------- files
@@ -591,7 +603,7 @@ def _total(counts: Counts) -> int:
 
 @dataclass
 class Run:
-    """One scan compared with the baseline, over the rules that could be measured."""
+    """One scan compared with the baseline; what was not searched for is never read as removed."""
 
     cfg: Config
     tree: Tree
@@ -601,6 +613,10 @@ class Run:
     @property
     def unknown(self) -> dict[str, str]:
         return {rule: why for rule, why in self.terms.unknown.items() if rule in self.cfg.rules}
+
+    @property
+    def partial(self) -> dict[str, str]:
+        return {rule: why for rule, why in self.terms.partial.items() if rule in self.cfg.rules}
 
     @property
     def current(self) -> Counts:
@@ -613,19 +629,25 @@ class Run:
         current = self.current
         for path in sorted(set(current) | set(self.baseline)):
             cur = current.get(path, Counter())
-            base = Counter({r: n for r, n in self.baseline.get(path, Counter()).items() if r not in self.unknown})
+            base = self.baseline.get(path, Counter())
             if cur - base:
                 added[path] = cur - base
-            gone += sum((base - cur).values())
+            gone += sum(n for r, n in (base - cur).items() if r not in self.unknown and r not in self.partial)
         return added, gone
 
+    def unfound(self, rule: str) -> int:
+        """Baselined hits of `rule` that this scan did not find."""
+        current = self.current
+        return sum(max(0, counts[rule] - current.get(path, Counter())[rule])
+                   for path, counts in self.baseline.items())
+
     def kept(self) -> Counts:
-        """What a rewrite records: today's counts, plus the baseline's for each rule that was not measured."""
+        """What a rewrite records: today's counts, never below the baseline's for a rule not fully measured."""
         merged = self.current
         for path, counts in self.baseline.items():
-            held = Counter({r: n for r, n in counts.items() if r in self.unknown})
+            held = Counter({r: n for r, n in counts.items() if r in self.unknown or r in self.partial})
             if held:
-                merged[path] = merged.get(path, Counter()) + held
+                merged[path] = merged.get(path, Counter()) | held
         return merged
 
     def report_added(self, added: Counts) -> None:
@@ -644,6 +666,9 @@ class Run:
     def report_context(self) -> None:
         for rule, why in self.unknown.items():
             print(f"  {rule}: unknown -- {why}")
+        for rule, why in self.partial.items():
+            print(f"  {rule}: partly measured -- {why}; {self.unfound(rule)} baselined hit(s) not found are kept "
+                  "(lower it where the `origin` owner and a term list's `handles`, `[]` for none, can both be read)")
         off = [r for r in RULES if r not in self.cfg.rules]
         if off:
             print(f"  OFF (not listed in `rules`): {', '.join(off)}")
