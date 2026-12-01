@@ -8,10 +8,12 @@
  * editable on the row itself and saved when the field loses focus.
  *
  * Every change posts the whole list to /api/config and the rows are redrawn
- * from the re-read config, so a refused entry never lingers. The models come
- * from the install's Copilot list, the efforts a model offers and the context
- * tiers from the same config block. A refusal names the field it is about and
- * shows beside that field.
+ * from the re-read config, so a refused entry never lingers. Writes run one at
+ * a time and each builds its list from the config as the write before it left
+ * it, so a tap on rows not yet redrawn never posts an older list back. The
+ * models come from the install's Copilot list, the efforts a model offers and
+ * the context tiers from the same config block. A refusal names the field it is
+ * about and shows beside that field.
  */
 
 import { el } from '../dom-utils.js';
@@ -198,7 +200,7 @@ function renderFormMode() {
   if (title) title.textContent = editing ? 'Edit preset' : 'New preset';
 }
 
-function renderRow(preset, all) {
+function renderRow(preset) {
   const li = el('li', 'launch-preset-row');
   const text = el('div', 'launch-preset-text');
   const name = el('input', 'input-native launch-preset-name');
@@ -213,10 +215,9 @@ function renderRow(preset, all) {
       name.value = preset.name;
       return;
     }
-    const refusal = await save(
-      all.map(function (p) { return p.id === preset.id ? Object.assign({}, p, { name: next }) : p; }),
-      'Preset renamed.'
-    );
+    const refusal = await save(function (all) {
+      return all.map(function (p) { return p.id === preset.id ? Object.assign({}, p, { name: next }) : p; });
+    }, 'Preset renamed.');
     if (refusal) {
       name.value = preset.name;
       showRefusal(refusal, preset.id);
@@ -241,9 +242,9 @@ function renderRow(preset, all) {
     dataset: { item: 'launch-preset-remove-item' }, glyph: 'trash-2', danger: true,
     label: 'Remove', ariaLabel: 'Remove ' + preset.name,
     onTap: async function () {
-      const refusal = await save(
-        all.filter(function (p) { return p.id !== preset.id; }), 'Preset removed.'
-      );
+      const refusal = await save(function (all) {
+        return all.filter(function (p) { return p.id !== preset.id; });
+      }, 'Preset removed.');
       if (refusal) showRefusal(refusal, preset.id);
       else if (editingId === preset.id) loadForm(null);
     },
@@ -258,7 +259,7 @@ export function renderLaunchPresetsEditor() {
   if (!list) return;
   const all = presetList();
   list.replaceChildren();
-  all.forEach(function (preset) { list.appendChild(renderRow(preset, all)); });
+  all.forEach(function (preset) { list.appendChild(renderRow(preset)); });
   presetMenu.endRender();
   fillModelSelect();
   if (editingId && !all.some(function (p) { return p.id === editingId; })) editingId = '';
@@ -268,8 +269,21 @@ export function renderLaunchPresetsEditor() {
 // `savePresets(list)` resolves null once the list is saved and the config
 // re-read, or `{ message, field }` for a refusal to show beside its field.
 export function wireLaunchPresets(savePresets) {
-  save = async function (presets, message) {
-    const refusal = await savePresets(presets);
+  let writes = Promise.resolve();
+  // `change(list)` returns the list to post.
+  save = async function (change, message) {
+    const write = writes.then(async function () {
+      const next = change(presetList());
+      try {
+        return await savePresets(next);
+      } catch (exc) {
+        // Saved, only the config re-read failed: the next write builds on this list.
+        state.config.launch_presets = next;
+        throw exc;
+      }
+    });
+    writes = write.catch(function () {});
+    const refusal = await write;
     if (!refusal) toast(message, 'good');
     return refusal;
   };
@@ -288,7 +302,10 @@ export function wireLaunchPresets(savePresets) {
   const cancel = field('launchPresetCancel');
   if (cancel) cancel.addEventListener('click', function () { loadForm(null); });
 
+  let submitting = false;
   async function submit() {
+    // A second tap before the first save lands would add the preset twice.
+    if (submitting) return;
     clearFormErrors();
     const label = name.value.trim();
     if (!label) {
@@ -305,12 +322,18 @@ export function wireLaunchPresets(savePresets) {
     };
     const context = field('launchPresetContext').value;
     if (context) entry.context = context;
-    const all = presetList();
     const editing = editingId;
-    const next = editing
-      ? all.map(function (p) { return p.id === editing ? Object.assign({ id: editing }, entry) : p; })
-      : all.concat(entry);
-    const refusal = await save(next, editing ? 'Preset saved.' : 'Preset added.');
+    submitting = true;
+    let refusal;
+    try {
+      refusal = await save(function (all) {
+        return editing
+          ? all.map(function (p) { return p.id === editing ? Object.assign({ id: editing }, entry) : p; })
+          : all.concat(entry);
+      }, editing ? 'Preset saved.' : 'Preset added.');
+    } finally {
+      submitting = false;
+    }
     if (refusal) {
       showRefusal(refusal, '');
       return;

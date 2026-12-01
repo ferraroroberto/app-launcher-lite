@@ -4,7 +4,8 @@ The editor lists the saved presets and one form adds or edits one. The model
 list is the install's Copilot list, the effort list follows the chosen model
 (``mai-code-2-flash`` offers low, medium and high), and a saved preset reaches
 ``GET /api/config`` with its model, effort and context. A server refusal shows
-under the field it names. It lives beside ``test_settings_sheets.py`` as a
+under the field it names. A change made while an earlier save is unanswered
+builds on that save. It lives beside ``test_settings_sheets.py`` as a
 helper, not a test of its own, because it shares that test's setup (the e2e
 node budget in ``.fleet.toml``).
 """
@@ -16,6 +17,7 @@ from playwright.sync_api import Page, expect
 from tests.e2e.fixtures.pages import loopback
 from tests.e2e.fixtures.sessions import auth_headers
 from tests.e2e.fixtures.ui import close_settings_sheets, open_agent_sheet, open_row_menu
+from tests.e2e.fixtures.waits import flush_requests, wait_until
 
 _MODEL = "mai-code-2-flash"
 
@@ -97,7 +99,60 @@ def _walk(page: Page, base_url: str, auth_token: str) -> None:
     expect(page.locator("#launchPresetName")).to_have_attribute("aria-invalid", "true")
     expect(rows).to_have_count(1)
 
+    _walk_unanswered_saves(page, base_url, auth_token)
+
     rows.first.locator(".action-row-kebab").click()
-    open_row_menu(page).get_by_role("menuitem", name="Remove Flash high").click()
+    open_row_menu(page).get_by_role("menuitem", name="Remove Flash deep").click()
     expect(rows).to_have_count(0)
     assert _presets(base_url, auth_token) == []
+
+
+def _walk_unanswered_saves(page: Page, base_url: str, auth_token: str) -> None:
+    """Change the list while a save's response is held back."""
+    rows = page.locator("#launchPresetList .launch-preset-row")
+    saves: list = []
+    held: list = []
+
+    def _hold_first_save(route) -> None:
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        saves.append(route.request.post_data_json)
+        if len(saves) > 1:
+            route.continue_()
+            return
+        held.append((route, route.fetch()))
+
+    def _release() -> None:
+        route, response = held.pop()
+        route.fulfill(response=response)
+
+    page.route("**/api/config", _hold_first_save)
+
+    # A second tap on Add before the first save is answered adds nothing.
+    page.locator("#launchPresetName").fill("Flash two")
+    page.locator("#launchPresetAdd").click()
+    wait_until(page, lambda: bool(held), "the add's save request")
+    page.locator("#launchPresetAdd").click()
+    flush_requests(page)
+    _release()
+    expect(rows).to_have_count(2)
+    expect(page.locator("#launchPresetName")).to_have_value("")
+    expect(page.locator("#launchPresetNameError")).to_be_hidden()
+    flush_requests(page)
+    assert len(saves) == 1
+
+    # A remove tapped on rows a rename has not redrawn yet keeps the new name.
+    saves.clear()
+    name = rows.first.locator(".launch-preset-name")
+    name.fill("Flash deep")
+    name.press("Tab")
+    wait_until(page, lambda: bool(held), "the rename's save request")
+    rows.nth(1).locator(".action-row-kebab").click()
+    open_row_menu(page).get_by_role("menuitem", name="Remove Flash two").click()
+    flush_requests(page)
+    _release()
+    expect(rows).to_have_count(1)
+    expect(rows.first.locator(".launch-preset-name")).to_have_value("Flash deep")
+    assert [p["name"] for p in _presets(base_url, auth_token)] == ["Flash deep"]
+    page.unroute("**/api/config", _hold_first_save)
