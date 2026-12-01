@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "cbe1033398d93c670c36cf619c42be6efafc909c"
+synced_sha = "bc12980609e0fbeae944f6d0e4a7dd3b3b51ee44"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1877,3 +1877,27 @@ reason = "already present: the probe fake ratchet with per-platform fakes (#743)
 [[upstream.skipped]]
 sha = "433b81ee90127bad5275ef7d376c2321b885b7ea"
 reason = "already present: app links come from the page's address (#779)"
+
+[[upstream.skipped]]
+sha = "5d7b185197b1ad17060b59215f766a8576a6b395"
+reason = "already present: the layout lint's content is the same here"
+
+[[upstream.skipped]]
+sha = "6ce623c5bd467bbd2d75059f25b95f74c44f90eb"
+reason = "already present: the fleet glossary and its ratchet (#811)"
+
+[[upstream.skipped]]
+sha = "2a955575f9295b1ecfc8764d4d158523459eba4e"
+reason = "already present: top memory users in the PC load sheet (#818)"
+
+[[upstream.skipped]]
+sha = "fb9581b322a474fc83a63d1d25ef32f7d85103e8"
+reason = "not applicable: it routes GitHub nightly CI failures; Lite's forge is GitLab and it carries no GitHub Actions cards"
+
+[[upstream.skipped]]
+sha = "f4db5c8b1d00620a2e77275237e2505d2278cf83"
+reason = "already present: page-foot and self_restart carry that revision (#819)"
+
+[[upstream.skipped]]
+sha = "d296e24a95e7b77b3983c92ed906f92652b6a85b"
+reason = "already present: glossary_ratchet is vendored at a newer revision (#830)"
