@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from types import SimpleNamespace
 
 import pytest
 
@@ -21,6 +20,7 @@ from app.webapp.routers import misc
 from src import diagnostics
 from src.diagnostics import ListenerScanUnavailable, PortOwner
 from src.monitoring.listeners_sampler import ListenersSampler
+from src.ports_scan import Reason, ScanUnknown
 
 
 class _Clock:
@@ -264,16 +264,18 @@ def test_route_serves_the_snapshot_and_never_scans(webapp_client, monkeypatch) -
 # ------------------------------------------------------ the unmeasured scan
 
 
-def test_list_app_listeners_raises_when_the_socket_table_is_unreadable(monkeypatch) -> None:
-    def denied(kind):
-        raise PermissionError("denied")
-
-    fake = SimpleNamespace(
-        CONN_LISTEN="LISTEN", AccessDenied=PermissionError, NoSuchProcess=LookupError, net_connections=denied
-    )
-    monkeypatch.setattr(diagnostics, "psutil", fake)
-    with pytest.raises(ListenerScanUnavailable):
-        diagnostics.list_app_listeners()
+@pytest.mark.parametrize("reason", [Reason.REFUSED, Reason.PARTIAL], ids=["refused", "partial"])
+def test_a_scan_that_could_not_see_reads_unavailable_with_why(webapp_client, monkeypatch, reason) -> None:
+    client, app, _ = webapp_client
+    unknown = ScanUnknown(reason, "1 listening port(s) with no visible owner: 22")
+    monkeypatch.setattr(diagnostics, "scan_listeners", lambda port=None: unknown, raising=False)
+    sampler = misc.listeners_sampler(app)
+    sampler.executor = _Inline()
+    client.get("/api/ports/probe")  # the demand
+    assert sampler.maybe_scan() is True
+    body = client.get("/api/ports/probe").json()
+    assert (body["listeners"], body["reason"]) == (None, "unavailable")
+    assert body["detail"] == f"{reason.value}: {unknown.detail}"
 
 
 def test_list_app_listeners_raises_without_psutil(monkeypatch) -> None:

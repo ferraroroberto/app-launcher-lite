@@ -1,7 +1,8 @@
 """Runtime diagnostics — port-owner introspection.
 
 Pure data (no UI imports). Answers "who is actually serving on port N?"
-using psutil, for the smart-kill panel and the port-owner endpoints.
+for the smart-kill panel and the port-owner endpoints. Who listens comes from
+the vendored ``src/ports_scan.py``, the facts about a process from psutil.
 """
 
 from __future__ import annotations
@@ -11,7 +12,9 @@ import os
 import socket
 import ssl
 from dataclasses import dataclass, field
-from typing import Any, Callable, Collection, Dict, List, Optional, Tuple
+from typing import Callable, Collection, Dict, List, Optional, Tuple
+
+from src.ports_scan import ScanUnknown, scan_listeners
 
 try:
     import psutil  # type: ignore
@@ -25,8 +28,8 @@ logger = logging.getLogger(__name__)
 
 
 class ListenerScanUnavailable(Exception):
-    """The listener scan could not be measured (psutil missing, socket table
-    refused). Distinct from an empty list, which means nobody is listening."""
+    """The listener scan could not be measured (psutil missing, scan refused
+    or partial). Distinct from an empty list, which means nobody is listening."""
 
 
 @dataclass
@@ -39,6 +42,7 @@ class PortOwner:
     cmdline: List[str] = field(default_factory=list)
     # Every local address ``port`` is bound on, by any process: a proxy on the
     # same port makes a loopback-only app reachable from another device.
+    # Empty when they could not be read.
     addresses: Tuple[str, ...] = ()
     # PID of the nearest ancestor that is *itself* a listed listener, or
     # ``None`` for a top-level app. Set by :func:`_assign_parents` so the
@@ -54,69 +58,55 @@ def listener_pids(port: int, addresses: Optional[Collection[str]] = None) -> Opt
     """Every PID LISTENing on ``port``, this process included.
 
     ``addresses`` keeps only the listeners bound to one of those local addresses.
-    ``None`` means the answer could not be established (psutil missing or the
-    socket table unreadable), which is not the same as ``[]`` (nobody listens).
+    ``None`` means the answer could not be established (the scan was refused,
+    failed or named no owner for one of them), which is not the same as ``[]``
+    (nobody listens).
     """
-    if psutil is None:
+    result = scan_listeners(port=port)
+    if isinstance(result, ScanUnknown):
         return None
-    try:
-        connections = psutil.net_connections(kind="inet")
-    except (psutil.AccessDenied, PermissionError, OSError) as exc:
-        logger.debug(f"listener_pids denied ({exc}); asking each process instead")
-        return _listener_pids_per_process(port, addresses)
-    return sorted({int(c.pid) for c in connections if _listens_on(c, port, addresses) and c.pid})
+    matching = [
+        item for item in result if addresses is None or _bound_to(item.address, addresses)
+    ]
+    if any(not item.pid for item in matching):
+        return None
+    return sorted({item.pid for item in matching})
 
 
-def _listens_on(conn: Any, port: int, addresses: Optional[Collection[str]]) -> bool:
-    if conn.status != psutil.CONN_LISTEN or not conn.laddr or conn.laddr.port != port:
-        return False
-    return addresses is None or conn.laddr.ip in addresses
+def _bare_ip(address: str) -> str:
+    """A scanned address without the brackets and zone the system prints around it."""
+    return address.split("%")[0].strip("[]")
 
 
-def _listener_pids_per_process(port: int, addresses: Optional[Collection[str]]) -> Optional[List[int]]:
-    """:func:`listener_pids` for a caller that may not read the whole socket table.
-
-    macOS (and a non-root Linux user) refuse the machine-wide scan but still
-    answer for the caller's own processes. A listener found that way is a fact;
-    an empty result is only ``[]`` when no process refused to answer, otherwise
-    it is ``None`` because an unreadable process could be the one listening.
-    """
-    found: set[int] = set()
-    unreadable = False
-    for proc in psutil.process_iter():
-        try:
-            conns = proc.net_connections(kind="inet")
-        except psutil.NoSuchProcess:
-            continue
-        except (psutil.AccessDenied, PermissionError, OSError):
-            unreadable = True
-            continue
-        if any(_listens_on(c, port, addresses) for c in conns):
-            found.add(proc.pid)
-    if found:
-        return sorted(found)
-    return None if unreadable else []
+def _bound_to(address: str, addresses: Collection[str]) -> bool:
+    """Whether a scanned address is one of ``addresses``; ``*`` is both wildcards."""
+    ips = ("0.0.0.0", "::") if address == "*" else (_bare_ip(address),)
+    return any(ip in addresses for ip in ips)
 
 
 def listener_addresses(port: int) -> Optional[Tuple[str, ...]]:
     """Every local address ``port`` is bound on, by any process.
 
-    ``None`` when the socket table cannot be read, which is not ``()``. There is
-    no per-process fallback: a list that may miss another user's socket would
-    call a reachable port loopback-only.
+    ``None`` when the socket table cannot be read, which is not ``()``.
+    """
+    bound = _bound_addresses()
+    return None if bound is None else bound.get(port, ())
+
+
+def _bound_addresses() -> Optional[Dict[int, Tuple[str, ...]]]:
+    """``{port: local addresses}`` over every LISTEN socket, or ``None`` when unreadable.
+
+    Read from psutil, not from ``scan_listeners``: outside Windows that scan takes
+    addresses from the processes the user may read, so another user's proxy on an
+    app's port is missing and the port would wrongly read as loopback-only.
     """
     if psutil is None:
         return None
     try:
         connections = psutil.net_connections(kind="inet")
     except (psutil.AccessDenied, PermissionError, OSError) as exc:
-        logger.debug(f"listener_addresses denied ({exc})")
+        logger.debug(f"bound addresses denied ({exc})")
         return None
-    return _bound_addresses(connections).get(port, ())
-
-
-def _bound_addresses(connections: Collection[Any]) -> Dict[int, Tuple[str, ...]]:
-    """``{port: local addresses}`` over every LISTEN socket in ``connections``."""
     bound: Dict[int, set] = {}
     for conn in connections:
         if conn.status == psutil.CONN_LISTEN and conn.laddr:
@@ -197,45 +187,35 @@ def list_app_listeners() -> List[PortOwner]:
 
     Walks all listeners and keeps the ones whose owning process looks like
     a Streamlit / FastAPI app, so the smart-kill panel finds apps wherever
-    they bound. Raises :class:`ListenerScanUnavailable` when the socket table
-    cannot be read: that is unknown, not "nothing is listening".
+    they bound. Raises :class:`ListenerScanUnavailable` when the scan
+    could not see every listener: that is unknown, not "nothing is listening".
     """
     if psutil is None:
         raise ListenerScanUnavailable("psutil is not installed")
+    result = scan_listeners()
+    if isinstance(result, ScanUnknown):
+        raise ListenerScanUnavailable(f"{result.reason.value}: {result.detail}")
     own_pid = os.getpid()
     found: dict[int, PortOwner] = {}
-    try:
-        connections = psutil.net_connections(kind="inet")
-    except (psutil.AccessDenied, PermissionError, OSError) as exc:
-        logger.debug(f"list_app_listeners: net_connections denied ({exc})")
-        raise ListenerScanUnavailable(f"the socket table could not be read ({type(exc).__name__})") from exc
+    bound = _bound_addresses() or {}
 
-    bound = _bound_addresses(connections)
-    for conn in connections:
-        try:
-            if conn.status != psutil.CONN_LISTEN:
-                continue
-            if not conn.laddr or conn.pid is None:
-                continue
-        except AttributeError:
-            continue
-        port = conn.laddr.port
-        if port in found or conn.pid == own_pid:
+    for item in result:
+        port = item.port
+        if port in found or not item.pid or item.pid == own_pid:
             continue
         # Skip loopback ephemeral listeners — pywinpty opens one per
         # PtyProcess.spawn() and they linger after the session ends.
-        ip = getattr(conn.laddr, "ip", "") or ""
-        if port >= _EPHEMERAL_PORT_MIN and ip.startswith(_LOOPBACK_PREFIXES):
+        if port >= _EPHEMERAL_PORT_MIN and _bare_ip(item.address).startswith(_LOOPBACK_PREFIXES):
             continue
         try:
-            proc = psutil.Process(conn.pid)
+            proc = psutil.Process(item.pid)
             pname = proc.name() or ""
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
         if not any(hint in pname.lower() for hint in _APP_PROC_HINTS):
             continue
 
-        owner = PortOwner(pid=int(conn.pid), port=port, name=pname, addresses=bound.get(port, ()))
+        owner = PortOwner(pid=item.pid, port=port, name=pname, addresses=bound.get(port, ()))
         try:
             owner.exe = proc.exe() or ""
         except (psutil.AccessDenied, FileNotFoundError):

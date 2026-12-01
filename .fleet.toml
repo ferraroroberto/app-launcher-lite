@@ -951,6 +951,10 @@ path = "src/env_path.py"
 label = "session-host/launcher"
 [[e2e.rule]]
 tier = "full"
+path = "src/ports_scan.py"
+label = "session-host/launcher"
+[[e2e.rule]]
+tier = "full"
 path = "src/git_utils.py"
 label = "session-host/launcher"
 [[e2e.rule]]
@@ -1460,7 +1464,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "1437063fb412639d3ef7586bd663f60d5728631f"
+synced_sha = "04fb69a741d28b8c87d4fcd0509de96bf1fbf702"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"

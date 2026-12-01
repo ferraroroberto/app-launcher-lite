@@ -21,8 +21,9 @@ from starlette.requests import Request
 
 from app.webapp.routers import apps as apps_router
 from app.webapp.routers import misc
-from src import app_links, private_network
+from src import app_links, diagnostics, private_network
 from src.diagnostics import PortOwner
+from src.ports_scan import Listener
 
 PRIVATE = "192.0.2.10"
 STALE = "other-pc.example-tailnet.ts.net"
@@ -185,6 +186,8 @@ def _fake_machine(monkeypatch, app, bound) -> None:
         for n, ip in enumerate(bound)
     ]
     monkeypatch.setattr(psutil, "net_connections", lambda **_kw: table)
+    rows = [Listener(f"[{ip}]" if ":" in ip else ip, _APP_PORT, 11 + n) for n, ip in enumerate(bound)]
+    monkeypatch.setattr(diagnostics, "scan_listeners", lambda port=None: rows)
     monkeypatch.setattr(psutil, "net_if_addrs", lambda: {"net": [SimpleNamespace(address=_OWN_ADDRESS)]})
     monkeypatch.setattr(psutil, "Process", lambda pid: SimpleNamespace(
         name=lambda: "python.exe", exe=lambda: "", cwd=lambda: "", cmdline=lambda: [], ppid=lambda: 0,

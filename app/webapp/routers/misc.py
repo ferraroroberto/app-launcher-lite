@@ -438,11 +438,11 @@ async def open_link_on_pc(request: Request) -> Dict[str, Any]:
 def _listener_rows(app: Any) -> List[Dict[str, Any]]:
     """One scan: every app-server listener as a response row.
 
-    Blocking (psutil, the registry file, a scheme probe per new listener), so it
+    Blocking (the listener scan, the registry file, a scheme probe per new listener), so it
     runs only on the sampler's own thread, never per request. A row carries its
     ``scheme`` and bound ``addresses``; the route turns those into the
-    caller's ``url``. Raises
-    ``ListenerScanUnavailable`` when the socket table cannot be read.
+    caller's ``url``. Raises ``ListenerScanUnavailable`` when the scan could
+    not see every listener.
     """
     dir_names = _registered_dir_names()
     owners = list_app_listeners()
@@ -517,7 +517,7 @@ async def probe_ports(request: Request) -> Dict[str, Any]:
 async def kill_port(port: int) -> Dict[str, Any]:
     if port < 1 or port > 65535:
         raise HTTPException(status_code=400, detail="port out of range")
-    # One socket-table read, off the loop; this process is never a target.
+    # One listener scan, off the loop; this process is never a target.
     found = await run_on(APP_PROBES, listener_pids, port)
     if found is None:
         raise HTTPException(status_code=503, detail="could not read the socket table, so nothing was stopped")
