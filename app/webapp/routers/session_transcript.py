@@ -6,11 +6,13 @@ entries (``user`` / ``assistant`` / ``tool_call`` / ``tool_result`` /
 ``thinking`` / ``system``) from the session's *native* history, newest-last,
 plus a byte-offset cursor for the next older page. Source resolution is the
 the hook row's recorded ``events.jsonl`` when that file exists, else the
-folder the row's key (the Copilot session id) names, else the file correlated
-from the filesystem by cwd + launch time against Copilot's own per-session
+folder the row's key (the Copilot session id) names, else the conversation a
+``--resume <id>`` launch asked for, else the file correlated from the
+filesystem by cwd + launch time against Copilot's own per-session
 ``workspace.yaml`` (or, for a resumed folder, the process lock or
-``session.resume`` of the launch), followed to a conversation picked after
-it while the launch's folder holds no turn. A session no source can name answers
+``session.resume`` of the launch). Whichever link named it, a log with no turn
+is followed to the conversation picked after it
+(:mod:`src.session_view.transcript_source`). A session no source can name answers
 ``no_transcript`` with a ``missing`` field naming the failed link, rather
 than guessing a neighbour's file, and an agent this fork cannot launch answers
 ``unsupported_agent``. None of them read the launcher's PTY capture, so
@@ -75,6 +77,7 @@ from src.middleware import is_pc_itself
 from src.session_view import background_tasks as session_tasks
 from src.session_view import link_titles as session_link_titles
 from src.session_view import links as session_links
+from src.session_view import transcript_source
 from src.session_view.automatic_turns import mark_automatic
 from src.session_view.changes import (
     FileRefusal,
@@ -93,10 +96,6 @@ from src.session_view.transcript import (
     transcript_activity,
     transcript_page,
     transcript_tail,
-)
-from src.session_view.transcript_locate import (
-    copilot_events_for_id,
-    find_copilot_transcript,
 )
 from src.webapp_config import WebappConfig
 
@@ -144,33 +143,6 @@ async def _read_or_unavailable(
         return None, _unavailable(sid, "read_failed")
 
 
-def _resolve_path(
-    session: Dict[str, Any], row: Optional[Dict[str, Any]], row_sid: Optional[str] = None,
-    miss_ttl_s: Optional[float] = None,
-) -> Tuple[Optional[Path], str]:
-    """``(history file, which link named it)`` for this session: the path the
-    row records, else the folder its Copilot session id names, else the
-    Copilot event log correlated from the filesystem by cwd + launch time (or
-    by the reopening a resumed folder shows). Each link is tried in turn
-    because any one can be missing: only agentStop records a path, a
-    recorded file can move, and a resumed folder predates the launch window.
-    Only the last link lists the session-state folder."""
-    raw = (row or {}).get("transcript_path")
-    if raw and Path(str(raw)).is_file():
-        return Path(str(raw)), "recorded"
-    by_id = copilot_events_for_id(row_sid)
-    if by_id is not None:
-        return by_id, "id"
-    return find_copilot_transcript(session, miss_ttl_s=miss_ttl_s), "correlation"
-
-
-def _missing_link(row: Optional[Dict[str, Any]], row_sid: Optional[str]) -> str:
-    """Which link failed for an unresolved session, for the reader and the log."""
-    if (row or {}).get("transcript_path"):
-        return "recorded_file_gone"
-    return "no_path_recorded" if row_sid else "no_hook_row"
-
-
 async def resolve_source(
     sid: str, cfg: WebappConfig, steps: Optional[BuildSteps] = None
 ) -> Tuple[Optional[str], Optional[str], Optional[Path], str, str, Optional[Dict[str, Any]]]:
@@ -179,7 +151,7 @@ async def resolve_source(
     Returns ``(reason, flavor, path, agent, why, session)`` — ``reason`` is
     set (and ``flavor``/``path`` are ``None``) exactly when the caller must
     respond ``_unavailable(sid, reason)`` instead of reading the source.
-    ``why`` names the missing link (:func:`_missing_link`) when ``reason``
+    ``why`` names the missing link (:class:`transcript_source.Source`) when ``reason``
     is ``no_transcript``, else ``""``. ``session``
     is the session-host's row, ``None`` only for ``session_not_found`` and
     ``session_host_unreachable`` (the list could not be read: not the
@@ -211,22 +183,21 @@ async def resolve_source(
     # The row's key is the Copilot session id, which names its log's folder.
     row_sid = board.state_sid_for_session(live, state["rows"], sid)
 
-    def resolve() -> Tuple[Optional[Path], str]:
-        # The existence checks are stats too, so they stay off the loop.
-        found, via = _resolve_path(session, row, row_sid, cfg.transcript_resolve_miss_ttl_s)
-        return (found if found is not None and found.is_file() else None), via
-
     resolve_started = time.monotonic()
-    path, via = await run("resolve_path", resolve)
+    source = await run(
+        "resolve_path", transcript_source.resolve,
+        session, row, row_sid, cfg.transcript_resolve_miss_ttl_s,
+    )
+    path = source.path
     took = time.monotonic() - resolve_started
     if took >= _SLOW_RESOLVE_S:
         # The machine factors ride along so a slow box reads apart from a regression.
         slow_logger.info(
             "⏱️ transcript %s source via %s took %.2fs (cpus=%s, session-reads pool=%s)",
-            sid[:8], via, took, os.cpu_count(), SESSION_READS_POOL.limit,
+            sid[:8], source.via, took, os.cpu_count(), SESSION_READS_POOL.limit,
         )
     if path is None:
-        return "no_transcript", None, None, agent, _missing_link(row, row_sid), session
+        return "no_transcript", None, None, agent, source.missing, session
     return None, flavor, path, agent, "", session
 
 
@@ -305,7 +276,7 @@ async def _build_transcript(
         if reason not in ("session_not_found", SESSION_HOST_UNREACHABLE):
             logger.info(
                 "ℹ️ transcript %s (%s) unavailable: %s%s", sid[:8], agent, reason,
-                f" (missing: {why}; tried recorded path, Copilot id folder,"
+                f" (missing: {why}; tried recorded path, Copilot id folder, resume id,"
                 " cwd + launch or resume match)" if why else "",
             )
         refusal = _unavailable(sid, reason)

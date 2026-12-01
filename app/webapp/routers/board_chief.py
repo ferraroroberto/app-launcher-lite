@@ -89,10 +89,12 @@ from src.chief import pointer as chief_pointer
 from src.chief import skills_preflight
 from src.chief import timings as chief_timings
 from src.chief.cap_raised import publish_cap_raised
+from src.chief.conversation import live_conversation
 from src.chief.launch_settings import chief_launch_model, chief_model_problem
 from src.clients import session as session_client
 from src.launching.flags import build_resume_flags, unknown_model_detail
 from src.launching.launcher import open_local_terminal_window, spawn_claude_session
+from src.session_view.transcript_locate import conversation_id, copilot_events_for_id
 from src.subprocess_flags import NO_WINDOW
 from src.webapp_config import (
     VALID_COPILOT_CONTEXTS,
@@ -278,11 +280,12 @@ def _note_chief_conversation(
         )
         or ""
     )
-    if not conversation or conversation == _last_noted_chief_conversation:
-        return
     row = state_rows.get(conversation)
     transcript = row.get("transcript_path") if isinstance(row, dict) else None
     if not transcript:
+        return
+    conversation = conversation_id(conversation, transcript)
+    if conversation == _last_noted_chief_conversation:
         return
     _last_noted_chief_conversation = conversation
     asyncio.create_task(
@@ -324,11 +327,16 @@ def _find_resumable_chief_session_id(
     *,
     now: Optional[datetime] = None,
     preferred_sid: str = "",
+    preferred_dir: str = "",
+    lost: Optional[List[str]] = None,
 ) -> str:
     """The chief conversation worth reattaching, or ``""``.
 
-    Returns the dict key — Claude's own session UUID, exactly what
-    ``claude --resume <id>`` needs. Returns ``""`` (never raises) when
+    Returns a Copilot conversation id whose log is on disk, exactly what
+    ``copilot --resume <id>`` needs: a row's key can be an id Copilot knows no
+    conversation by (:func:`conversation_id`), and resuming that ends the new
+    chief with "No session matched". Such an id is added to ``lost`` and never
+    returned. Returns ``""`` (never raises) when
     nothing qualifies — same degradation contract every other
     ``src.board.state`` reader already follows; the caller treats that as "fall
     back to a fresh spawn", not an error.
@@ -351,7 +359,8 @@ def _find_resumable_chief_session_id(
        about to stop, when it has substance. Honors a context-preserving
        restart *and* covers a chief the launcher never spawned (its row is
        named after the project, never ``"chief"``, so the name scan below
-       cannot see it at all).
+       cannot see it at all). With no row, ``preferred_dir`` (the stopped
+       PTY's folder) has to be the chief's.
     2. Rows named ``"chief"`` (case-insensitive, mirroring ``_CHIEF_TITLE``)
        with a **confirmed** typed human prompt.
     3. The same rows with *unknown* substance — an unreadable transcript, or
@@ -381,8 +390,9 @@ def _find_resumable_chief_session_id(
     when it doesn't.
     """
     now = now or board.utc_now()
+    lost = lost if lost is not None else []
     if preferred_sid and _preferred_is_resumable(
-        state_rows.get(preferred_sid), now, chief_dir
+        preferred_sid, state_rows.get(preferred_sid), now, chief_dir, preferred_dir, lost
     ):
         logger.info(
             "↩️ chief resume: reattaching the stopped PTY's own conversation %s",
@@ -390,7 +400,7 @@ def _find_resumable_chief_session_id(
         )
         return str(preferred_sid)
 
-    tiers = _ResumeTiers()
+    tiers = _ResumeTiers(lost)
     for sid, row in state_rows.items():
         stamp = _fresh_chief_dir_stamp(row, now, chief_dir)
         if stamp is None:
@@ -413,18 +423,35 @@ def _find_resumable_chief_session_id(
     return chosen
 
 
-def _preferred_is_resumable(row: Any, now: datetime, chief_dir: str) -> bool:
-    """Whether the stopped live chief's own row is fresh and not confirmed
-    bootstrap-only."""
-    return _fresh_chief_dir_stamp(row, now, chief_dir) is not None and (
-        board.has_typed_user_prompt(row.get("transcript_path")) is not False
-    )
+def _preferred_is_resumable(
+    sid: str, row: Any, now: datetime, chief_dir: str, project_dir: str, lost: List[str],
+) -> bool:
+    """Whether the stopped live chief's own conversation is on disk, the
+    chief's, and not confirmed bootstrap-only."""
+    log = _log_on_disk(sid, "stopped PTY", lost)
+    if log is None:
+        return False
+    if row is None:
+        own = chief_identity.is_chief_dir(project_dir, chief_dir)
+    else:
+        own = _fresh_chief_dir_stamp(row, now, chief_dir) is not None
+    return own and board.has_typed_user_prompt(str(log)) is not False
+
+
+def _log_on_disk(sid: str, origin: str, lost: List[str]) -> Optional[Path]:
+    """The conversation's event log, or None with the id noted in ``lost``."""
+    log = copilot_events_for_id(sid)
+    if log is None and sid not in lost:
+        logger.warning("⚠️ chief resume: no Copilot conversation %s on disk (%s)", sid, origin)
+        lost.append(sid)
+    return log
 
 
 class _ResumeTiers:
     """The newest resume candidate in each substance tier, as ``(stamp, sid)``."""
 
-    def __init__(self) -> None:
+    def __init__(self, lost: List[str]) -> None:
+        self.lost = lost
         self.confirmed: Tuple[Optional[datetime], str] = (None, "")
         self.unknown: Tuple[Optional[datetime], str] = (None, "")
 
@@ -432,7 +459,11 @@ class _ResumeTiers:
         """Rank one candidate into its substance tier, newest-first. The one
         place the "confirmed bootstrap-only is never resumable" rule lives, so
         a state row and the pointer can't drift apart on it."""
-        typed = board.has_typed_user_prompt(transcript)
+        sid = conversation_id(sid, transcript)
+        log = _log_on_disk(sid, origin, self.lost)
+        if log is None:
+            return
+        typed = board.has_typed_user_prompt(str(log))
         if typed is False:
             # Breadcrumb: this is the conversation the old
             # recency-only lookup would have handed back.
@@ -467,9 +498,7 @@ def _pointer_candidate(state_rows: Dict[str, Any], now: datetime) -> Optional[Tu
     return pointer_sid, pointer_stamp, pointer.get("transcript_path")
 
 
-def _refresh_chief_pointer_after_resume(
-    state_rows: Dict[str, Any], resumed_sid: str
-) -> None:
+def _refresh_chief_pointer_after_resume(resumed_sid: str) -> None:
     """Re-stamp the pointer at the conversation a Resume just reattached.
 
     Blocking IO — callers run it off the event loop; this only ever runs on
@@ -479,20 +508,14 @@ def _refresh_chief_pointer_after_resume(
     poll, but only once a hook has fired and only while a row still exists.
     Doing it here means the 7-day expiry clock restarts the moment the owner
     presses Resume — which matters most for exactly the conversation that had
-    no row left to find (the transcript path then comes from the pointer that
-    named it in the first place). Also primes the memo, so the poll that
+    no row left to find. Also primes the memo, so the poll that
     follows doesn't write the same id a second time.
     """
     global _last_noted_chief_conversation
-    row = state_rows.get(resumed_sid)
-    transcript = row.get("transcript_path") if isinstance(row, dict) else None
-    if not transcript:
-        pointer = chief_pointer.read_chief_pointer()
-        if str(pointer.get("session_id") or "") == resumed_sid:
-            transcript = pointer.get("transcript_path")
-    if not transcript:
+    log = copilot_events_for_id(resumed_sid)
+    if log is None:
         return
-    chief_pointer.write_chief_pointer(resumed_sid, transcript, "ensure-resume")
+    chief_pointer.write_chief_pointer(resumed_sid, str(log), "ensure-resume")
     _last_noted_chief_conversation = resumed_sid
 
 
@@ -661,7 +684,7 @@ async def ensure_chief(request: Request) -> Dict[str, Any]:
     conversation confirmed to hold nothing but its own ``/chief`` bootstrap
     (:func:`_find_resumable_chief_session_id`) — and — if found — spawns with
     ``label="chief"`` declared at spawn time and a direct
-    ``claude --resume <id>`` (never the bare interactive picker), skipping the
+    ``copilot --resume <id>`` (never the bare interactive picker), skipping the
     ``/chief`` type-in entirely since a resumed conversation is already past
     that point. ``resume`` alone never touches a live chief: it is
     kept exactly as with no flags, and the lookup runs only when there is
@@ -701,7 +724,7 @@ async def ensure_chief(request: Request) -> Dict[str, Any]:
         live, state, host_error = await _live_sessions_with_chief_label(cfg)
         _refuse_unreadable_host(host_error)
         chief = _find_chief(live)
-        preferred_sid = ""
+        preferred = ("", "")
         if chief:
             sid = str(chief.get("session_id") or "")
             if not fresh and not restart:
@@ -714,17 +737,18 @@ async def ensure_chief(request: Request) -> Dict[str, Any]:
             # the live list is the only place that join can be made, and a
             # chief the launcher never spawned is invisible to the name-based
             # scan.
-            preferred_sid = str(
-                board.state_sid_for_session(live, state["rows"], sid) or ""
+            preferred = (
+                await run_on(SESSION_FILES, live_conversation, live, state["rows"], chief),
+                str(chief.get("project_dir") or ""),
             )
             await _stop_chief_for_respawn(cfg.session_host_port, sid)
 
-        resumed_session_id = (
-            await _resume_target(state["rows"], cfg.fleet_config_dir, preferred_sid)
-            if resume else ""
+        resumed_session_id, fallback_reason = (
+            await _resume_target(state["rows"], cfg.fleet_config_dir, *preferred)
+            if resume else ("", "")
         )
         session, sid = await _spawn_chief(
-            cfg, request, body, state["rows"], resumed_session_id, rows=rows, cols=cols,
+            cfg, request, body, resumed_session_id, rows=rows, cols=cols,
         )
         skills = await run_on(BOARD_FILES, skills_preflight.log_report, cfg.skills_dir, cfg.fleet_config_dir)
         # The branch ensure took, paired with the "kept" line above:
@@ -741,23 +765,26 @@ async def ensure_chief(request: Request) -> Dict[str, Any]:
             "warning": chief_model_problem(cfg),
             "skills": skills,
             "resumed": bool(resumed_session_id),
-            "resume_fallback_reason": (
-                "no resumable chief conversation found in the last 24h"
-                if resume and not resumed_session_id
-                else ""
-            ),
+            "resume_fallback_reason": fallback_reason,
         }
 
 
 async def _resume_target(
-    state_rows: Dict[str, Any], chief_dir: str, preferred_sid: str
-) -> str:
-    """The chief conversation a resume reattaches, ``""`` for none, read off the loop."""
-    return await run_on(
+    state_rows: Dict[str, Any], chief_dir: str, preferred_sid: str, preferred_dir: str,
+) -> Tuple[str, str]:
+    """``(conversation a resume reattaches, why there is none)``, read off the
+    loop. The reason names an id that was asked for and is not on disk."""
+    lost: List[str] = []
+    chosen = await run_on(
         SESSION_FILES,
         _find_resumable_chief_session_id, state_rows, chief_dir,
-        preferred_sid=preferred_sid,
+        preferred_sid=preferred_sid, preferred_dir=preferred_dir, lost=lost,
     )
+    if chosen:
+        return chosen, ""
+    if lost:
+        return "", f"Copilot has no conversation {lost[0]} on this PC"
+    return "", "No resumable conversation in the last 24h"
 
 
 def _refuse_unreadable_host(host_error: Any) -> None:
@@ -785,7 +812,7 @@ def _truthy_flag(body: Dict[str, Any], request: Request, name: str) -> bool:
 
 
 async def _spawn_chief(
-    cfg: WebappConfig, request: Request, body: Dict[str, Any], state_rows: Dict[str, Any],
+    cfg: WebappConfig, request: Request, body: Dict[str, Any],
     resumed_session_id: str, *, rows: int, cols: int,
 ) -> Tuple[Dict[str, Any], str]:
     """Spawn the chief, resumed into ``resumed_session_id`` or fresh with
@@ -818,8 +845,7 @@ async def _spawn_chief(
     )
     if resumed_session_id:
         await run_on(BOARD_FILES,
-            _refresh_chief_pointer_after_resume,
-            state_rows, resumed_session_id,
+            _refresh_chief_pointer_after_resume, resumed_session_id,
         )
     # Order matters: rename FIRST, then /chief. The rename
     # also forwards the agent-native /rename into the PTY, so it must

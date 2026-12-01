@@ -36,39 +36,30 @@ def _chief_state_row(session_id, updated_at, **extra):
     return row
 
 
-def _transcript(tmp_path: Path, stem: str, *, typed: bool) -> str:
-    """A chief transcript JSONL, with or without a typed human prompt (#670).
+def _transcript(tmp_path: Path, conversation: str, *, typed: bool) -> str:
+    """A Copilot chief conversation's log, with or without a typed human prompt.
 
-    The bootstrap lines mirror what a launcher-spawned, never-talked-to chief
-    actually writes (verified against the real 2026-07-28 blank chief): the
-    slash-command wrapper as a plain string, the skill body it expands to as
-    a content *list*, and the post-spawn rename as a ``<system-reminder>`` —
-    three user lines, none of them typed by a person.
+    The bootstrap lines are what a launcher-spawned, never-talked-to chief
+    writes: the ``/chief`` command, then autopilot's own empty continuation,
+    neither typed by a person. The folder's name is the conversation id.
     """
     lines = [
-        {"type": "user", "timestamp": "2026-07-28T19:12:55Z", "message": {
-            "role": "user",
-            "content": "<command-message>chief</command-message>\n"
-                       "<command-name>/chief</command-name>"}},
-        {"type": "user", "timestamp": "2026-07-28T19:12:55Z", "message": {
-            "role": "user",
-            "content": [{"type": "text", "text": "Base directory for this skill: ..."}]}},
-        {"type": "assistant", "timestamp": "2026-07-28T19:13:20Z", "message": {
-            "id": "m1", "role": "assistant",
-            "content": [{"type": "text", "text": "read the handover"}]}},
-        {"type": "user", "timestamp": "2026-07-28T19:22:21Z", "message": {
-            "role": "user",
-            "content": '<system-reminder>The user named this session "chief".'
-                       "</system-reminder>"}},
+        {"type": "session.start", "data": {"sessionId": conversation}},
+        {"type": "user.message", "data": {"content": "/chief"}},
+        {"type": "assistant.message", "data": {"content": "read the handover"}},
+        {"type": "user.message", "data": {"content": "", "source": "autopilot"}},
     ]
     if typed:
-        lines.append({
-            "type": "user", "timestamp": "2026-07-28T19:30:00Z",
-            "message": {"role": "user", "content": "how is it going?"}})
-    target = tmp_path / f"{stem}.jsonl"
-    target.write_text(
-        "\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8"
-    )
+        lines.append({"type": "user.message", "data": {"content": "how is it going?"}})
+    return _log(tmp_path, conversation, "\n".join(json.dumps(line) for line in lines) + "\n")
+
+
+def _log(tmp_path: Path, conversation: str, text: str = "") -> str:
+    """The conversation's ``events.jsonl`` in the redirected session-state
+    folder; an empty one is there but says nothing about its substance."""
+    target = tmp_path / "session-state" / conversation / "events.jsonl"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
     return str(target)
 
 
@@ -87,7 +78,8 @@ def _recent_iso(**delta_kwargs) -> str:
 
 def _chief(*, transcript=None, hours=0, minutes=0, **extra):
     """One state-row spec for the ranker table: how old, and what its
-    transcript holds (``typed`` / ``blank`` / ``missing``, or none at all)."""
+    log holds (``typed`` / ``blank`` / ``empty``), ``nowhere`` for an id no
+    conversation on disk has, or none for a log the row does not record."""
     return {"age": {"hours": hours, "minutes": minutes}, "transcript": transcript, **extra}
 
 

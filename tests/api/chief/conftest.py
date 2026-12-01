@@ -6,7 +6,17 @@ import pytest
 
 from app.webapp.routers import board_chief as chief_router
 from app.webapp.routers import board_spawn
+from src.session_view import transcript_locate
 from tests.api.chief._support import CHIEF_DIR
+
+
+@pytest.fixture(autouse=True)
+def _copilot_store(tmp_path, monkeypatch):
+    """Copilot's conversations, redirected at an empty folder."""
+    store = tmp_path / "session-state"
+    store.mkdir()
+    monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", store)
+    return store
 
 
 @pytest.fixture

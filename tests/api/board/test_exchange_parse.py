@@ -123,6 +123,19 @@ def test_typed_prompt_ignores_ismeta_string_content_lines(tmp_path: Path):
     assert board.has_typed_user_prompt(target) is False
 
 
+def test_a_copilot_log_is_read_for_its_typed_prompts(tmp_path: Path):
+    """Copilot's own shapes: the ``/chief`` command and autopilot's empty
+    continuation are the bootstrap's, a plain ``user.message`` is a person's."""
+    def said(content, **data):
+        return {"type": "user.message", "data": {"content": content, **data}}
+
+    boot = [said("/chief"), said("", source="autopilot"), said("go on", source="agent-1")]
+    blank = _write_jsonl(tmp_path / "blank.jsonl", boot)
+    assert board.has_typed_user_prompt(blank) is False
+    typed = _write_jsonl(tmp_path / "typed.jsonl", [*boot, said("how is it going?")])
+    assert board.has_typed_user_prompt(typed) is True
+
+
 def test_unreadable_transcript_is_unknown_not_no():
     assert board.has_typed_user_prompt(None) is None
     assert board.has_typed_user_prompt("") is None

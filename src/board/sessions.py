@@ -263,12 +263,9 @@ def state_sid_for_session(
     :func:`state_row_for_session`, resolved through the identical claim walk
     so both answer about the same row.
 
-    A live PTY's own id is the session-host's, not Claude Code's; the id
-    ``claude --resume <id>`` needs is the state row's key. The chief resume
-    lookup needs exactly that for the chief it is about to stop, so a
-    chief nobody launched through ``ensure`` — whose row is therefore named
-    after its project rather than ``"chief"`` — is still resumable back into
-    itself.
+    A live PTY's own id is the session-host's, not Copilot's; the row's key is
+    the id its hook reported. A sub-agent's row carries an id no conversation
+    has, so a resume goes through :mod:`src.chief.conversation`.
     """
     pairs, _ = _claim_walk(live, state_rows)
     for sess, _row, sid in pairs:

@@ -46,10 +46,10 @@ def _line(kind: str, ts: str, data: Optional[Dict[str, Any]] = None) -> str:
     return json.dumps({"type": kind, "data": data or {}, "timestamp": ts}) + "\n"
 
 
-def _resolve(monkeypatch, tmp_path: Path, rows: Dict[str, Dict[str, Any]]):
+def _resolve(monkeypatch, tmp_path: Path, rows: Dict[str, Dict[str, Any]], flags: str = ""):
     monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path / "state")
     (tmp_path / "state").mkdir(exist_ok=True)
-    monkeypatch.setattr(session_transcript, "read_live_sessions", lambda _port: ([_live()], None))
+    monkeypatch.setattr(session_transcript, "read_live_sessions", lambda _port: ([_live(flags=flags)], None))
     monkeypatch.setattr(board, "read_sessions_state", lambda _path: {"rows": rows})
     cfg = WebappConfig(sessions_state_file=str(tmp_path / "sessions-state.json"))
     return asyncio.run(session_transcript.resolve_source("s1", cfg))
@@ -212,3 +212,46 @@ def test_the_conversation_opened_last_wins(tmp_path: Path, monkeypatch):
     _lock(fresh, 1200)
     _reason, _flavor, path, *_ = _resolve(monkeypatch, tmp_path, {})
     assert path == fresh
+
+
+def test_a_row_naming_the_empty_launch_folder_does_not_hide_the_picked_conversation(
+    tmp_path: Path, monkeypatch,
+):
+    """Copilot can fire sessionStart for the launch's own folder, so a hook
+    row names it before a conversation is picked: the row's link is followed
+    like the correlation's, by key or by recorded path."""
+    state = tmp_path / "state"
+    history, launch = _history(state), _launch_folder(state)
+    _lock(launch, 4)
+    _lock(history, 900)
+    for recorded in (None, str(launch)):
+        reason, _flavor, path, *_ = _resolve(monkeypatch, tmp_path, {"b-launch": _row(recorded)})
+        assert reason is None
+        assert path == history
+
+
+def test_a_resume_by_id_is_read_from_the_folder_it_named(tmp_path: Path, monkeypatch):
+    """No row, no lock and no resume record yet: the launch line is enough."""
+    history = _history(tmp_path / "state")
+    reason, _flavor, path, *_ = _resolve(
+        monkeypatch, tmp_path, {}, flags="--resume a-history --allow-all")
+    assert reason is None
+    assert path == history
+
+
+def test_a_resume_that_cannot_be_followed_names_the_link(tmp_path: Path, monkeypatch, caplog):
+    """The picker's empty launch folder is never served as an empty
+    transcript, a named conversation with no log says so, and each answer is
+    logged once."""
+    launch = _launch_folder(tmp_path / "state")
+    caplog.set_level("INFO", logger="src.session_view.transcript_source")
+    for _tick in range(2):
+        reason, _f, _p, _a, why, _s = _resolve(monkeypatch, tmp_path, {}, flags="--resume --allow-all")
+        assert (reason, why) == ("no_transcript", "resume_not_followed")
+    assert sum("resume_not_followed" in r.message for r in caplog.records) == 1
+    reason, _f, path, *_ = _resolve(monkeypatch, tmp_path, {}, flags="--allow-all")
+    assert (reason, path) == (None, launch)
+
+    launch.unlink()
+    reason, _f, _p, _a, why, _s = _resolve(monkeypatch, tmp_path, {}, flags="--resume=gone-id")
+    assert (reason, why) == ("no_transcript", "resumed_log_missing")

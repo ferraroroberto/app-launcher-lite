@@ -145,7 +145,7 @@ class TestReconcileChiefLabels:
         happen here too, or a chief self-healed only via this path (hand-
         typed into a plain Coding-tab session) never gets its conversation
         id persisted to ``webapp/chief-pointer.json``."""
-        transcript = _transcript(tmp_path, "board-poll", typed=True)
+        transcript = _transcript(tmp_path, "board-poll-conv", typed=True)
         rows = {
             "board-poll-conv": _chief_state_row(
                 "chief-old", _recent_iso(minutes=1),
