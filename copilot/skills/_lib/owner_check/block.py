@@ -30,7 +30,7 @@ _TITLES = {
     BEFORE_START: "Owner check: before start",
     CLEARED: "Owner check: cleared",
 }
-FIELDS = ("kind", "reason", "try", "run", "expect", "proof", "related", "since", "answer")
+FIELDS = ("kind", "ends", "reason", "try", "run", "expect", "proof", "related", "since", "answer")
 _LINE = re.compile(r"^- (" + "|".join(FIELDS) + r"): ?(.*)$")
 
 
@@ -90,12 +90,17 @@ def format_block(
     related: Sequence[str] = (),
     run: Sequence[Dict[str, str]] = (),
     expect: str = "",
+    ends: str = "",
 ) -> str:
-    """The comment body for one state change. Empty optional fields are left out."""
+    """The comment body for one state change. Empty optional fields are left out.
+
+    `ends`, on a `cleared` block, names the one kind it ends; empty ends every note.
+    """
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}, got {kind!r}")
     values = {
         "kind": kind,
+        "ends": _one_line(ends),
         "reason": _one_line(reason),
         "try": _one_line(try_text),
         "expect": _one_line(expect),
@@ -150,7 +155,7 @@ def latest_block(comment_bodies: Iterable[str]) -> Optional[Dict[str, object]]:
 
 
 def open_block(comment_bodies: Iterable[str], kind: str) -> Optional[Dict[str, object]]:
-    """The standing note of `kind`: its newest block that no later `cleared` block ended.
+    """The standing note of `kind`: its newest block that no later `cleared` block of that kind ended.
 
     An issue carries both owner labels at once, so a newer note of the other kind
     must not make this one unreadable.
@@ -161,7 +166,8 @@ def open_block(comment_bodies: Iterable[str], kind: str) -> Optional[Dict[str, o
         if parsed is None:
             continue
         if parsed["kind"] == CLEARED:
-            current = None
+            if parsed.get("ends") in (None, kind):
+                current = None
         elif parsed["kind"] == kind:
             current = parsed
     return current

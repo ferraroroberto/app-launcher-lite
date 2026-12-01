@@ -15,7 +15,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 _LIB = Path(__file__).resolve().parent.parent
 if str(_LIB) not in sys.path:
@@ -128,11 +128,10 @@ def cmd_finish(args: argparse.Namespace) -> int:
         return EXIT_REFUSED
     decision = rule.decide(issue["labels"], issue["title"], issue["body"], files, args.verified,
                            getattr(args, "gaps", ()))
-    latest = block.latest_block(issue["comments"]) or {}
     label = block.LABELS[block.VALIDATE_AFTER]
     if decision.verdict == rule.NONE:
         print("OWNER_CHECK=none")
-        return _retract_own_mark(repo, number, issue, latest, args.pr)
+        return _retract_own_mark(repo, number, issue, args.pr)
     _print_reasons(decision.reasons)
     if label in issue["labels"] and block.open_block(issue["comments"], block.VALIDATE_AFTER):
         print(f"OWNER_CHECK=required APPLIED=already label={label}")
@@ -157,20 +156,20 @@ def cmd_finish(args: argparse.Namespace) -> int:
     return EXIT_REQUIRED
 
 
-def _retract_own_mark(repo: str, number: int, issue: dict, latest: dict, pr: int) -> int:
+def _retract_own_mark(repo: str, number: int, issue: dict, pr: int) -> int:
     """A `none` re-run drops the label an earlier `finish` for the same PR put on.
 
-    Only a validate-after block whose proof leads with this PR's url is `finish`'s own;
-    a hand mark or another PR's block is left for the Board.
+    Only a validate-after note whose proof leads with this PR's url is `finish`'s own;
+    a hand mark or another PR's note is left for the Board.
     """
     label = block.LABELS[block.VALIDATE_AFTER]
-    proof = latest.get("proof") or []
-    if (label not in issue["labels"] or latest.get("kind") != block.VALIDATE_AFTER
-            or not proof or proof[0] != github.pr_url(repo, pr)):
+    proof = (block.open_block(issue["comments"], block.VALIDATE_AFTER) or {}).get("proof") or []
+    if label not in issue["labels"] or not proof or proof[0] != github.pr_url(repo, pr):
         return EXIT_NONE
     body = block.format_block(block.CLEARED, "a later finish for the same PR found no owner-check reason", "",
                               (github.pr_url(repo, pr),), _today(),
-                              answer="re-run of owner_check finish: none; the earlier mark is retracted")
+                              answer="re-run of owner_check finish: none; the earlier mark is retracted",
+                              ends=block.VALIDATE_AFTER)
     try:
         github.clear(repo, number, [label], body)
     except github.GhError as exc:
@@ -242,15 +241,19 @@ def cmd_amend(args: argparse.Namespace) -> int:
         return EXIT_REFUSED
     try:
         issue = github.fetch_issue(repo, number)
-        latest = block.latest_block(issue["comments"]) or {}
-        kind = latest.get("kind")
-        if kind not in block.LABELS or block.LABELS[kind] not in issue["labels"]:
-            print(f"AMENDED=refused reason={repo}#{number} has no open owner-check note; "
-                  "write one with mark, or run repair first")
+        kinds = [kind for kind in block.open_kinds(issue["labels"]) if args.kind in (None, kind)]
+        if len(kinds) > 1:
+            print(f"AMENDED=refused reason={repo}#{number} carries both owner labels; "
+                  f"name the note with --kind {' or --kind '.join(kinds)}")
             return EXIT_REFUSED
-        body = block.format_block(kind, str(latest.get("reason", "")), args.try_text or str(latest.get("try", "")),
-                                  latest.get("proof", []), str(latest.get("since", "")),
-                                  related=latest.get("related", []), run=run, expect=args.expect)
+        note = block.open_block(issue["comments"], kinds[0]) if kinds else None
+        if not note:
+            print(f"AMENDED=refused reason={repo}#{number} has no open owner-check note"
+                  f"{f' of kind {args.kind}' if args.kind else ''}; write one with mark, or run repair first")
+            return EXIT_REFUSED
+        body = block.format_block(kinds[0], str(note.get("reason", "")), args.try_text or str(note.get("try", "")),
+                                  note.get("proof", []), str(note.get("since", "")),
+                                  related=note.get("related", []), run=run, expect=args.expect)
         github.note(repo, number, body)
     except github.GhError as exc:
         print(f"AMENDED=unknown reason={exc}")
@@ -274,17 +277,22 @@ def cmd_clear(args: argparse.Namespace) -> int:
 
 
 def _clear_siblings(repo: str, number: int, issue: dict, answer: str) -> int:
-    """`list` merged same-`try` items into this one's Board line, so its answer clears them too."""
-    latest = block.latest_block(issue["comments"]) or {}
-    kind = latest.get("kind")
-    if kind not in block.LABELS or block.LABELS[kind] not in issue["labels"]:
-        return EXIT_NONE
+    """`list` merged same-`try` items into this one's Board lines, so its answer clears them too.
+
+    `clear` drops every owner label, so each labelled kind's siblings are matched
+    against that kind's own note. A sibling is written once: two writes would
+    leave GitLab's issue list deciding what the second one sees.
+    """
+    matched: Dict[int, List[str]] = {}
     try:
-        siblings = github.same_try_siblings(repo, number, kind, latest)
-        for sibling in siblings:
+        for kind in block.open_kinds(issue["labels"]):
+            note = block.open_block(issue["comments"], kind)
+            for sibling in github.same_try_siblings(repo, number, kind, note) if note else []:
+                matched.setdefault(sibling, []).append(kind)
+        for sibling, kinds in matched.items():
             body = block.format_block(block.CLEARED, f"answered on the Board with {repo}#{number} (same try)",
-                                      "", (), _today(), answer=answer)
-            github.clear(repo, sibling, [block.LABELS[kind]], body)
+                                      "", (), _today(), answer=answer, ends=kinds[0] if len(kinds) == 1 else "")
+            github.clear(repo, sibling, [block.LABELS[kind] for kind in kinds], body)
             print(f"MERGED_CLEARED with={repo}#{number} also={repo}#{sibling}")
     except github.GhError as exc:
         print(f"CLEARED=unknown reason=a merged same-try item did not clear: {exc}")
@@ -492,6 +500,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     am = sub.add_parser("amend", help="add the exact step to an open note, keeping its reason and date")
     am.add_argument("ref", type=_ref)
+    am.add_argument("--kind", choices=(block.VALIDATE_AFTER, block.BEFORE_START),
+                    help="which note to amend; required when the issue carries both labels")
     am.add_argument("--try", dest="try_text", default="", help="replace the try text too")
     _step_args(am)
     am.set_defaults(func=cmd_amend)
