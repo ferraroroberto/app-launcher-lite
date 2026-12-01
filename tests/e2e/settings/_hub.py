@@ -59,7 +59,7 @@ def walk_hub_sheet(page: Page, base_url: str, auth_token: str) -> None:
         url.press("Enter")
         expect(result).to_contain_text("Saved. The hub answered")
         assert _saved(base_url, auth_token) == hub
-        expect(row).to_have_text(hub.removeprefix("http://"))
+        expect(row).to_have_text("This PC")
 
     # A refusal that lands before the next frame finds the field still focused:
     # WebKit drops focus from a disabled field only when it renders. The

@@ -83,6 +83,7 @@ function rowItem(row) {
     id: row.project,
     className: 'team-mirror-item',
     title: row.project,
+    userTitle: true,
     meta: d.meta,
     chips: d.chips,
     tail: d.tail,

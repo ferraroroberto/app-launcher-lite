@@ -21,6 +21,7 @@
  */
 
 import { icon } from './_vendored/icons/icons.js';
+import { appendTitleText } from './action-rows.js';
 import { brandIconEl } from './dom-utils.js';
 import { fmtDuration } from './shared/format.js';
 
@@ -174,7 +175,7 @@ export function sessionRowBody(opts) {
 
   const title = document.createElement('span');
   title.className = 'srow-title' + (opts.titleClass ? ' ' + opts.titleClass : '');
-  title.textContent = opts.title;
+  appendTitleText(title, opts.title || '');
   if (opts.title) title.title = opts.title;
   text.appendChild(title);
 

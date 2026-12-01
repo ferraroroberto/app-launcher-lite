@@ -90,7 +90,10 @@ export function renderCodingList(host, items) {
       id: a.id,
       className: 'coding-item',
       title: a.name,
+      userTitle: true,
       meta: git.meta,
+      // A long branch name ellipsizes; a second line would grow the row.
+      metaSplit: true,
       chips: git.chips,
       label: agent ? 'Launch ' + agent.label + ' in ' + a.name : a.name,
       disabled: !agent || !agent.available,

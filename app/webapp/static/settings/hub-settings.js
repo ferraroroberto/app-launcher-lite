@@ -14,14 +14,19 @@ import { fetchConfig } from './claude-options.js';
 const byId = function (id) { return document.getElementById(id); };
 
 // Puts the saved address in the field and returns what the Settings row shows:
-// the saved host, or Off. A field being typed in is left alone; a save passes
-// `overFocus`, as its field is locked and nothing can be typed.
+// where the hub is, or Off. A loopback address reads as "This PC": the list
+// speaks the user's words, the sheet's field keeps the URL. A field being typed
+// in is left alone; a save passes `overFocus`, as its field is locked and
+// nothing can be typed.
 export function renderHub(cfg, overFocus) {
   const url = (cfg && cfg.llm_hub_url) || '';
   const field = byId('hubUrl');
   if (field && (overFocus || field !== document.activeElement)) field.value = url;
   if (!url) return 'Off';
-  try { return new URL(url).host; } catch (_) { return url; }
+  try {
+    const at = new URL(url);
+    return ['127.0.0.1', 'localhost', '[::1]'].includes(at.hostname) ? 'This PC' : at.host;
+  } catch (_) { return url; }
 }
 
 function showResult(text, tone) {

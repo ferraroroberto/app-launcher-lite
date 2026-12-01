@@ -90,8 +90,12 @@
 }
 /* Inline code is the `code-inline` chip: mono at 0.875em of the line around
    it on `neutral-soft`, never caption-sized and never `--card-off` (true
-   black inside a dark card). */
-.opt-hint code {
+   black inside a dark card). An identifier inside a row title
+   (action-rows.js) or a sheet's value is the same chip. */
+.opt-hint code,
+.action-row-title code,
+.srow-title code,
+.usage-sheet-value code {
   background: var(--neutral-soft);
   border-radius: 6px;
   padding: 1px 6px;
@@ -102,16 +106,6 @@
 
 /* The loading block's unseen stand-in for an empty state's action (async-state.js). */
 .empty-state-action.async-reserve { visibility: hidden; }
-
-/* An identifier inside a row title (action-rows.js) is the same chip. */
-.action-row-title code {
-  background: var(--neutral-soft);
-  border-radius: 6px;
-  padding: 1px 6px;
-  color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-}
 
 /* ---------- claude / antigravity option rows ---------- */
 .opt-row {
@@ -160,35 +154,17 @@
   font-size: var(--font-label);
 }
 .toggles .switch-row { flex: 1 1 180px; }
-/* The Visible agents list is a *list*, not a pair of related
-   switches like Verbose/Debug: one entry per line, name left and switch
-   pinned right, on the shared list-row divider. Wrapping three-to-a-line
-   (the default .toggles flow) made it ambiguous which switch belonged to
-   which agent, and the list grows with every new harness. */
-#agentVisibility.toggles,
-#modelVisibility.toggles { display: block; margin-bottom: 4px; }
-#agentVisibility .switch-row,
-#modelVisibility .switch-row { display: flex; }
-#agentVisibility .switch-row + .switch-row,
-#modelVisibility .switch-row + .switch-row { border-top: 1px solid var(--line-muted); }
-/* Agent sub-heading over its models in the Models in the dropdowns list. */
-.model-visibility-agent {
-  display: block;
-  font-size: var(--font-caption);
-  color: var(--muted);
-  margin: 10px 0 2px;
-}
+/* The CLI flags a launch will pass, on the `code-listing` frame. */
 .flags-preview {
-  font-family: "SF Mono", "Fira Mono", monospace;
-  font-size: var(--font-caption);
+  font: var(--font-code)/1.4 var(--font-mono);
   color: var(--muted);
-  background: var(--card-off);
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   margin: 4px 0 0;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: 1.4;
 }
 
 /* ---------- card list ---------- */
