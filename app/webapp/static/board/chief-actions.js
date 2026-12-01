@@ -69,7 +69,8 @@ export async function runChiefAction({
       run: function () { return ensureChief(fresh, resume, restart); },
       done: function (body) {
         const text = resume
-          ? (body.resumed ? 'Chief resumed' : 'No resumable conversation — started fresh')
+          ? (body.resumed ? 'Chief resumed'
+            : (body.resume_fallback_reason || 'No resumable conversation') + ' — started fresh')
           : (body.spawned ? 'Chief started' : 'Chief already running');
         // A saved model the list no longer offers starts on Copilot's own pick;
         // the server says so and the toast carries it.

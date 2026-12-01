@@ -15,6 +15,7 @@ from tests.api.chief._support import (
     _chief,
     _chief_row,
     _chief_state_row,
+    _log,
     _recent_iso,
     _transcript,
     _write_pointer,
@@ -67,12 +68,20 @@ _RANKER_CASES = [
     ),
     pytest.param(
         {"known": _chief(hours=3, transcript="typed"),
-         "unknown": _chief(minutes=5, transcript="missing")},
+         "unknown": _chief(minutes=5, transcript="empty")},
         None, "", "known", id="confirmed-outranks-unknown",
     ),
     pytest.param(
-        {"x": _chief(hours=1, transcript="missing")}, None, "", "x",
+        {"x": _chief(hours=1, transcript="empty")}, None, "", "x",
         id="unknown-resumable-when-nothing-better",
+    ),
+    pytest.param(
+        {"sub-agent": _chief(minutes=1, transcript="nowhere")}, None, "sub-agent", "",
+        id="an-id-with-no-conversation-is-never-resumed",
+    ),
+    pytest.param(
+        {"sub-agent": _chief(minutes=1, transcript="nowhere"), "real": _chief(hours=3, transcript="typed")},
+        None, "sub-agent", "real", id="an-id-with-no-conversation-loses-to-one-on-disk",
     ),
     pytest.param(
         {"blank": _chief(minutes=1, transcript="blank")}, None, "", "",
@@ -153,8 +162,10 @@ def test_resume_reattaches_the_conversation_worth_resuming(
         kind = spec["transcript"]
         if kind in ("typed", "blank"):
             extra["transcript_path"] = _transcript(tmp_path, sid, typed=kind == "typed")
-        elif kind == "missing":
-            extra["transcript_path"] = "C:/nope/missing.jsonl"
+        elif kind == "empty":
+            extra["transcript_path"] = _log(tmp_path, sid)
+        elif kind is None:
+            _log(tmp_path, sid)
         rows[sid] = _chief_state_row(f"{sid}-sess", _recent_iso(**spec["age"]), **extra)
     if pointer:
         sid, kind, age = pointer
@@ -202,10 +213,11 @@ class TestEnsureResume:
 
     def test_resumable_conversation_spawns_direct_resume_and_skips_chief_type(
         self, webapp_client, _bypass_gate, _fast_probe, _spawn,
-        _fleet_config_dir, _ready_session,
+        _fleet_config_dir, _ready_session, tmp_path,
     ):
         client, app, overrides = webapp_client
         cfg = app.state.webapp_config
+        _log(tmp_path, "old-chief-sess")
         Path(cfg.sessions_state_file).write_text(
             json.dumps({
                 "old-chief-sess": _chief_state_row(
@@ -227,7 +239,7 @@ class TestEnsureResume:
 
     def test_restart_resume_stops_live_chief_first_then_reattaches_it(
         self, webapp_client, _bypass_gate, _fast_probe, _spawn,
-        _fleet_config_dir,
+        _fleet_config_dir, tmp_path,
     ):
         """The Resume button (``resume`` + ``restart``) repurposes the same
         stop-first ordering ``fresh`` uses (#633) — deliberately: the chief
@@ -241,6 +253,7 @@ class TestEnsureResume:
             json.dumps({
                 "chief-old": _chief_state_row(
                     "chief-old", _recent_iso(minutes=5),
+                    transcript_path=_transcript(tmp_path, "chief-old", typed=True),
                 ),
             }),
             encoding="utf-8",
@@ -334,6 +347,40 @@ class TestEnsureResume:
             8466, "chief-old", "quit"
         )
 
+    def test_restart_names_an_id_that_has_no_conversation(
+        self, webapp_client, _bypass_gate, _fast_probe, _spawn, _fleet_config_dir,
+    ):
+        """A sub-agent's row carries the chief's launcher id under a key Copilot
+        knows no conversation by; ``--resume`` on it ends the new chief with
+        "No session matched"."""
+        resp = self._restart_with_row(webapp_client, "sub-agent-id", None)
+        body = resp.json()
+        assert body["resumed"] is False
+        assert "sub-agent-id" in body["resume_fallback_reason"]
+        assert "--resume" not in _spawn["flags"]
+
+    def test_restart_reads_the_conversation_off_the_recorded_log(
+        self, webapp_client, _bypass_gate, _fast_probe, _spawn, _fleet_config_dir, tmp_path,
+    ):
+        """The key is the sub-agent's, the log it recorded is the chief's own."""
+        own = _transcript(tmp_path, "own-conv", typed=True)
+        resp = self._restart_with_row(webapp_client, "sub-agent-id", own)
+        assert resp.json()["resumed"] is True
+        assert "--resume own-conv" in _spawn["flags"]
+
+    @staticmethod
+    def _restart_with_row(webapp_client, key, transcript):
+        client, app, overrides = webapp_client
+        overrides["session"].list_sessions.return_value = [_chief_row(project_dir=CHIEF_DIR)]
+        Path(app.state.webapp_config.sessions_state_file).write_text(json.dumps({
+            key: _chief_state_row(
+                "chief-old", _recent_iso(minutes=1), name=None, transcript_path=transcript),
+        }), encoding="utf-8")
+        probes = iter([{"alive": False}])
+        overrides["session"].get_session.side_effect = lambda port, sid: next(
+            probes, {"alive": True, "output_chars": 64})
+        return client.post("/api/board/chief/ensure", json={"resume": True, "restart": True})
+
     def test_resume_skips_the_live_blank_chief_for_the_real_conversation(
         self, webapp_client, _bypass_gate, _fast_probe, _spawn,
         _fleet_config_dir, tmp_path,
@@ -349,11 +396,11 @@ class TestEnsureResume:
             json.dumps({
                 "blank-conv": _chief_state_row(
                     "chief-old", _recent_iso(minutes=1),
-                    transcript_path=_transcript(tmp_path, "blank", typed=False),
+                    transcript_path=_transcript(tmp_path, "blank-conv", typed=False),
                 ),
                 "real-conv": _chief_state_row(
                     "dead-sess", _recent_iso(hours=3),
-                    transcript_path=_transcript(tmp_path, "real", typed=True),
+                    transcript_path=_transcript(tmp_path, "real-conv", typed=True),
                 ),
             }),
             encoding="utf-8",
@@ -429,7 +476,7 @@ class TestNoteChiefConversation:
             await asyncio.gather(*pending)
 
     async def test_live_chief_is_recorded_with_its_transcript(self, tmp_path):
-        transcript = _transcript(tmp_path, "live", typed=True)
+        transcript = _transcript(tmp_path, "live-conv", typed=True)
         rows = {
             "live-conv": _chief_state_row(
                 "chief-old", _recent_iso(minutes=1), transcript_path=transcript,
@@ -446,7 +493,7 @@ class TestNoteChiefConversation:
         """The case the pointer exists for: a chief the launcher never spawned
         carries no ``label`` of its own until ``_reconcile_chief_label`` heals
         it, and its row is named after the project."""
-        transcript = _transcript(tmp_path, "hand", typed=True)
+        transcript = _transcript(tmp_path, "hand-conv", typed=True)
         rows = {
             "hand-conv": _chief_state_row(
                 "chief-old", _recent_iso(minutes=1),
@@ -473,7 +520,7 @@ class TestNoteChiefConversation:
         rows = {
             "live-conv": _chief_state_row(
                 "chief-old", _recent_iso(minutes=1),
-                transcript_path=_transcript(tmp_path, "live", typed=True),
+                transcript_path=_transcript(tmp_path, "live-conv", typed=True),
             ),
         }
         writes = []
@@ -536,7 +583,7 @@ class TestEnsureRefreshesThePointer:
         """A conversation past the row prune has no row to re-derive from, so
         pressing Resume is the moment that restarts its 7-day clock."""
         client, _, _ = webapp_client
-        transcript = _transcript(tmp_path, "pruned", typed=True)
+        transcript = _transcript(tmp_path, "pruned-conv", typed=True)
         _write_pointer("pruned-conv", transcript, age=timedelta(days=6))
         resp = client.post("/api/board/chief/ensure", json={"resume": True})
         assert resp.status_code == 200
@@ -560,7 +607,7 @@ class TestEnsureRefreshesThePointer:
         noter records it then."""
         client, _, _ = webapp_client
         _write_pointer(
-            "blank-conv", _transcript(tmp_path, "blank", typed=False)
+            "blank-conv", _transcript(tmp_path, "blank-conv", typed=False)
         )
         resp = client.post("/api/board/chief/ensure", json={})
         assert resp.status_code == 200

@@ -103,7 +103,11 @@ def has_typed_user_prompt(transcript_path: Any) -> Optional[bool]:
             obj = json.loads(raw)
         except ValueError:
             continue
-        if not isinstance(obj, dict) or obj.get("type") != "user":
+        if not isinstance(obj, dict):
+            continue
+        if obj.get("type") == "user.message" and _copilot_typed(obj.get("data")):
+            return True
+        if obj.get("type") != "user":
             continue
         msg = obj.get("message") if isinstance(obj.get("message"), dict) else {}
         content = msg.get("content")
@@ -114,6 +118,16 @@ def has_typed_user_prompt(transcript_path: Any) -> Optional[bool]:
             continue
         return True
     return None if truncated else False
+
+
+def _copilot_typed(data: Any) -> bool:
+    """Whether a Copilot ``user.message`` was typed. A ``source`` marks one the
+    harness sent itself (autopilot's continuation, a sub-agent's), and a slash
+    command is the bootstrap's own line."""
+    if not isinstance(data, dict) or data.get("source"):
+        return False
+    text = str(data.get("content") or "").strip()
+    return bool(text) and not text.startswith("/") and not text.startswith(SKIP_USER_PREFIXES)
 
 
 def last_exchange(transcript_path: Any) -> Dict[str, Any]:

@@ -72,10 +72,14 @@ def _stall_screen(monkeypatch, _tmp_path) -> _Stall:
 
 def _stall_transcript(monkeypatch, tmp_path) -> _Stall:
     from app.webapp.routers import session_transcript
+    from src.session_view import transcript_source
 
     native = tmp_path / "native.jsonl"
     native.write_text("", encoding="utf-8")
-    monkeypatch.setattr(session_transcript, "_resolve_path", lambda *a: (native, "recorded"))
+    monkeypatch.setattr(
+        session_transcript.transcript_source, "resolve",
+        lambda *a: transcript_source.Source(native, "recorded"),
+    )
     monkeypatch.setattr(session_transcript, "read_live_sessions", lambda _port: ([_LIVE], None))
     stall = _Stall({"entries": [], "reset": False, "size": 0})
     monkeypatch.setattr(session_transcript, "transcript_tail", stall)

@@ -192,17 +192,56 @@ def _correlate_copilot(
     """:func:`find_copilot_transcript`'s match: ``(log, the matched folder's
     log when it is not written yet)``."""
     project_dir = _normalize_dir(session.get("project_dir"))
-    started = _started_epoch(session)
-    if not project_dir or started is None:
+    window = _launch_window(session)
+    if not project_dir or window is None:
         return None, None
-    early_slop = (
-        _COPILOT_DETACHED_LAUNCH_SECONDS
-        if session.get("kind") == "remote"
-        else _COPILOT_CLOCK_SKEW_SECONDS
-    )
-    ttl = DEFAULT_MISS_TTL_S if miss_ttl_s is None else max(0.0, float(miss_ttl_s))
+    started, early_slop = window
+    ttl = _miss_ttl(miss_ttl_s)
     log, waiting = _match_launch(project_dir, started, early_slop, ttl)
     return _follow_picked(log, waiting, started, early_slop, ttl)
+
+
+def _miss_ttl(miss_ttl_s: Optional[float]) -> float:
+    return DEFAULT_MISS_TTL_S if miss_ttl_s is None else max(0.0, float(miss_ttl_s))
+
+
+def _launch_window(session: Dict[str, Any]) -> Optional[Tuple[float, float]]:
+    """``(started, how early its folder can read)``, None with no start time."""
+    started = _started_epoch(session)
+    if started is None:
+        return None
+    detached = session.get("kind") == "remote"
+    return started, _COPILOT_DETACHED_LAUNCH_SECONDS if detached else _COPILOT_CLOCK_SKEW_SECONDS
+
+
+def follow_picked(
+    session: Dict[str, Any], log: Path, *, miss_ttl_s: Optional[float] = None
+) -> Optional[Path]:
+    """``log``, or the conversation this session's process opened after it
+    while ``log`` holds no turn. None when that one has no log yet."""
+    window = _launch_window(session)
+    if window is None:
+        return log
+    started, early_slop = window
+    return _follow_picked(log, None, started, early_slop, _miss_ttl(miss_ttl_s))[0]
+
+
+def is_launch_folder(session: Dict[str, Any], folder: Path) -> bool:
+    """Whether Copilot created ``folder`` for this session's own launch."""
+    window = _launch_window(session)
+    created = _copilot_workspace(folder / "workspace.yaml")[1]
+    if window is None or created is None:
+        return False
+    started, early_slop = window
+    return -early_slop <= created - started <= _COPILOT_START_SLOP_SECONDS
+
+
+def conversation_id(row_key: str, transcript_path: Any) -> str:
+    """The Copilot conversation behind a hook row. The folder of a recorded
+    ``events.jsonl`` is the id Copilot resumes by; the row's key can be a
+    sub-agent's own id, which no folder carries."""
+    parts = str(transcript_path or "").replace("\\", "/").split("/")
+    return parts[-2] if len(parts) > 1 and parts[-1] == "events.jsonl" else str(row_key)
 
 
 def _follow_picked(

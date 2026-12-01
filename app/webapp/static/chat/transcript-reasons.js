@@ -19,6 +19,8 @@ const MISSING_COPY = {
   recorded_file_gone: 'No transcript found: the recorded log file is gone',
   no_path_recorded: 'No transcript found: no log is linked to this session yet',
   no_hook_row: 'No transcript found: no log matches this session’s folder and start time',
+  resumed_log_missing: 'No transcript found: the resumed conversation has no log on this PC',
+  resume_not_followed: 'No transcript found: the picked conversation could not be identified yet; it shows after the next message',
 };
 
 export function reasonCopy(reason, missing) {

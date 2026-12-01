@@ -141,7 +141,7 @@ def test_a_running_chief_is_crowned_its_kebab_restarts_it_and_a_worker_has_neith
 
     _restart_chief(authed_page, captured, "Chief resumed")
     outcome.update(resumed=False,
-                   resume_fallback_reason="no resumable chief conversation found in the last 24h")
+                   resume_fallback_reason="No resumable conversation in the last 24h")
     _restart_chief(authed_page, captured, "No resumable conversation")
 
 
