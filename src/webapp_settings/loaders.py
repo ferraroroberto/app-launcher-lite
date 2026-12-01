@@ -1,11 +1,12 @@
-"""Readers for the ``webapp_config.json`` fields whose annotation does not describe them.
-
-:func:`src.webapp_config.load_webapp_config` reads every other field generically.
+"""How each :class:`src.webapp_config.WebappConfig` field is read from the parsed
+JSON: the generic per-field cast, and a custom loader for every field whose
+on-disk shape its annotation alone cannot describe.
 """
 
 from __future__ import annotations
 
 import logging
+from dataclasses import MISSING
 from typing import Any, Callable, Dict, List
 
 from src import request_timing
@@ -81,9 +82,9 @@ def _load_request_budgets(raw: dict) -> Dict[str, List[float]]:
 
 #: Fields whose on-disk shape can't be derived from the annotation alone.
 #: Everything else is handled by the generic loop in
-#: :func:`src.webapp_config.load_webapp_config`, so a new setting is declared
+#: :func:`src.webapp_config.load_webapp_config` through :func:`load_field`, so a new setting is declared
 #: once, on ``WebappConfig``, and both directions follow it.
-CUSTOM_LOADERS: Dict[str, Callable[[dict], Any]] = {
+_CUSTOM_LOADERS: Dict[str, Callable[[dict], Any]] = {
     "secrets": _load_secrets,
     "api_tokens": _load_api_tokens,
     "data_structure": _load_data_structure,
@@ -93,3 +94,73 @@ CUSTOM_LOADERS: Dict[str, Callable[[dict], Any]] = {
     "request_budgets": _load_request_budgets,
     "chief_lane_models": _load_chief_lane_models,
 }
+
+
+def _coerce(value: Any, annotation: Any, default: Any) -> Any:
+    """Cast one raw JSON value to the type its dataclass field declares.
+
+    ``from __future__ import annotations`` is active, so a field's ``type``
+    arrives as the *string* ``"str"`` / ``"int"`` / ``"bool"`` / ``"list"``;
+    both spellings are accepted so this keeps working if that import ever
+    goes away. An unusable number falls back to the declared default rather
+    than raising — a hand-edited config with a null in an int field
+    shouldn't take the whole webapp down. Unknown annotations pass through
+    untouched; those are the ones that belong in ``_CUSTOM_LOADERS``.
+    """
+    if annotation in (str, "str"):
+        return str(value)
+    if annotation in (bool, "bool"):
+        # A hand-edited config's non-boolean value (e.g. the string
+        # ``"false"``, truthy under `bool()`) or an unusable null (were it
+        # ever to reach here) falls back to the declared default rather
+        # than being coerced by truthiness — matching the int
+        # branch's discipline just below.
+        return value if isinstance(value, bool) else default
+    if annotation in (int, "int"):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+    if annotation in (float, "float"):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+    if annotation in (list, "list"):
+        return [str(item) for item in value]
+    return value
+
+
+def load_field(spec, raw: dict) -> Any:
+    """Read one :class:`~src.webapp_config.WebappConfig` field out of the parsed JSON.
+
+    Two default disciplines, both inherited from the per-field block this
+    replaced and both derivable from the field itself:
+
+    - A ``default_factory`` field (every path-ish setting, plus the list and
+      dict ones) treats *any* falsy on-disk value as absent and re-derives
+      the default — an empty ``projects_dir`` means "you never set one", not
+      "scan the filesystem root".
+    - A literal-default field keeps a falsy value as authored, because that
+      is how features here are switched off: ``speech_enabled: false``
+      hides the 🎤 button, an empty ``auth_token`` disables the bearer gate.
+
+    Collapsing the two would silently re-enable whatever the user turned off,
+    so the distinction is load-bearing rather than incidental. An explicit
+    JSON ``null`` is the one falsy value treated as absent everywhere: it is
+    never a meaningful "off" for any setting here (``""`` and ``0`` are), and
+    the old per-field block turned it into ``"None"`` or a ``TypeError``
+    depending on the field.
+    """
+    custom = _CUSTOM_LOADERS.get(spec.name)
+    if custom is not None:
+        return custom(raw)
+    if spec.default_factory is not MISSING:  # type: ignore[misc]
+        default = spec.default_factory()
+        value = raw.get(spec.name)
+        return _coerce(value, spec.type, default) if value else default
+    default = spec.default
+    value = raw.get(spec.name, default)
+    if value is None:
+        return default
+    return _coerce(value, spec.type, default)
