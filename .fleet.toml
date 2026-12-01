@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "9b1f245d4d4daa61d9dac8c78a5609ea82d02ada"
+synced_sha = "f7be3ba11c2f5488484c32bc9bab1b21a78d86d3"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1793,3 +1793,23 @@ reason = "already present: a terminal sized under the keyboard grows back, and a
 [[upstream.skipped]]
 sha = "9e60e5c330abc09f755758d3faac92fcb86f49b6"
 reason = "already present: links in a Board question are tappable (#696)"
+
+[[upstream.skipped]]
+sha = "7e67e8e7f004c9a38800083d1e6a61fdbde9b01c"
+reason = "already present: the request budget probe is vendored at that revision (#714)"
+
+[[upstream.skipped]]
+sha = "0355cba1ce2fccfec94902a93257d0a59e3c39b3"
+reason = "already present: an unreadable config is never overwritten (#706)"
+
+[[upstream.skipped]]
+sha = "85d6d6fd11786f59c155f726bb191b8727677a21"
+reason = "already present: the password check reads a BOM-prefixed config (#717)"
+
+[[upstream.skipped]]
+sha = "28d4bcf6f2e6d8d543dc74dc5a4267a98250f478"
+reason = "already present: remote access stays closed while the config is unreadable (#709)"
+
+[[upstream.skipped]]
+sha = "00bab54dcb0e1a53efba2f95bdccacfa11c5c8be"
+reason = "already present: a resumed session shows its whole history (#716, #880)"
