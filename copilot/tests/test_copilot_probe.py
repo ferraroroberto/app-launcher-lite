@@ -11,11 +11,14 @@ answers, and the classification of one live run's hook log.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Optional
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -82,6 +85,50 @@ class StaticTests(unittest.TestCase):
     def test_empty_help_is_unknown_not_unsupported(self) -> None:
         res = cp.static_checks("copilot", _fake_runner("1.0.112", ""))
         self.assertEqual(res["flag_session_id"]["status"], "unknown")
+
+
+class LiveVersionTests(unittest.TestCase):
+    """The three live runs, with `copilot` faked: each writes the session log a real one would."""
+
+    def _live(self, ran_version: Optional[str]) -> tuple:
+        argvs: list = []
+        with tempfile.TemporaryDirectory() as td:
+            sessions = Path(td)
+
+            def run(argv, timeout, **kwargs):
+                if argv[0] == "git":
+                    return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+                argvs.append(argv)
+                sid = argv[argv.index("--session-id") + 1] if "--session-id" in argv else "unnamed"
+                if ran_version:
+                    (sessions / sid).mkdir(exist_ok=True)
+                    start = {"type": "session.start", "data": {"copilotVersion": ran_version}}
+                    (sessions / sid / "events.jsonl").write_text(json.dumps(start) + "\n", encoding="utf-8")
+                word = re.search(r"NOTOOL[0-9A-F]+", kwargs.get("input") or "")
+                return subprocess.CompletedProcess(argv, 0, stdout=word.group(0) if word else "NONE", stderr="")
+
+            with mock.patch.object(cp, "_run", run), mock.patch.object(cp, "SESSION_STATE_DIR", sessions):
+                return cp.live_checks("copilot", "1.0.117"), argvs
+
+    def test_a_run_on_the_stamped_version_keeps_its_verdict(self) -> None:
+        results, argvs = self._live("1.0.117")
+        self.assertEqual(results["prompt_stdin_no_tools"]["status"], "verified")
+        self.assertEqual(len(argvs), 3)
+        # The switch makes a launch run the executable's own version, not the cached one stamped.
+        self.assertFalse([a for a in argvs if "--no-auto-update" in a])
+
+    def test_a_run_on_another_version_is_unknown(self) -> None:
+        results, _argvs = self._live("1.0.116")
+        self.assertEqual(set(results), {k for k, (_q, m) in cp.ITEMS.items() if m == "live"})
+        for item, row in results.items():
+            self.assertEqual(row["status"], "unknown", item)
+            self.assertIn("used CLI 1.0.116, not 1.0.117", row["evidence"], item)
+
+    def test_a_run_whose_version_cannot_be_read_is_unknown(self) -> None:
+        results, _argvs = self._live(None)
+        for item, row in results.items():
+            self.assertEqual(row["status"], "unknown", item)
+            self.assertIn("could not be read", row["evidence"], item)
 
 
 class HookTests(unittest.TestCase):

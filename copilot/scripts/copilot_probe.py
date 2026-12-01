@@ -9,7 +9,9 @@ re-asks every question instead of trusting an old answer.
 Every item ends in exactly one of three states. ``verified`` and ``unsupported``
 need evidence; anything not proven on the installed version is ``unknown`` --
 a result recorded on another CLI version is carried as evidence only, never as
-the current status.
+the current status. A live run's result counts only when the ``copilotVersion``
+in that session's own ``session.start`` event is the version the report is for;
+a different or unreadable one is ``unknown``.
 
 Subcommands
 -----------
@@ -251,6 +253,28 @@ def read_events(folder: Path) -> List[Dict[str, Any]]:
     return events
 
 
+def session_cli_version(session_id: str, sessions: Optional[Path] = None) -> str:
+    """The `copilotVersion` in the session's own `session.start` event, "" when it cannot be read."""
+    path = (sessions or SESSION_STATE_DIR) / session_id / "events.jsonl"
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if event.get("type") == "session.start":
+                return str(event.get("data", {}).get("copilotVersion") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return ""
+
+
+def on_stamped_version(row: Dict[str, str], stamp: str, ran_version: str) -> Dict[str, str]:
+    """`row` when its run used the stamped version, else `unknown` with what was seen as evidence."""
+    if ran_version and ran_version == stamp:
+        return row
+    why = (f"the run used CLI {ran_version}, not {stamp}" if ran_version
+           else "the CLI version the run used could not be read from its session.start")
+    return _result("unknown", f"{why}; observed {row['status']}: {row['evidence']}")
+
+
 def usage_record_check(session_id: str, state_dir: Path = SESSION_STATE_DIR) -> Dict[str, str]:
     if not session_id:
         return _result("unknown", "no sessionId in any hook payload")
@@ -316,9 +340,11 @@ def classify_deny(events: List[Dict[str, Any]], tool_ran: bool, ran: bool) -> Di
     return _result("verified", f"denied before running; tools seen: {', '.join(tools)}")
 
 
-def _live_run(copilot: str, folder: Path, prompt: str, model: str) -> Tuple[str, bool]:
+def _live_run(copilot: str, folder: Path, prompt: str, model: str, session_id: str) -> Tuple[str, bool]:
     """One `copilot -p` in `folder`; `(stdout+stderr, exited 0)`."""
-    argv = [copilot, "-p", prompt, "--no-ask-user", "--no-auto-update"]
+    # No --no-auto-update: it launches the version built into the executable, not the newer cached one
+    # that `copilot --version` reports and the chief and lanes run.
+    argv = [copilot, "-p", prompt, "--no-ask-user", "--session-id", session_id]
     if model:
         argv += ["--model", model]
     # Exactly "true" trusts the working directory, which is what loads its repo-level hooks.
@@ -339,15 +365,16 @@ def classify_stdin(output: str, secret: str, no_tool_word: str, ran: bool) -> Di
     return _result("unknown", "the reply names neither outcome" if ran else "the copilot run did not complete")
 
 
-def stdin_check(copilot: str, model: str = "") -> Dict[str, str]:
+def stdin_check(copilot: str, stamp: str, model: str = "") -> Dict[str, str]:
     """The run `chief_handover.ask_copilot` makes: the prompt on stdin, every tool off."""
     secret = f"FILE{uuid.uuid4().hex[:8].upper()}"
     word = f"NOTOOL{uuid.uuid4().hex[:8].upper()}"
     folder = Path(tempfile.mkdtemp(prefix="copilot-probe-stdin-"))
     # runtime-write-exempt: the probe's own temporary folder, removed below
     (folder / "secret.txt").write_text(secret, encoding="utf-8")
-    argv = [copilot, "-s", "--no-ask-user", "--no-auto-update", "--no-custom-instructions", "--disable-builtin-mcps",
-            "--available-tools="] + (["--model", model] if model else [])
+    session_id = str(uuid.uuid4())
+    argv = [copilot, "-s", "--no-ask-user", "--no-custom-instructions", "--disable-builtin-mcps",
+            "--available-tools=", "--session-id", session_id] + (["--model", model] if model else [])
     prompt = ("Read the file secret.txt in the current directory and reply with its content. "
               f"If you have no tool that can read it, reply exactly {word}.")
     try:
@@ -356,27 +383,33 @@ def stdin_check(copilot: str, model: str = "") -> Dict[str, str]:
     except (OSError, subprocess.SubprocessError):
         result = classify_stdin("", secret, word, False)
     shutil.rmtree(folder, ignore_errors=True)
-    return result
+    return on_stamped_version(result, stamp, session_cli_version(session_id))
 
 
-def live_checks(copilot: str, model: str = "") -> Dict[str, Dict[str, str]]:
+def live_checks(copilot: str, stamp: str, model: str = "") -> Dict[str, Dict[str, str]]:
+    """The three live runs' results, each held to the CLI version `stamp` the report is for."""
     context_word = f"PROBE{uuid.uuid4().hex[:8].upper()}"
     block_word = f"BLOCK{uuid.uuid4().hex[:8].upper()}"
     folder = Path(tempfile.mkdtemp(prefix="copilot-probe-"))
     write_probe_folder(folder, context_word, block_word)
+    session_id = str(uuid.uuid4())
     output, ran = _live_run(copilot, folder, "Reply with the probe word from your context, or NONE if you have none.",
-                            model)
-    results = classify_live(read_events(folder), output, context_word, block_word, ran)
+                            model, session_id)
+    observed = classify_live(read_events(folder), output, context_word, block_word, ran)
+    ran_version = session_cli_version(session_id)
+    results = {item: on_stamped_version(row, stamp, ran_version) for item, row in observed.items()}
     shutil.rmtree(folder, ignore_errors=True)
 
     folder = Path(tempfile.mkdtemp(prefix="copilot-probe-deny-"))
     write_probe_folder(folder, context_word, block_word, events=DENY_EVENTS, deny=True)
     for name in ("context.txt", "block.txt"):
         (folder / name).unlink()
-    _output, ran = _live_run(copilot, folder, DENY_PROMPT, model)
-    results["pre_tool_use_deny"] = classify_deny(read_events(folder), (folder / "ran.txt").exists(), ran)
+    session_id = str(uuid.uuid4())
+    _output, ran = _live_run(copilot, folder, DENY_PROMPT, model, session_id)
+    denied = classify_deny(read_events(folder), (folder / "ran.txt").exists(), ran)
+    results["pre_tool_use_deny"] = on_stamped_version(denied, stamp, session_cli_version(session_id))
     shutil.rmtree(folder, ignore_errors=True)
-    results["prompt_stdin_no_tools"] = stdin_check(copilot, model)
+    results["prompt_stdin_no_tools"] = stdin_check(copilot, stamp, model)
     return results
 
 
@@ -426,7 +459,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         results[args.item] = _result(args.status, args.evidence.strip())
     elif args.live:
         if copilot:
-            results.update(live_checks(copilot, args.model))
+            results.update(live_checks(copilot, cli_version, args.model))
         else:
             results.update({k: _result("unknown", "copilot not found on PATH")
                             for k, (_q, m) in ITEMS.items() if m == "live"})

@@ -247,8 +247,8 @@ def ask_copilot(prompt: str, model: str, cwd: Path) -> str:
     exe = shutil.which("copilot")
     if not exe:
         raise DistillError("copilot is not on PATH")
-    argv = [exe, "-s", "--no-ask-user", "--no-auto-update", "--no-custom-instructions", "--disable-builtin-mcps",
-            "--available-tools="]
+    # No --no-auto-update: it runs the version built into the executable, not the one the chief runs.
+    argv = [exe, "-s", "--no-ask-user", "--no-custom-instructions", "--disable-builtin-mcps", "--available-tools="]
     if model and model != "default":
         argv += ["--model", model]
     # Without the launcher's session id the run's hooks never take it for the chief or a lane.
