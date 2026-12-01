@@ -2,8 +2,8 @@
 
 The doorbell (:mod:`app.webapp.chief_doorbell`) rings an idle chief as soon as
 its mailbox fills. When it misses or holds off (the switch is off, or the
-chief's input line reads as unknown), nothing else wakes a Copilot chief: it
-cannot run a background waiter of its own. This is the backup. With
+chief's input line reads as unknown), nothing else wakes the Copilot chief: it
+arms no background waiter of its own. This is the backup. With
 ``chief_fallback_minutes`` at N (0 = off) it rings the chief once, through the
 doorbell's line and its ring path, when either holds:
 
