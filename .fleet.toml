@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "4e0fc3b4eb04859009cd571701b36cf98ffead4b"
+synced_sha = "76e3ab8aff0a7449727fd76836d822a4d52f2a23"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1873,3 +1873,7 @@ reason = "already present: vendored files at that revision or newer (#761)"
 [[upstream.skipped]]
 sha = "9830d807addb136a3cf993bab9f4554ff660578c"
 reason = "already present: the probe fake ratchet with per-platform fakes (#743)"
+
+[[upstream.skipped]]
+sha = "433b81ee90127bad5275ef7d376c2321b885b7ea"
+reason = "already present: app links come from the page's address (#779)"
