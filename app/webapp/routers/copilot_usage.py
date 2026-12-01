@@ -6,9 +6,10 @@ slow disk. A request therefore
 never waits for it: it gets the last reading at once (``state: pending``
 before the first one lands) and, when that reading is older than
 :data:`REFRESH_S`, starts one refresh in a worker thread. Refreshes are
-single-flight, so a stalled read is never stacked, and one whose log file and
-UTC day are unchanged is skipped without opening the database (the plan cache,
-one small JSON file, is read on every refresh). Nothing reads
+single-flight, so a stalled read is never stacked. The plan cache, one small
+JSON file, is read on every refresh; the log is counted for that plan's cycle
+and snapshot time, and skipped without opening the database while those, the
+log file and the UTC day are unchanged. Nothing reads
 the log while nobody asks, and page load never asks: the card's module loads
 after the session list has drawn.
 """
@@ -35,7 +36,7 @@ router = APIRouter()
 # The card polls every 60 s; a reading younger than this is served as is.
 REFRESH_S = 30.0
 
-_Signature = Tuple[Tuple[float, int], ...]
+_Signature = Tuple[Any, ...]
 
 
 def _read_plan_here(cache_path: Path, now: datetime) -> copilot_usage.PlanReading:
@@ -43,8 +44,11 @@ def _read_plan_here(cache_path: Path, now: datetime) -> copilot_usage.PlanReadin
     return copilot_usage.read_plan(cache_path, now, copilot_usage.default_config_path())
 
 
-def _signature(db_path: Path, now: datetime) -> Optional[Tuple[str, _Signature]]:
-    """The log's mtime and size (plus its WAL's) and the UTC day, or None if unstattable."""
+def _signature(db_path: Path, now: datetime, plan: copilot_usage.PlanReading) -> Optional[_Signature]:
+    """What a count depends on: the log (and its WAL), the UTC day and the plan's cycle and time.
+
+    None when the log is unstattable.
+    """
     parts = []
     for path in (db_path, db_path.with_name(db_path.name + "-wal")):
         try:
@@ -54,7 +58,8 @@ def _signature(db_path: Path, now: datetime) -> Optional[Tuple[str, _Signature]]
                 return None
             continue
         parts.append((stat.st_mtime, stat.st_size))
-    return now.astimezone(timezone.utc).strftime("%Y-%m-%d"), tuple(parts)
+    day = now.astimezone(timezone.utc).strftime("%Y-%m-%d")
+    return day, tuple(parts), copilot_usage.plan_window(plan, now), plan.as_of
 
 
 class UsageSnapshot:
@@ -63,7 +68,9 @@ class UsageSnapshot:
     def __init__(
         self,
         db_path: Callable[[], Path] = copilot_usage.default_db_path,
-        reader: Callable[[Path, datetime], copilot_usage.Reading] = copilot_usage.read,
+        reader: Callable[
+            [Path, datetime, copilot_usage.PlanReading], copilot_usage.Reading
+        ] = copilot_usage.read,
         clock: Callable[[], float] = time.monotonic,
         plan_path: Callable[[], Path] = copilot_usage.default_plan_cache_path,
         plan_reader: Callable[[Path, datetime], copilot_usage.PlanReading] = _read_plan_here,
@@ -76,7 +83,7 @@ class UsageSnapshot:
         self._reading: Optional[copilot_usage.Reading] = None
         self._plan: Optional[copilot_usage.PlanReading] = None
         self._read_at: Optional[float] = None
-        self._signature: Optional[Tuple[str, _Signature]] = None
+        self._signature: Optional[_Signature] = None
         self._task: Optional["asyncio.Future[None]"] = None
 
     def current(
@@ -95,24 +102,26 @@ class UsageSnapshot:
         now = datetime.now(timezone.utc)
         path = self._db_path()
         try:
-            signature = _signature(path, now)
+            plan = self._plan_reader(self._plan_path(), now)
+        except Exception as exc:  # noqa: BLE001 — a reader bug must read as unknown, not crash the card
+            logger.exception("❌ Copilot plan refresh failed")
+            plan = copilot_usage.PlanReading("unknown", reason=f"the plan read failed: {exc}")
+        reading = self._reading
+        try:
+            signature = _signature(path, now, plan)
             # Only a good reading is kept on an unchanged file: an unknown one
             # (a lock, say) is retried.
-            stale = self._reading is None or self._reading.state != "ok"
+            stale = reading is None or reading.state != "ok"
             if stale or signature is None or signature != self._signature:
-                self._reading = self._reader(path, now)
+                reading = self._reader(path, now, plan)
                 self._signature = signature
         except Exception as exc:  # noqa: BLE001 — a reader bug must read as unknown, not crash the card
             logger.exception("❌ Copilot usage refresh failed")
-            self._reading = copilot_usage.Reading("unknown", reason=f"the usage read failed: {exc}")
+            reading = copilot_usage.Reading("unknown", reason=f"the usage read failed: {exc}")
             self._signature = None
-        try:
-            self._plan = self._plan_reader(self._plan_path(), now)
-        except Exception as exc:  # noqa: BLE001 — a reader bug must read as unknown, not crash the card
-            logger.exception("❌ Copilot plan refresh failed")
-            self._plan = copilot_usage.PlanReading("unknown", reason=f"the plan read failed: {exc}")
-        finally:
-            self._read_at = started
+        # Published together: a count is only comparable with the plan it was made for.
+        self._reading, self._plan = reading, plan
+        self._read_at = started
 
 
 def usage_snapshot(app: Any) -> UsageSnapshot:

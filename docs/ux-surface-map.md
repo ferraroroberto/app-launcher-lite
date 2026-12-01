@@ -303,7 +303,7 @@ flowchart LR
 - **Holds:**
   - the pace words beside the title, under pace or ahead of pace in their tone
   - one Copilot · Month row with a bar filled to the share of the Copilot plan's monthly allowance used, as the Copilot CLI's own status line shows it, a tick at the share of the month gone, the percent and the reset date
-  - a footnote with today's credits on this machine, after the reason when the plan figure could not be read
+  - a footnote with today's credits on this machine, after the reason when the plan figure could not be read, and followed by when the plan figure was fetched once this machine has used more than it counts
   - a kebab on the card's head
 - **Does:**
   - a tap anywhere on the card, the kebab included, opens the Usage menu
@@ -330,7 +330,7 @@ flowchart LR
 
 - **Root:** `data-surface`
 - **Reach:** Usage details in the Usage menu
-- **Holds:** the figures the card's bar and tooltip carry, written out - credits used of the allowance, the share of the month gone, the reset date, this machine's credits this month and today, and the source; the source and an unreadable plan's reason are written under their label
+- **Holds:** the figures the card's bar and tooltip carry, written out - credits used of the allowance, when the plan figure was fetched, the share of the month gone, the reset date, this machine's credits this month and today, and the source; the source and an unreadable plan's reason are written under their label
 - **Does:**
   - an unreadable plan figure reads unknown with its reason and shows no used count
   - Done or the header close closes the sheet

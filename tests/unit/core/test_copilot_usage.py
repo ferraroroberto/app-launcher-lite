@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from app.webapp.routers import copilot_usage as usage_router
 from src import copilot_usage
 
 NOW = datetime(2026, 11, 22, 10, 0, tzinfo=timezone.utc)
@@ -115,10 +116,11 @@ def test_pace_follows_the_month_length() -> None:
 
 
 def _entry(*, entitlement=1000, remaining=750.5, unlimited=False, billing=True,
-           reset="2026-12-01T00:00:00.000Z", retrieved="2026-11-22T09:00:00.000Z") -> dict:
+           reset="2026-12-01T00:00:00.000Z", retrieved="2026-11-22T09:00:00.000Z",
+           as_of="2026-11-22T09:00:00.0000000Z") -> dict:
     """One synthetic sign-in's cached user response."""
     quota = {"entitlement": entitlement, "quota_remaining": remaining,
-             "unlimited": unlimited, "timestamp_utc": "2026-11-22T09:00:00.0000000Z"}
+             "unlimited": unlimited, "timestamp_utc": as_of}
     if billing is not None:
         quota["token_based_billing"] = billing
     return {
@@ -342,7 +344,7 @@ def test_payload_plan_below_this_machine_alone_is_unknown() -> None:
     machine = copilot_usage.Reading("ok", used_credits=300.0, today_credits=3.0)
     body = copilot_usage.payload(machine, _credits_plan(250.0), 300, NOW)
     assert (body["state"], body["used_pct"], body["used_credits"]) == ("unknown", None, None)
-    assert "older or from another account" in body["reason"]
+    assert body["reason"] == copilot_usage.OTHER_ACCOUNT_REASON
     assert (body["allowance"], body["allowance_source"]) == (300, "config")
     assert body["machine_month_credits"] == 300.0
 
@@ -358,3 +360,66 @@ def test_payload_request_plan_is_not_compared_with_this_machines_credits() -> No
     plan = copilot_usage.PlanReading("ok", used_credits=10.0, allowance=300.0, billed_in_credits=False)
     machine = copilot_usage.Reading("ok", used_credits=40.0, today_credits=1.0)
     assert copilot_usage.payload(machine, plan, 300, NOW)["used_pct"] == 3.3
+
+
+def _card(tmp_path: Path, monkeypatch, now: datetime, rows: list, *, login="sample-user", **entry) -> dict:
+    """The body the route builds from a log and a plan cache on disk, with the clock at ``now``."""
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr(usage_router, "datetime", Clock)
+    db = _log(tmp_path / "s.db", rows)
+    cache = _multi_cache(tmp_path / "c.json", {"v1:a": _acct("sample-user", **entry)})
+    config = _signed_in(tmp_path / "cfg.json", login)
+    snapshot = usage_router.UsageSnapshot(
+        db_path=lambda: db, plan_path=lambda: cache,
+        plan_reader=lambda path, at: copilot_usage.read_plan(path, at, config),
+    )
+    snapshot._refresh()
+    return copilot_usage.payload(snapshot._reading, snapshot._plan, 300, now)
+
+
+def test_rollover_day_counts_this_machine_over_the_plans_own_window(tmp_path: Path, monkeypatch) -> None:
+    # A cycle that resets mid-month: the calendar month holds usage the plan's cycle does not.
+    body = _card(tmp_path, monkeypatch, datetime(2026, 12, 15, 10, tzinfo=timezone.utc), [
+        ("2026-12-03T08:00:00.000Z", 40 * CREDIT),   # the previous cycle
+        ("2026-12-15 05:00:00", 5 * CREDIT),
+    ], remaining=992.9, reset="2027-01-15T00:00:00.000Z", as_of="2026-12-15T09:00:00.000Z")
+    assert (body["state"], body["used_credits"], body["machine_month_credits"]) == ("ok", 7.1, 5.0)
+    assert body["today_credits"] == 5.0 and body["plan_behind"] is False
+
+
+def test_usage_after_the_plan_snapshot_does_not_hide_the_plan(tmp_path: Path, monkeypatch) -> None:
+    # The CLI fetches the figure as it starts, then bills the prompt; its stamp carries an offset.
+    body = _card(tmp_path, monkeypatch, datetime(2026, 12, 1, 6, 18, tzinfo=timezone.utc), [
+        ("2026-12-01T06:17:16.333Z", CREDIT // 2),
+    ], remaining=1000, reset="2027-01-01T00:00:00.000Z", as_of="2026-11-30T22:17:10.447-08:00")
+    assert (body["state"], body["used_credits"], body["machine_month_credits"]) == ("ok", 0.0, 0.5)
+    assert (body["plan_behind"], body["as_of"]) == (True, "2026-12-01T06:17:10+00:00")
+
+
+@pytest.mark.parametrize("login, reason", [
+    ("sample-user", "older than this machine's usage"),
+    (None, "may be from another account"),
+])
+def test_usage_before_the_snapshot_above_the_plan_is_unknown(tmp_path: Path, monkeypatch, login, reason) -> None:
+    body = _card(tmp_path, monkeypatch, datetime(2026, 11, 22, 10, tzinfo=timezone.utc), [
+        ("2026-11-22T08:00:00.000Z", 30 * CREDIT),
+    ], login=login, remaining=990)
+    assert (body["state"], body["used_pct"]) == ("unknown", None)
+    assert reason in body["reason"]
+
+
+def test_a_newer_plan_snapshot_recounts_an_unchanged_log(tmp_path: Path) -> None:
+    db = _log(tmp_path / "s.db", [])
+    plans = [copilot_usage.PlanReading("ok", as_of=stamp) for stamp in ("first", "second")]
+    counted: list[str] = []
+    snapshot = usage_router.UsageSnapshot(
+        db_path=lambda: db, plan_path=lambda: db, plan_reader=lambda _path, _now: plans.pop(0),
+        reader=lambda _path, _now, plan: counted.append(plan.as_of) or copilot_usage.Reading("ok"),
+    )
+    snapshot._refresh()
+    snapshot._refresh()
+    assert counted == ["first", "second"]
