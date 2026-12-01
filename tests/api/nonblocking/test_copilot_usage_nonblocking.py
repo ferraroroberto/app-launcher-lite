@@ -30,7 +30,7 @@ def _blocked_snapshot(tmp_path: Path):
     release = threading.Event()
     calls: list[int] = []
 
-    def reader(_path: Path, _now) -> copilot_usage.Reading:
+    def reader(_path: Path, _now, _plan) -> copilot_usage.Reading:
         calls.append(1)
         release.wait(10)
         return copilot_usage.Reading("ok", used_credits=30.0, today_credits=1.0)

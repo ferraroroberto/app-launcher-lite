@@ -63,6 +63,13 @@ export function resetLabel(iso) {
   return 'resets ' + when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
+// When the plan figure was fetched, in the viewer's own time.
+export function asOfLabel(iso) {
+  const when = new Date(iso || '');
+  if (isNaN(when.getTime())) return '';
+  return when.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+
 export function formatCredits(n) {
   if (n == null) return '–';
   return n < 10 ? (Math.round(n * 10) / 10).toString() : Math.round(n).toLocaleString('en-US');
@@ -85,6 +92,8 @@ export function footerText(body) {
   }
   const machine = machineText(body);
   if (machine) parts.push(machine);
+  const asOf = usageState(body) === UsageState.OK && body.plan_behind ? asOfLabel(body.as_of) : '';
+  if (asOf) parts.push('Plan figure as of ' + asOf + ', before this machine\'s latest usage.');
   return parts.join(' ') || '–';
 }
 
@@ -93,6 +102,8 @@ export function rowTitle(body) {
   if (usageState(body) === UsageState.OK) {
     lines.push(formatCredits(body.used_credits) + ' of ' + formatCredits(body.allowance)
       + ' AI credits used this month on the plan.');
+    const asOf = asOfLabel(body.as_of);
+    if (asOf) lines.push('Plan figure as of ' + asOf + '.');
   } else {
     lines.push('Plan usage unknown. Allowance from Settings: ' + formatCredits(body.allowance) + ' AI credits.');
   }
@@ -115,6 +126,8 @@ export function detailRows(body) {
   const rows = [];
   if (usageState(body) === UsageState.OK) {
     rows.push(['Used this month', formatCredits(body.used_credits) + ' of ' + formatCredits(body.allowance) + ' AI credits']);
+    const asOf = asOfLabel(body.as_of);
+    if (asOf) rows.push(['Plan figure as of', asOf]);
   } else {
     rows.push(['Plan usage', 'Unknown', body.reason || 'the plan could not be read']);
     rows.push(['Allowance from Settings', formatCredits(body.allowance) + ' AI credits']);

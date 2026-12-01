@@ -51,4 +51,14 @@ assert.ok(!unknownRows.some(function (r) { return r[0] === 'Used this month'; })
 assert.deepEqual(m.detailRows({ state: 'pending' }), [['Plan usage', 'Still reading the plan']]);
 assert.deepEqual(m.detailRows(null), [['Plan usage', 'Still reading the plan']]);
 
+// A figure this machine has run ahead of says when it was fetched.
+const behind = { ...ok, as_of: '2026-12-01T06:17:10+00:00', plan_behind: true };
+const asOf = m.asOfLabel(behind.as_of);
+assert.match(asOf, /^(Nov 30|Dec 1), \d\d:\d\d$/);
+assert.equal(m.asOfLabel(''), '');
+assert.equal(m.footerText(behind),
+  '4.3 credits today on this machine. Plan figure as of ' + asOf + ", before this machine's latest usage.");
+assert.equal(m.footerText({ ...behind, plan_behind: false }), '4.3 credits today on this machine.');
+assert.deepEqual(m.detailRows(behind)[1], ['Plan figure as of', asOf]);
+
 console.log('OK');

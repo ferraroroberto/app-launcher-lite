@@ -32,9 +32,17 @@ call it bills in the ``assistant_usage_events`` table of
 ``~/.copilot/session-store.db``, sub-agents included, with the cost in
 ``total_nano_aiu`` (one AI credit is 1e9 nano) and a UTC ``created_at``. That
 covers this machine's CLI only, which is why the payload names each figure's
-scope. Its month starts on the 1st at 00:00 UTC. A log that is missing,
-locked or shaped differently reads as ``unknown`` with the reason, never as 0
-credits, because a card showing 0 would claim a fact nobody established.
+scope. It is counted over the plan's own cycle (the month ending at its reset),
+or the UTC month when no plan names one. A log that is missing, locked or shaped
+differently reads as ``unknown`` with the reason, never as 0 credits, because a
+card showing 0 would claim a fact nobody established.
+
+**When the two disagree.** The cached figure is a snapshot, taken when the CLI
+fetched it and not renewed by every prompt, so this machine's log can run ahead
+of it, early in a cycle by more than the whole figure. Only usage logged up to
+the snapshot is compared with it: more than the plan counted by then means the
+entry is old or another account's, and the card reads ``unknown``; usage after
+it leaves the plan figure shown with its "as of" time.
 
 Reads are synchronous and bounded (a 1 s lock timeout); the webapp runs them
 in a worker thread, off the request path (``app/webapp/routers/copilot_usage.py``).
@@ -66,6 +74,16 @@ SCOPE = "this machine"
 PLAN_SOURCE = "your Copilot plan, as the Copilot CLI last fetched it"
 PLAN_SCOPE = "every machine and editor on the plan"
 PLAN_QUOTA = "premium_interactions"
+# The plan reports its figure to one decimal, so a gap this small is rounding.
+PLAN_STEP_CREDITS = 0.1
+STALE_PLAN_REASON = (
+    "the plan figure is older than this machine's usage: it counts less than "
+    "this machine had used when it was fetched"
+)
+OTHER_ACCOUNT_REASON = (
+    "the plan figure may be from another account: its account could not be checked, "
+    "and it counts less than this machine had used when it was fetched"
+)
 
 
 def default_db_path() -> Path:
@@ -92,6 +110,8 @@ class Reading:
     used_credits: Optional[float] = None
     today_credits: Optional[float] = None
     reason: str = ""
+    # The part of ``used_credits`` logged up to the plan's snapshot; None when no plan names its time.
+    snapshot_credits: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -106,6 +126,8 @@ class PlanReading:
     reason: str = ""
     # True for an AI-credit plan, False for a premium-request plan (its figures count requests).
     billed_in_credits: Optional[bool] = None
+    # True when the entry names the login the CLI is signed in with.
+    account_confirmed: bool = False
 
 
 def billing_month(now: datetime) -> Tuple[datetime, datetime]:
@@ -124,17 +146,18 @@ def month_before(moment: datetime) -> datetime:
     return moment.replace(year=year, month=month, day=min(moment.day, last_day))
 
 
+def plan_window(plan: Optional[PlanReading], now: datetime) -> Tuple[datetime, datetime]:
+    """The period both sides count: the plan's cycle when it names its reset, else the UTC month."""
+    if plan is not None and plan.state == "ok" and plan.reset_at is not None:
+        return month_before(plan.reset_at), plan.reset_at
+    return billing_month(now)
+
+
 def pace_pct(now: datetime, start: datetime, reset: datetime) -> float:
     """The share of the billing month gone, 0 to 100."""
     span = (reset - start).total_seconds()
     gone = (now.astimezone(timezone.utc) - start).total_seconds()
     return round(max(0.0, min(100.0, 100.0 * gone / span)), 1)
-
-
-def _day_key(moment: datetime) -> str:
-    # ``created_at`` is ISO (``2026-11-21T15:18:17.971Z``) or SQLite's own
-    # ``2026-11-21 15:18:17``; both sort after a bare date prefix of their day.
-    return moment.strftime("%Y-%m-%d")
 
 
 def _parse_utc(text: Any) -> Optional[datetime]:
@@ -151,11 +174,15 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def read(db_path: Path, now: datetime) -> Reading:
-    """Sum this month's and today's credits from the log; never raises."""
+def read(db_path: Path, now: datetime, plan: Optional[PlanReading] = None) -> Reading:
+    """Sum the cycle's and today's credits from the log; never raises.
+
+    ``plan`` sets the cycle and the snapshot time ``payload`` compares it at.
+    """
     if not db_path.is_file():
         return Reading("unknown", reason="no Copilot usage log on this machine")
-    start, reset = billing_month(now)
+    start, reset = plan_window(plan, now)
+    taken = None if plan is None else _parse_utc(plan.as_of)
     today = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     try:
         # must-use-exempt: a read-only (mode=ro) open of Copilot's own log; connect_sqlite opens read-write and takes no URI
@@ -175,11 +202,22 @@ def read(db_path: Path, now: datetime) -> Reading:
             return Reading(
                 "unknown", reason=f"the usage log lacks {', '.join(sorted(missing))}",
             )
-        month_nano, today_nano = conn.execute(
-            f"SELECT COALESCE(SUM(total_nano_aiu), 0),"
-            f" COALESCE(SUM(CASE WHEN created_at >= ? THEN total_nano_aiu END), 0)"
-            f" FROM {TABLE} WHERE created_at >= ? AND created_at < ?",
-            (_day_key(today), _day_key(start), _day_key(reset)),
+        # ``created_at`` is ISO (``2026-11-21T15:18:17.971Z``) or SQLite's own
+        # ``2026-11-21 15:18:17``; julianday() puts both on one scale.
+        cycle = "at >= julianday(:start) AND at < julianday(:reset)"
+        month_nano, snapshot_nano, today_nano = conn.execute(
+            f"WITH log AS (SELECT total_nano_aiu AS nano, julianday(created_at) AS at FROM {TABLE})"
+            f" SELECT COALESCE(SUM(CASE WHEN {cycle} THEN nano END), 0),"
+            f" COALESCE(SUM(CASE WHEN {cycle} AND at <= julianday(:taken) THEN nano END), 0),"
+            f" COALESCE(SUM(CASE WHEN at >= julianday(:today) AND at < julianday(:tomorrow) THEN nano END), 0)"
+            f" FROM log",
+            {
+                "start": start.isoformat(),
+                "reset": reset.isoformat(),
+                "taken": None if taken is None else taken.isoformat(),
+                "today": today.isoformat(),
+                "tomorrow": (today + timedelta(days=1)).isoformat(),
+            },
         ).fetchone()
     except sqlite3.Error as exc:
         logger.warning("⚠️ Copilot usage log %s unreadable: %s", db_path, exc)
@@ -190,6 +228,7 @@ def read(db_path: Path, now: datetime) -> Reading:
         "ok",
         used_credits=round(month_nano / NANO_PER_CREDIT, 2),
         today_credits=round(today_nano / NANO_PER_CREDIT, 2),
+        snapshot_credits=None if taken is None else round(snapshot_nano / NANO_PER_CREDIT, 2),
     )
 
 
@@ -250,7 +289,8 @@ def _pick_signed_in(
         if isinstance(pair[0].get("login"), str) and pair[0]["login"].casefold() == login.casefold()
     ]
     if mine:
-        return max(mine, key=lambda pair: _fetched_at(pair[0])), ""
+        response, quota = max(mine, key=lambda pair: _fetched_at(pair[0]))
+        return ({**response, "_account_confirmed": True}, quota), ""
     # A lone entry that names no account cannot contradict the settings.
     if len(current) == 1 and not isinstance(current[0][0].get("login"), str):
         return current[0], ""
@@ -330,7 +370,12 @@ def read_plan(cache_path: Path, now: datetime, config_path: Optional[Path] = Non
         reset_at=_parse_utc(response.get("quota_reset_date_utc")),
         as_of=str(quota.get("timestamp_utc") or response.get("_retrieved_at") or ""),
         billed_in_credits=billed_in_credits,
+        account_confirmed=response.get("_account_confirmed") is True,
     )
+
+
+def _runs_ahead(machine_credits: float, plan_credits: float) -> bool:
+    return round(machine_credits - plan_credits, 2) > PLAN_STEP_CREDITS
 
 
 def payload(
@@ -342,28 +387,26 @@ def payload(
     nobody could read leaves ``used_pct`` None, never this machine's credits
     over a guessed allowance. ``allowance`` is the plan's when known, else the
     Settings value, as ``allowance_source`` says. ``today_*`` and
-    ``machine_month_credits`` are this machine's log. Either reading is None
-    while its first read runs (``pending``).
+    ``machine_month_credits`` are this machine's log, which ``reading`` must
+    have counted for this same ``plan``. ``plan_behind`` says that log has run
+    ahead of the shown figure since ``as_of``. Either reading is None while its
+    first read runs (``pending``).
     """
     plan_ok = plan is not None and plan.state == "ok" and plan.used_credits is not None and bool(plan.allowance)
     plan_reason = "" if plan is None else plan.reason
-    # The plan counts every machine, so on a credit plan it is never below this
-    # machine's own month; when it is, it is stale or another account's. A
-    # premium-request plan counts requests, a different unit, so it is not compared.
-    if (
+    # The plan counts every machine, so on a credit plan it is never below what
+    # this machine had used when it was fetched. A premium-request plan counts
+    # requests, a different unit, so it is not compared.
+    comparable = (
         plan_ok and plan.billed_in_credits is True
         and reading is not None and reading.state == "ok" and reading.used_credits is not None
-        and reading.used_credits > plan.used_credits
-    ):
-        plan_ok = False
-        plan_reason = (
-            "the plan figure is older or from another account: this machine alone "
-            "used more credits this month"
-        )
-    if plan_ok and plan.reset_at is not None:
-        start, reset = month_before(plan.reset_at), plan.reset_at
-    else:
-        start, reset = billing_month(now)
+    )
+    if comparable:
+        by_then = reading.used_credits if reading.snapshot_credits is None else reading.snapshot_credits
+        if _runs_ahead(by_then, plan.used_credits):
+            plan_ok = comparable = False
+            plan_reason = STALE_PLAN_REASON if plan.account_confirmed else OTHER_ACCOUNT_REASON
+    start, reset = plan_window(plan, now)
     body: Dict[str, Any] = {
         "state": "pending" if plan is None else ("ok" if plan_ok else "unknown"),
         "used_credits": None,
@@ -376,6 +419,7 @@ def payload(
         "source": PLAN_SOURCE,
         "scope": PLAN_SCOPE,
         "as_of": "",
+        "plan_behind": bool(comparable and _runs_ahead(reading.used_credits, plan.used_credits)),
         "reason": plan_reason,
         "today_state": "pending" if reading is None else reading.state,
         "today_credits": None,
@@ -389,7 +433,8 @@ def payload(
         body["allowance"] = plan.allowance
         body["allowance_source"] = "plan"
         body["used_pct"] = round(100.0 * plan.used_credits / plan.allowance, 1)
-        body["as_of"] = plan.as_of
+        taken = _parse_utc(plan.as_of)
+        body["as_of"] = plan.as_of if taken is None else taken.astimezone(timezone.utc).isoformat(timespec="seconds")
     if reading is not None and reading.state == "ok":
         body["today_credits"] = reading.today_credits
         body["machine_month_credits"] = reading.used_credits
