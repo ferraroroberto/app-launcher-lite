@@ -174,8 +174,8 @@ async def test_write_swallows_pty_exception_but_reports_failure():
 #
 # Since #611 the session-host has had two independent write paths — the
 # WebSocket pump (``app/webapp/session_host/server.py`` per-message
-# ``asyncio.to_thread(session.write, …)``) and the HTTP ``/input`` route
-# (``asyncio.to_thread(session.submit_input, …)``) — and a PC mirror plus a
+# ``session.write`` on the PTY-writes pool) and the HTTP ``/input`` route
+# (``session.submit_input`` on the input pool) — and a PC mirror plus a
 # phone attached to the same session at once is the documented, intended
 # shape. Nothing serialized them: ``_ring_lock`` guards the *output* ring and
 # the manager's lock guards the registry. So a keystroke could land between

@@ -72,7 +72,7 @@ SOURCE_RECONCILE = "reconcile"
 #: With :data:`GRACE_SECONDS` it bounds how long a dropped turn end waits: 45 s.
 TICK_SECONDS = 15.0
 # The tick's own thread: a stalled inbox or transcript read then stalls only the
-# reconcile, never a request on the loop's shared default pool.
+# reconcile, never a request on a route's pool.
 _TICK_POOL = TimedExecutor("chief-reconcile-tick", max_workers=1)
 #: A hook lands within a couple of seconds of the transcript line it reports
 #: (its ``timeoutSec`` is 10), so this leaves it every chance to win first.

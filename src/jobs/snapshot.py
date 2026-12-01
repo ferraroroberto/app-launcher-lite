@@ -66,7 +66,7 @@ SLOW_BUILD_SECONDS = 2.0
 WARM_AHEAD_SECONDS = 2 * TICK_SECONDS
 # The tick's own thread: its walk and warm-up run one after another, and a
 # slow disk or hung schtasks then stalls only the tick, never a request
-# waiting on the event loop's shared default pool.
+# waiting on a route's pool.
 _TICK_POOL = TimedExecutor("jobs-snapshot-tick", max_workers=1)
 
 

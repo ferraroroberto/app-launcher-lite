@@ -1,6 +1,6 @@
 """Settings > Data structure: ``GET /api/schema`` for the vendored viewer.
 
-The vendored route runs in the default thread pool and takes a fixed list, so
+The vendored route runs in FastAPI's own thread pool and takes a fixed list, so
 this router calls its payload function per request, on :data:`MISC_FILES`,
 over the configured databases. Structure only: the payload holds no row of
 data and no path. Auth is the app-level ``BearerTokenMiddleware``.

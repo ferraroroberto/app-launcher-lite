@@ -61,7 +61,7 @@ IdleProbe = Callable[[], Optional[Tuple[int, int]]]
 _TICK_MASK = 0xFFFFFFFF
 
 # The loop's own thread: a held request or a slow SendInput stalls only this
-# tick, never a request on the loop's shared default pool.
+# tick, never a request on a route's pool.
 _TICK_POOL = TimedExecutor("prevent-lock-tick", max_workers=1)
 
 

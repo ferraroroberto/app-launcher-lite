@@ -30,7 +30,7 @@ _CLEAR_FRAME = "\x1b[H\x1b[2J\x1b[3J"
 # is a host that is not answering, not a slow render.
 _FRAME_TIMEOUT_S = 3.0
 # Rendering a frame is short CPU work; its own pool keeps a burst of screen
-# reads off the loop's shared default pool.
+# reads off the pools the routes' file reads use.
 _RENDER_POOL = TimedExecutor("vt-screen", max_workers=2)
 
 

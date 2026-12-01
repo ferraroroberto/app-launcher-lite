@@ -65,7 +65,7 @@ JPEG_QUALITY = 70
 THUMB_REDUCE = 4
 # The Screen view's own threads: monitor lists, input and each stream's grab and
 # encode. One stream keeps one frame in flight, so a few cover two viewers plus
-# their input; a stalled grab never queues a request on the shared default pool.
+# their input; a stalled grab never queues a request on another pool.
 SCREEN_POOL = TimedExecutor("desktop-screen", max_workers=4)
 # Quality presets. The connect query's ``preset=`` is validated against
 # PRESETS: JPEG quality, the pause between frames, and a cap on the frame width

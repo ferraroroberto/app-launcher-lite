@@ -32,8 +32,8 @@ if str(PROJECT_ROOT) not in sys.path:
 # never points at the real store during a test run.
 #
 # The per-test `_isolated_jobs_index` fixture below is the precise isolation;
-# this is the backstop it needs. `jobs_index.ensure_index()` is dispatched via
-# `asyncio.to_thread`, and a thread can land its write *after* monkeypatch has
+# this is the backstop it needs. `jobs_index.ensure_index()` is dispatched to
+# a pool thread, and a thread can land its write *after* monkeypatch has
 # restored `INDEX_DIR`, so a purely function-scoped patch leaks the real
 # production index intermittently — observed on roughly one full run in two.
 # Setting the env var makes the module-level default itself safe, so a late

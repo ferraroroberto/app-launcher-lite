@@ -3,9 +3,8 @@
 ``POST /api/claude-code/sessions/{sid}/input`` holds a thread for as long as
 the session takes the text: the readiness wait for a just-spawned agent, then
 the session-host's own write, ingest and submit-confirm windows, a few seconds
-at worst. On the loop's default executor that thread was shared with every
-route that has no pool of its own, so with a phone polling ten things at once
-a send queued behind reads before any of that started. Here the send's
+at worst. On a pool shared with reads, a phone polling ten things at once
+would queue a send behind them before any of that started. Here the send's
 blocking steps (the delivery call, a refused send's 500 classification and the
 audit write) run on :data:`INPUT_POOL`, which nothing else uses.
 

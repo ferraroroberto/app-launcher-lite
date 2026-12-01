@@ -53,7 +53,7 @@ TICK_SECONDS = 300.0
 # left for the next pass.
 MIN_AGE_SECONDS = 120.0
 # The tick's own thread: a stalled state-file write or session-host call then
-# stalls only the reconcile, never a request on the loop's shared default pool.
+# stalls only the reconcile, never a request on a route's pool.
 _TICK_POOL = TimedExecutor("state-reconcile-tick", max_workers=1)
 
 

@@ -1,12 +1,10 @@
 """A keystroke echoes through the webapp's terminal proxy within 100 ms while
-the loop's default executor is saturated by polls.
+the loop's default executor is saturated.
 
 On a slower machine the default executor has few threads (``min(32, cpus +
-4)``), and every route that reads files does it through ``asyncio.to_thread``.
-When enough of those reads stall (antivirus walking a live transcript), the
-pool fills and anything else that needs a thread queues behind them. A
-keystroke must never be one of those: the proxy forwards it to the
-session-host before, and independently of, any thread-pool work.
+4)``). When stalled work (antivirus walking a live transcript) fills a pool,
+anything else that needs one of its threads queues behind it. A keystroke must
+never be one of those: the proxy forwards it to the session-host before, and independently of, any thread-pool work.
 
 Drives the real ``_proxy_websocket`` coroutine on one loop with a fake
 session-host that echoes every input frame back, so the measured time is

@@ -549,7 +549,7 @@ async def session_input(sid: str, request: Request, response: Response) -> Dict[
     ``docs/board.md``.
 
     Every blocking step runs on the input pool (``app/webapp/input_pool.py``),
-    never the default executor the page's reads share, and each send logs
+    never a pool the page's reads share, and each send logs
     one breadcrumb naming its stages' times.
     """
     cfg: WebappConfig = request.app.state.webapp_config

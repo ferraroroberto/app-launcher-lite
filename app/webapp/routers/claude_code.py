@@ -170,9 +170,9 @@ async def open_project_folder(project_id: str, request: Request) -> Dict[str, An
     return {"ok": True, "path": str(project.project_dir), "pid": pid}
 
 
-# The git-status fan-out's own threads. One git_status per repo on the
-# loop's default executor filled it, so every other to_thread caller
-# (/api/version, sessions, config writes) queued behind a fleet-wide scan.
+# The git-status fan-out's own threads. One git_status per repo on a
+# shared pool would fill it, so that pool's other callers (/api/version,
+# sessions, config writes) would queue behind a fleet-wide scan.
 # One thread runs one repo's git commands one after another, so the pool size
 # is the number of git processes alive at once: two by default, because a
 # wider fan-out costs a slow PC about 70 CPU-seconds beside the session polls.
