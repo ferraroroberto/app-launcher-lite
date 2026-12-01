@@ -1541,7 +1541,7 @@ surfaces:
       - a row unfolds its detail in place
       - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
       - Trust this folder on a needs-folder-trust row answers Copilot's prompt with remember this folder
-      - a group's Answer opens the answer sheet
+      - a group's Answer (n) opens the answer sheet
     links:
       - to: board.drawer
         via: session row

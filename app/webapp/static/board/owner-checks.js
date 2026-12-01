@@ -289,7 +289,7 @@ function group(g, items, onAnswer) {
     const btn = el('button', 'button-tint board-plan-answer board-owner-answer-group');
     btn.type = 'button';
     btn.innerHTML = icon('messages-square') + ' ';
-    btn.appendChild(document.createTextNode('Answer ' + g.label + ' (' + waitingItems.length + ')'));
+    btn.appendChild(document.createTextNode('Answer (' + waitingItems.length + ')'));
     if (g.key === BEFORE_START_GROUP) btn.dataset.track = 'board.owner-answer-before-start';
     else if (g.key === VALIDATE_TO_CLOSE) btn.dataset.track = 'board.owner-answer-validate';
     else btn.dataset.track = 'board.owner-answer-try';
