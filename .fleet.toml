@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "d4509d52bbcb3e10a0a1c871f2f549e35f09c2b9"
+synced_sha = "38a44dc84d69a5e4124e74284140534e0c708a4b"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1821,3 +1821,39 @@ reason = "already present: webkit_budget_check is vendored at that revision (#72
 [[upstream.skipped]]
 sha = "14467c6b805e855e755adab74c83bdc2d03b29e5"
 reason = "already present: another checkout's process is refused in adoption and restart, in Lite's own tray helper (#721)"
+
+[[upstream.skipped]]
+sha = "8825aa8c62c9357a6a0107245af188ab9cdaeb99"
+reason = "already present: ps_script keeps dash values and console output (#726)"
+
+[[upstream.skipped]]
+sha = "cd0952b5b86e166f1c7b4fffff6e8da1595321fb"
+reason = "already present: toast is vendored with that fix (#755)"
+
+[[upstream.skipped]]
+sha = "5a7cd54be702147476a7970db83fa019b0d15cd9"
+reason = "already present: the migration table and -MigrateFrom / -InPlace (#737)"
+
+[[upstream.skipped]]
+sha = "3bbe46feb71d6fbb04137d9e1c696deeac9304b7"
+reason = "already present: the owner step's command with Copy (#739)"
+
+[[upstream.skipped]]
+sha = "ae4c4913aadf35276d3a0a536a2aeda625374575"
+reason = "already present: the installer's -Replace (#741)"
+
+[[upstream.skipped]]
+sha = "981ef93672d65c4eba00a853f8699ea566bda03a"
+reason = "already present: the root placeholder is filled in on copy (#746)"
+
+[[upstream.skipped]]
+sha = "452b08f52a59a6a8ba4d7021ab2c9f694183b199"
+reason = "already present: the answer sheet's link touch target (#748)"
+
+[[upstream.skipped]]
+sha = "6a08b5fa6167777249a228ebaf685b79972cfc17"
+reason = "already present: rows and cols are parsed safely (#747)"
+
+[[upstream.skipped]]
+sha = "b507715036e233445e30be3556ef55351e7ec330"
+reason = "already present: no session files are deleted while the config is unreadable (#711)"

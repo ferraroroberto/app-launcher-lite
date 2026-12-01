@@ -24,23 +24,25 @@ def read_json(target: Path) -> Any:
     return json.loads(target.read_text(encoding="utf-8-sig"))
 
 
-def refuse_unreadable(target: Path) -> None:
-    """Raise :class:`ConfigUnreadableError` when ``target`` holds no readable settings.
+def refuse_unreadable(target: Path) -> dict:
+    """The settings in ``target``; raise :class:`ConfigUnreadableError` when it holds none readable.
 
-    A missing file is fine: there is nothing to lose.
+    A missing file is fine, and reads as ``{}``: there is nothing to lose.
     """
     if not target.exists():
-        return
+        return {}
     try:
-        problem = "" if isinstance(read_json(target), dict) else "it is not a JSON object"
+        document = read_json(target)
+        if isinstance(document, dict):
+            return document
+        problem = "it is not a JSON object"
     except OSError as exc:
         # strerror, not str(exc): the full path stays out of the HTTP answer.
         problem = exc.strerror or type(exc).__name__
     except ValueError as exc:
         problem = str(exc)
-    if problem:
-        logger.warning(f"⚠️  Refusing to save over {target}: {problem}")
-        raise ConfigUnreadableError(
-            f"{target.name} could not be read ({problem}), so nothing was saved. "
-            "Fix the file or move it away, then save again."
-        )
+    logger.warning(f"⚠️  Refusing to save over {target}: {problem}")
+    raise ConfigUnreadableError(
+        f"{target.name} could not be read ({problem}), so nothing was saved. "
+        "Fix the file or move it away, then save again."
+    )

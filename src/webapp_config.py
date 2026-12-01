@@ -41,7 +41,7 @@ from src.chief import timings as chief_timings
 from src.data_structure import default_rows
 from src.webapp_settings import performance
 from src.webapp_settings.config_file import read_json, refuse_unreadable
-from src.webapp_settings.loaders import load_field
+from src.webapp_settings.loaders import load_field, retention_problem
 from src.webapp_settings.migrations import migrate_legacy_keys
 from src.webapp_settings.values import (  # noqa: F401 — re-exported for webapp_config.<name> callers
     CREDENTIAL_KEYS,
@@ -135,6 +135,9 @@ class WebappConfig:
     # "" otherwise. Not a setting, so never saved. The webapp refuses everyone
     # but the PC itself while it is set (src/middleware/unreadable_config.py).
     load_error: ClassVar[str] = ""
+    # Why the file's session_retention_days is no window; "" otherwise. Not
+    # saved. session_retention_days is 0 (delete nothing) while it is set.
+    retention_error: ClassVar[str] = ""
 
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
@@ -532,7 +535,7 @@ def _resolve_config_path(path: Optional[Path]) -> Path:
     return DEFAULT_CONFIG_PATH
 
 
-#: Load errors already warned about: the file is re-read many times per process.
+#: Load and retention errors already warned about: the file is re-read many times per process.
 _warned_load_errors: set = set()
 
 
@@ -582,6 +585,9 @@ def load_webapp_config(
         return _unreadable(target, "it is not a JSON object", apply_env_override)
 
     raw = migrate_legacy_keys(raw, target)
+    problem = retention_problem(raw)
+    if problem:
+        raw = {**raw, "session_retention_days": 0}
 
     # One generic pass over the dataclass's own field list: the dataclass is
     # the single declaration of name, type and default both directions read.
@@ -594,7 +600,13 @@ def load_webapp_config(
     # A hand-edited speed limit out of range is put back to its default (and
     # logged) rather than refusing to start; a Settings save is refused instead.
     performance.repair(cfg)
-    return _finish_load(cfg, apply_env_override, validate=True)
+    _finish_load(cfg, apply_env_override, validate=True)
+    if problem:
+        cfg.retention_error = f"{target}: {problem}"
+        if cfg.retention_error not in _warned_load_errors:
+            _warned_load_errors.add(cfg.retention_error)
+            logger.warning(f"⚠️  {cfg.retention_error}; no session files are deleted until it is fixed")
+    return cfg
 
 
 def save_webapp_config(cfg: WebappConfig, path: Optional[Path] = None) -> Path:
@@ -604,13 +616,17 @@ def save_webapp_config(cfg: WebappConfig, path: Optional[Path] = None) -> Path:
     now cannot be read.
     """
     target = _resolve_config_path(path)
-    refuse_unreadable(target)
+    existing = refuse_unreadable(target)
     runtime_files.make_dirs(target.parent)
 
     # Derived straight from the dataclass — the field list, in
     # declaration order, IS the on-disk schema. asdict() also deep-copies the
     # list/dict fields, so the writer can never alias live config state.
     payload = asdict(cfg)
+    # An unusable retention value stays as written: saving the in-memory 0 over
+    # it would clear the error and make "keep forever" the owner's setting.
+    if retention_problem(existing):
+        payload["session_retention_days"] = existing["session_retention_days"]
     atomic_write_json(target, payload)
     logger.info(f"💾 Saved webapp_config to {target}")
     return target
@@ -633,6 +649,8 @@ def update_webapp_config(**fields) -> WebappConfig:
     patched = replace(current, **fields)
     _validate(patched)
     save_webapp_config(patched)
+    # replace() builds a new object, and the file still holds the bad value.
+    patched.retention_error = current.retention_error
     return _apply_session_host_override(patched)
 
 

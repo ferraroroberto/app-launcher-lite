@@ -9,7 +9,7 @@ why the rest stays. The retention window itself is
 Exit status: 0 when a selection was made (even an empty one), 2 when the
 sweep stood down because something it needs was unknown (session-host
 unreachable, directory unreadable, clock suspect, or a config file that
-cannot be read and no ``--days``).
+cannot be read or holds an unusable retention value and no ``--days``).
 
 Usage
 -----
@@ -58,9 +58,10 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg = load_webapp_config()
-    if args.days is None and cfg.load_error:
+    error = cfg.load_error or cfg.retention_error
+    if args.days is None and error:
         print(
-            f"❌ retention window unknown, nothing selected: {cfg.load_error}. "
+            f"❌ retention window unknown, nothing selected: {error}. "
             "Fix the file, or pass --days to try a window."
         )
         return 2

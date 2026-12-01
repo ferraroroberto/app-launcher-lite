@@ -29,7 +29,7 @@ The `webapp` section also takes three tuning knobs whose defaults are almost alw
 
 UI preferences and secrets, written by the web UI's **Save**. The field list lives in `src/webapp_config.py` (dataclass and serializer); the sample file and this page track it.
 
-The file may carry a byte-order mark, which some Windows editors write. A file that cannot be read as a JSON object, such as one with a syntax error, is never written over: the app logs a warning, a save is refused with the reason and the file stays as it was. Until it is fixed or moved away, the app does not use what is in it.
+The file may carry a byte-order mark, which some Windows editors write. A file that cannot be read as a JSON object, such as one with a syntax error, is never written over: the app logs a warning, a save is refused with the reason and the file stays as it was. Until it is fixed or moved away, the app does not use what is in it. A file that reads fine but holds an unusable `session_retention_days` changes nothing else: the log and the settings file banner name the key, and only the sweep is off.
 
 ### Network
 
@@ -163,7 +163,7 @@ Settings > Connections > **Speech to text**; the request and recording behaviour
 | `outbox_scratch_roots` | `["%TEMP%/claude"]` | Folders, besides a session's own, an agent may send a file to Chat from. `%VAR%` and `~` expand; Settings › Folders validates each on save. |
 | `data_structure` | the app's two databases | Settings › Data structure: the databases shown, each `{id, label, file}` with `file` a bare name in Lite's runtime-data folder. A row that does not fit is dropped with a warning in the log ([Features](features.md#settings)). |
 | `documents` | `[]` | Files the reading sheet may show, each `{id, title, repo, path}` ([Documents](documents.md)). |
-| `session_retention_days` | `365` | A daily sweep deletes per-session logs and transcripts older than this; live sessions are never touched. `0` keeps everything. While the config file cannot be read the window is unknown and nothing is deleted. Hand-edit only. |
+| `session_retention_days` | `365` | A daily sweep deletes per-session logs and transcripts older than this; live sessions are never touched. `0` keeps everything; a missing key means 365. Only a whole number, 0 or more, is a window: any other value (`null`, a negative or fractional number, a quoted number, any other type) is a config error naming the key, and a save from Settings keeps it as written. While the value is unusable or the config file cannot be read, the window is unknown and nothing is deleted until the file is fixed and the app restarted. Hand-edit only. |
 
 The poll, pool and cache rows above, from `transcript_page_cache_size` through `request_budget_scale`, are Settings > Performance limits, each with a hard range and a Light machine preset value: [performance](performance.md).
 

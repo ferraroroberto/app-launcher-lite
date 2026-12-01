@@ -34,7 +34,7 @@ flowchart LR
   s1["Tab header"]
   s2["PC load sheet"]
   s3["Toast"]
-  s4["Unreadable settings banner"]
+  s4["Settings file banner"]
   s5["New version banner"]
   s6["Sign-in sheet"]
   s7["Confirm dialog"]
@@ -141,14 +141,16 @@ flowchart LR
 - **Holds:** one status line that dismisses itself
 - **States:** lives on the body, outside the app wrapper, so the nav cannot clip it
 
-### `chrome.config-error` Unreadable settings banner
+### `chrome.config-error` Settings file banner
 
 - **Root:** `data-surface`
-- **Reach:** appears by itself above every tab while the settings file cannot be read
-- **Holds:** the file, the parse error, and that remote access is off until the file is fixed and the app restarted
+- **Reach:** appears by itself above every tab while the settings file cannot be read, or its session retention value is unusable
+- **Holds:**
+  - for an unreadable file, the file, the parse error, and that remote access is off until the file is fixed and the app restarted
+  - for an unusable retention value, the file, the key, the value, and that no session files are deleted until it is fixed and the app restarted
 - **States:**
-  - hidden whenever the settings file reads, or is not there yet
-  - only the PC itself sees it, since every other caller is refused outright
+  - hidden whenever the settings file reads with a usable retention value, or is not there yet
+  - for an unreadable file only the PC itself sees it, since every other caller is refused outright
 
 ### `app.update-banner` New version banner
 

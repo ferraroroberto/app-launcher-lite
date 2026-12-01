@@ -10,6 +10,7 @@ jumped forward.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 import time
@@ -28,6 +29,7 @@ from src.webapp_config import (
     WebappConfig,
     _validate,
     load_webapp_config,
+    update_webapp_config,
 )
 
 DAY = 86400
@@ -392,17 +394,8 @@ def _config_file(tmp_path: Path, body) -> Path:
     return path
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "body, kept",
-    [('{"session_retention_days": 0,', True), ("{}", False), (None, False)],
-    ids=["unreadable", "readable", "missing"],
-)
-async def test_tick_deletes_nothing_while_the_config_is_unreadable(
-    body, kept, tmp_path, monkeypatch, expired_log, caplog
-):
-    cfg = load_webapp_config(_config_file(tmp_path, body))
-    app = SimpleNamespace(state=SimpleNamespace(webapp_config=cfg))
+async def _one_tick(cfg, monkeypatch) -> None:
+    """One cycle of the webapp's retention tick, on ``cfg``, run inline."""
     sleeps = []
 
     async def _one_cycle(seconds):
@@ -415,9 +408,23 @@ async def test_tick_deletes_nothing_while_the_config_is_unreadable(
 
     monkeypatch.setattr(server.asyncio, "sleep", _one_cycle)
     monkeypatch.setattr(server, "run_on", _inline)
-
-    with caplog.at_level("WARNING"), pytest.raises(asyncio.CancelledError):
+    app = SimpleNamespace(state=SimpleNamespace(webapp_config=cfg))
+    with pytest.raises(asyncio.CancelledError):
         await server._session_retention_tick(app)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body, kept",
+    [('{"session_retention_days": 0,', True), ("{}", False), (None, False)],
+    ids=["unreadable", "readable", "missing"],
+)
+async def test_tick_deletes_nothing_while_the_config_is_unreadable(
+    body, kept, tmp_path, monkeypatch, expired_log, caplog
+):
+    cfg = load_webapp_config(_config_file(tmp_path, body))
+    with caplog.at_level("WARNING"):
+        await _one_tick(cfg, monkeypatch)
 
     assert expired_log.exists() is kept
     assert ("retention sweep skipped" in caplog.text) is kept
@@ -439,3 +446,54 @@ def test_dry_run_needs_days_while_the_config_is_unreadable(
     assert retention_cli.main() == 0
     assert "would remove old.log" in capsys.readouterr().out
     assert expired_log.exists()
+
+
+class TestUnusableRetentionValue:
+    """A file that parses but holds a value that is no window: delete nothing
+    and say which key, never fall back to the default window."""
+
+    @pytest.fixture
+    def write(self, tmp_path, monkeypatch):
+        path = tmp_path / "webapp_config.json"
+        monkeypatch.setenv(WEBAPP_CONFIG_PATH_ENV, str(path))
+
+        def _write(body: str) -> Path:
+            path.write_text(body, encoding="utf-8")
+            return path
+
+        return _write
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "value",
+        ['"forever"', "null", "-1", '"30"', "true", "1.5", "[30]", "Infinity"],
+    )
+    async def test_nothing_is_deleted_and_the_key_is_named(
+        self, expired_log, write, monkeypatch, caplog, capsys, value
+    ):
+        write(f'{{"session_retention_days": {value}}}')
+        argv = ["session_retention.py", "--dir", str(expired_log.parent)]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        await _one_tick(load_webapp_config(), monkeypatch)
+
+        assert "retention sweep skipped" in caplog.text
+        assert "session_retention_days must be" in caplog.text
+        assert retention_cli.main() == 2
+        assert "session_retention_days must be" in capsys.readouterr().out
+        assert expired_log.exists()
+
+    def test_a_save_keeps_the_value_and_the_error(self, write):
+        path = write('{"session_retention_days": "forever"}')
+
+        saved = update_webapp_config(chief_doorbell=True)
+
+        assert server._session_retention_days(saved) == 0
+        assert "session_retention_days" in saved.retention_error
+        on_disk = json.loads(path.read_text(encoding="utf-8"))
+        assert on_disk["session_retention_days"] == "forever"
+        assert on_disk["chief_doorbell"] is True
+
+    def test_a_missing_key_keeps_the_default_window(self, write):
+        write("{}")
+        assert server._session_retention_days(load_webapp_config()) == 365
