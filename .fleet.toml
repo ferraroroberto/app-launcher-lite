@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "dd06d9b7710f0dbdc5695beb39118b92262e24ed"
+synced_sha = "9b1f245d4d4daa61d9dac8c78a5609ea82d02ada"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"

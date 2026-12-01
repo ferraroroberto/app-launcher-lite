@@ -315,7 +315,7 @@ def attach_provider_web_urls(
     named by the state row it claims (a Board card carries it as
     ``state_sid``, the Coding list passes ``state_rows``), else by the launch
     match. With no base, no Copilot folder is read.
-    Blocking file IO — callers run it off the event loop.
+    Blocking file IO — both polls run it on the hot-poll pool.
     """
     override = cfg.copilot_web_url_prefix if cfg is not None else ""
     copilot_base: Optional[str] = None

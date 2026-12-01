@@ -73,5 +73,5 @@ async def test_slow_session_merge_does_not_stall_the_board_poll(monkeypatch, tmp
     assert max_gap < _SLOW_MERGE_S / 2, (
         f"a slow merge_sessions stalled the event loop for {max_gap:.3f}s "
         f"(tick interval is {_TICK_INTERVAL_S}s) — get_board is still merging "
-        "session cards synchronously instead of via asyncio.to_thread"
+        "session cards synchronously instead of on the hot-poll pool"
     )

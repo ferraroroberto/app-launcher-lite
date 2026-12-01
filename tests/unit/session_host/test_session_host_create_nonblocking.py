@@ -4,7 +4,7 @@ in-flight WS pump on the shared event loop.
 ``SessionManager.create``/``create_remote`` call ``PtyProcess.spawn`` (or
 ``subprocess``/PowerShell ``Start-Process`` for a remote session) — a
 blocking OS call. The ``POST /sessions`` handler previously called these
-synchronously (no ``asyncio.to_thread``), so any concurrent create shares
+synchronously on the loop, so any concurrent create shares
 the single event loop with every already-attached terminal's ``_pump_to_client``
 loop: while a create blocks, no other coroutine — including delivering a
 live session's queued PTY output to its WS — gets scheduled. Under a
@@ -79,5 +79,5 @@ async def test_slow_create_does_not_stall_concurrent_event_loop_work(monkeypatch
     assert max_gap < _SLOW_CREATE_S / 2, (
         f"a concurrent session create stalled the event loop for {max_gap:.3f}s "
         f"(tick interval is {_TICK_INTERVAL_S}s) — the create is still running "
-        "synchronously on the loop instead of via asyncio.to_thread"
+        "synchronously on the loop instead of on the spawns pool"
     )

@@ -317,7 +317,7 @@ def attach_last_turn(
     Same agent-aware claim walk as :func:`attach_shared_names`, so a session
     resolves to the same state row on every tab. Returns new dicts; the
     input is never mutated. Blocking file IO (one bounded tail read per
-    session) - callers wrap in ``asyncio.to_thread``.
+    session) - the sessions poll runs it on the hot-poll pool.
     """
     pairs, _ = _claim_walk(live, state_rows)
     out: List[Dict[str, Any]] = []
@@ -336,9 +336,9 @@ def attach_transcript_model(live: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
     ``None`` when there is no readable log or no model record yet. Returns new
     dicts; the input is never mutated. Blocking file IO (one bounded tail read
-    per session) - callers wrap in ``asyncio.to_thread``. The Board cards keep
-    the flag-only model: their lazy shared tail read is pinned to one per
-    card, and the pill is the chat header's.
+    per session) - the sessions poll runs it on the hot-poll pool. The Board
+    cards keep the flag-only model: their lazy shared tail read is pinned to
+    one per card, and the pill is the chat header's.
     """
     out: List[Dict[str, Any]] = []
     for sess in live:
@@ -400,8 +400,8 @@ def merge_sessions(
 
     Blocking file IO (a transcript stat plus up to two bounded tail reads per
     waiting card — the activity window and one shared
-    :class:`src.board.transcript._ExchangeTail`) — callers wrap in
-    ``asyncio.to_thread``.
+    :class:`src.board.transcript._ExchangeTail`) — the polls run it on the
+    hot-poll pool, the chief's doorbell on the board-files pool.
     """
     now = now or utc_now()
     active_repos = active_issue_repos or frozenset()
