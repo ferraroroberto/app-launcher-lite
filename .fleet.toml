@@ -1464,7 +1464,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "04fb69a741d28b8c87d4fcd0509de96bf1fbf702"
+synced_sha = "1723b36cf4439cdf6b2a6a66e120c4008a588a0c"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1913,3 +1913,7 @@ reason = "already present: an attach finishing after Back leaves the view closed
 [[upstream.skipped]]
 sha = "3e68cb92bffc123a53c2dece26d5cbbd46b3af0d"
 reason = "already present: the phone terminal stays whole when a PC browser joins (#719)"
+
+[[upstream.skipped]]
+sha = "1d4c4c4a2f05fc2c238259794b777ab5d9700966"
+reason = "already present: the installer claims its stage folder (#838)"

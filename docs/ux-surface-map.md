@@ -1482,7 +1482,7 @@ flowchart LR
   - a row unfolds its detail in place
   - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
   - Trust this folder on a needs-folder-trust row answers Copilot's prompt with remember this folder
-  - a group's Answer opens the answer sheet
+  - a group's Answer (n) opens the answer sheet
 - **Leads to:**
   - [Session drawer](#boarddrawer-session-drawer) (session row)
   - [Answer the chief](#boardanswer-sheet-answer-the-chief) (Answer)
