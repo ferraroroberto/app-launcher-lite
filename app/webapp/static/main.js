@@ -10,7 +10,7 @@ import { AuthRequiredError, apiFailToast, consumeUrlParam, jsonApi, setSignInHan
 import { wireTabs } from './tabs.js';
 import { wireUsageLog } from './usage.js';
 import { fetchConfig, wireClaudeOptions } from './settings/claude-options.js';
-import { fetchSessions, wireSessions } from './sessions.js';
+import { fetchSessions, listedRow, wireSessions } from './sessions.js';
 import { fetchSystemLoad, wireSystemLoad } from './system-load.js';
 import { fetchAgents } from './apps/apps-reads.js';
 import { adoptApps, adoptBoard, fetchApps, fetchBoard, fetchJobs, fetchListeners, fetchRunningApps, fetchSkills, markMirrorWindowEarly, openBoardCard, openScreenWindow, openTerminal, prefetchViews, refreshGitStatus, renderBoard, startSessionViews, wireViewOpeners } from './lazy-views.js';
@@ -242,10 +242,7 @@ async function boot() {
 
   if (deepLinkSid) {
     await Promise.all([lists, status, webauthn]);
-    const found = state.sessions.find(function (s) {
-      return s.session_id === deepLinkSid;
-    });
-    openTerminal(found || { session_id: deepLinkSid, name: deepLinkSid });
+    openTerminal(listedRow(deepLinkSid) || { session_id: deepLinkSid, name: deepLinkSid });
   }
   // safe() never rejects, so neither does this: boot() resolves once every
   // boot fetch has settled.
@@ -315,7 +312,9 @@ function armPolls(first) {
       // Not on the wide layout: the view docks beside the list
       // so the list is on screen and must keep updating — a session
       // that ends there would otherwise keep its card until a reload.
-      if (!state.sessionView || isWideLayout()) return fetchSessions();
+      // Nor while the open session still lacks its provider link.
+      const view = state.sessionView;
+      if (!view || isWideLayout() || view.awaitsLink()) return fetchSessions();
     }, pollMs('poll_sessions_s', SESSIONS_POLL_MS), HIDDEN_POLICY);
   });
   first.listeners.then(function () {

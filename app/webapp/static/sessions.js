@@ -379,40 +379,38 @@ function sessionOpenButton(s, isChief, remote) {
   return open;
 }
 
-// The shareable launcher link that drops straight into this session
-// (main.js boot reads ?session=<sid>; unlike ?terminal= it never claims
-// PC-mirror ownership).
-function sessionShareUrl(sid) {
-  return window.location.origin + window.location.pathname +
-    '?session=' + encodeURIComponent(sid);
-}
-
 // What Copy link writes, and how to describe it. The server resolves the
 // provider's own session URL per agent as `web_url` (Claude's captured
 // remote-control link, Copilot's web view of its task): it keeps working
 // without this launcher, so it is copied when there is one. The launcher's
-// ?session= link is the fallback, and the toast says which one went to the
+// ?session= link is the fallback (main.js boot reads it; unlike ?terminal= it
+// never claims PC-mirror ownership), and the toast says which one went to the
 // clipboard, so a downgrade is never silent. The bare {session_id, name} a
-// ?session= deep link opens with carries no web_url and lands on the fallback.
-const PROVIDER_NAMES = { claude: 'Claude', copilot: 'Copilot' };
+// ?session= deep link opens with carries no web_url: until the list has its
+// row it lands on the fallback.
+export const PROVIDER_NAMES = { claude: 'Claude', copilot: 'Copilot' };
 
 function sessionCopyLink(s) {
-  const web = String(s.web_url || '');
-  if (web) {
-    const name = PROVIDER_NAMES[s.agent] || 'Provider';
-    return { url: web, message: name + ' web link copied' };
+  if (s.web_url) {
+    return { url: s.web_url, message: (PROVIDER_NAMES[s.agent] || 'Provider') + ' web link copied' };
   }
   return {
-    url: sessionShareUrl(s.session_id),
+    url: location.origin + location.pathname + '?session=' + encodeURIComponent(s.session_id),
     message: 'Launcher link copied: works only while the launcher runs, on the tailnet',
   };
 }
 
+// The sessions list's own row for a session; undefined while it has none.
+export function listedRow(sid) {
+  return state.sessions.find(function (x) { return x.session_id === sid; });
+}
+
 // The one Copy link action, for the list row's menu and the overlay's.
+// The list's row wins over `s`, which may be older than the last poll.
 // iOS only allows a clipboard write inside the tap gesture: call it
 // synchronously from the click handler.
 export function copySessionLink(s) {
-  const link = sessionCopyLink(s);
+  const link = sessionCopyLink(listedRow(s.session_id) || s);
   writeClipboard(link.url).then(
     function () { toast(link.message, 'good', { icon: 'link' }); },
     function (exc) { apiFailToast('Copy link failed', exc); }

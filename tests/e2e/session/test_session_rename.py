@@ -20,6 +20,7 @@ from playwright.sync_api import Page, expect
 from tests.e2e import _fake_clock
 from tests.e2e.fixtures.ui import open_row_menu, open_session_row, stub_session_mirror
 from tests.e2e.fixtures.waits import stable_eval, wait_until
+from tests.e2e.jobs.test_jobs_log_copy import _CLIPBOARD_MOCK
 
 pytestmark = pytest.mark.smoke
 
@@ -65,6 +66,7 @@ def _mock_sessions_list(
                 "live_title": "",
                 "prompt_title": "",
                 "manual_title": state["manual_title"],
+                "web_url": state.get("web_url", ""),
             }]}),
         )
 
@@ -232,14 +234,46 @@ def _assert_modal_contract(page: Page) -> None:
     )
 
 
+def _assert_copy_link_follows_a_late_link(page: Page, row, state: dict) -> None:
+    """A view opened before its session had a link: the list is read under the
+    view until the link is there, Copy link uses it, and the reads stop."""
+    reads: list = []
+    page.on("request", lambda r: reads.append(r.url)
+            if r.url.endswith("/api/claude-code/sessions") else None)
+    # Below the wide layout, where the list poll pauses under the view.
+    page.set_viewport_size({"width": 390, "height": 844})
+    open_session_row(page, row)
+
+    def reads_in_one_tick() -> int:
+        before = len(reads)
+        _fake_clock.jump_interval(page, 5_000, "fetchSessions")
+        return len(reads) - before
+
+    # The task id is written after the view is already open.
+    link = "https://ghe.example.com/copilot/tasks/synthetic-late-task"
+    state["web_url"] = link
+    with page.expect_response(re.compile(r".*/api/claude-code/sessions$")):
+        assert reads_in_one_tick() >= 1
+
+    page.locator("#terminalMenu").click()
+    page.get_by_role("menuitem", name="Copy session link").click()
+    expect(page.locator("#toast")).to_have_text(re.compile("Copilot web link copied"))
+    assert page.evaluate("() => window.__copied") == [link]
+
+    assert reads_in_one_tick() == 0, "the list is still read once the link is there"
+
+
 @pytest.mark.iphone
 def test_full_control_rename_keeps_the_modal_contract_and_wins(
     authed_page: Page, base_url: str
 ) -> None:
     """One dialog, two contracts: the modal shape (#545 supersedes #484) and
-    the rename itself winning over the launch name on the Coding row."""
+    the rename itself winning over the launch name on the Coding row. Then the
+    same view's Copy link, for a link that comes after the view is open."""
     state = {"manual_title": ""}
     captured: dict = {}
+    _fake_clock.install(authed_page)
+    authed_page.add_init_script(_CLIPBOARD_MOCK)
     _mock_sessions_list(authed_page, state)
     _mock_rename(authed_page, _CODING_SID, state, captured)
 
@@ -260,13 +294,14 @@ def test_full_control_rename_keeps_the_modal_contract_and_wins(
     )
     assert captured.get("method") == "POST"
     assert captured.get("body") == {"title": "My custom title"}
-    # The sessions poll is paused while the overlay is open (`main.js`:
-    # `if (!state.sessionView) fetchSessions()`), and closing it refreshes the
-    # list on the way out — so the row's new name is read after Back, not
-    # under the overlay.
+    # On a phone-sized view the sessions poll pauses under the overlay once
+    # the session has its link (`main.js`), and closing the overlay refreshes
+    # the list, so the row's new name is read after Back, not under it.
     authed_page.locator("#terminalBack").click()
     expect(authed_page.locator("#terminalOverlay")).to_be_hidden()
     expect(row.locator(".name")).to_have_text("My custom title", timeout=10_000)
+
+    _assert_copy_link_follows_a_late_link(authed_page, row, state)
 
 
 @pytest.mark.iphone
