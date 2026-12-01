@@ -1,7 +1,8 @@
 """Listener and port probes, fed each platform's answer shape (probe fake ratchet).
 
-Windows reads the machine-wide socket table. macOS refuses it to a non-root user, so each
-process is asked instead. Linux answers it, but leaves another user's socket without a pid.
+Windows' listener scan names every owner. macOS and Linux list every user's listeners but name
+only the owners a non-root user may read. psutil's socket table gives the bound addresses: macOS
+refuses it, Linux answers it with another user's socket left without a pid.
 A connect probe gets a different refusal number on each. All rows and numbers are invented.
 """
 
@@ -10,7 +11,7 @@ from __future__ import annotations
 import socket
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, List, Optional
+from typing import Any, Callable, List, Optional, Sequence
 
 import psutil
 import pytest
@@ -19,6 +20,7 @@ import app.webapp.manager as manager
 from app.tray import registered_trays
 from src import diagnostics
 from src.launching import process_checkout
+from src.ports_scan import scan_listeners
 
 PLATFORMS = ("win32", "darwin", "linux")
 PORT = 4242
@@ -30,31 +32,69 @@ def _conn(pid: Optional[int], ip: str, port: int = PORT) -> SimpleNamespace:
     return SimpleNamespace(pid=pid, status=psutil.CONN_LISTEN, laddr=SimpleNamespace(ip=ip, port=port))
 
 
+def _run_as(platform: str, rows: List[SimpleNamespace]) -> Callable[..., SimpleNamespace]:
+    """The scan's commands as ``platform`` prints ``rows``: the table names every
+    listener, ``lsof`` skips a socket whose owner is hidden."""
+    table = [(f"[{r.laddr.ip}]" if ":" in r.laddr.ip else r.laddr.ip, r.laddr.port, r.pid) for r in rows]
+
+    def run(argv: Sequence[str], timeout: float) -> SimpleNamespace:
+        if argv[0] == "lsof":
+            out = [f"p{pid}\nf3\nn{host}:{port}" for host, port, pid in table if pid]
+        elif argv[0] == "ss":
+            out = ["State Recv-Q Send-Q Local Address:Port Peer Address:Port"]
+            out += [f"LISTEN 0 128 {host}:{port} 0.0.0.0:*" for host, port, _ in table]
+        elif platform == "darwin":
+            out = ["Proto Recv-Q Send-Q  Local Address  Foreign Address  (state)"]
+            out += [f"tcp4 0 0 {host.strip('[]')}.{port} *.* LISTEN" for host, port, _ in table]
+        else:
+            out = ["  Proto  Local Address  Foreign Address  State  PID"]
+            out += [f"  TCP  {host}:{port}  0.0.0.0:0  LISTENING  {pid or 0}" for host, port, pid in table]
+        return SimpleNamespace(returncode=0, stdout="".join(f"{line}\n" for line in out), stderr="")
+
+    return run
+
+
+def _scan_with(monkeypatch, platform: str, run: Callable[..., Any]) -> None:
+    monkeypatch.setattr(
+        diagnostics, "scan_listeners",
+        lambda port=None: scan_listeners(port, runner=run, platform=platform), raising=False,
+    )
+
+
 def _socket_table(monkeypatch, platform: str, rows: List[SimpleNamespace]) -> None:
-    """Make psutil answer for ``rows`` the way ``platform`` does for an unprivileged user."""
+    """Make the scan and psutil answer for ``rows`` the way ``platform`` does for an unprivileged user."""
     def table(**_kw):
         if platform == "darwin":
             raise psutil.AccessDenied()
         return rows
 
-    def processes():
-        return iter([
-            SimpleNamespace(pid=row.pid, net_connections=lambda kind, row=row: [row])
-            for row in rows if row.pid
-        ])
-
     monkeypatch.setattr(psutil, "net_connections", table)
-    monkeypatch.setattr(psutil, "process_iter", processes)
+    _scan_with(monkeypatch, platform, _run_as(platform, rows))
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_listener_pids_by_platform(monkeypatch, platform: str) -> None:
-    rows = [_conn(11, "127.0.0.1"), _conn(22, "::"), _conn(33, "192.0.2.10")]
-    if platform == "linux":
-        rows.append(_conn(None, "0.0.0.0"))  # another user's socket: never read as pid 0
+    rows = [_conn(11, "127.0.0.1"), _conn(22, "::"), _conn(33, "192.0.2.10"), _conn(44, "0.0.0.0", PORT + 1)]
+    if platform != "win32":
+        rows.append(_conn(None, "0.0.0.0", PORT + 2))  # another user's port hides only itself
     _socket_table(monkeypatch, platform, rows)
     assert diagnostics.listener_pids(PORT) == [11, 22, 33]
     assert process_checkout.probe_listener_pids(PORT) == [11, 22]
+    assert diagnostics.listener_pids(PORT + 9) == []
+    if platform != "win32":
+        assert diagnostics.listener_pids(PORT + 2) is None  # a hidden owner is never "nobody"
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_a_refused_scan_is_unknown_by_platform(monkeypatch, scan_reason, platform: str) -> None:
+    def refused(argv: Sequence[str], timeout: float) -> Any:
+        raise PermissionError("operation not permitted")
+
+    _scan_with(monkeypatch, platform, refused)
+    assert diagnostics.listener_pids(PORT) is None
+    with pytest.raises(diagnostics.ListenerScanUnavailable, match="refused: "):
+        diagnostics.list_app_listeners()
+    assert "(refused)" in scan_reason()  # what a failing listener test prints
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
@@ -73,18 +113,21 @@ def test_a_port_is_bound_wherever_any_process_listens_on_it(monkeypatch, platfor
 
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_app_listeners_by_platform(monkeypatch, platform: str) -> None:
-    _socket_table(monkeypatch, platform, [_conn(11, "0.0.0.0"), _conn(None, "0.0.0.0", PORT + 1)])
+    rows = [_conn(11, "0.0.0.0")]
+    _socket_table(monkeypatch, platform, rows)
     monkeypatch.setattr(psutil, "Process", lambda pid: SimpleNamespace(
         name=lambda: APP_PROCESS_NAME[platform], exe=lambda: "", cwd=lambda: "",
         cmdline=lambda: [], ppid=lambda: 1,
     ))
-    if platform == "darwin":
-        with pytest.raises(diagnostics.ListenerScanUnavailable):  # unknown, not "no apps"
-            diagnostics.list_app_listeners()
-        return
-    assert [(o.pid, o.port, o.name) for o in diagnostics.list_app_listeners()] == [
-        (11, PORT, APP_PROCESS_NAME[platform])
+    # macOS still refuses psutil the addresses, so they are unread there: empty, never loopback.
+    addresses = () if platform == "darwin" else ("0.0.0.0",)
+    assert [(o.pid, o.port, o.name, o.addresses) for o in diagnostics.list_app_listeners()] == [
+        (11, PORT, APP_PROCESS_NAME[platform], addresses)
     ]
+    if platform != "win32":
+        _socket_table(monkeypatch, platform, [*rows, _conn(None, "0.0.0.0", PORT + 1)])
+        with pytest.raises(diagnostics.ListenerScanUnavailable, match="partial: "):  # unknown, not "no apps"
+            diagnostics.list_app_listeners()
 
 
 @pytest.mark.parametrize("platform, refusal", [
