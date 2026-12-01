@@ -180,9 +180,11 @@
 .git-sync-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The report's head: the counts by outcome, the skip reasons wrapping under their count. */
 .git-sync-body.git-sync-summary { max-height: none; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
-.git-sync-summary li { flex-wrap: wrap; }
+/* A two-line row pads equally above and below, so it sits centred between its hairlines. */
+.git-sync-summary li,
+.team-mirror-all-list li { flex-wrap: wrap; align-content: center; gap: var(--space-xs) var(--space-sm); padding-block: var(--space-sm); }
 .git-sync-summary .git-sync-name { flex: 1; }
-.git-sync-reasons { flex-basis: 100%; padding-bottom: 8px; color: var(--muted); font-size: var(--font-caption); }
+.git-sync-reasons { flex-basis: 100%; color: var(--muted); font-size: var(--font-caption); }
 
 /* Team mirrors: the card's toolbar, and the Link and Publish sheets. */
 .team-mirror-toolbar { display: flex; justify-content: flex-end; gap: 8px; }
@@ -219,9 +221,7 @@
 .team-mirror-pr-body { font-family: inherit; resize: vertical; }
 .team-mirror-result { margin: 8px 0 0; font-size: var(--font-label); }
 /* Publish all: each app's name and step chip, its plan or result on the line under. */
-.team-mirror-all-list li { flex-wrap: wrap; }
 .team-mirror-all-list .git-sync-name { flex: 1; }
-.team-mirror-all-list .reference-pill { margin-bottom: 8px; }
 .team-mirror-all-warn, .team-mirror-origin p { margin: 0 0 8px; font-size: var(--font-label); font-weight: 600; color: var(--attention-text); }
 .team-mirror-origin button { margin-bottom: 8px; }
 

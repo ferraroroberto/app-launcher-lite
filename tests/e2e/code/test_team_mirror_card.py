@@ -13,7 +13,7 @@ import re
 import pytest
 from playwright.sync_api import Page, Route, expect
 
-from tests.e2e.fixtures.waits import wait_until
+from tests.e2e.fixtures.waits import stable_eval, wait_until
 
 pytestmark = pytest.mark.smoke
 
@@ -287,6 +287,32 @@ def _a_lagging_copy_is_pulled(page: Page) -> None:
     sheet.locator("#teamMirrorPreviewClose").click()
 
 
+_ROW_PADDING_JS = """li => {
+  const box = li.getBoundingClientRect();
+  const style = getComputedStyle(li);
+  const kids = [...li.children].map(k => k.getBoundingClientRect());
+  return {
+    above: Math.min(...kids.map(k => k.top)) - box.top - parseFloat(style.borderTopWidth),
+    below: box.bottom - parseFloat(style.borderBottomWidth) - Math.max(...kids.map(k => k.bottom)),
+    height: box.height,
+    name_mid: kids[0].top + kids[0].height / 2,
+    pill_mid: kids[1].top + kids[1].height / 2,
+  };
+}"""
+
+
+def _rows_sit_centred_between_their_hairlines(rows) -> None:
+    """The space above a row's first line equals the space below its last, and the pill meets the name."""
+    count = rows.count()
+    assert count, "no rows to measure"
+    for i in range(count):
+        m = stable_eval(rows.nth(i), _ROW_PADDING_JS)
+        assert m["height"] >= 44, m
+        assert m["above"] > 0, f"row {i} starts flush against its hairline: {m}"
+        assert abs(m["above"] - m["below"]) <= 1, f"row {i} is not centred between its hairlines: {m}"
+        assert abs(m["name_mid"] - m["pill_mid"]) <= 1, f"row {i}: the pill is not aligned with the name: {m}"
+
+
 def _publish_all_runs_every_app(page: Page) -> None:
     """Publish all: a tap with nothing to run says why; one confirm runs every app in order."""
     current = {"one": _row("one", "up_to_date", behind=0)}
@@ -334,6 +360,7 @@ def _publish_all_runs_every_app(page: Page) -> None:
                                 re.compile("^two.*1 commit to publish · 1 team change will be replaced$"),
                                 re.compile("^three.*4 commits to publish$")])
     expect(sheet.locator("#teamMirrorAllWarn")).to_contain_text("overwrites commits other people made")
+    _rows_sit_centred_between_their_hairlines(items)
     go = sheet.locator("#teamMirrorAllGo")
     expect(go).to_have_text("Publish all")
     go.click()
@@ -350,6 +377,8 @@ def _publish_all_runs_every_app(page: Page) -> None:
     expect(items.nth(2)).to_contain_text("privacy match, open it to review")
     expect(sheet.locator("#teamMirrorAllSummary li")).to_have_text(
         [re.compile("^Merged.*one$"), re.compile("^Skipped.*three$"), re.compile("^Failed.*two$")])
+    _rows_sit_centred_between_their_hairlines(items)
+    _rows_sit_centred_between_their_hairlines(sheet.locator("#teamMirrorAllSummary li"))
     assert [name for name, _ in sent] == ["one", "two", "three"]
     assert all(body == {"mode": "merge", "confirm_team_changes": True} for _, body in sent)
     go.click()
