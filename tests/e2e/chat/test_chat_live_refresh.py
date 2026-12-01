@@ -29,6 +29,9 @@ from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, stable_read
 
 pytestmark = pytest.mark.smoke
 
+# state.js SESSIONS_POLL_MS.
+_SESSIONS_POLL_MS = 5_000
+
 
 def _check_forced_read_via_load_new(page: Page, tr, open_turn) -> None:
     """Cover the forced read: Load new with nothing new, then with a new turn."""
@@ -130,6 +133,37 @@ def test_new_turns_appear_with_no_user_action(authed_page: Page, base_url: str) 
     _check_a_moved_log_reloads_its_whole_history(page, tr)
 
 
+def _check_the_bar_follows_the_sessions_row(page: Page) -> None:
+    """A view opened straight into Chat has no terminal, and still repaints its
+    bar from the sessions list. A switch in flight stays marked across a
+    repaint, and the picker marks the row's model, not the one first painted."""
+    row = {"session_id": _SID, "kind": "pty", "agent": "copilot", "name": "liveproj",
+           "alive": True, "manual_title": "Live demo", "model": "gpt-a"}
+    page.route(
+        re.compile(r".*/api/claude-code/sessions$"),
+        lambda route: route.fulfill(json={"sessions": [row]}),
+    )
+    held: list = []  # never answered: the switch stays in flight
+    page.route(re.compile(r".*/" + _SID + r"/model$"), lambda route: held.append(route))
+    chip = page.locator("#terminalModel")
+    _fake_clock.advance(page, _SESSIONS_POLL_MS + 1)
+    expect(chip).to_have_text("gpt-a")
+    row["model"] = "mai-b"
+    _fake_clock.advance(page, _SESSIONS_POLL_MS + 1)
+    expect(chip).to_have_text("mai-b")
+
+    chip.click()
+    picks = page.locator("#modelSwitchSheet .model-switch-pick")
+    expect(picks.filter(has_text="mai-b")).to_have_attribute("aria-current", "true")
+    picks.filter(has_text="gpt-a").click()
+    expect(chip).to_have_attribute("data-switch", "switching")
+    row["manual_title"] = "Renamed demo"
+    _fake_clock.advance(page, _SESSIONS_POLL_MS + 1)
+    expect(page.locator("#terminalTitle")).to_have_text("Renamed demo")
+    expect(chip).to_have_attribute("data-switch", "switching")
+    expect(chip).to_have_text("mai-b")
+
+
 def test_live_polling_follows_the_visible_chat_only(
     authed_page: Page, base_url: str
 ) -> None:
@@ -138,11 +172,19 @@ def test_live_polling_follows_the_visible_chat_only(
     and tick; the one boot now walks all three states in turn):
 
     * The other live session's transcript is never asked for.
+    * The open view's bar follows its session's row.
     * A closed overlay fetches nothing.
     * A window sitting on Terminal must not also stream chat for that session
       — half of the "10 windows" constraint.
     """
     page = authed_page
+
+    def _config(route):
+        body = route.fetch().json()
+        body.setdefault("copilot", {})["models_available"] = ["gpt-a", "mai-b"]
+        route.fulfill(status=200, content_type="application/json", body=_json.dumps(body))
+
+    page.route("**/api/config", _config)
     tr = _boot(page, base_url)
     other_calls: list[str] = []
     page.route(
@@ -157,6 +199,7 @@ def test_live_polling_follows_the_visible_chat_only(
     _tick(page, tr)
     assert tr.tail_calls() >= 1
     assert other_calls == [], "a session nobody opened was polled"
+    _check_the_bar_follows_the_sessions_row(page)
 
     # Closed overlay: the poll stops.
     page.locator("#terminalBack").click()

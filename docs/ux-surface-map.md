@@ -634,6 +634,7 @@ flowchart LR
 - **Does:**
   - Back closes the overlay
   - the toggle swaps Terminal and Chat without reconnecting
+  - the title and the model chip follow the session while the overlay is open, in either mode
 - **States:**
   - a session with no transcript reader offers no Chat
   - the model chip hides when the model is not known
