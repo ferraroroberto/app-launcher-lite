@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "731cef23462fbc95b25c34f7030c73fc78c8e96a"
+synced_sha = "4e0fc3b4eb04859009cd571701b36cf98ffead4b"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1869,3 +1869,7 @@ reason = "already present: the personal-data ratchet is vendored (#755, #774)"
 [[upstream.skipped]]
 sha = "ae6e5e6fe47fdbb32ab4e4f2e906641ab92f93eb"
 reason = "already present: vendored files at that revision or newer (#761)"
+
+[[upstream.skipped]]
+sha = "9830d807addb136a3cf993bab9f4554ff660578c"
+reason = "already present: the probe fake ratchet with per-platform fakes (#743)"

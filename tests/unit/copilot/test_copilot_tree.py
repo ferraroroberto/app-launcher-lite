@@ -25,9 +25,11 @@ _SUITE_TIMEOUT_S = 300
 
 
 @pytest.mark.windows_only
-def test_the_copilot_suite_passes() -> None:
+def test_the_copilot_suite_passes(tmp_path: Path) -> None:
     # -B and PYTHONDONTWRITEBYTECODE keep __pycache__ out of the copilot/ code folders.
-    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    # The live-state guard does not reach a child, so a test there that sets no state folder gets this temp one.
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "COPILOT_HOME": str(tmp_path / "copilot-home")}
+    env.pop("COPILOT_HOOKS_STATE_DIR", None)
     proc = subprocess.run(
         [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"],
         cwd=_COPILOT,
