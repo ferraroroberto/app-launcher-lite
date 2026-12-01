@@ -60,8 +60,6 @@
   color: var(--muted);
 }
 
-.cpu-sheet-link { display: block; padding: var(--space-sm) 0; color: var(--accent-text); }
-
 /* The chief's row while no chief runs: the row body is not a tap target
    (there is nothing to open), and Start / Resume sit as plain icon-button
    verbs beside the kebab, their 44px targets touching. */

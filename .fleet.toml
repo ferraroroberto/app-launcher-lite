@@ -1460,7 +1460,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "f6e7f28b0ea3ac3bfc7681a800257fd2b08abb70"
+synced_sha = "c2bc9eb6481eb4de381d01d25d6a1e2ccbeeb03b"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1745,3 +1745,51 @@ reason = "already present: unique app ids and the ambiguous-id refusal (#663)"
 [[upstream.skipped]]
 sha = "9985cf18318ed84564c1be53fed0b48470660279"
 reason = "already present: the WebKit request-budget stage runs in the gate (#653, #724)"
+
+[[upstream.skipped]]
+sha = "27fceb664f4fa9f2ca6193fca9fdb2c2ca91c4a2"
+reason = "already present: vendored files at the same or a newer scaffold revision (#670)"
+
+[[upstream.skipped]]
+sha = "3bc78d1bebaaf47452630892be8d92675bd6935e"
+reason = "already present: the extra root launchers live in scripts/ (#673)"
+
+[[upstream.skipped]]
+sha = "dcbe9e0e656e9def6ffe9f7976d3b865b485161f"
+reason = "already present: webapp_serve is vendored at that revision (#677)"
+
+[[upstream.skipped]]
+sha = "2b2502544ea9f8b83e6a7c36df9c2e30779751b6"
+reason = "already present: the vendored installer and install playbook (#674)"
+
+[[upstream.skipped]]
+sha = "27923f53ce95c8fec7383e335825279b8602075c"
+reason = "already present: installer and password are vendored at that revision or newer (#678, #741)"
+
+[[upstream.skipped]]
+sha = "0c2048dc51eafb1530cd2160363d77366baf8d3f"
+reason = "already present: a refused save puts the stored hub address back (#681)"
+
+[[upstream.skipped]]
+sha = "eaafb616661780807de122ed103efe7759edd07d"
+reason = "not carried: the perf ledger is not part of Lite"
+
+[[upstream.skipped]]
+sha = "583a9bc879949c3fdfb5f59a655b73e4b9056431"
+reason = "already present: Copy link gives the provider's session URL (#684)"
+
+[[upstream.skipped]]
+sha = "3276e6257bcde10fa353526423cf944ed300e028"
+reason = "already present: the terminal re-runs its sizing when the composer changes height (#686)"
+
+[[upstream.skipped]]
+sha = "70c761718a91b9d3da112d6c4a0dc8eaa15ff079"
+reason = "already present: the provider link already uses the Copilot task id"
+
+[[upstream.skipped]]
+sha = "d2d6da9b64e12a598a7f298cf82fa2bd5d1b9084"
+reason = "already present: a terminal sized under the keyboard grows back, and a mid-batch resize keeps its output (#686, #827)"
+
+[[upstream.skipped]]
+sha = "9e60e5c330abc09f755758d3faac92fcb86f49b6"
+reason = "already present: links in a Board question are tappable (#696)"
