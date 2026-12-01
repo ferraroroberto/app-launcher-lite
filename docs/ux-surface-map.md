@@ -967,6 +967,7 @@ flowchart LR
 - **States:**
   - empty - Nothing launched from here is running, with Show apps
   - an error line in a status strip
+  - on another device, a row for an app listening on this PC alone says this PC only, greyed out with no Copy URL
 - **Leads to:**
   - [Running app menu](#appsrunning-menu-running-app-menu) (row kebab)
   - [Other ports sheet](#appsother-ports-sheet-other-ports-sheet) (Other ports)
@@ -996,7 +997,9 @@ flowchart LR
 - **Holds:**
   - the listeners
   - Check again
-- **States:** empty - Nothing running on common app ports; the launcher itself is not listed
+- **States:**
+  - empty - Nothing running on common app ports; the launcher itself is not listed
+  - on another device, a listener on this PC alone says this PC only, with Open and Copy URL greyed out
 - **Leads to:** [Listener menu](#appslistener-menu-listener-menu) (row kebab)
 
 ### `apps.listener-menu` Listener menu

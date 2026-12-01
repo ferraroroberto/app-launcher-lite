@@ -970,6 +970,7 @@ surfaces:
     states:
       - empty - Nothing launched from here is running, with Show apps
       - an error line in a status strip
+      - on another device, a row for an app listening on this PC alone says this PC only, greyed out with no Copy URL
     links:
       - to: apps.running-menu
         via: row kebab
@@ -1014,6 +1015,7 @@ surfaces:
       - Check again
     states:
       - empty - Nothing running on common app ports; the launcher itself is not listed
+      - on another device, a listener on this PC alone says this PC only, with Open and Copy URL greyed out
     links:
       - to: apps.listener-menu
         via: row kebab

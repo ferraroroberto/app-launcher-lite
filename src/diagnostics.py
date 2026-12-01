@@ -11,7 +11,7 @@ import os
 import socket
 import ssl
 from dataclasses import dataclass, field
-from typing import Any, Callable, Collection, List, Optional
+from typing import Any, Callable, Collection, Dict, List, Optional, Tuple
 
 try:
     import psutil  # type: ignore
@@ -37,6 +37,9 @@ class PortOwner:
     exe: str = ""
     cwd: str = ""
     cmdline: List[str] = field(default_factory=list)
+    # Every local address ``port`` is bound on, by any process: a proxy on the
+    # same port makes a loopback-only app reachable from another device.
+    addresses: Tuple[str, ...] = ()
     # PID of the nearest ancestor that is *itself* a listed listener, or
     # ``None`` for a top-level app. Set by :func:`_assign_parents` so the
     # UI can nest a helper service (e.g. a TTS shim a hub spawned) under
@@ -93,6 +96,32 @@ def _listener_pids_per_process(port: int, addresses: Optional[Collection[str]]) 
     if found:
         return sorted(found)
     return None if unreadable else []
+
+
+def listener_addresses(port: int) -> Optional[Tuple[str, ...]]:
+    """Every local address ``port`` is bound on, by any process.
+
+    ``None`` when the socket table cannot be read, which is not ``()``. There is
+    no per-process fallback: a list that may miss another user's socket would
+    call a reachable port loopback-only.
+    """
+    if psutil is None:
+        return None
+    try:
+        connections = psutil.net_connections(kind="inet")
+    except (psutil.AccessDenied, PermissionError, OSError) as exc:
+        logger.debug(f"listener_addresses denied ({exc})")
+        return None
+    return _bound_addresses(connections).get(port, ())
+
+
+def _bound_addresses(connections: Collection[Any]) -> Dict[int, Tuple[str, ...]]:
+    """``{port: local addresses}`` over every LISTEN socket in ``connections``."""
+    bound: Dict[int, set] = {}
+    for conn in connections:
+        if conn.status == psutil.CONN_LISTEN and conn.laddr:
+            bound.setdefault(conn.laddr.port, set()).add(getattr(conn.laddr, "ip", "") or "")
+    return {port: tuple(sorted(ips)) for port, ips in bound.items()}
 
 
 def listening_port_for_pid_tree(root_pid: int) -> Optional[int]:
@@ -181,6 +210,7 @@ def list_app_listeners() -> List[PortOwner]:
         logger.debug(f"list_app_listeners: net_connections denied ({exc})")
         raise ListenerScanUnavailable(f"the socket table could not be read ({type(exc).__name__})") from exc
 
+    bound = _bound_addresses(connections)
     for conn in connections:
         try:
             if conn.status != psutil.CONN_LISTEN:
@@ -205,7 +235,7 @@ def list_app_listeners() -> List[PortOwner]:
         if not any(hint in pname.lower() for hint in _APP_PROC_HINTS):
             continue
 
-        owner = PortOwner(pid=int(conn.pid), port=port, name=pname)
+        owner = PortOwner(pid=int(conn.pid), port=port, name=pname, addresses=bound.get(port, ()))
         try:
             owner.exe = proc.exe() or ""
         except (psutil.AccessDenied, FileNotFoundError):

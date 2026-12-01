@@ -14,7 +14,6 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-import psutil
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
@@ -25,7 +24,13 @@ from app.webapp.routers._helpers import PROJECT_ROOT, STATIC_DIR, maybe_json
 from app.webapp.shell_html import assemble_shell, shell_stat_key, trim_shell
 from src import instance_role, system_load
 from src.agents import detect_agents
-from src.app_links import app_url, forget_gone_listeners, link_host, listener_scheme
+from src.app_links import (
+    app_url,
+    forget_gone_listeners,
+    link_host,
+    link_host_for_listener,
+    listener_scheme,
+)
 from src.build_info import build_identity, resolve_git_sha
 from src.clients import hub_health
 from src.clients import session as session_client
@@ -39,7 +44,8 @@ from src.diagnostics import (
 from src.git_utils import resolve_deployed_sha
 from src.health_routes import health_router
 from src.launching.vscode_workspace import is_vscode_installed
-from src.middleware import is_pc_itself, via_cloudflare
+from src.middleware import is_pc_itself
+from src.middleware.trust import is_browser_on_this_pc
 from src.monitoring.listeners_sampler import ListenersSampler
 from src.registry import load_registry
 from src.scanner import pretty_folder_name
@@ -384,25 +390,8 @@ async def system_health_verdict(request: Request) -> Dict[str, Any]:
 
 
 def _is_this_pc(request: Request) -> bool:
-    """Is the caller a browser on this PC, over loopback or its own address?
-
-    A browser on the PC reaches the launcher by its Tailscale name as often
-    as by loopback, so the caller's address counts when it is one of this
-    host's own. Anything through the public tunnel never is.
-    """
     host = request.client.host if request.client else ""
-    if is_pc_itself(host, request.headers):
-        return True
-    if not host or via_cloudflare(request.headers):
-        return False
-    try:
-        return any(
-            addr.address.split("%")[0] == host
-            for addrs in psutil.net_if_addrs().values()
-            for addr in addrs
-        )
-    except OSError:
-        return False
+    return is_browser_on_this_pc(host, request.headers)
 
 
 @router.get("/api/desktop-session")
@@ -451,7 +440,8 @@ def _listener_rows(app: Any) -> List[Dict[str, Any]]:
 
     Blocking (psutil, the registry file, a scheme probe per new listener), so it
     runs only on the sampler's own thread, never per request. A row carries its
-    ``scheme``; the route turns that into the caller's ``url``. Raises
+    ``scheme`` and bound ``addresses``; the route turns those into the
+    caller's ``url``. Raises
     ``ListenerScanUnavailable`` when the socket table cannot be read.
     """
     dir_names = _registered_dir_names()
@@ -471,6 +461,7 @@ def _listener_rows(app: Any) -> List[Dict[str, Any]]:
             "parent_port": pid_to_port.get(owner.parent_pid) if owner.parent_pid else None,
             "service": _service_label(owner.cmdline),
             "scheme": listener_scheme(owner.pid, owner.port),
+            "addresses": owner.addresses,
         }
         for owner in owners
     ]
@@ -482,7 +473,10 @@ def _with_urls(request: Request, rows: List[Dict[str, Any]]) -> List[Dict[str, A
     out = []
     for row in rows:
         row = dict(row)
-        row["url"] = app_url(host, row.pop("scheme"), row["port"])
+        link_to, row["this_pc_only"] = link_host_for_listener(
+            request, host, row["port"], row.pop("addresses")
+        )
+        row["url"] = app_url(link_to, row.pop("scheme"), row["port"])
         out.append(row)
     return out
 
