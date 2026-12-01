@@ -504,7 +504,11 @@ async function liveTick() {
 export async function forwardRead(target, manual) {
   while (target.inflight) await target.inflight;
   if (view !== target) return 'stale';
-  const run = readForward(target, manual);
+  return holdReads(target, readForward(target, manual));
+}
+
+// `run` is the read in flight until it settles.
+async function holdReads(target, run) {
   target.inflight = run;
   try {
     return await run;
@@ -618,8 +622,13 @@ function resetViewState() {
   view.outboxHeld = [];
 }
 
-async function loadNewest() {
-  if (!view) return;
+// The page load is the read in flight too: a forward read made before it
+// lands would carry the old cursor, and its answer would drop what it drew.
+function loadNewest() {
+  if (view) holdReads(view, readNewest());
+}
+
+async function readNewest() {
   const seq = ++view.seq;
   stopLiveTimer();
   els.transcriptList.innerHTML = '';
