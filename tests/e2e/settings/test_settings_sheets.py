@@ -47,7 +47,7 @@ from tests.e2e.settings._speech import walk_speech_sheet
 
 pytestmark = pytest.mark.smoke
 
-_GROUPS = ["Data structure", "Appearance", "Agents", "Sessions", "Board", "Performance", "Connections", "This PC"]
+_GROUPS = ["Data structure", "Appearance", "Agents", "Sessions", "Board", "Performance", "Connections", "This PC", "Updates"]
 _SHEETS = [
     "copilotSheet", "chiefSheet", "gitlabSheet", "performanceSheet", "servingSheet", "speechSheet", "hubSheet", "tokensSheet",
     "foldersSheet",

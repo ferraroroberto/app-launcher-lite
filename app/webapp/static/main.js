@@ -167,6 +167,18 @@ async function fetchConfigForBoot() {
 // the first boot: a login in between re-runs boot() after the param is gone.
 let screenWindow = null;
 
+// The readout's restart sheet, the startup update toast and the Update
+// automatically row share one lazy module and one passkey-gated POST.
+function wireBuildRestartAndUpdates() {
+  return import('./shared/build-restart.js').then(function (m) {
+    return Promise.all([
+      m.wireBuildRestart(els.buildReadout),
+      m.wireStartupUpdate(),
+      m.wireAutoUpdate(els.autoUpdateRow),
+    ]);
+  });
+}
+
 async function boot() {
   if (screenWindow === null) screenWindow = consumeUrlParam('screen') !== null;
   const { mirrorSid, sharedSessionSid } = consumeSessionParams();
@@ -227,9 +239,8 @@ async function boot() {
   const running = safe(fetchRunningApps);
   const load = safe(fetchSystemLoad);
   // The readout's restart sheet reads /api/restart once; no targets, no button.
-  const others = [safe(fetchVersion), safe(function () {
-    return import('./shared/build-restart.js').then(function (m) { return m.wireBuildRestart(els.buildReadout); });
-  })];
+  // The startup toast and the auto-update row read the server's once-per-start check.
+  const others = [safe(fetchVersion), safe(wireBuildRestartAndUpdates)];
   // The Board card link fetches the Board itself, so it needs none of these.
   if (boardSid) openBoardCard(boardSid).catch(function () {});
   // A reload restores the last tab without a tap, and the Board and Jobs
