@@ -367,6 +367,7 @@ flowchart LR
 - **Holds:** the figures the card's bar and tooltip carry, written out - credits used of the allowance, when the plan figure was fetched, the share of the month gone, the reset date, this machine's credits this month and today, and the source; the source and an unreadable plan's reason are written under their label
 - **Does:**
   - an unreadable plan figure reads unknown with its reason and shows no used count
+  - a signed-in account's plan figure below this machine's usage by its fetch time stays shown, with a "May lag" note row
   - Done or the header close closes the sheet
 
 ### `code.sessions` Sessions

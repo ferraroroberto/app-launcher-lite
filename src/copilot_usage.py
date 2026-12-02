@@ -40,9 +40,13 @@ card showing 0 would claim a fact nobody established.
 **When the two disagree.** The cached figure is a snapshot, taken when the CLI
 fetched it and not renewed by every prompt, so this machine's log can run ahead
 of it, early in a cycle by more than the whole figure. Only usage logged up to
-the snapshot is compared with it: more than the plan counted by then means the
-entry is old or another account's, and the card reads ``unknown``; usage after
-it leaves the plan figure shown with its "as of" time.
+the snapshot is compared with it. Usage after it leaves the plan figure shown
+with its "as of" time. More than the plan counted by then is read by whose
+entry it is. An entry of the signed-in account is GitHub's own figure, the one
+the CLI's status line prints, and stays shown with a note (``plan_lags``):
+GitHub can aggregate its count later than the CLI logs a call, and the log can
+count calls the plan bills differently. An entry whose account could not be
+checked may be another account's, so the card reads ``unknown``.
 
 Reads are synchronous and bounded (a 1 s lock timeout); the webapp runs them
 in a worker thread, off the request path (``app/webapp/routers/copilot_usage.py``).
@@ -76,9 +80,8 @@ PLAN_SCOPE = "every machine and editor on the plan"
 PLAN_QUOTA = "premium_interactions"
 # The plan reports its figure to one decimal, so a gap this small is rounding.
 PLAN_STEP_CREDITS = 0.1
-STALE_PLAN_REASON = (
-    "the plan figure is older than this machine's usage: it counts less than "
-    "this machine had used when it was fetched"
+PLAN_LAGS_NOTE = (
+    "this machine's log counts more than the plan did at that time; the plan figure may lag"
 )
 OTHER_ACCOUNT_REASON = (
     "the plan figure may be from another account: its account could not be checked, "
@@ -378,6 +381,23 @@ def _runs_ahead(machine_credits: float, plan_credits: float) -> bool:
     return round(machine_credits - plan_credits, 2) > PLAN_STEP_CREDITS
 
 
+# The last disagreement logged, so a card polling an unchanged pair logs it once.
+_logged_disagreement: Optional[Tuple[str, float, float, bool]] = None
+
+
+def _log_disagreement(plan: PlanReading, by_then: float) -> None:
+    global _logged_disagreement
+    key = (plan.as_of, float(plan.used_credits or 0.0), by_then, plan.account_confirmed)
+    if key == _logged_disagreement:
+        return
+    _logged_disagreement = key
+    logger.info(
+        "ℹ️ Copilot plan figure %.2f credits as of %s is below this machine's %.2f by then "
+        "(account confirmed: %s)",
+        key[1], plan.as_of or "unknown", by_then, plan.account_confirmed,
+    )
+
+
 def payload(
     reading: Optional[Reading], plan: Optional[PlanReading], allowance: int, now: datetime,
 ) -> Dict[str, Any]:
@@ -389,8 +409,9 @@ def payload(
     Settings value, as ``allowance_source`` says. ``today_*`` and
     ``machine_month_credits`` are this machine's log, which ``reading`` must
     have counted for this same ``plan``. ``plan_behind`` says that log has run
-    ahead of the shown figure since ``as_of``. Either reading is None while its
-    first read runs (``pending``).
+    ahead of the shown figure since ``as_of``; ``plan_lags`` (with
+    ``plan_note``) says it had already counted more by ``as_of``. Either
+    reading is None while its first read runs (``pending``).
     """
     plan_ok = plan is not None and plan.state == "ok" and plan.used_credits is not None and bool(plan.allowance)
     plan_reason = "" if plan is None else plan.reason
@@ -401,11 +422,16 @@ def payload(
         plan_ok and plan.billed_in_credits is True
         and reading is not None and reading.state == "ok" and reading.used_credits is not None
     )
+    plan_lags = False
     if comparable:
         by_then = reading.used_credits if reading.snapshot_credits is None else reading.snapshot_credits
         if _runs_ahead(by_then, plan.used_credits):
-            plan_ok = comparable = False
-            plan_reason = STALE_PLAN_REASON if plan.account_confirmed else OTHER_ACCOUNT_REASON
+            _log_disagreement(plan, by_then)
+            if plan.account_confirmed:
+                plan_lags = True
+            else:
+                plan_ok = comparable = False
+                plan_reason = OTHER_ACCOUNT_REASON
     start, reset = plan_window(plan, now)
     body: Dict[str, Any] = {
         "state": "pending" if plan is None else ("ok" if plan_ok else "unknown"),
@@ -420,6 +446,8 @@ def payload(
         "scope": PLAN_SCOPE,
         "as_of": "",
         "plan_behind": bool(comparable and _runs_ahead(reading.used_credits, plan.used_credits)),
+        "plan_lags": plan_lags,
+        "plan_note": PLAN_LAGS_NOTE if plan_lags else "",
         "reason": plan_reason,
         "today_state": "pending" if reading is None else reading.state,
         "today_credits": None,

@@ -61,6 +61,11 @@ assert.equal(m.footerText(behind),
 assert.equal(m.footerText({ ...behind, plan_behind: false }), '4.3 credits today on this machine.');
 assert.deepEqual(m.detailRows(behind)[1], ['Plan figure as of', asOf]);
 
+// A plan figure below what this machine had logged by then stays shown, with a note.
+const lags = { ...behind, plan_lags: true, plan_note: 'the plan figure may lag' };
+assert.deepEqual(m.detailRows(lags)[2], ['Plan figure', 'May lag', 'the plan figure may lag']);
+assert.ok(!m.detailRows(behind).some(function (r) { return r[0] === 'Plan figure'; }));
+
 // The headline percentage never reads 0% for real usage: under 1% says "<1%",
 // and the meter's aria value keeps the exact number.
 function fakeNode() {

@@ -400,16 +400,24 @@ def test_usage_after_the_plan_snapshot_does_not_hide_the_plan(tmp_path: Path, mo
     assert (body["plan_behind"], body["as_of"]) == (True, "2026-12-01T06:17:10+00:00")
 
 
-@pytest.mark.parametrize("login, reason", [
-    ("sample-user", "older than this machine's usage"),
-    (None, "may be from another account"),
-])
-def test_usage_before_the_snapshot_above_the_plan_is_unknown(tmp_path: Path, monkeypatch, login, reason) -> None:
+def test_confirmed_plan_below_the_snapshot_usage_is_shown_with_a_note(tmp_path: Path, monkeypatch) -> None:
+    # GitHub's figure for the signed-in account is the plan, even when this machine's log counts more.
     body = _card(tmp_path, monkeypatch, datetime(2026, 11, 22, 10, tzinfo=timezone.utc), [
         ("2026-11-22T08:00:00.000Z", 30 * CREDIT),
-    ], login=login, remaining=990)
+    ], remaining=990)
+    assert (body["state"], body["used_credits"], body["allowance"], body["used_pct"]) == ("ok", 10.0, 1000.0, 1.0)
+    assert (body["allowance_source"], body["reason"]) == ("plan", "")
+    assert (body["plan_lags"], body["plan_note"]) == (True, copilot_usage.PLAN_LAGS_NOTE)
+    assert body["machine_month_credits"] == 30.0
+
+
+def test_unconfirmed_plan_below_the_snapshot_usage_is_unknown(tmp_path: Path, monkeypatch) -> None:
+    body = _card(tmp_path, monkeypatch, datetime(2026, 11, 22, 10, tzinfo=timezone.utc), [
+        ("2026-11-22T08:00:00.000Z", 30 * CREDIT),
+    ], login=None, remaining=990)
     assert (body["state"], body["used_pct"]) == ("unknown", None)
-    assert reason in body["reason"]
+    assert body["reason"] == copilot_usage.OTHER_ACCOUNT_REASON
+    assert (body["plan_lags"], body["plan_note"]) == (False, "")
 
 
 def test_a_newer_plan_snapshot_recounts_an_unchanged_log(tmp_path: Path) -> None:
