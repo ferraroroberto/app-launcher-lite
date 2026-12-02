@@ -224,7 +224,9 @@ app-launcher keeps growing. This repo tracks it through the `[upstream]` waterma
 | [docs/launcher-owned-pty.md](docs/launcher-owned-pty.md) | The ConPTY terminal architecture, security model and gotchas. |
 | [docs/detached-stop-decision.md](docs/detached-stop-decision.md) | Why detached sessions get a single kill-style Stop. |
 | [docs/screen-view.md](docs/screen-view.md) | The live read-only desktop view. |
-| [docs/documents.md](docs/documents.md) | The Documents reader. |
+| [docs/documents.md](docs/documents.md) | The Documents reader, grouped in sections. |
+| [docs/start-here.md](docs/start-here.md) | Install and first run as steps an agent can follow. |
+| [docs/quick-reference.md](docs/quick-reference.md) | How Lite works behind the screens. |
 | [docs/lid-keep-awake.md](docs/lid-keep-awake.md) | Keeping the PC awake with the lid closed. |
 | [docs/prevent-lock.md](docs/prevent-lock.md) | Settings › Prevent lock: a 1 px pointer nudge and a keep-awake request. |
 | [docs/iphone-debugging.md](docs/iphone-debugging.md) | Debugging the PWA on an iPhone. |

@@ -1611,7 +1611,7 @@ flowchart LR
 - **Reach:** the gear in any tab header
 - **Holds:** Documents, Data structure, Appearance, Agents, Sessions, Board, Performance, Connections and This PC groups
 - **Does:** a tab switch leaves it
-- **States:** the Documents group is hidden until the server lists documents; an unreadable list shows Couldn't read the documents list with Retry
+- **States:** the Documents group is hidden until the server lists documents; its rows sit under named sections (Start here, This app, Chief, Fleet, Other) with the Chief section folded and showing its count; an unreadable list shows Couldn't read the documents list with Retry
 - **Leads to:**
   - [Settings rows](#settingsgroups-settings-rows) (the groups)
   - [Document sheet](#settingsdocument-document-sheet) (a document row)

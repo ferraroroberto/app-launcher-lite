@@ -1638,7 +1638,7 @@ surfaces:
     does:
       - a tab switch leaves it
     states:
-      - the Documents group is hidden until the server lists documents; an unreadable list shows Couldn't read the documents list with Retry
+      - the Documents group is hidden until the server lists documents; its rows sit under named sections (Start here, This app, Chief, Fleet, Other) with the Chief section folded and showing its count; an unreadable list shows Couldn't read the documents list with Retry
     links:
       - to: settings.groups
         via: the groups
