@@ -307,7 +307,9 @@ function copyWithSelection(text, opts) {
     area.focus();
     area.select();
     area.setSelectionRange(0, text.length);
-    return document.execCommand('copy');
+    // A box that could not take focus has taken no selection, and Chromium's
+    // execCommand still answers true there: that is a failed copy.
+    return document.activeElement === area && document.execCommand('copy');
   } catch (exc) {
     return false;
   } finally {

@@ -15,7 +15,7 @@
  */
 
 import { els } from '../state.js';
-import { apiFailToast, apiRaw, apiRawJson, copyText, jsonApi, toast } from '../api.js';
+import { apiFailToast, apiRaw, apiRawJson, jsonApi, toast, writeClipboard } from '../api.js';
 import { runBusy } from '../_vendored/button/busy.js';
 import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { patchConfig, wireConfigSwitch } from './claude-options.js';
@@ -166,7 +166,15 @@ function showTranscript(row, text) {
     const copy = el('button', 'button-surface', 'Copy');
     copy.type = 'button';
     copy.dataset.track = 'speech.recording-copy';
-    copy.addEventListener('click', function () { copyText(p.textContent, 'Transcript'); });
+    // The row is the clipboard host, so the plain-http fallback sits inside the
+    // open sheet: the page behind a modal is inert and takes no selection. The
+    // sheet has no toast of its own, so the result goes to the page's.
+    copy.addEventListener('click', function () {
+      writeClipboard(p.textContent, { host: row }).then(
+        function () { toast('Transcript copied', 'good'); },
+        function (exc) { apiFailToast('Could not copy the transcript', exc); }
+      );
+    });
     const actions = el('div', 'speech-recording-actions');
     actions.append(copy);
     box.append(p, actions);
