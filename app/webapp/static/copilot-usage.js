@@ -75,11 +75,8 @@ export function formatCredits(n) {
   return n < 10 ? (Math.round(n * 10) / 10).toString() : Math.round(n).toLocaleString('en-US');
 }
 
-// The headline percent: real usage below 1% reads "<1%", never a rounded 0%.
-export function formatUsedPct(pct) {
-  if (pct > 0 && pct < 1) return '<1%';
-  return Math.round(pct) + '%';
-}
+// Real use below 1% reads "<1%", never a rounded 0%.
+const usedPctText = (pct) => (pct > 0 && pct < 1 ? '<1%' : Math.round(pct) + '%');
 
 // This machine's line: its credits today, or why its log could not be read.
 function machineText(body) {
@@ -208,7 +205,7 @@ export function renderUsage(body) {
     bar.removeAttribute('aria-valuenow');
     bar.setAttribute('aria-valuetext', 'unknown');
   }
-  pctEl.textContent = ok ? formatUsedPct(body.used_pct) : 'unknown';
+  pctEl.textContent = ok ? usedPctText(body.used_pct) : 'unknown';
   reset.textContent = resetLabel(body.reset_at);
   const meta = document.getElementById('codingUsageMeta');
   if (meta) {
