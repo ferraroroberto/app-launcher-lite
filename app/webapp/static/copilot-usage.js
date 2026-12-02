@@ -131,6 +131,7 @@ export function detailRows(body) {
     rows.push(['Used this month', formatCredits(body.used_credits) + ' of ' + formatCredits(body.allowance) + ' AI credits']);
     const asOf = asOfLabel(body.as_of);
     if (asOf) rows.push(['Plan figure as of', asOf]);
+    if (body.plan_lags && body.plan_note) rows.push(['Plan figure', 'May lag', body.plan_note]);
   } else {
     rows.push(['Plan usage', 'Unknown', body.reason || 'the plan could not be read']);
     rows.push(['Allowance from Settings', formatCredits(body.allowance) + ' AI credits']);
