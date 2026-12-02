@@ -835,7 +835,13 @@ async function readBoard() {
   // pausing on it froze the whole Board silently. renderBoard() keeps the
   // open drawer's node instead, so a poll can't wipe a reply being typed.
   if (state.tab !== 'board') return;
-  if (!state.board) setAsyncState(els.boardFetchState, 'loading', { message: 'Reading the Board…' });
+  // Until a first read lands the lanes hold only their markup's placeholder
+  // counts, which would read as a Board with nothing on it: the loading
+  // block stands in their place, as a failed first read's error does.
+  if (!state.board) {
+    setAsyncState(els.boardFetchState, 'loading', { message: 'Reading the Board…' });
+    if (els.boardColumns) els.boardColumns.hidden = true;
+  }
   const editSeq = boardEditSeq;
   // The chief's plan rides the same poll but never holds the lanes back: a
   // slow plan read fills its card when it lands. Its failure is the card's

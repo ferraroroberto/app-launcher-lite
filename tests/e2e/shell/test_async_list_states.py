@@ -36,10 +36,14 @@ def _recorded(page: Page, pattern: str, body: dict) -> list:
     return calls
 
 
-def _flaky(page: Page, pattern: str, body: dict, current: dict, key: str) -> None:
-    """Serve `body` while current[key] is true, a 500 while it is false."""
+def _flaky(page: Page, pattern: str, body: dict, current: dict, key: str,
+           held: list | None = None) -> None:
+    """Serve `body` while current[key] is true, a 500 while it is false; while
+    it is "hold", park the read in `held` for the test to answer."""
     def _handle(route):
-        if current[key]:
+        if current[key] == "hold" and held is not None:
+            held.append(route)
+        elif current[key]:
             route.fulfill(status=200, content_type="application/json", body=_json.dumps(body))
         else:
             route.fulfill(status=500, content_type="application/json",
@@ -108,11 +112,20 @@ def _assert_team_skills_first_failure_shows_retry_and_a_later_one_keeps_the_list
 
 
 def _assert_board_first_failure_replaces_the_lanes_and_a_later_one_keeps_them(
-    page: Page, current: dict
+    page: Page, current: dict, held: list
 ) -> None:
     """Formerly ``test_board_first_failure_replaces_the_lanes_and_a_later_one_keeps_them``."""
+    # A first read still in flight is "Reading the Board…" in place of the
+    # lanes: their counts are unread, never a row of zeros.
+    current["board"] = "hold"
     page.locator("#tabBoard").click()
     state = page.locator("#boardFetchState")
+    wait_until(page, lambda: len(held) >= 1, "the first Board read")
+    expect(state).to_have_attribute("data-state", "loading")
+    expect(page.locator("#boardColumns")).to_be_hidden()
+    current["board"] = False
+    held.pop(0).fulfill(status=500, content_type="application/json",
+                        body='{"detail": "invented failure"}')
     expect(state).to_have_attribute("data-state", "error")
     expect(state.locator(".empty-state-message")).to_have_text("Could not load the Board.")
     expect(page.locator("#boardColumns")).to_be_hidden()
@@ -141,7 +154,8 @@ def test_apps_team_and_board_first_failure_shows_retry_and_a_later_one_keeps_the
     git = _recorded(page, r".*/api/claude-code/git-status$", {"projects": []})
     _flaky(page, r".*/api/team-os/skills$", _SKILLS, current, "skills")
     recaps = _recorded(page, r".*/api/team-os/recap-status$", {"available": False})
-    _flaky(page, r".*/api/board(?:\?.*)?$", _BOARD, current, "board")
+    held: list = []
+    _flaky(page, r".*/api/board(?:\?.*)?$", _BOARD, current, "board", held)
     page.route(re.compile(r".*/api/board/chief-plan$"), lambda route: route.fulfill(
         status=200, content_type="application/json", body='{"state": "empty"}'))
     page.route(re.compile(r".*/api/board/github/refresh$"), lambda route: route.fulfill(
@@ -151,4 +165,5 @@ def test_apps_team_and_board_first_failure_shows_retry_and_a_later_one_keeps_the
     _assert_apps_first_failure_shows_retry_and_a_later_one_keeps_the_list(page, current, git)
     _assert_team_skills_first_failure_shows_retry_and_a_later_one_keeps_the_list(
         page, current, recaps)
-    _assert_board_first_failure_replaces_the_lanes_and_a_later_one_keeps_them(page, current)
+    _assert_board_first_failure_replaces_the_lanes_and_a_later_one_keeps_them(
+        page, current, held)

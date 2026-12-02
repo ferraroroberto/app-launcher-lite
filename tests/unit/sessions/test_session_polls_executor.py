@@ -227,6 +227,18 @@ def test_a_session_poll_builds_off_the_default_executor():
     assert body["thread"].startswith("session-reads")
 
 
+def test_a_failed_build_logs_its_cause(caplog):
+    poll = hot_poll.HotPoll("GET /api/board")
+
+    async def build(steps):
+        raise RuntimeError("state file unreadable")
+
+    with caplog.at_level("WARNING", logger="launcher.slowreq"):
+        with pytest.raises(RuntimeError):
+            asyncio.run(poll.get(build))
+    assert "GET /api/board build failed: RuntimeError: state file unreadable" in caplog.text
+
+
 def test_mixed_concurrent_polls_exhaust_no_pool_and_answer_in_bound(
     chat_app, monkeypatch, tmp_path
 ):

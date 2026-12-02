@@ -249,8 +249,9 @@ class HotPoll:
 
     def _finished(self, task: "asyncio.Task[Built]") -> None:
         if not task.cancelled() and task.exception() is not None:
+            exc = task.exception()
             slow_logger.warning(
-                "⚠️ %s build failed: %s", self.label, task.exception().__class__.__name__
+                "⚠️ %s build failed: %s: %s", self.label, exc.__class__.__name__, exc
             )
         if self._running is not task:
             return
