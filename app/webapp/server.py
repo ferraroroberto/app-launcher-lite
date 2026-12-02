@@ -31,7 +31,7 @@ from app.webapp.observability import (
     ensure_slow_log_handler,
     ensure_warning_log_handler,
 )
-from app.webapp.restart_targets import build_restart_router
+from app.webapp.restart_targets import build_restart_router, start_startup_check
 from app.webapp.route_pools import (
     APP_PROBES,
     JOBS_FILES,
@@ -556,6 +556,10 @@ async def _lifespan(app: FastAPI):
         # The Projects tiles' ahead/behind: a slow fetch round while a page
         # polls git status. Canonical only, so a gate webapp stays offline.
         tasks.append(asyncio.create_task(claude_code.fetch_tick_forever(app)))
+        # One update check per process start (never on a timer); with the
+        # Update automatically setting on it also pulls a checkout that is only
+        # behind. It never restarts anything.
+        start_startup_check(app)
     elif not canonical:
         # The autoboot case is expected on every gate run, so it stays quiet;
         # any *other* non-canonical instance is a surprise worth finding in

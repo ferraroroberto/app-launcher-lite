@@ -27,9 +27,9 @@ from typing import Dict, List
 MAX_RESPONSE_BYTES = 100 * 1024
 # The page and its one stylesheet block the first paint (55 KB together, gzipped).
 RENDER_BLOCKING_BYTES = 70 * 1024
-# Page, stylesheet, main.js's static graph and the Code tab's code (143 KB now: the
+# Page, stylesheet, main.js's static graph and the Code tab's code (144 KB now: the
 # page carries every Settings sheet's markup, and each new sheet adds some).
-FIRST_LOAD_BYTES = 143 * 1024
+FIRST_LOAD_BYTES = 144 * 1024
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal.js",
@@ -72,6 +72,9 @@ LAZY_VIEWS = (
     "/static/_vendored/build-watch/build-watch.js",
     "/static/_vendored/page-foot/page-foot.js",
     "/static/shared/build-restart.js",
+    "/static/_vendored/page-foot/restart-sheet.js",
+    "/static/_vendored/page-foot/startup-update.js",
+    "/static/_vendored/auto-update/auto-update.js",
     "/static/terminal/xterm-loader.js",
     "/static/chat/transcript-text.js",
 )

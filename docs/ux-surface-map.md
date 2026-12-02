@@ -12,7 +12,7 @@ Walked 2026-11-18 against build `52a7d40`, at widths 390, 1280, themes light, da
 
 | Area | Surfaces |
 |---|---|
-| [Chrome](#chrome) | 11 |
+| [Chrome](#chrome) | 12 |
 | [Code](#code) | 18 |
 | [Terminal](#terminal) | 9 |
 | [Chat](#chat) | 6 |
@@ -21,7 +21,7 @@ Walked 2026-11-18 against build `52a7d40`, at widths 390, 1280, themes light, da
 | [Jobs](#jobs) | 10 |
 | [Team OS](#team-os) | 7 |
 | [Board](#board) | 16 |
-| [Settings](#settings) | 20 |
+| [Settings](#settings) | 21 |
 | [Keys and gestures](#keys-and-gestures) | 4 |
 
 ## Chrome
@@ -40,37 +40,38 @@ flowchart LR
   s7["Confirm dialog"]
   s8["No session open"]
   s9["Build readout"]
-  s10["Restart sheet"]
-  s77(["Board tab · Board"])
-  s11(["Code tab · Code"])
-  s70(["Team OS tab · Team OS"])
-  s48(["Apps tab · Apps"])
-  s60(["Jobs tab · Jobs"])
-  s93(["Settings · Settings"])
-  s44(["Screen view · Screen"])
-  s16(["Session menu · Code"])
-  s31(["Overlay session menu · Terminal"])
-  s50(["Running app menu · Apps"])
-  s53(["Listener menu · Apps"])
-  s66(["Job menu · Jobs"])
-  s75(["Skill file · Team OS"])
-  s89(["Drawer menu · Board"])
-  s0 -->|"Board"| s77
-  s0 -->|"Code"| s11
-  s0 -->|"Team"| s70
-  s0 -->|"Apps"| s48
-  s0 -->|"Jobs"| s60
+  s10["Update available toast"]
+  s11["Restart sheet"]
+  s78(["Board tab · Board"])
+  s12(["Code tab · Code"])
+  s71(["Team OS tab · Team OS"])
+  s49(["Apps tab · Apps"])
+  s61(["Jobs tab · Jobs"])
+  s94(["Settings · Settings"])
+  s45(["Screen view · Screen"])
+  s17(["Session menu · Code"])
+  s32(["Overlay session menu · Terminal"])
+  s51(["Running app menu · Apps"])
+  s54(["Listener menu · Apps"])
+  s67(["Job menu · Jobs"])
+  s76(["Skill file · Team OS"])
+  s90(["Drawer menu · Board"])
+  s0 -->|"Board"| s78
+  s0 -->|"Code"| s12
+  s0 -->|"Team"| s71
+  s0 -->|"Apps"| s49
+  s0 -->|"Jobs"| s61
   s1 -->|"CPU reading"| s2
-  s1 -->|"gear"| s93
-  s2 -->|"Screen View live"| s44
-  s11 -->|"header"| s1
-  s16 -->|"Stop"| s7
-  s31 -->|"Stop and kill"| s7
-  s50 -->|"Stop"| s7
-  s53 -->|"Stop process"| s7
-  s66 -->|"Remove"| s7
-  s75 -->|"Delete log"| s7
-  s89 -->|"Stop"| s7
+  s1 -->|"gear"| s94
+  s2 -->|"Screen View live"| s45
+  s12 -->|"header"| s1
+  s17 -->|"Stop"| s7
+  s32 -->|"Stop and kill"| s7
+  s51 -->|"Stop"| s7
+  s54 -->|"Stop process"| s7
+  s67 -->|"Remove"| s7
+  s76 -->|"Delete log"| s7
+  s90 -->|"Stop"| s7
 ```
 
 ### `chrome.nav` Primary navigation
@@ -201,6 +202,25 @@ flowchart LR
 - **Does:** a tap or Enter opens the restart sheet
 - **Why:** the vendored page-foot, so a phone shows which build it is looking at
 
+### `app.startup-update` Update available toast
+
+- **Root:** `data-surface`
+- **Reach:** appears at page load when the once-per-start update check found the checkout behind, or the Update automatically setting already pulled it
+- **Holds:**
+  - Update available with Pull and restart, or Update downloaded with Restart
+  - a dismiss button
+- **Does:**
+  - Pull and restart pulls the checkout, then restarts the webapp and reloads once the new build is confirmed; Restart skips the pull
+  - it restarts only the app, never the session-host
+  - nothing restarts without that tap
+  - a dismissed toast stays down until the app starts again
+- **States:**
+  - nothing when the checkout is up to date or the check has not finished
+  - with Update automatically on, a checkout that is ahead, diverged, dirty, on another branch or unreadable says why it was not updated
+  - a refused or failed pull says so and restarts nothing
+  - refused without the passkey (or the PC itself), a restart already running, failed, not confirmed, timed out
+- **Why:** the fleet's vendored page-foot startup-update toast; the server half is src/self_restart.py, started by the app's lifespan on the primary checkout only
+
 ### `app.restart-sheet` Restart sheet
 
 - **Root:** `data-surface`
@@ -222,62 +242,62 @@ The default tab. The session list and the project list; a session opens in the t
 
 ```mermaid
 flowchart LR
-  s11["Code tab"]
-  s12["Usage"]
-  s13["Usage menu"]
-  s14["Usage details sheet"]
-  s15["Sessions"]
-  s16["Session menu"]
-  s17["Stopped chief menu"]
-  s18["Projects"]
-  s19["Launch preset menu"]
-  s20["Project menu"]
-  s21["Sync all sheet"]
-  s22["Team mirrors"]
-  s23["Publish all sheet"]
-  s24["Link team repo sheet"]
-  s25["Publish sheet"]
-  s26["History sheet"]
-  s27["Changes overlay"]
-  s28["Changed file menu"]
+  s12["Code tab"]
+  s13["Usage"]
+  s14["Usage menu"]
+  s15["Usage details sheet"]
+  s16["Sessions"]
+  s17["Session menu"]
+  s18["Stopped chief menu"]
+  s19["Projects"]
+  s20["Launch preset menu"]
+  s21["Project menu"]
+  s22["Sync all sheet"]
+  s23["Team mirrors"]
+  s24["Publish all sheet"]
+  s25["Link team repo sheet"]
+  s26["Publish sheet"]
+  s27["History sheet"]
+  s28["Changes overlay"]
+  s29["Changed file menu"]
   s0(["Primary navigation · Chrome"])
   s1(["Tab header · Chrome"])
-  s29(["Session overlay · Terminal"])
-  s35(["Links sheet · Terminal"])
-  s34(["Rename session · Terminal"])
+  s30(["Session overlay · Terminal"])
+  s36(["Links sheet · Terminal"])
+  s35(["Rename session · Terminal"])
   s7(["Confirm dialog · Chrome"])
-  s99(["Chief sheet · Settings"])
-  s107(["Folders sheet · Settings"])
-  s31(["Overlay session menu · Terminal"])
-  s40(["Turn cards and step lines · Chat"])
-  s0 -->|"Code"| s11
-  s11 -->|"Usage"| s12
-  s11 -->|"Sessions"| s15
-  s11 -->|"Projects"| s18
-  s11 -->|"header"| s1
-  s12 -->|"card tap or kebab"| s13
-  s13 -->|"Usage details"| s14
-  s13 -->|"History"| s26
-  s15 -->|"row tap"| s29
-  s15 -->|"row kebab"| s16
-  s15 -->|"stopped chief kebab"| s17
-  s16 -->|"Links"| s35
-  s16 -->|"Rename"| s34
-  s16 -->|"Stop"| s7
-  s16 -->|"Chief settings"| s99
-  s17 -->|"Chief settings"| s99
-  s18 -->|"row kebab"| s20
-  s18 -->|"preset dropdown"| s19
-  s18 -->|"Sync all"| s21
-  s18 -->|"Open Settings"| s107
-  s18 -->|"row tap"| s29
-  s20 -->|"Show changes"| s27
-  s22 -->|"an unlinked row, or a linked row's kebab"| s24
-  s22 -->|"a linked row"| s25
-  s22 -->|"Publish all"| s23
-  s27 -->|"file kebab"| s28
-  s31 -->|"Changed files"| s27
-  s40 -->|"file row"| s27
+  s100(["Chief sheet · Settings"])
+  s108(["Folders sheet · Settings"])
+  s32(["Overlay session menu · Terminal"])
+  s41(["Turn cards and step lines · Chat"])
+  s0 -->|"Code"| s12
+  s12 -->|"Usage"| s13
+  s12 -->|"Sessions"| s16
+  s12 -->|"Projects"| s19
+  s12 -->|"header"| s1
+  s13 -->|"card tap or kebab"| s14
+  s14 -->|"Usage details"| s15
+  s14 -->|"History"| s27
+  s16 -->|"row tap"| s30
+  s16 -->|"row kebab"| s17
+  s16 -->|"stopped chief kebab"| s18
+  s17 -->|"Links"| s36
+  s17 -->|"Rename"| s35
+  s17 -->|"Stop"| s7
+  s17 -->|"Chief settings"| s100
+  s18 -->|"Chief settings"| s100
+  s19 -->|"row kebab"| s21
+  s19 -->|"preset dropdown"| s20
+  s19 -->|"Sync all"| s22
+  s19 -->|"Open Settings"| s108
+  s19 -->|"row tap"| s30
+  s21 -->|"Show changes"| s28
+  s23 -->|"an unlinked row, or a linked row's kebab"| s25
+  s23 -->|"a linked row"| s26
+  s23 -->|"Publish all"| s24
+  s28 -->|"file kebab"| s29
+  s32 -->|"Changed files"| s28
+  s41 -->|"file row"| s28
 ```
 
 ### `code.tab` Code tab
@@ -589,40 +609,40 @@ The session overlay in its terminal mode - the live PTY, the composer under it, 
 
 ```mermaid
 flowchart LR
-  s29["Session overlay"]
-  s30["Terminal"]
-  s31["Overlay session menu"]
-  s32["Session usage sheet"]
-  s33["Switch model sheet"]
-  s34["Rename session"]
-  s35["Links sheet"]
-  s36["On-screen keys"]
-  s37["Attach menu"]
-  s15(["Sessions · Code"])
-  s16(["Session menu · Code"])
-  s18(["Projects · Code"])
-  s38(["Chat pane · Chat"])
-  s27(["Changes overlay · Code"])
+  s30["Session overlay"]
+  s31["Terminal"]
+  s32["Overlay session menu"]
+  s33["Session usage sheet"]
+  s34["Switch model sheet"]
+  s35["Rename session"]
+  s36["Links sheet"]
+  s37["On-screen keys"]
+  s38["Attach menu"]
+  s16(["Sessions · Code"])
+  s17(["Session menu · Code"])
+  s19(["Projects · Code"])
+  s39(["Chat pane · Chat"])
+  s28(["Changes overlay · Code"])
   s7(["Confirm dialog · Chrome"])
-  s88(["Session drawer · Board"])
-  s116(["Composer keys · Keys and gestures"])
-  s15 -->|"row tap"| s29
-  s16 -->|"Links"| s35
-  s16 -->|"Rename"| s34
-  s18 -->|"row tap"| s29
-  s29 -->|"Terminal mode"| s30
-  s29 -->|"model chip"| s33
-  s29 -->|"context ring"| s32
-  s29 -->|"Chat mode"| s38
-  s29 -->|"bar kebab"| s31
-  s30 -->|"keys button"| s36
-  s30 -->|"attach button"| s37
-  s31 -->|"Rename"| s34
-  s31 -->|"Links"| s35
-  s31 -->|"Changed files"| s27
-  s31 -->|"Stop and kill"| s7
-  s88 -->|"Terminal"| s29
-  s116 -->|"keys button"| s36
+  s89(["Session drawer · Board"])
+  s118(["Composer keys · Keys and gestures"])
+  s16 -->|"row tap"| s30
+  s17 -->|"Links"| s36
+  s17 -->|"Rename"| s35
+  s19 -->|"row tap"| s30
+  s30 -->|"Terminal mode"| s31
+  s30 -->|"model chip"| s34
+  s30 -->|"context ring"| s33
+  s30 -->|"Chat mode"| s39
+  s30 -->|"bar kebab"| s32
+  s31 -->|"keys button"| s37
+  s31 -->|"attach button"| s38
+  s32 -->|"Rename"| s35
+  s32 -->|"Links"| s36
+  s32 -->|"Changed files"| s28
+  s32 -->|"Stop and kill"| s7
+  s89 -->|"Terminal"| s30
+  s118 -->|"keys button"| s37
 ```
 
 ### `terminal.overlay` Session overlay
@@ -759,23 +779,23 @@ The session overlay in its chat mode - the same session read from the agent's ow
 
 ```mermaid
 flowchart LR
-  s38["Chat pane"]
-  s39["Agent question card"]
-  s40["Turn cards and step lines"]
-  s41["Queued messages"]
-  s42["Image lightbox"]
-  s43["HTML viewer"]
-  s29(["Session overlay · Terminal"])
-  s27(["Changes overlay · Code"])
-  s88(["Session drawer · Board"])
-  s29 -->|"Chat mode"| s38
-  s38 -->|"queued chip"| s41
-  s38 -->|"image thumbnail"| s42
-  s38 -->|"HTML document card"| s43
-  s38 -->|"a finished turn"| s40
-  s38 -->|"an agent question"| s39
-  s40 -->|"file row"| s27
-  s88 -->|"Chat"| s38
+  s39["Chat pane"]
+  s40["Agent question card"]
+  s41["Turn cards and step lines"]
+  s42["Queued messages"]
+  s43["Image lightbox"]
+  s44["HTML viewer"]
+  s30(["Session overlay · Terminal"])
+  s28(["Changes overlay · Code"])
+  s89(["Session drawer · Board"])
+  s30 -->|"Chat mode"| s39
+  s39 -->|"queued chip"| s42
+  s39 -->|"image thumbnail"| s43
+  s39 -->|"HTML document card"| s44
+  s39 -->|"a finished turn"| s41
+  s39 -->|"an agent question"| s40
+  s41 -->|"file row"| s28
+  s89 -->|"Chat"| s39
 ```
 
 ### `chat.overlay` Chat pane
@@ -858,17 +878,17 @@ The PC's desktop, live, behind the terminal's passkey gate.
 
 ```mermaid
 flowchart LR
-  s44["Screen view"]
-  s45["Paste to PC sheet"]
-  s46["Quality sheet"]
-  s47["Readout"]
+  s45["Screen view"]
+  s46["Paste to PC sheet"]
+  s47["Quality sheet"]
+  s48["Readout"]
   s2(["PC load sheet · Chrome"])
-  s115(["Screen view keys · Keys and gestures"])
-  s2 -->|"Screen View live"| s44
-  s44 -->|"Quality"| s46
-  s44 -->|"Paste to PC"| s45
-  s44 -->|"readout switch"| s47
-  s115 -->|"Screen view"| s44
+  s117(["Screen view keys · Keys and gestures"])
+  s2 -->|"Screen View live"| s45
+  s45 -->|"Quality"| s47
+  s45 -->|"Paste to PC"| s46
+  s45 -->|"readout switch"| s48
+  s117 -->|"Screen view"| s45
 ```
 
 ### `screen.view` Screen view
@@ -916,35 +936,35 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  s48["Apps tab"]
-  s49["Running"]
-  s50["Running app menu"]
-  s51["Other ports card"]
-  s52["Other ports sheet"]
-  s53["Listener menu"]
-  s54["Apps list"]
-  s55["App menu"]
-  s56["Rename"]
-  s57["New entries sheet"]
-  s58["Trays"]
-  s59["Mini apps"]
+  s49["Apps tab"]
+  s50["Running"]
+  s51["Running app menu"]
+  s52["Other ports card"]
+  s53["Other ports sheet"]
+  s54["Listener menu"]
+  s55["Apps list"]
+  s56["App menu"]
+  s57["Rename"]
+  s58["New entries sheet"]
+  s59["Trays"]
+  s60["Mini apps"]
   s0(["Primary navigation · Chrome"])
   s7(["Confirm dialog · Chrome"])
-  s0 -->|"Apps"| s48
-  s48 -->|"Running"| s49
-  s48 -->|"Other ports"| s51
-  s48 -->|"Apps"| s54
-  s48 -->|"Trays"| s58
-  s48 -->|"Mini apps"| s59
-  s49 -->|"row kebab"| s50
+  s0 -->|"Apps"| s49
+  s49 -->|"Running"| s50
   s49 -->|"Other ports"| s52
-  s50 -->|"Stop"| s7
-  s51 -->|"row kebab"| s53
-  s52 -->|"row kebab"| s53
-  s53 -->|"Stop process"| s7
-  s54 -->|"row kebab"| s55
-  s54 -->|"Scan for new apps"| s57
-  s55 -->|"Rename"| s56
+  s49 -->|"Apps"| s55
+  s49 -->|"Trays"| s59
+  s49 -->|"Mini apps"| s60
+  s50 -->|"row kebab"| s51
+  s50 -->|"Other ports"| s53
+  s51 -->|"Stop"| s7
+  s52 -->|"row kebab"| s54
+  s53 -->|"row kebab"| s54
+  s54 -->|"Stop process"| s7
+  s55 -->|"row kebab"| s56
+  s55 -->|"Scan for new apps"| s58
+  s56 -->|"Rename"| s57
 ```
 
 ### `apps.tab` Apps tab
@@ -1075,31 +1095,31 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  s60["Jobs tab"]
-  s61["Next up"]
-  s62["Schedule sheet"]
-  s63["This week"]
-  s64["Jobs list"]
-  s65["Sort and filter"]
-  s66["Job menu"]
-  s67["Job sheet"]
-  s68["Run job"]
-  s69["Add or edit job"]
+  s61["Jobs tab"]
+  s62["Next up"]
+  s63["Schedule sheet"]
+  s64["This week"]
+  s65["Jobs list"]
+  s66["Sort and filter"]
+  s67["Job menu"]
+  s68["Job sheet"]
+  s69["Run job"]
+  s70["Add or edit job"]
   s0(["Primary navigation · Chrome"])
   s7(["Confirm dialog · Chrome"])
-  s0 -->|"Jobs"| s60
-  s60 -->|"Next up"| s61
-  s60 -->|"Jobs"| s64
-  s60 -->|"wide layout"| s63
-  s61 -->|"Next up title"| s62
-  s64 -->|"filters"| s65
-  s64 -->|"Add job"| s69
-  s64 -->|"row tap"| s67
-  s64 -->|"row kebab"| s66
-  s66 -->|"Run now"| s68
-  s66 -->|"Edit"| s69
-  s66 -->|"Remove"| s7
-  s67 -->|"Run now"| s68
+  s0 -->|"Jobs"| s61
+  s61 -->|"Next up"| s62
+  s61 -->|"Jobs"| s65
+  s61 -->|"wide layout"| s64
+  s62 -->|"Next up title"| s63
+  s65 -->|"filters"| s66
+  s65 -->|"Add job"| s70
+  s65 -->|"row tap"| s68
+  s65 -->|"row kebab"| s67
+  s67 -->|"Run now"| s69
+  s67 -->|"Edit"| s70
+  s67 -->|"Remove"| s7
+  s68 -->|"Run now"| s69
 ```
 
 ### `jobs.tab` Jobs tab
@@ -1213,25 +1233,25 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  s70["Team OS tab"]
-  s71["Skills"]
-  s72["Skill model menu"]
-  s73["Skill menu"]
-  s74["Skill sheet"]
-  s75["Skill file"]
-  s76["Weekly recap"]
+  s71["Team OS tab"]
+  s72["Skills"]
+  s73["Skill model menu"]
+  s74["Skill menu"]
+  s75["Skill sheet"]
+  s76["Skill file"]
+  s77["Weekly recap"]
   s0(["Primary navigation · Chrome"])
-  s107(["Folders sheet · Settings"])
+  s108(["Folders sheet · Settings"])
   s7(["Confirm dialog · Chrome"])
-  s0 -->|"Team"| s70
-  s70 -->|"Skills"| s71
-  s70 -->|"Weekly recap"| s76
-  s71 -->|"model picker"| s72
-  s71 -->|"row kebab"| s73
-  s71 -->|"Open Settings"| s107
-  s73 -->|"Read"| s74
-  s74 -->|"a file"| s75
-  s75 -->|"Delete log"| s7
+  s0 -->|"Team"| s71
+  s71 -->|"Skills"| s72
+  s71 -->|"Weekly recap"| s77
+  s72 -->|"model picker"| s73
+  s72 -->|"row kebab"| s74
+  s72 -->|"Open Settings"| s108
+  s74 -->|"Read"| s75
+  s75 -->|"a file"| s76
+  s76 -->|"Delete log"| s7
 ```
 
 ### `team.tab` Team OS tab
@@ -1307,48 +1327,48 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  s77["Board tab"]
-  s78["Project combo list"]
-  s79["Backlog"]
-  s80["Start with menu"]
-  s81["Issue menu"]
-  s82["Since you last looked"]
-  s83["Chief's plan"]
-  s84["Plan note"]
-  s85["Bot's turn"]
-  s86["Finished sessions"]
-  s87["Your turn"]
-  s88["Session drawer"]
-  s89["Drawer menu"]
-  s90["Answer the chief"]
-  s91["MRs and jobs"]
-  s92["Done today"]
+  s78["Board tab"]
+  s79["Project combo list"]
+  s80["Backlog"]
+  s81["Start with menu"]
+  s82["Issue menu"]
+  s83["Since you last looked"]
+  s84["Chief's plan"]
+  s85["Plan note"]
+  s86["Bot's turn"]
+  s87["Finished sessions"]
+  s88["Your turn"]
+  s89["Session drawer"]
+  s90["Drawer menu"]
+  s91["Answer the chief"]
+  s92["MRs and jobs"]
+  s93["Done today"]
   s0(["Primary navigation · Chrome"])
-  s29(["Session overlay · Terminal"])
-  s38(["Chat pane · Chat"])
+  s30(["Session overlay · Terminal"])
+  s39(["Chat pane · Chat"])
   s7(["Confirm dialog · Chrome"])
-  s0 -->|"Board"| s77
-  s77 -->|"project combo"| s78
-  s77 -->|"Backlog"| s79
-  s77 -->|"Since you last looked"| s82
-  s77 -->|"Chief's plan"| s83
-  s77 -->|"Bot's turn"| s85
-  s77 -->|"Your turn"| s87
-  s77 -->|"MRs and jobs"| s91
-  s77 -->|"Done today"| s92
-  s79 -->|"Start with"| s80
-  s79 -->|"row kebab"| s81
-  s83 -->|"a row's note"| s84
-  s83 -->|"questions"| s90
-  s85 -->|"row tap"| s88
-  s85 -->|"Finished fold"| s86
-  s86 -->|"row tap"| s88
-  s87 -->|"session row"| s88
-  s87 -->|"Answer"| s90
-  s88 -->|"kebab"| s89
-  s88 -->|"Terminal"| s29
-  s88 -->|"Chat"| s38
-  s89 -->|"Stop"| s7
+  s0 -->|"Board"| s78
+  s78 -->|"project combo"| s79
+  s78 -->|"Backlog"| s80
+  s78 -->|"Since you last looked"| s83
+  s78 -->|"Chief's plan"| s84
+  s78 -->|"Bot's turn"| s86
+  s78 -->|"Your turn"| s88
+  s78 -->|"MRs and jobs"| s92
+  s78 -->|"Done today"| s93
+  s80 -->|"Start with"| s81
+  s80 -->|"row kebab"| s82
+  s84 -->|"a row's note"| s85
+  s84 -->|"questions"| s91
+  s86 -->|"row tap"| s89
+  s86 -->|"Finished fold"| s87
+  s87 -->|"row tap"| s89
+  s88 -->|"session row"| s89
+  s88 -->|"Answer"| s91
+  s89 -->|"kebab"| s90
+  s89 -->|"Terminal"| s30
+  s89 -->|"Chat"| s39
+  s90 -->|"Stop"| s7
 ```
 
 ### `board.tab` Board tab
@@ -1553,56 +1573,57 @@ A group list in a pane; every row that holds more than a switch opens a sheet wi
 
 ```mermaid
 flowchart LR
-  s93["Settings"]
-  s94["Settings rows"]
-  s95["Data structure group"]
-  s96["Data structure sheet"]
-  s97["Document sheet"]
-  s98["GitHub Copilot sheet"]
-  s99["Chief sheet"]
-  s100["Chief model menu"]
-  s101["GitLab sheet"]
-  s102["Local hub sheet"]
-  s103["Speech to text sheet"]
-  s104["Serve over sheet"]
-  s105["Launch preset menu"]
-  s106["API tokens sheet"]
-  s107["Folders sheet"]
-  s108["Chat folder menu"]
-  s109["Passkeys sheet"]
-  s110["Terminal sheet"]
-  s111["Performance sheet"]
-  s112["Diagnostics sheet"]
+  s94["Settings"]
+  s95["Settings rows"]
+  s96["Data structure group"]
+  s97["Data structure sheet"]
+  s98["Document sheet"]
+  s99["GitHub Copilot sheet"]
+  s100["Chief sheet"]
+  s101["Chief model menu"]
+  s102["GitLab sheet"]
+  s103["Local hub sheet"]
+  s104["Speech to text sheet"]
+  s105["Serve over sheet"]
+  s106["Launch preset menu"]
+  s107["API tokens sheet"]
+  s108["Folders sheet"]
+  s109["Chat folder menu"]
+  s110["Passkeys sheet"]
+  s111["Terminal sheet"]
+  s112["Performance sheet"]
+  s113["Diagnostics sheet"]
+  s114["Update automatically row"]
   s1(["Tab header · Chrome"])
-  s16(["Session menu · Code"])
-  s17(["Stopped chief menu · Code"])
-  s18(["Projects · Code"])
-  s71(["Skills · Team OS"])
-  s1 -->|"gear"| s93
-  s16 -->|"Chief settings"| s99
-  s17 -->|"Chief settings"| s99
-  s18 -->|"Open Settings"| s107
-  s71 -->|"Open Settings"| s107
-  s93 -->|"the groups"| s94
-  s93 -->|"a document row"| s97
-  s93 -->|"the Data structure group"| s95
-  s93 -->|"Coding agent"| s98
-  s93 -->|"Chief"| s99
-  s93 -->|"GitLab"| s101
-  s93 -->|"Speed limits"| s111
-  s93 -->|"Serve over"| s104
-  s93 -->|"Speech to text"| s103
-  s93 -->|"Local hub"| s102
-  s93 -->|"API tokens"| s106
-  s93 -->|"Folders"| s107
-  s93 -->|"Passkeys"| s109
-  s93 -->|"Terminal"| s110
-  s93 -->|"Diagnostics"| s112
-  s95 -->|"a database row"| s96
-  s98 -->|"preset kebab"| s105
-  s99 -->|"model"| s100
-  s99 -->|"Chief prompt"| s97
-  s107 -->|"a folder's kebab"| s108
+  s17(["Session menu · Code"])
+  s18(["Stopped chief menu · Code"])
+  s19(["Projects · Code"])
+  s72(["Skills · Team OS"])
+  s1 -->|"gear"| s94
+  s17 -->|"Chief settings"| s100
+  s18 -->|"Chief settings"| s100
+  s19 -->|"Open Settings"| s108
+  s72 -->|"Open Settings"| s108
+  s94 -->|"the groups"| s95
+  s94 -->|"a document row"| s98
+  s94 -->|"the Data structure group"| s96
+  s94 -->|"Coding agent"| s99
+  s94 -->|"Chief"| s100
+  s94 -->|"GitLab"| s102
+  s94 -->|"Speed limits"| s112
+  s94 -->|"Serve over"| s105
+  s94 -->|"Speech to text"| s104
+  s94 -->|"Local hub"| s103
+  s94 -->|"API tokens"| s107
+  s94 -->|"Folders"| s108
+  s94 -->|"Passkeys"| s110
+  s94 -->|"Terminal"| s111
+  s94 -->|"Diagnostics"| s113
+  s96 -->|"a database row"| s97
+  s99 -->|"preset kebab"| s106
+  s100 -->|"model"| s101
+  s100 -->|"Chief prompt"| s98
+  s108 -->|"a folder's kebab"| s109
 ```
 
 ### `settings.pane` Settings
@@ -1898,20 +1919,32 @@ flowchart LR
   - Download the file appears once a file is saved and hands it to the browser
   - both go through the passkey unlock
 
+### `settings.auto-update` Update automatically row
+
+- **Root:** `data-surface`
+- **Reach:** Settings › Updates
+- **Holds:** a switch, Update automatically, off by default
+- **Does:**
+  - on, the app pulls a checkout that is only behind each time it starts, then offers Restart; it never restarts by itself
+  - the switch shows what the app kept, and saving takes the passkey or the PC itself
+- **States:**
+  - hidden until the app answers the setting
+  - a refused or failed save leaves the switch where it was and says why
+
 ## Keys and gestures
 
 Inputs that are not elements.
 
 ```mermaid
 flowchart LR
-  s113["Swipe a row"]
-  s114["Long-press hint"]
-  s115["Screen view keys"]
-  s116["Composer keys"]
-  s44(["Screen view · Screen"])
-  s36(["On-screen keys · Terminal"])
-  s115 -->|"Screen view"| s44
-  s116 -->|"keys button"| s36
+  s115["Swipe a row"]
+  s116["Long-press hint"]
+  s117["Screen view keys"]
+  s118["Composer keys"]
+  s45(["Screen view · Screen"])
+  s37(["On-screen keys · Terminal"])
+  s117 -->|"Screen view"| s45
+  s118 -->|"keys button"| s37
 ```
 
 ### `keys.swipe-row` Swipe a row
