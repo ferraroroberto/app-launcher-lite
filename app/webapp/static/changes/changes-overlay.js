@@ -60,7 +60,8 @@ const FILE_REASON = {
 
 // null while closed, else what is shown: a project ({kind: 'project', id,
 // name}) or a session ({kind: 'session', sid, name, project}). `seq` guards a slow
-// response from an earlier open landing in a newer view. A session opened
+// response from an earlier load; it restarts at 0 in every open, so a load also
+// keeps the view it began in and compares identity as well as the number. A session opened
 // from an Edited card also carries `turn` (its files and how to draw a step),
 // `scope` ('turn' | 'session') and `focus` (the recorded path to open).
 let view = null;
@@ -156,7 +157,8 @@ export function renderDiff(text, lang) {
 }
 
 async function loadProjectDiff(file, body) {
-  const seq = view.seq;
+  const target = view;
+  const seq = target.seq;
   let res;
   try {
     res = await jsonApi(
@@ -164,11 +166,11 @@ async function loadProjectDiff(file, body) {
         '/diff?path=' + encodeURIComponent(file.path)
     );
   } catch (exc) {
-    if (!view || view.seq !== seq) return;
+    if (view !== target || view.seq !== seq) return;
     body.innerHTML = note('Couldn’t read the diff');
     return;
   }
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   drawUnifiedDiff(res.diff, res, file.path, body);
 }
 
@@ -198,14 +200,15 @@ function stepTime(ts) {
 // A session file's diff: each of its edits in order, under a quiet
 // "Edit 2 of 3 · 10:42" line so a reader can tell where one ends.
 async function loadSessionDiff(file, body) {
-  const seq = view.seq;
+  const target = view;
+  const seq = target.seq;
   let res;
   try {
     res = await sessionApi('/changed-files/diff?path=' + encodeURIComponent(file.key) + sinceParam('&'));
   } catch (exc) {
     res = null;
   }
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   if (!res || !res.available) {
     body.innerHTML = note('Couldn’t read this file’s edits');
     return;
@@ -283,10 +286,11 @@ function fileReasonText(res) {
 // `read` is the file's memoised read (sessionFileBody), so the File pane,
 // Download and Copy content share one request.
 async function loadFileView(file, box, read) {
-  const seq = view.seq;
+  const target = view;
+  const seq = target.seq;
   box.innerHTML = note('Loading…');
   const res = await read();
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   if (!res || !res.available) {
     box.innerHTML = note(fileReasonText(res));
     return;
@@ -753,7 +757,8 @@ function renderSession(body, refocus) {
 async function loadOlder() {
   const state = view && view.session;
   if (!state || state.next_cursor == null || state.loading) return;
-  const seq = view.seq;
+  const target = view;
+  const seq = target.seq;
   const box = els.changesList.parentElement;
   const top = box ? box.scrollTop : 0;
   const redraw = function () {
@@ -767,9 +772,9 @@ async function loadOlder() {
     body = await sessionApi('/changed-files?before=' + state.next_cursor);
   } catch (exc) {
     body = null;
-    if (view && view.seq === seq) apiFailToast('Couldn’t load older edits', exc);
+    if (view === target && view.seq === seq) apiFailToast('Couldn’t load older edits', exc);
   }
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   state.loading = false;
   if (body && body.available) {
     mergeOlder(state, body);
@@ -781,23 +786,23 @@ async function loadOlder() {
   redraw();
 }
 
-async function loadProject(seq) {
+async function loadProject(target, seq) {
   showState(icon('git-branch') + '<div>Reading working tree…</div>');
   let body;
   try {
     body = await jsonApi('/api/claude-code/changes/' + encodeURIComponent(view.id));
   } catch (exc) {
-    if (!view || view.seq !== seq) return;
+    if (view !== target || view.seq !== seq) return;
     const status = exc && exc.status;
     showState(icon('git-branch') + '<div>' +
       (status === 409 ? 'Not a git repository' : 'Couldn’t read the working tree') + '</div>');
     return;
   }
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   renderProject(body);
 }
 
-async function loadSession(seq) {
+async function loadSession(target, seq) {
   showState(icon('file-diff') + '<div>Reading the transcript…</div>');
   let body;
   try {
@@ -805,7 +810,7 @@ async function loadSession(seq) {
   } catch (exc) {
     body = null;
   }
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   if (!body || !body.available) {
     const why = (body && SESSION_REASON[body.reason]) || 'Couldn’t read the transcript';
     showState(icon('file-diff') + '<div>' + escapeHtml(why) + '</div>');
@@ -818,14 +823,15 @@ async function loadSession(seq) {
 
 function load() {
   if (!view) return;
-  const seq = ++view.seq;
+  const target = view;
+  const seq = ++target.seq;
   view.session = null;
   view.since = null;
   fileMenu.close();   // the rows are rebuilt below
   els.changesList.innerHTML = '';
   if (view.kind === 'session' && view.scope === 'turn') renderTurn();
-  else if (view.kind === 'session') loadSession(seq);
-  else loadProject(seq);
+  else if (view.kind === 'session') loadSession(target, seq);
+  else loadProject(target, seq);
 }
 
 function open(next, refreshLabel) {

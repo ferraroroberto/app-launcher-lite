@@ -18,7 +18,12 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, stable_read
+from tests.e2e.fixtures.waits import (
+    OVERLAY_OPEN_MS,
+    flush_requests,
+    stable_read,
+    wait_until,
+)
 from tests.e2e.session.test_session_mode_toggle import (
     _mock_git_status,
     _mock_sessions_list,
@@ -158,6 +163,7 @@ def test_links_groups_unfold_into_titled_rows_an_empty_session_says_so_and_read_
 
     _assert_an_empty_session_says_so(authed_page)
     _assert_a_partial_read_names_its_cut_off_and_read_more_merges(authed_page)
+    _assert_a_slow_read_from_a_closed_sheet_is_dropped(authed_page)
 
 
 _LINKS_ROUTE = re.compile(r".*/api/claude-code/sessions/" + re.escape(_SID) + r"/links(\?.*)?$")
@@ -215,3 +221,43 @@ def _assert_a_partial_read_names_its_cut_off_and_read_more_merges(page: Page) ->
     expect(rows.nth(0).locator(".link-title")).to_have_text("Weekly Report")
     expect(sheet.locator(".links-group-count")).to_have_text("2")
     assert any(url.endswith("before=4096") for url in asked), asked
+
+
+def _assert_a_slow_read_from_a_closed_sheet_is_dropped(page: Page) -> None:
+    """The first open's read, still on the wire when the sheet is closed and
+    opened again, must not draw into the second open.
+
+    A fresh open starts its sequence at 1, so a guard that compares only the
+    number accepts the late answer. The read is held in the stub, so the
+    order is fixed."""
+    held: list = []
+
+    def answer(route) -> None:
+        if not held:
+            held.append(route)
+            return
+        route.fulfill(status=200, content_type="application/json", body=_json.dumps(_EMPTY))
+
+    page.locator("#linksDone").click()
+    expect(page.locator("#linksSheet")).to_be_hidden()
+    _reopen_links(page, answer)
+    wait_until(page, lambda: held, "the first read of the links")
+    page.locator("#linksDone").click()
+    expect(page.locator("#linksSheet")).to_be_hidden()
+    page.locator("#terminalMenu").click()
+    page.locator(".terminal-menu").get_by_role("menuitem", name="Links").click()
+    expect(page.locator("#linksState")).to_contain_text("No links in this session")
+    # The wrong draw can be undone by the next read, so watch for the groups
+    # arriving rather than for them being there afterwards.
+    page.evaluate("""() => {
+        window.__lateDraw = false;
+        new MutationObserver((records) => {
+            for (const r of records) for (const n of r.addedNodes) {
+                if (n.nodeType === 1 && (n.matches('.links-group') || n.querySelector('.links-group'))) window.__lateDraw = true;
+            }
+        }).observe(document.getElementById('linksBody'), {childList: true, subtree: true});
+    }""")
+    held[0].fulfill(status=200, content_type="application/json", body=_json.dumps(_LINKS))
+    flush_requests(page)
+    assert not page.evaluate("window.__lateDraw"), "the closed sheet's links were drawn into the new one"
+    expect(page.locator("#linksState")).to_contain_text("No links in this session")
