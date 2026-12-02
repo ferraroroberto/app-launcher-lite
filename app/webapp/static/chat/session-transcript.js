@@ -629,7 +629,10 @@ function loadNewest() {
 }
 
 async function readNewest() {
-  const seq = ++view.seq;
+  // `seq` restarts at 0 in every view, so a late answer is told apart by the
+  // view it was asked for as well as by the number.
+  const target = view;
+  const seq = ++target.seq;
   stopLiveTimer();
   els.transcriptList.innerHTML = '';
   els.transcriptOlder.hidden = true;
@@ -641,12 +644,12 @@ async function readNewest() {
   try {
     body = await fetchPage(null);
   } catch (exc) {
-    if (!view || view.seq !== seq) return;
+    if (view !== target || view.seq !== seq) return;
     showState('Couldn’t load the transcript');
     apiFailToast('Transcript failed', exc);
     return;
   }
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   if (!body.available) {
     // Only an ending ends the view, as on a live tick.
     liveUnavailable(body.reason, body.missing);
