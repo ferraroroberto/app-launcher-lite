@@ -416,6 +416,10 @@ def _run_node_pin(script):
     return result.stdout
 
 
+def test_answer_picks_node_pin():
+    assert "OK answer picks" in _run_node_pin("answer_picks.test.mjs")
+
+
 def test_answer_files_node_pin():
     assert "OK" in _run_node_pin("answer_files.test.mjs")
 
