@@ -156,6 +156,43 @@ def test_new_turns_appear_with_no_user_action(authed_page: Page, base_url: str) 
 
     _check_a_moved_log_reloads_its_whole_history(page, tr)
 
+    _check_a_late_page_for_a_closed_chat_is_dropped(page, tr)
+
+
+def _check_a_late_page_for_a_closed_chat_is_dropped(page: Page, tr) -> None:
+    """A's first page, still on the wire when B opens, must not draw under B.
+
+    Both views read their first page as sequence 1, so a guard that compares
+    only the sequence number against whichever view is open now accepts A's
+    answer. The page is held in the stub, not delayed, so the order is fixed."""
+    other = _Transcript(page, _OTHER_SID)
+    other.entries[:] = [_turn("user", "a question for the other session", 10)]
+    page.locator("#terminalBack").click()
+    expect(page.locator("#terminalOverlay")).to_be_hidden()
+    tr.entries[:] = [_turn("user", "a question for the first session", 10)]
+    tr.hold_pages = True
+    _open_chat(page)
+    wait_until(page, lambda: tr.held_pages, "the first session's page read")
+    page.locator("#terminalBack").click()
+    expect(page.locator("#terminalOverlay")).to_be_hidden()
+    _open_chat(page, _OTHER_SID)
+    chat = page.locator("#transcriptList")
+    expect(chat).to_contain_text("a question for the other session", timeout=OVERLAY_OPEN_MS)
+    # The wrong draw can be undone by the next read, so watch for the text
+    # arriving in the list rather than for it being there afterwards.
+    page.evaluate("""() => {
+        window.__lateDraw = false;
+        new MutationObserver((records) => {
+            for (const r of records) for (const n of r.addedNodes) {
+                if ((n.textContent || '').includes('a question for the first session')) window.__lateDraw = true;
+            }
+        }).observe(document.getElementById('transcriptList'), {childList: true, subtree: true});
+    }""")
+    tr.release_pages()
+    flush_requests(page)
+    assert not page.evaluate("window.__lateDraw"), "the first session's page was drawn under the other session"
+    expect(chat).to_contain_text("a question for the other session")
+
 
 def _check_the_bar_follows_the_sessions_row(page: Page) -> None:
     """A view opened straight into Chat has no terminal, and still repaints its
