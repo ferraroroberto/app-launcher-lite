@@ -158,7 +158,7 @@ function projectMenuItems(a, gs) {
       dataset: { item: 'project-changes-btn' }, glyph: 'git-branch',
       label: 'Show changes',
       hidden: !!(gs && !gs.is_git),
-      onTap: function () { openChanges(a); },
+      onTap: function () { openChanges(a, function () { refreshGitStatus({ quiet: true, fresh: true }); }); },
     },
     {
       // Pull: only for a repo the server would fast-forward (clean, on its

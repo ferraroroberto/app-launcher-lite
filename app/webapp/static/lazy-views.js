@@ -292,8 +292,8 @@ export function openLinks(session) {
   return use(sessionViews, function (v) { return v.links.openLinks(session); });
 }
 
-export function openChanges(project) {
-  return use(sessionViews, function (v) { return v.changes.openChanges(project); });
+export function openChanges(project, onDiscard) {
+  return use(sessionViews, function (v) { return v.changes.openChanges(project, onDiscard); });
 }
 
 // The PC mirror window titles itself before its first network call. Calls
