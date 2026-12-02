@@ -37,7 +37,9 @@ const GROUP_GLYPH = {
   artifacts: 'layout-grid', github: 'git-pull-request', servers: 'globe', other: 'link',
 };
 
-let view = null;   // { sid, seq, data, paged } while the sheet is open
+// { sid, seq, data, paged } while the sheet is open; `seq` restarts at 0 in every
+// open, so a read keeps the view it began in and compares identity as well.
+let view = null;
 
 function copyUrl(url) {
   // iOS only allows a clipboard write inside the tap gesture: the helper is
@@ -144,7 +146,8 @@ function render(data) {
 }
 
 async function readMore(button) {
-  const seq = view.seq;
+  const target = view;
+  const seq = target.seq;
   const data = view.data;
   button.disabled = true;
   button.textContent = 'Reading…';
@@ -156,7 +159,7 @@ async function readMore(button) {
     if (exc instanceof AuthRequiredError) return;
     failure = exc;
   }
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   if (!older || !older.available) {
     apiFailToast('Read more failed', failure || new Error(REASON[older && older.reason] || REASON.read_failed));
     button.disabled = false;
@@ -169,7 +172,8 @@ async function readMore(button) {
 }
 
 async function load() {
-  const seq = ++view.seq;
+  const target = view;
+  const seq = ++target.seq;
   els.linksBody.replaceChildren();
   setAsyncState(els.linksState, 'loading', { message: 'Reading links…', glyph: 'hourglass' });
   let data = null;
@@ -179,7 +183,7 @@ async function load() {
     if (exc instanceof AuthRequiredError) return;
     data = null;
   }
-  if (!view || view.seq !== seq) return;
+  if (view !== target || view.seq !== seq) return;
   if (!data) {
     setAsyncState(els.linksState, 'error', { message: 'Could not load links.', retry: load });
   } else if (!data.available) {

@@ -30,7 +30,12 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, stable_read
+from tests.e2e.fixtures.waits import (
+    OVERLAY_OPEN_MS,
+    flush_requests,
+    stable_read,
+    wait_until,
+)
 from tests.e2e.session.test_session_mode_toggle import (
     _mock_git_status,
     _mock_sessions_list,
@@ -178,6 +183,7 @@ def test_changed_files_lists_the_sessions_edits_and_opens_one(
     _assert_empty_and_unreadable_say_so(authed_page)
     _assert_git_only_file_is_marked_and_opens_its_git_diff(authed_page)
     _assert_partial_read_loads_older_in_chunks(authed_page, diffs)
+    _assert_a_slow_read_from_a_closed_panel_is_dropped(authed_page)
 
     # Closing lands back on the session view it came from.
     authed_page.locator("#changesClose").click()
@@ -190,6 +196,51 @@ def _serve_files(page: Page, body: dict) -> None:
     page.unroute(pattern)
     page.route(pattern, lambda route: route.fulfill(
         status=200, content_type="application/json", body=_json.dumps(body)))
+
+
+def _assert_a_slow_read_from_a_closed_panel_is_dropped(page: Page) -> None:
+    """The first open's list read, still on the wire when the panel is closed
+    and opened again, must not draw into the second open.
+
+    A fresh open starts its sequence at 1, so a guard that compares only the
+    number accepts the late answer. The read is held in the stub, so the
+    order is fixed."""
+    held: list = []
+
+    def answer(route) -> None:
+        if not held:
+            held.append(route)
+            return
+        route.fulfill(status=200, content_type="application/json", body=_json.dumps(
+            {**_FILES, "files": [], "counts": {"additions": 0, "deletions": 0}}))
+
+    pattern = re.compile(r".*/api/claude-code/sessions/" + re.escape(_SID) + r"/changed-files$")
+    # Start from a closed panel: a Refresh would raise the first open's sequence
+    # past 1 and hide the collision.
+    page.locator("#changesClose").click()
+    expect(page.locator("#changesOverlay")).to_be_hidden()
+    page.unroute(pattern)
+    page.route(pattern, answer)
+    _menu(page).get_by_role("menuitem", name="Changed files").click()
+    wait_until(page, lambda: held, "the first read of the list")
+    page.locator("#changesClose").click()
+    expect(page.locator("#changesOverlay")).to_be_hidden()
+    _menu(page).get_by_role("menuitem", name="Changed files").click()
+    expect(page.locator("#changesState")).to_have_text("No files changed in this session")
+    # The wrong draw can be undone by the next read, so watch for the rows
+    # arriving rather than for them being there afterwards.
+    page.evaluate("""() => {
+        window.__lateDraw = false;
+        new MutationObserver((records) => {
+            for (const r of records) for (const n of r.addedNodes) {
+                if (n.nodeType === 1 && (n.matches('.chg-file') || n.querySelector('.chg-file'))) window.__lateDraw = true;
+            }
+        }).observe(document.getElementById('changesList'), {childList: true, subtree: true});
+    }""")
+    held[0].fulfill(status=200, content_type="application/json", body=_json.dumps(_FILES))
+    flush_requests(page)
+    assert not page.evaluate("window.__lateDraw"), "the closed panel's list was drawn into the new one"
+    expect(page.locator("#changesList .chg-file")).to_have_count(0)
 
 
 def _assert_empty_and_unreadable_say_so(page: Page) -> None:
