@@ -5,6 +5,7 @@ Settings › **Documents** lists the documents you configure (guides, decision r
 ## What the owner sees
 
 - One row per configured document: its title over the repo it comes from and when the file last changed ("fleet-config · Updated 26 h ago"). A file that cannot be read shows "Unavailable" in place of the time.
+- **Sections.** The rows sit under named sub-headings in a fixed order: Start here, This app, Chief, Fleet, then Other. The Chief section is a fold, closed until opened, headed by its name and how many documents it holds; one the owner opened stays open when Settings is visited again. A document with no section, or one the list does not know, is under Other. A list in which every document is under Other shows as one group with no sub-heading.
 - A tap opens the sheet: back chevron to Settings, ✕, the title, the "Updated … · repo" line with **Open on GitHub**, then the document. At phone width (520 px and under) the sheet is the whole screen, clear of the notch and home bar; on a wider screen it is a 900 px sheet. The header, the "Updated" line and the Done footer stay put while only the document scrolls. Tables scroll sideways inside their own box. A diagram is scaled to the sheet and scrolls sideways inside its box when it is still wider, so the page never does.
 - **Open on GitHub** opens the file's page on github.com in a new tab. It is hidden when the document's repo has no GitHub remote.
 - **Copy Markdown** (beside Open on GitHub, shown once the text has loaded) puts the document's raw file text on the clipboard, byte for byte as the file reads, not the rendered page.
@@ -14,17 +15,17 @@ Settings › **Documents** lists the documents you configure (guides, decision r
 
 ## Configuration
 
-`documents` in `config/webapp_config.json` (gitignored; `config/webapp_config.sample.json` has the chief's three entries below, and an existing install adds them to its live file by hand):
+`documents` in `config/webapp_config.json` (gitignored; `config/webapp_config.sample.json` has the entries below, and an existing install adds them to its live file by hand, `section` fields included):
 
 ```json
 "documents": [
-  {"id": "fleet-guide", "title": "Fleet guide", "repo": "fleet-config", "path": "docs/fleet-guide.md"}
+  {"id": "fleet-guide", "title": "Fleet guide", "repo": "fleet-config", "path": "docs/fleet-guide.md", "section": "Fleet"}
 ]
 ```
 
-`id` is a short lowercase slug, unique in the list. `repo` is the folder name of a primary checkout under `projects_dir`. `path` is relative, uses forward slashes and ends in `.md`. An entry that fails these checks is dropped with a warning in the log and the rest still load.
+`id` is a short lowercase slug, unique in the list. `section` is optional and one of `Start here`, `This app`, `Chief`, `Fleet` or `Other`; any other value is dropped with a warning in the log and the document is listed under Other, since a label does not endanger the read. `GET /api/documents` returns the rows already in section order (the configured order within a section), each with its `section`, so the page groups by first appearance and the order lives in `src/documents/` only. The sample config opens with the two documents of this repo's own Start here section: [start-here.md](start-here.md), the numbered install and first-run steps a person or a coding agent follows, and [quick-reference.md](quick-reference.md), how the launcher works behind the screens. `repo` is the folder name of a primary checkout under `projects_dir`. `path` is relative, uses forward slashes and ends in `.md`. An entry that fails these checks is dropped with a warning in the log and the rest still load.
 
-The chief's entries are the prompt the launcher's chief session starts from and the two notes it names, all in this repo, so `repo` is this clone's folder name under `projects_dir` (change it when the clone is named differently). Each gets its own row in the Documents group:
+The chief's entries are the prompt the launcher's chief session starts from and the two notes it names, all in this repo, so `repo` is this clone's folder name under `projects_dir` (change it when the clone is named differently). Each gets its own row, under the Chief fold:
 
 | id | title | path |
 |---|---|---|
@@ -34,7 +35,7 @@ The chief's entries are the prompt the launcher's chief session starts from and 
 
 ## What can be read
 
-The browser never sends a path. `GET /api/documents` returns `{documents: [{id, title, repo, updated}]}` and `GET /api/documents/{id}` returns one document's text plus `github_url`, so the only thing a request can name is an id from the configured list.
+The browser never sends a path. `GET /api/documents` returns `{documents: [{id, title, repo, section, updated}]}` and `GET /api/documents/{id}` returns one document's text plus `github_url`, so the only thing a request can name is an id from the configured list.
 
 `github_url` is `https://github.com/<owner>/<repo>/blob/HEAD/<path>`, built from the repo's `origin` remote (a plain read of `.git/config`, no `git` spawn) and the configured `path`, percent-encoded. `HEAD` is the ref because github.com redirects it to the default branch. A repo with no `origin`, or a non-GitHub remote, gives `null`, and no local path is ever part of the link.
 
@@ -62,4 +63,4 @@ Known limits of the shared renderer: no nested lists, images or links between do
 
 ## Test ids
 
-Each row is cloned from a `<template>` that carries the one constant id `settings.document-open`, and Open on GitHub carries the one constant id `document.github`, Copy Markdown `document.copy` and the Chief row `chief.prompt`; no per-document ids exist. The reading sheet is a dialog over Settings, so its time counts under the Settings view.
+Each row is cloned from a `<template>` that carries the one constant id `settings.document-open`, and the Chief fold's heading carries `settings.documents-fold`, Open on GitHub carries the one constant id `document.github`, Copy Markdown `document.copy` and the Chief row `chief.prompt`; no per-document ids exist. The reading sheet is a dialog over Settings, so its time counts under the Settings view.
