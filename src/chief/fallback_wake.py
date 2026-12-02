@@ -9,7 +9,8 @@ doorbell's line and its ring path, when either holds:
 
 * ``mailbox``: the oldest pending mailbox event has waited N minutes;
 * ``slots``: worker slots have been free beside ``queued`` plan rows for N
-  minutes (the plan has work and the chief is not starting it).
+  minutes (the plan has work and the chief is not starting it). A cap of 0
+  never has a free slot, so it never rings for this.
 
 The doorbell's safety holds: never while the chief is not idle, never while
 its composer is dirty. A composer that reads unknown holds the ring until it

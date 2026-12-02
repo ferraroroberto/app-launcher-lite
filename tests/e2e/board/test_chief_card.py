@@ -37,7 +37,7 @@ def _mock_chief_settings(authed_page: Page) -> tuple[dict, list[dict]]:
             chief_context=stored["context"], chief_effort=stored["effort"],
             chief_model_problem="",
             chief_worker_cap_scope=stored["worker_cap_scope"],
-            chief_worker_cap_min=1, chief_worker_cap_max=10,
+            chief_worker_cap_min=0, chief_worker_cap_max=10,
         )
         route.fulfill(
             status=200, content_type="application/json", body=_json.dumps(body),
@@ -116,7 +116,7 @@ def test_chief_settings_sheet_roundtrip(
     cap.fill("11")
     cap.blur()
     expect(authed_page.locator("#toast")).to_contain_text(
-        "Worker cap must be a whole number between 1 and 10."
+        "Worker cap must be a whole number between 0 and 10."
     )
     expect(cap).to_have_attribute("aria-invalid", "true")
     flush_requests(authed_page)
@@ -136,6 +136,16 @@ def test_chief_settings_sheet_roundtrip(
     wait_until(authed_page, lambda: puts[-1] == {"effort": "high"}, "the chief effort PUT")
     expect(effort).to_have_value("high")
     assert len(puts) == 4, puts
+
+    # 0 is a real cap: it saves, reads back, and the Settings row still names it.
+    expect(authed_page.locator("#chiefWorkerCapHelp")).to_contain_text(
+        "0: the chief starts no lanes on its own."
+    )
+    cap.fill("0")
+    cap.blur()
+    wait_until(authed_page, lambda: puts[-1] == {"worker_cap": 0}, "the zero cap PUT")
+    expect(cap).to_have_value("0")
+    expect(authed_page.locator('[data-settings-value="chief"]')).to_contain_text("0 workers")
 
 
 def test_chief_worker_cap_scope_switch(authed_page: Page, base_url: str) -> None:

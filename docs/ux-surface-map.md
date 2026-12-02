@@ -1774,7 +1774,7 @@ flowchart LR
   - Chief in Agents
   - Chief settings in a chief menu
 - **Holds:**
-  - the chief's model, context and effort, and a worker cap
+  - the chief's model, context and effort, and a worker cap, 0 to 10 (0: the chief starts no lanes on its own)
   - a line naming a saved chief model the Copilot list no longer offers
   - a switch for counting only chief-dispatched sessions
   - a Skills folder field, with a line saying whether each issue skill is found, missing or unknown

@@ -86,7 +86,7 @@ When the owner asks you to file an issue on a project (alone, or "file it and st
    - `DISPATCH=unconfirmed`: the launcher may still be spawning. Run `sessions` for up to a minute and **never dispatch again blind**, because a retry double-spawns. If the lane appears, mark it with `chief_managed.py mark <sid> <repo> <N>` (same interpreter, same folder).
    - `REFUSED=...`: tell the owner what blocks it (busy repo, worker cap, owner step) and keep the item queued.
 
-The worker cap is Settings > Chief > Worker cap and nothing else. If the owner asks for a different lane count, point them there.
+The worker cap is Settings > Chief > Worker cap and nothing else. If the owner asks for a different lane count, point them there. A cap of 0 is ad-hoc mode: `dispatch` and `open` refuse and `drain` prints `DRAIN=cap-zero`. Answer and act on what the owner asks, and raise no `slots-idle` ask.
 
 ## Skills a lane can run
 

@@ -297,7 +297,7 @@
             <span>Worker cap</span>
             <input id="chiefWorkerCap" type="number" class="input-native" inputmode="numeric" step="1" aria-describedby="chiefWorkerCapHelp">
           </label>
-          <p id="chiefWorkerCapHelp" class="field-help">The only limit on how many workers the chief runs at once.</p>
+          <p id="chiefWorkerCapHelp" class="field-help">The only limit on how many workers the chief runs at once. 0: the chief starts no lanes on its own.</p>
           <div class="row">
             <span>Count only chief-dispatched sessions</span>
             <button data-track="chief.worker-cap-scope" type="button" id="chiefWorkerCapScopeToggle" class="toggle" role="switch" aria-checked="true" aria-label="Count only chief-dispatched sessions" aria-describedby="chiefWorkerCapScopeHelp" title="Choose which sessions the worker cap counts"><span class="knob"></span><span class="toggle-label">ON</span></button>

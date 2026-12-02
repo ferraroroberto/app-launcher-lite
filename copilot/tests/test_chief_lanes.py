@@ -144,6 +144,14 @@ class DispatchTests(StubbedLauncherCase):
         row = json.loads((self.state / "chief-managed.json").read_text(encoding="utf-8"))["lane-1"]
         self.assertEqual((row["repo"], row["number"], row["dispatch_id"]), ("demo", 7, dispatch_id))
 
+    def test_cap_zero_is_refused_before_any_post(self) -> None:
+        self.stub.routes["/api/board/chief/settings"] = (
+            200, {"settings": {"worker_cap": 0, "worker_cap_scope": "all"}})
+        code, out = _ops("dispatch", "demo", "7", "--base-url", self.stub.url)
+        self.assertEqual(code, 1, out)
+        self.assertIn("REFUSED=at/over worker cap: 0/0 alive", out)
+        self.assertEqual(self.stub.posts, [])
+
     def test_every_dispatch_brief_opens_with_this_checkouts_skills(self) -> None:
         self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
         brief = self.state / "brief.md"

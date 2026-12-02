@@ -15,7 +15,8 @@ judgment (verifying each merge, closing each lane) with the chief:
 
 1. **Switch.** `auto_drain` from `/api/board/chief/settings`. Only a literal
    `true` is on. Off, missing or unreadable prints `DRAIN=off reason=...`
-   and nothing else happens.
+   and nothing else happens. A worker cap of 0 (ad-hoc mode) prints
+   `DRAIN=cap-zero` and nothing else happens either: no intake, no dispatch.
 2. **Intake.** An open issue joins the plan queue only when its body starts
    with an `<!-- audit-managed: kind=<kind> -->` marker (not
    `cleanup-deferred`), it has no owner or ledger label, it still lists an
@@ -51,6 +52,7 @@ dispatch-stopped>` (plus `no_lane_blocked=<repos>` for rows only a live lane hol
 back); an unreadable cap prints `SLOTS_IDLE=unknown`, and a full cap prints
 nothing. A real run records the line, and `slots-idle` (the chief's Stop hook)
 reads it back while it is under two minutes old, else counts the slots itself.
+At a worker cap of 0 no slot is ever idle: `slots-idle` says `SLOTS_IDLE=0`.
 """
 
 from __future__ import annotations
@@ -119,6 +121,12 @@ def drain_switch(reply: Any) -> Optional[str]:
     if value is False:
         return "DRAIN=off reason=switch-off"
     return f"DRAIN=off reason=setting-not-boolean value={json.dumps(value)}"
+
+
+def cap_is_zero(reply: Any) -> bool:
+    """True only when the settings say the worker cap is 0; a missing or unreadable cap is not 0."""
+    settings = reply.get("settings") if isinstance(reply, dict) else None
+    return isinstance(settings, dict) and settings.get("worker_cap") == 0
 
 
 def lane_model(tier: str, settings: Dict[str, Any]) -> str:
@@ -483,6 +491,9 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
     if off is not None:
         print(off)
         return 0
+    if cap_is_zero(reply):
+        print("DRAIN=cap-zero")
+        return 0
 
     settings = reply["settings"]
     plan_path = Path(args.plan_file) if args.plan_file else chief_plan.plan_file()
@@ -606,12 +617,23 @@ def live_idle_line(args: argparse.Namespace, plan_path: Path) -> str:
     return idle_line(free, reasons, blockers, dispatchable=dispatchable) or "SLOTS_IDLE=0"
 
 
+def _launcher_says_cap_zero(base_url: str) -> bool:
+    try:
+        return cap_is_zero(launcher._request(base_url, "/api/board/chief/settings"))
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return False
+
+
 def cmd_slots_idle(args: argparse.Namespace) -> int:
     """`chief_ops.py slots-idle`: the idle-slot line, from the last drain when it is under two
     minutes old, else counted now; plus `SLOTS_COVERED=<id>` when an open ask answers for it.
     The chief's Stop hook holds the turn end on it."""
     plan_path = Path(args.plan_file) if args.plan_file else chief_plan.plan_file()
-    line = read_last(time.time()) or live_idle_line(args, plan_path)
+    # The cap is read first: a line recorded before a save of 0 must not hold a turn.
+    if _launcher_says_cap_zero(args.base_url):
+        line = "SLOTS_IDLE=0"
+    else:
+        line = read_last(time.time()) or live_idle_line(args, plan_path)
     print(line)
     value = line[len("SLOTS_IDLE="):].split()[0]
     if value not in ("0", "off"):
