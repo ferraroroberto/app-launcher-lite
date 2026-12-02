@@ -1464,7 +1464,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "1723b36cf4439cdf6b2a6a66e120c4008a588a0c"
+synced_sha = "218ceff2b554f96fc8a3bb4b39aa0b8c3cce2d42"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1917,3 +1917,43 @@ reason = "already present: the phone terminal stays whole when a PC browser join
 [[upstream.skipped]]
 sha = "1d4c4c4a2f05fc2c238259794b777ab5d9700966"
 reason = "already present: the installer claims its stage folder (#838)"
+
+[[upstream.skipped]]
+sha = "82f75a83fa753b16bfc97fbab121dce3dd39ade4"
+reason = "already present: the .ignore block is generated here (#843)"
+
+[[upstream.skipped]]
+sha = "8dc29615a7d9ad4319ab6f43629e89b71d3750b4"
+reason = "not carried: Life OS and Google components are not part of Lite"
+
+[[upstream.skipped]]
+sha = "4aeb92b3943829853096fa54aea576a7cbd8dd9c"
+reason = "already present: ports_scan and the install ratchet are at a newer revision (#886); the test-message part ships with the listener scan change"
+
+[[upstream.skipped]]
+sha = "13ce93c3d49de99062731bef91e20c7546c71334"
+reason = "already present: the chief prompt opens in the document reader (#855)"
+
+[[upstream.skipped]]
+sha = "21e39a14a696a8a4855059cfc4524a98e2356154"
+reason = "already present: a task whose target is gone is reported (#856)"
+
+[[upstream.skipped]]
+sha = "7ad8087640fa9c28d9ec55ce74265911c6c85818"
+reason = "already present: the Next up card holds its height (#845)"
+
+[[upstream.skipped]]
+sha = "ae44633348bea9270ae64166886403cde5617981"
+reason = "already present: the data structure screen in Settings (#871)"
+
+[[upstream.skipped]]
+sha = "b74afc723bdae410473679502f540ae2d62fc1cd"
+reason = "already present: no second session-end and no wake for a stopped lane (#860)"
+
+[[upstream.skipped]]
+sha = "9ff890297f18dafb165b091ebd25f98d9936357b"
+reason = "already present: the personal-data ratchet runs in the gate (#774)"
+
+[[upstream.skipped]]
+sha = "5f881a3cd4fbfea8b91f6de7981ef19eb8984cf5"
+reason = "not applicable: it calls a plan-reminder verb of another chief's toolset; Lite's chief plan has no reminders"
