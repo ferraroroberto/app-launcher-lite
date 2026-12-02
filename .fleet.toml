@@ -1464,7 +1464,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "218ceff2b554f96fc8a3bb4b39aa0b8c3cce2d42"
+synced_sha = "00ccd4efa2fb1e50184dce40196166d82b341114"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1957,3 +1957,7 @@ reason = "already present: the personal-data ratchet runs in the gate (#774)"
 [[upstream.skipped]]
 sha = "5f881a3cd4fbfea8b91f6de7981ef19eb8984cf5"
 reason = "not applicable: it calls a plan-reminder verb of another chief's toolset; Lite's chief plan has no reminders"
+
+[[upstream.skipped]]
+sha = "b32c5096b6994b2eb83e68325b153df6c6e533ce"
+reason = "already present: shared vendored files are at that revision or newer (#872); the Google modules are not carried"

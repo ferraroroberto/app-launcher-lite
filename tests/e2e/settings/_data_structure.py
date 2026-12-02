@@ -28,12 +28,15 @@ _DATABASES = [
     {"id": "usage", "label": "Usage log", "state": "unknown", "reason": "missing", "tables": None, "links": None},
 ]
 
-# The plain-http page: the clipboard API refuses, so the copy goes through a
+# The plain-http page: there is no clipboard API, so the copy goes through a
 # selected textarea. Recorded on the copy event, which says what was taken.
-_NO_CLIPBOARD_API = """() => {
-  navigator.clipboard.writeText = () => Promise.reject(new Error('not a secure context'));
+_PLAIN_HTTP_CLIPBOARD = """() => {
+  Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined});
   document.addEventListener('copy', () => { window.__copied = document.activeElement.value || ''; });
 }"""
+# A press that leaves focus on the page behind the modal, as an engine that does
+# not focus a pressed button can.
+_PRESS_WITH_FOCUS_OFF_THE_SHEET = "button => { document.activeElement.blur(); button.click(); }"
 
 
 def mock_schema(page: Page) -> list:
@@ -55,6 +58,21 @@ def _inside_the_screen(page: Page, selector: str) -> None:
     assert box["y"] >= 0 and box["y"] + box["height"] <= size["height"], (selector, box, size)
 
 
+def _copy_mermaid_over_plain_http(page: Page) -> None:
+    sheet = page.locator(".data-structure-sheet")
+    status = sheet.locator(".schema-status")
+    expect(sheet).to_contain_text("runs")
+    page.evaluate(_PLAIN_HTTP_CLIPBOARD)
+    sheet.locator(".schema-copy").evaluate(_PRESS_WITH_FOCUS_OFF_THE_SHEET)
+    expect(status).to_have_text("Mermaid copied")
+    assert (page.evaluate("window.__copied") or "").startswith("erDiagram")
+    # A fallback box that cannot take focus takes nothing: never "copied".
+    sheet.evaluate("dialog => { dialog.inert = true; }")
+    sheet.locator(".schema-copy").evaluate(_PRESS_WITH_FOCUS_OFF_THE_SHEET)
+    expect(status).to_contain_text("Could not copy")
+    sheet.evaluate("dialog => { dialog.inert = false; }")
+
+
 def walk_data_structure(page: Page, asked: list) -> None:
     rows = page.locator("#dataStructure .data-structure-row")
     expect(rows).to_have_count(2)
@@ -64,10 +82,7 @@ def walk_data_structure(page: Page, asked: list) -> None:
 
     rows.first.click()
     sheet = page.locator(".data-structure-sheet")
-    expect(sheet).to_contain_text("runs")
-    page.evaluate(_NO_CLIPBOARD_API)
-    sheet.locator(".schema-copy").click()
-    page.wait_for_function("() => (window.__copied || '').startsWith('erDiagram')")
+    _copy_mermaid_over_plain_http(page)
     sheet.locator('[data-view="diagram"]').click()
     expect(sheet.locator(".schema-box")).to_have_count(2)
     surface(page, "settings.data-structure")
