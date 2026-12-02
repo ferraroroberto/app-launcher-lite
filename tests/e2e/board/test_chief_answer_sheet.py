@@ -7,6 +7,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._contrast import contrast_ratio
 from tests.e2e._surface import surface
 from tests.e2e.board import _journal_support as journal
 from tests.e2e.board._chief_support import (
@@ -91,6 +92,20 @@ def _assert_answer_sheet_questions(dialog, blocks):
     return first, second, options, also
 
 
+def _assert_description_contrast(option, pressed: str):
+    """Assert a row's description holds text contrast in both themes, in the
+    given pressed state."""
+    expect(option).to_have_attribute("aria-pressed", pressed)
+    root = option.page.locator("html")
+    theme = root.get_attribute("data-theme")
+    ratios = {}
+    for shown in ("light", "dark"):
+        root.evaluate("(el, t) => el.setAttribute('data-theme', t)", shown)
+        ratios[shown] = round(contrast_ratio(option.locator(".tr-ask-desc")), 2)
+    root.evaluate("(el, t) => el.setAttribute('data-theme', t)", theme)
+    assert min(ratios.values()) >= 4.5, f"description under 4.5:1 (pressed={pressed}): {ratios}"
+
+
 def _assert_picks_toggle(dialog, options):
     """Assert the sheet's button clears the pre-pick and puts it back, and that
     it fits the sheet in both themes."""
@@ -123,7 +138,7 @@ def _assert_prepick_is_an_answer(dialog, options):
     expect(dialog.locator("#chiefAnswersNote")).to_be_hidden()
     expect(dialog.locator("#chiefAnswersDefaults")).to_be_visible()
     options.nth(0).click()
-    expect(options.nth(0)).to_have_attribute("aria-pressed", "false")
+    _assert_description_contrast(options.nth(0), "false")  # recommended, unpicked
     expect(done).to_be_disabled()
     expect(dialog.locator("#chiefAnswersNote")).to_contain_text("Pick or type an answer first")
     return done
@@ -213,6 +228,7 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
 
     first, second, options, also = _assert_answer_sheet_questions(dialog, blocks)
 
+    _assert_description_contrast(options.nth(0), "true")
     _assert_picks_toggle(dialog, options)
     done = _assert_prepick_is_an_answer(dialog, options)
 
