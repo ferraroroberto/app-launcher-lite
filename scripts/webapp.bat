@@ -28,6 +28,11 @@ if not defined WEBAPP_PORT (
     exit /b 1
 )
 
+REM  Windows lets a second server bind a port that is already in use, so a start
+REM  from another checkout would share the live app's port. Refuse before binding.
+"%VENV_PY%" -m src.launching.port_guard --port %WEBAPP_PORT%
+if errorlevel 1 exit /b 1
+
 set "CERT_DIR=%SCRIPT_DIR%webapp\certificates"
 set "CERT=%CERT_DIR%\cert.pem"
 set "KEY=%CERT_DIR%\key.pem"

@@ -91,7 +91,8 @@ class TestNoMachinePortInLaunchers:
             text = (REPO_ROOT / name).read_text(encoding="utf-8")
             assert "-m scripts.webapp_port" in text, name
         webapp = (REPO_ROOT / "scripts" / "webapp.bat").read_text(encoding="utf-8")
-        assert re.findall(r"--port (\S+)", webapp) == ["%WEBAPP_PORT%", "%WEBAPP_PORT%"]
+        # The port guard, then the HTTPS and the HTTP-only server start.
+        assert re.findall(r"--port (\S+)", webapp) == ["%WEBAPP_PORT%", "%WEBAPP_PORT%", "%WEBAPP_PORT%"]
 
     def test_the_session_host_restart_reads_both_ports(self) -> None:
         text = (REPO_ROOT / "scripts" / "restart-session-host.ps1").read_text(encoding="utf-8")

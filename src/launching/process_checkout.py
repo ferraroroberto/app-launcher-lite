@@ -39,12 +39,14 @@ _PROBE_ADDRESSES = frozenset({"0.0.0.0", "::", "127.0.0.1", "::1"})
 
 @dataclass(frozen=True)
 class PortOwner:
-    """Who serves a port, relative to one checkout root."""
+    """Who serves a port, relative to one checkout root. ``listening`` is ``False`` only when
+    nothing was found on the port, which is still ``unknown``, never ``ours``."""
 
     state: str
     pids: List[int]
     checkout: Optional[Path]
     detail: str
+    listening: bool = True
 
 
 def process_checkout(pid: int) -> Optional[Path]:
@@ -95,7 +97,7 @@ def port_owner(
     if pids is None:
         return PortOwner(UNKNOWN, [], None, f"the listener on :{port} could not be read")
     if not pids:
-        return PortOwner(UNKNOWN, [], None, f"no listener found on :{port}")
+        return PortOwner(UNKNOWN, [], None, f"no listener found on :{port}", listening=False)
     verdicts = [classify_pid(pid, root, checkout_of) for pid in pids]
     for state in (FOREIGN, UNKNOWN):
         hit = next((v for v in verdicts if v.state == state), None)
