@@ -119,6 +119,11 @@ class TestSlotCount:
     def test_counts_workers_by_scope(self, scope, managed, free):
         assert fallback_wake.free_slots(self._LIVE, "chief-sid", 3, scope, managed) == free
 
+    @pytest.mark.parametrize("scope,managed", [("all", None), ("chief", set()), ("chief", None)])
+    def test_cap_zero_never_has_an_idle_slot(self, scope, managed):
+        free = fallback_wake.free_slots(self._LIVE, "chief-sid", 0, scope, managed)
+        assert not _facts(free_slots=free, queued=2).slots_idle
+
     def test_queued_rows_counts_only_queued_and_unreadable_is_unknown(self):
         plan = {"state": "ok", "queue": [{"status": "queued"}, {"status": "building"}, {"status": "queued"}]}
         assert fallback_wake.queued_rows(plan) == 2

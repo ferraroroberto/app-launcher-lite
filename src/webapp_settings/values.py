@@ -116,7 +116,8 @@ MAX_COPILOT_MONTHLY_CREDITS = 100_000
 # --- Fleet chief ---------------------------------------
 # The standing conversational orchestrator the Board's chat mode talks to.
 # The worker cap is read by the /chief skill over loopback as its dispatch
-# rail — it caps how many worker sessions the chief may have running at once. The
+# rail — it caps how many worker sessions the chief may have running at once; 0
+# means it starts none on its own, for a machine with no planned batch. The
 # daily-respawn setting is retired: fleet-config shipped compact-and-continue
 # (chief hands its own handover log back to itself on every session start),
 # so an unattended daily respawn would now discard a live batch's context
@@ -127,7 +128,7 @@ MAX_COPILOT_MONTHLY_CREDITS = 100_000
 # per-install `copilot_models` (checked at launch).
 DEFAULT_CHIEF_MODEL = "mai-code-2-flash"
 DEFAULT_CHIEF_WORKER_CAP = 3
-MIN_CHIEF_WORKER_CAP = 1
+MIN_CHIEF_WORKER_CAP = 0
 MAX_CHIEF_WORKER_CAP = 10
 # What the worker cap counts: "chief" = only sessions the chief dispatched,
 # "all" = every live session but the chief's and the telegram: channels.

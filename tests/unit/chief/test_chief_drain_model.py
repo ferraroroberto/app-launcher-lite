@@ -1,4 +1,4 @@
-"""Auto-drain only asks the dispatch route for a model it accepts.
+"""Auto-drain only asks the dispatch route for a model it accepts, and does nothing at worker cap 0.
 
 The real ``chief_ops.py drain`` runs in a child process (this folder is itself a package named
 ``chief``, so the Copilot one cannot be imported here) against a loopback launcher whose settings
@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,6 +26,7 @@ from src.subprocess_flags import NO_WINDOW
 from src.webapp_config import WebappConfig
 
 _LIB = Path(__file__).resolve().parents[3] / "copilot" / "skills" / "_lib"
+_DRAIN_LAST = "chief-drain-last.json"  # drain.LAST_FILENAME
 
 _BOOT = """
 import json, sys
@@ -76,19 +78,19 @@ def _launcher(cfg: WebappConfig, posted: list) -> ThreadingHTTPServer:
 
 @pytest.fixture
 def run_drain(tmp_path, monkeypatch):
-    """``run(cfg, issues)`` drains once and returns (stdout+stderr, posted models, plan)."""
+    """``run(cfg, issues, verb)`` runs one verb and returns (stdout+stderr, posted models, plan or None)."""
     monkeypatch.setattr(board_spawn.agents, "is_installed", lambda _: True)
     plan_path = tmp_path / "chief-plan.json"
     env = {**os.environ, "COPILOT_HOOKS_STATE_DIR": str(tmp_path), "APP_LAUNCHER_SESSION_ID": "chief-sid",
            "PYTHONUTF8": "1"}
 
-    def run(cfg: WebappConfig, issues: tuple = ()) -> tuple:
+    def run(cfg: WebappConfig, issues: tuple = (), verb: str = "drain") -> tuple:
         posted: list = []
         server = _launcher(cfg, posted)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             done = subprocess.run(
-                [sys.executable, "-B", "-c", _BOOT, str(_LIB), json.dumps(list(issues)), "drain",
+                [sys.executable, "-B", "-c", _BOOT, str(_LIB), json.dumps(list(issues)), verb,
                  "--base-url", f"http://127.0.0.1:{server.server_address[1]}", "--plan-file", str(plan_path)],
                 capture_output=True, encoding="utf-8", env=env, timeout=60, creationflags=NO_WINDOW,
             )
@@ -96,7 +98,8 @@ def run_drain(tmp_path, monkeypatch):
             server.shutdown()
             server.server_close()
         assert done.returncode == 0, done.stdout + done.stderr
-        return done.stdout + done.stderr, posted, json.loads(plan_path.read_text(encoding="utf-8"))
+        plan = json.loads(plan_path.read_text(encoding="utf-8")) if plan_path.exists() else None
+        return done.stdout + done.stderr, posted, plan
 
     run.plan_path = plan_path
     return run
@@ -140,3 +143,18 @@ def test_a_queued_row_drops_a_claude_name_and_keeps_a_copilot_model(run_drain, t
          "waiting_on_owner": []}), encoding="utf-8")
     out, posted, plan = run_drain(_cfg(chief_lane_models={"easy": "gpt-a"}))
     assert posted == [expected] == [plan["queue"][0]["model"]] == [plan["lanes"][0]["model"]], out
+
+
+def test_cap_zero_drains_nothing(run_drain):
+    out, posted, plan = run_drain(_cfg(chief_worker_cap=0), (_audit("documentation"),))
+    assert "DRAIN=cap-zero" in out and "SLOTS_IDLE" not in out, out
+    assert (posted, plan) == ([], None)
+
+
+@pytest.mark.parametrize("cap,expected", [(0, "SLOTS_IDLE=0"), (2, "SLOTS_IDLE=2 ")])
+def test_a_recorded_idle_line_holds_only_while_the_cap_allows_a_lane(run_drain, tmp_path, cap, expected):
+    """The line the last drain recorded may predate a save of cap 0."""
+    (tmp_path / _DRAIN_LAST).write_text(
+        json.dumps({"at": time.time(), "line": "SLOTS_IDLE=2 reason=no-eligible-rows"}), encoding="utf-8")
+    out, _posted, _plan = run_drain(_cfg(chief_worker_cap=cap), verb="slots-idle")
+    assert expected in out, out
