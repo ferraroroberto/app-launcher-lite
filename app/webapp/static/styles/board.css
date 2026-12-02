@@ -464,6 +464,7 @@ a.chief-answer-ref::before {
 }
 .chief-answers-note { margin: 0; text-align: center; }
 .chief-answers-defaults { margin: 0 0 4px; }
+.chief-answers-picks { margin-bottom: var(--space-sm); }
 @media (max-width: 520px) {
   .chief-answers-dialog {
     width: 100vw;

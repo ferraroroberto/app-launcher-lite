@@ -5,7 +5,8 @@
  * transcript's AskUserQuestion card (the same `.tr-ask-*` rows) with
  * one block per waiting item, in file order: the repo and ref, the question,
  * the detail, the options (single- or multi-select, the recommended one
- * labelled "(Recommended)" and already picked), an Other field on every item (with a mic when
+ * labelled "(Recommended)" and already picked; one sheet button clears every
+ * pick or restores them), an Other field on every item (with a mic when
  * dictation is available), and an "Anything else"
  * box under them all. The chief's recommendation shows as its own
  * quiet line only when it marks no option — the label already says it.
@@ -105,6 +106,24 @@ function recommendedPicks(item) {
     if (opt.recommended && (item.multi || !picks.length)) picks.push(i);
   });
   return picks;
+}
+
+// A pick is set on a question the sheet shows.
+function anyPicked(drafts, shown) {
+  return shown.some(function (i) { return drafts[i].picks.length > 0; });
+}
+
+// The sheet's one button for all picks: with any set it clears them, otherwise
+// it puts the recommendations back. Only the picks change, and only on the
+// questions shown. A single-select with typed text gets none back: the text is
+// its answer.
+export function togglePicks(items, drafts, shown) {
+  const clear = anyPicked(drafts, shown);
+  shown.forEach(function (i) {
+    const draft = drafts[i];
+    const typed = !items[i].multi && draft.other.trim();
+    draft.picks = clear || typed ? [] : recommendedPicks(items[i]);
+  });
 }
 
 function ownerDraft(item) {
@@ -398,6 +417,8 @@ function syncDone() {
     why = chiefRun === 'unknown' ? 'Chief status unknown — session-host unreachable.' : 'Chief not running.';
   }
   done.disabled = sending || !!why;
+  // The toggle names the action that applies now.
+  els.chiefAnswersPicks.textContent = anyPicked(sheet.drafts, sheet.shown) ? 'Clear all' : 'Pick all recommended';
   note.textContent = why;
   note.hidden = !why;
 }
@@ -469,9 +490,9 @@ function openSheet(mode, plan, run, indices, owner, startKey, ownerKind) {
   });
   els.chiefAnswersList.replaceChildren.apply(els.chiefAnswersList, blocks);
   // Pre-picked answers are a send, not a suggestion: say so whenever one shows.
-  els.chiefAnswersDefaults.hidden = !(chief && indices.some(function (i) {
-    return recommendedPicks(items[i]).length > 0;
-  }));
+  const prePicks = chief && indices.some(function (i) { return recommendedPicks(items[i]).length > 0; });
+  els.chiefAnswersDefaults.hidden = !prePicks;
+  els.chiefAnswersPicks.hidden = !prePicks;
   els.chiefAnswersTitleText.textContent = chief ? 'Answer the chief'
     : 'Owner checks' + (ownerKind ? ': ' + groupLabel(ownerKind) : '');
   syncChiefAnswers(run);
@@ -611,4 +632,12 @@ export function wireChiefAnswers() {
     disposeAnswerFiles();
   });
   els.chiefAnswersDone.addEventListener('click', submitAnswers);
+  els.chiefAnswersPicks.addEventListener('click', function () {
+    togglePicks(sheet.items, sheet.drafts, sheet.shown);
+    // The chief sheet's blocks are its shown questions, in order.
+    sheet.shown.forEach(function (i, n) {
+      paintOptions(els.chiefAnswersList.children[n], function (o) { return sheet.drafts[i].picks.indexOf(o) !== -1; });
+    });
+    syncDone();
+  });
 }

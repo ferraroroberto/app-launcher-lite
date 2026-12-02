@@ -1573,12 +1573,14 @@ flowchart LR
 - **Reach:** Answer in an owner-check group or a chief question
 - **Holds:**
   - one block per waiting item with its options, the recommended one already picked
+  - on chief questions with a recommendation, one button reading Clear all or Pick all recommended
   - an owner check's command block with Copy and its expected result
   - an Other field on every item
   - an Anything else box
   - Done
 - **Does:**
   - Done sends every answer at once
+  - Clear all empties the shown questions' picks, and an unpicked question is not sent; Pick all recommended puts them back; typed text and files stay
   - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
   - tap a web address in a question or its detail opens it in a new tab
 - **Why:** one sheet answers everything that waits, instead of one dialog per question

@@ -91,6 +91,30 @@ def _assert_answer_sheet_questions(dialog, blocks):
     return first, second, options, also
 
 
+def _assert_picks_toggle(dialog, options):
+    """Assert the sheet's button clears the pre-pick and puts it back, and that
+    it fits the sheet in both themes."""
+    toggle = dialog.locator("#chiefAnswersPicks")
+    picked = dialog.locator('.tr-ask-opt[aria-pressed="true"]')
+    expect(toggle).to_have_text("Clear all")
+    toggle.click()
+    expect(picked).to_have_count(0)
+    expect(toggle).to_have_text("Pick all recommended")
+    expect(dialog.locator("#chiefAnswersDone")).to_be_disabled()
+    root = dialog.page.locator("html")
+    theme = root.get_attribute("data-theme")
+    for shown in ("light", "dark"):
+        root.evaluate("(el, t) => el.setAttribute('data-theme', t)", shown)
+        box, sheet = toggle.bounding_box(), dialog.bounding_box()
+        assert box and sheet, "toggle or sheet not laid out"
+        assert box["x"] >= sheet["x"] and box["x"] + box["width"] <= sheet["x"] + sheet["width"], (shown, box, sheet)
+    root.evaluate("(el, t) => el.setAttribute('data-theme', t)", theme)
+    toggle.click()
+    expect(picked).to_have_count(1)
+    expect(options.nth(0)).to_have_attribute("aria-pressed", "true")
+    expect(toggle).to_have_text("Clear all")
+
+
 def _assert_prepick_is_an_answer(dialog, options):
     """Assert the pre-picked recommendation readies Done and the sheet says so,
     then that tapping it off leaves Done waiting with its reason; return Done."""
@@ -189,6 +213,7 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
 
     first, second, options, also = _assert_answer_sheet_questions(dialog, blocks)
 
+    _assert_picks_toggle(dialog, options)
     done = _assert_prepick_is_an_answer(dialog, options)
 
     # Single-select: typing Other then tapping an option keeps only the pick.
