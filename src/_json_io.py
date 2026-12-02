@@ -107,10 +107,12 @@ def file_lock(lock_path: Path, *, label: str) -> Iterator[None]:
     caching it) so tests that monkeypatch the underlying JSON path redirect
     the lock file too, instead of touching a stale production path.
     """
+    # Made before the platform split: the locked section writes next to the
+    # lock, and only the Windows branch below would otherwise create the folder.
+    runtime_files.make_dirs(lock_path.parent)
     if msvcrt is None:  # pragma: no cover - non-Windows fallback
         yield
         return
-    runtime_files.make_dirs(lock_path.parent)
     handle = runtime_files.open_for_write(lock_path, "a+b")
     locked = False
     try:
