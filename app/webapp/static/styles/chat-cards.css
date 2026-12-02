@@ -297,8 +297,9 @@
 .tr-ask-mark { flex: none; visibility: hidden; color: var(--accent); }
 .tr-ask-mark .icon { width: 18px; height: 18px; }
 /* A selected option (a live pick, or the recorded answer) wears the accent
-   tint the user's own turn does. */
+   tint the user's own turn does; its muted text takes accent-text there. */
 .tr-ask-opt[aria-pressed="true"] {
+  --muted: var(--accent-text);
   background: var(--accent-soft);
   border-color: var(--accent-border-soft);
   border-radius: var(--radius-md);
