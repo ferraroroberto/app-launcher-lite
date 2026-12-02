@@ -16,7 +16,7 @@ import pytest
 from src.middleware import _terminal_guard_level
 from src.session_view import git_discard
 from src.subprocess_flags import NO_WINDOW
-from tests.api.webapp.test_webapp_api_changes import _git, _make_project
+from tests.api.webapp.changes.test_webapp_api_changes import _git, _make_project
 
 
 @pytest.fixture
