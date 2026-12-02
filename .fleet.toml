@@ -1464,7 +1464,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "428c637a812392375f27f56945e4a7c584f53dc1"
+synced_sha = "7f6925dfcad81cb3f872b89d2c9746b8489b8508"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1961,3 +1961,27 @@ reason = "not applicable: it calls a plan-reminder verb of another chief's tools
 [[upstream.skipped]]
 sha = "b32c5096b6994b2eb83e68325b153df6c6e533ce"
 reason = "already present: shared vendored files are at that revision or newer (#872); the Google modules are not carried"
+
+[[upstream.skipped]]
+sha = "e8c5298e7775d0058905da576d4331653d4b395f"
+reason = "already present: the bat_running test accepts either process (#874)"
+
+[[upstream.skipped]]
+sha = "974e017b6d3af977ecb20376dbfefc993a40c4c0"
+reason = "already present: a queued or chained Job starts in its own session (#884, issue #876)"
+
+[[upstream.skipped]]
+sha = "ddcf7c012c0cb5a1db53be99392db57bcf41ba83"
+reason = "already present: loopback-only apps show as this PC only (#881, issue #875)"
+
+[[upstream.skipped]]
+sha = "a511e095f136ae0f3f467df96e716606d111f3e0"
+reason = "already present: vendored at that revision (#886)"
+
+[[upstream.skipped]]
+sha = "0131b6fb29c6c666bee9d23213b39b82671ba76d"
+reason = "not carried: Life OS and Telegram are not part of Lite"
+
+[[upstream.skipped]]
+sha = "7f6925dfcad81cb3f872b89d2c9746b8489b8508"
+reason = "already present: setup_bat is declared and byte-identical to the scaffold's (#850)"
