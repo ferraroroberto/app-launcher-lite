@@ -61,4 +61,30 @@ assert.equal(m.footerText(behind),
 assert.equal(m.footerText({ ...behind, plan_behind: false }), '4.3 credits today on this machine.');
 assert.deepEqual(m.detailRows(behind)[1], ['Plan figure as of', asOf]);
 
+// The headline percentage never reads 0% for real usage: under 1% says "<1%",
+// and the meter's aria value keeps the exact number.
+function fakeNode() {
+  const attrs = {};
+  return {
+    dataset: {}, style: {}, textContent: '', title: '', attrs,
+    appendChild() {}, replaceChildren() {},
+    setAttribute(k, v) { attrs[k] = v; }, removeAttribute(k) { delete attrs[k]; },
+  };
+}
+function renderPct(usedPct) {
+  const bar = fakeNode(); const pct = fakeNode();
+  const parts = { '.um-row': fakeNode(), '.um-bar': bar, '.um-pct': pct, '.um-reset': fakeNode() };
+  const meter = { removeAttribute() {}, querySelector: (sel) => parts[sel] };
+  // The stub's document is a Proxy that ignores assignments, so swap the whole object.
+  globalThis.document = { getElementById: (id) => (id === 'codingUsage' ? meter : fakeNode()), createElement: fakeNode };
+  m.renderUsage({ ...ok, used_pct: usedPct });
+  return { text: pct.textContent, now: bar.attrs['aria-valuenow'] };
+}
+assert.equal(renderPct(0.183).text, '<1%');
+assert.equal(renderPct(0.2).text, '<1%');
+assert.equal(renderPct(0).text, '0%');
+assert.equal(renderPct(1.2).text, '1%');
+assert.equal(renderPct(60).text, '60%');
+assert.equal(renderPct(0.183).now, '0.183');
+
 console.log('OK');
