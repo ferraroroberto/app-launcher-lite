@@ -1309,6 +1309,36 @@ tab = "jobs"
 id = "filter"
 click = "#jobsSearchInput"
 
+# The throwaway instance `/design-review --synthetic` and the fleet inventory
+# sweep walk: a git-archive copy of HEAD on free ports with synthetic data only
+# (a demo project, a stub PTY session, one job, one app, an empty GitLab). Its
+# no_go is the live list without the drawer's Chat and Terminal buttons, so they
+# open on the stub session while Stop and Issue stay vetoed; `.session-open`
+# stays vetoed because a desktop row tap mirrors the session into a window on
+# the PC. `.action-row-main` is vetoed except on a Board session card, whose
+# main tap only toggles the drawer.
+[design.review.synthetic]
+command = ["scripts/design_review_synthetic.py"]
+startup_timeout_s = 180
+no_go = [
+    ".row-menu-danger",
+    ".action-row-main:not(.board-card-session)",
+    ".session-open",
+    ".job-run-btn",
+    ".board-stop-btn",
+    ".board-issue-btn",
+    ".board-item:not([data-session-id]) .board-card",
+    "#boardDispatchSend",
+    "#boardChiefStart",
+    "#boardChiefResume",
+    "#codingChiefStart",
+    "[data-item=chief-resume-btn]",
+    "#claudeResume",
+    "#lifeOsRecapLaunch",
+    "#lifeOsResume",
+    ".lifeos-channel-btn",
+]
+
 # `measure --e2e` runs the e2e suite with the surface() hook armed (#1698). A bare
 # run would meet the live-tray guard (it refuses while :8465 is occupied), so
 # autoboot is explicit; the suite then boots its own disposable webapp + session-host.
