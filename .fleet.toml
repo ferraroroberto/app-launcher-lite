@@ -1464,7 +1464,7 @@ baseline = ".ratchets/glossary.json"
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "1a75d6f8493485095b78592020903d57e710559a"
+synced_sha = "bbd68784aed19dd9d7c0cb3a42b306d28edaf4bb"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -1985,3 +1985,19 @@ reason = "not carried: Life OS and Telegram are not part of Lite"
 [[upstream.skipped]]
 sha = "7f6925dfcad81cb3f872b89d2c9746b8489b8508"
 reason = "already present: setup_bat is declared and byte-identical to the scaffold's (#850)"
+
+[[upstream.skipped]]
+sha = "e100ae1fba1eff01e7d656a59b34c3b5cc515ebb"
+reason = "already present: the session view's own row refresh for both modes is already here"
+
+[[upstream.skipped]]
+sha = "1135dfa58cd42297b7b15e9a476f538ca9712f75"
+reason = "not carried over: the perf ledger and its speed card do not exist in Lite"
+
+[[upstream.skipped]]
+sha = "270247bc69e1b1202e80c7a82a7fd486f0e333df"
+reason = "already present: surface_capture is already vendored at a newer scaffold revision"
+
+[[upstream.skipped]]
+sha = "ee812654f44107dbb7c0586c5e90145362bd22a9"
+reason = "already present: surface_capture is already vendored at that scaffold revision"
