@@ -196,6 +196,7 @@ surfaces:
     root: data-surface
     reach:
       - stopping a session or a running app, removing a job, running a job that asks for confirmation, and other destructive or costly actions
+      - discarding a project's changes in Show changes (the sheet names the files and any live session in that folder)
     holds:
       - a title and a message
       - an optional typed-confirmation field
@@ -618,19 +619,25 @@ surfaces:
       - Changed files in a session menu
       - a file chip or the Edited N files card in Chat
     holds:
-      - a title, a refresh button and a close
+      - a title, a refresh button and a close, and on a project with changes a Discard all kebab
       - one collapsible row per file with a status badge, the path and plus or minus counts
+      - on a project, a kebab at the end of each file row
       - a diff that loads the first time its row opens
     does:
       - a project shows git's unified diff, tinted per line; a session shows each of its own edits in order, folded from the transcript
       - a session also lists files only git status shows it changed (a command wrote them), marked from git status, with git's diff
-      - nothing here stages, commits or discards
+      - a project's files can be discarded, each after a confirmation; nothing here stages or commits, and a session's files are never discarded
     states:
       - empty - nothing changed
       - loading and error lines in a status strip
+      - after a discard the list is read again and the Coding rows' dirty state refreshes; a refused discard leaves the list as it was and says why in a toast
     links:
       - to: code.changes-file-menu
         via: file kebab
+      - to: code.changes-row-menu
+        via: project file row kebab
+      - to: code.changes-discard-all-menu
+        via: bar kebab
 
   - id: code.changes-file-menu
     area: code
@@ -640,6 +647,32 @@ surfaces:
       - a file row's kebab in the changes overlay
     holds:
       - Copy content, Copy diff, Copy path, Open on PC
+
+  - id: code.changes-row-menu
+    area: code
+    title: Project changed file menu
+    root: data-surface
+    reach:
+      - the kebab at the end of a file row in a project's Show changes
+    holds:
+      - Discard changes, for a tracked file (back to the last commit)
+      - Delete file, for an untracked or newly added file (to the Recycle Bin)
+    links:
+      - to: chrome.confirm-dialog
+        via: Discard changes or Delete file
+
+  - id: code.changes-discard-all-menu
+    area: code
+    title: Discard all menu
+    root: data-surface
+    reach:
+      - the kebab in the bar of a project's Show changes, while it lists files
+    holds:
+      - Discard tracked changes, shown when there are untracked files too
+      - Discard all, untracked files included
+    links:
+      - to: chrome.confirm-dialog
+        via: a Discard all choice
 
   # ---------------------------------------------------------------- terminal
   - id: terminal.overlay
