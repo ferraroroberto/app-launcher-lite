@@ -1810,6 +1810,9 @@ flowchart LR
   - Copy Markdown and Open on GitHub
   - Retry when the read failed
   - Done
+- **Does:**
+  - a link to another listed document opens it in this sheet; any other relative link shows its label as plain text
+  - Back returns to the document the link was followed from, at the same place, then to where the sheet was opened
 
 ### `settings.copilot` GitHub Copilot sheet
 

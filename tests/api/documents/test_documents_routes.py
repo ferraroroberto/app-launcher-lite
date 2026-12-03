@@ -68,6 +68,17 @@ def test_a_listed_document_is_served(docs_client):
     resp = client.get("/api/documents/guide")
     assert resp.status_code == 200, resp.text
     assert "```mermaid" in resp.json()["content"]
+    assert resp.json()["links"] == {}
+
+
+def test_a_served_document_names_its_links_to_listed_documents_by_id(docs_client):
+    client, _, fleet = docs_client
+    (fleet / "alpha" / "docs" / "guide.md").write_text(
+        "[listed](gone.md) and [unlisted](other.md)\n", encoding="utf-8"
+    )
+    resp = client.get("/api/documents/guide")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["links"] == {"gone.md": "gone"}
 
 
 @pytest.mark.parametrize(

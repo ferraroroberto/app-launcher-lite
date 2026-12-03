@@ -199,6 +199,49 @@ def test_group_lists_the_documents_and_a_tap_opens_one_rendered(authed_page: Pag
     expect(sheet).to_be_hidden()
     expect(page.locator("#documentBody")).to_be_empty()
 
+    _assert_a_listed_link_opens_and_an_unlisted_one_is_its_label(page)
+
+
+def _assert_a_listed_link_opens_and_an_unlisted_one_is_its_label(page: Page) -> None:
+    """A link to a listed document opens it in the sheet and Back returns to the
+    same place; a link to anything else is its label, with no brackets or target."""
+    docs = {
+        "guide": "# First\n\n[notes](notes.md) and [restart and liveness](restart-and-liveness.md).\n"
+                 + "".join(f"\nLine {n}.\n" for n in range(1, 61)),
+        "notes": "# Notes\n",
+    }
+
+    def _one(route):
+        ident = route.request.url.rsplit("/", 1)[1]
+        _json(route, 200, {
+            "id": ident, "title": ident, "repo": "alpha-repo", "updated": None,
+            "content": docs[ident], "bytes": 1, "github_url": None,
+            "links": {"notes.md": "notes"} if ident == "guide" else {},
+        })
+
+    page.unroute_all()
+    page.route(re.compile(r".*/api/documents/[^/]+$"), _one)
+    page.locator("#documentsGroup [data-doc-id='guide']").click()
+    body = page.locator("#documentBody")
+    expect(body.locator("h1")).to_have_text("First")
+    expect(body.locator("p").first).to_have_text("notes and restart and liveness.")
+    expect(body.locator("a")).to_have_count(1)
+
+    scroll = "document.querySelector('#documentSheet .document-sheet-body').scrollTop"
+    page.evaluate(scroll + " = 40")
+    # A scripted click: Playwright's own would first scroll the link into view.
+    body.locator("a[data-doc-link='notes']").evaluate("a => a.click()")
+    expect(body.locator("h1")).to_have_text("Notes")
+    back = page.locator("#documentSheet [data-sheet-back]")
+    expect(back).to_have_attribute("aria-label", "Back to the previous document")
+    back.click()
+    expect(body.locator("h1")).to_have_text("First")
+    page.wait_for_function(scroll + " === 40")
+    # With no link left to undo, Back leaves the reader.
+    expect(back).to_have_attribute("aria-label", "Back to Settings")
+    back.click()
+    expect(page.locator("#documentSheet")).to_be_hidden()
+
 
 def _assert_no_documents_hide_the_group_and_an_unread_list_says_so(page: Page, base_url: str) -> None:
     _mock_documents(page, listing=[])
