@@ -417,8 +417,10 @@ def test_done_alone_sends_the_recommendations_and_a_long_answer_is_kept_whole(
 
     A dictated answer is not cut at 500: 5,000 characters stay in the field and ride the one
     message whole, with no limit line far from the cap. Near the cap the field says how many
-    characters are left, before Done."""
-    posts = _capture_chief_input(authed_page)
+    characters are left, before Done.
+
+    #1002: only a confirmed send says "Sent to chief"; a queued or unconfirmed one says what it is."""
+    posts = _capture_chief_input(authed_page, "confirmed", "pending", "unconfirmed")
     _mock_ensure(authed_page, {})
     open_sheet_with_answer(authed_page, base_url, tmp_path, None)
     dialog = authed_page.locator("#chiefAnswersDialog")
@@ -443,10 +445,15 @@ def test_done_alone_sends_the_recommendations_and_a_long_answer_is_kept_whole(
     expect(count).to_be_hidden()
 
     dialog.locator("#chiefAnswersDone").click()
-    expect(authed_page.locator("#toast")).to_contain_text("Sent to chief")
+    expect(authed_page.locator("#toast")).to_have_text(
+        "Typed into the chief; it will read it after its current turn")
     sent = posts[1]["data"]
     assert ("word " * 1001)[:4999].strip() + "x" in sent, "the 5,000-character answer must arrive whole"
 
     authed_page.reload()
     open_sheet_with_answer(authed_page, base_url, tmp_path, 19500)
     expect(count).to_have_text("500 characters left")
+    dialog.locator("#chiefAnswersDone").click()
+    expect(authed_page.locator("#toast")).to_have_text(
+        "Typed into the chief, but it did not confirm it: check the chief")
+    assert len(posts) == 3, "an unconfirmed answer must never be resent by itself"

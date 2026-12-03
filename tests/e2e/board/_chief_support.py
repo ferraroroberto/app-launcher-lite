@@ -250,14 +250,16 @@ def _paste_image(page: Page, target: str) -> bool:
     )
 
 
-def _capture_chief_input(page: Page) -> list:
+def _capture_chief_input(page: Page, *submit_states: str) -> list:
+    """Record the chief's /input posts. The nth answers with the nth submit state, any later one confirmed."""
     posts: list = []
 
     def _capture(route):
         posts.append(route.request.post_data_json)
+        state = submit_states[len(posts) - 1] if len(posts) <= len(submit_states) else "confirmed"
         route.fulfill(
-            status=200, content_type="application/json",
-            body=_json.dumps({"ok": True, "bytes": 8, "submit": True}),
+            status=202 if state == "pending" else 200, content_type="application/json",
+            body=_json.dumps({"ok": True, "bytes": 8, "submit": True, "submit_state": state}),
         )
 
     page.route(re.compile(r".*/api/claude-code/sessions/s-chief/input$"), _capture)
