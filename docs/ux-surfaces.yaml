@@ -858,6 +858,8 @@ surfaces:
         via: queued chip
       - to: chat.lightbox
         via: image thumbnail
+      - to: chat.file-menu
+        via: tap a file chip
       - to: chat.html-viewer
         via: HTML document card
       - to: chat.turn-cards
@@ -896,9 +898,36 @@ surfaces:
       - a divider row that folds turns nobody typed
     does:
       - a file row or the card header opens the changes overlay
+      - a tap on a file chip opens its menu
     links:
       - to: code.changes-overlay
         via: file row
+      - to: chat.file-menu
+        via: tap a file chip
+
+  - id: chat.file-menu
+    area: chat
+    title: File chip menu
+    root: data-surface
+    reach:
+      - tap a file chip in a reply, for a file the session edited or a path under the session's folder, a worktree of it, a scratch folder or the machine's temp folder
+    holds:
+      - the file's full path, or why it can't be opened, as the header
+      - Open, for an image, PDF, text, Markdown or HTML file
+      - Download
+      - Show changes, only for a file the session edited
+      - Copy path
+    does:
+      - read-only; nothing here writes, renames or deletes
+    states:
+      - a path out of reach, missing or secret shows a muted chip; its menu greys Open and Download and says why
+    links:
+      - to: chat.lightbox
+        via: Open an image
+      - to: chat.html-viewer
+        via: Open a text, Markdown or HTML file
+      - to: code.changes-overlay
+        via: Show changes
 
   - id: chat.queued-sheet
     area: chat

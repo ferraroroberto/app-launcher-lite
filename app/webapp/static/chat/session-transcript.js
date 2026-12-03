@@ -863,6 +863,8 @@ export function openChatPane(s) {
     // when the session does not track them.
     pendingInput: null,
     settled: [], pending: [], pendingNodes: [],
+    // What the server said about each file a reply names (chat-file-menu.js).
+    fileProbes: new Map(), fileProbeRev: 0,
   };
   groupsHidden = false;
   syncGroups();
