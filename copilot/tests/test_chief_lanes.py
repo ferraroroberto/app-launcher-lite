@@ -152,6 +152,65 @@ class DispatchTests(StubbedLauncherCase):
         self.assertIn("REFUSED=at/over worker cap: 0/0 alive", out)
         self.assertEqual(self.stub.posts, [])
 
+    def _cap(self, cap: int, scope: str = "all") -> None:
+        self.stub.routes["/api/board/chief/settings"] = (
+            200, {"settings": {"worker_cap": cap, "worker_cap_scope": scope}})
+
+    def _live(self, *cards: dict, **board) -> None:
+        self.stub.routes["/api/board"] = (200, {"columns": {"claude_turn": list(cards), "your_turn": []},
+                                                "live_sessions": {"available": True}, "stale": False, **board})
+
+    def _owner_asked(self, repo: str = "demo") -> tuple:
+        return _ops("dispatch", repo, "7", "--owner-asked", "--base-url", self.stub.url)
+
+    def test_cap_zero_owner_asked_starts_one_lane_and_refuses_a_second(self) -> None:
+        self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
+        # A session the owner opened by hand is not a chief lane, even in the `all` scope.
+        for scope in ("all", "chief"):
+            self._cap(0, scope)
+            (self.state / "chief-managed.json").unlink(missing_ok=True)
+            self.stub.posts.clear()
+            self._live(_card("by-hand", "other"))
+            code, out = self._owner_asked()
+            self.assertEqual(code, 0, out)
+            self.assertIn("DISPATCHED session=lane-1", out)
+            self._live(_card("by-hand", "other"), _card("lane-1", "demo"))
+            code, out = self._owner_asked("second")
+            self.assertEqual(code, 1, out)
+            self.assertIn("REFUSED=worker cap 0 allows one owner-asked lane at a time: 1 chief lane(s) alive", out)
+            self.assertEqual(len(self.stub.posts), 1)
+
+    def test_cap_zero_owner_asked_starts_nothing_when_live_lanes_are_not_confirmed(self) -> None:
+        self._cap(0)
+        for board, why in (({"live_sessions": {"available": False}}, "session list"),
+                           ({"live_sessions": None}, "session list"),
+                           ({"stale": True}, "stale")):
+            self._live(**board)
+            code, out = self._owner_asked()
+            self.assertEqual(code, 1, out)
+            self.assertIn("REFUSED=worker cap 0: live chief lanes not confirmed", out)
+            self.assertIn(why, out)
+        self._live()
+        (self.state / "chief-managed.json").write_text("not json", encoding="utf-8")
+        code, out = self._owner_asked()
+        self.assertEqual(code, 1, out)
+        self.assertIn("chief-managed.json is not JSON", out)
+        self.assertEqual(self.stub.posts, [])
+
+    def test_owner_asked_changes_nothing_above_cap_zero(self) -> None:
+        self._live(_card("a", "x"), _card("b", "y"))
+        code, out = self._owner_asked()
+        self.assertEqual(code, 1, out)
+        self.assertIn("REFUSED=at/over worker cap: 2/2 alive", out)
+        self.assertEqual(self.stub.posts, [])
+
+    def test_owner_asked_never_reads_an_unreadable_cap_as_zero(self) -> None:
+        self.stub.routes["/api/board/chief/settings"] = (500, {"detail": "unreadable"})
+        self._live()
+        code, out = self._owner_asked()
+        self.assertNotEqual(code, 0, out)
+        self.assertEqual(self.stub.posts, [])
+
     def test_every_dispatch_brief_opens_with_this_checkouts_skills(self) -> None:
         self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
         brief = self.state / "brief.md"

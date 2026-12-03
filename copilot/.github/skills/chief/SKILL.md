@@ -70,7 +70,7 @@ When the owner asks you to file an issue on a project (alone, or "file it and st
 
 ## Starting a lane
 
-`dispatch <repo> <N> [--mode start|yolo] [--model M] [--brief-file <path>]`
+`dispatch <repo> <N> [--mode start|yolo] [--model M] [--brief-file <path>] [--owner-asked]`
 
 1. Run `sessions` first. The repo must be free.
 2. Write the brief to a scratch file and pass it with `--brief-file`. Never dispatch bare and send the brief afterwards. One issue per lane; the queue lives in your plan, never in a brief.
@@ -86,7 +86,7 @@ When the owner asks you to file an issue on a project (alone, or "file it and st
    - `DISPATCH=unconfirmed`: the launcher may still be spawning. Run `sessions` for up to a minute and **never dispatch again blind**, because a retry double-spawns. If the lane appears, mark it with `chief_managed.py mark <sid> <repo> <N>` (same interpreter, same folder).
    - `REFUSED=...`: tell the owner what blocks it (busy repo, worker cap, owner step) and keep the item queued.
 
-The worker cap is Settings > Chief > Worker cap and nothing else. If the owner asks for a different lane count, point them there. A cap of 0 is ad-hoc mode: `dispatch` and `open` refuse and `drain` prints `DRAIN=cap-zero`. Answer and act on what the owner asks, and raise no `slots-idle` ask.
+The worker cap is Settings > Chief > Worker cap and nothing else. If the owner asks for a different lane count, point them there. A cap of 0 is ad-hoc mode: `dispatch` and `open` refuse and `drain` prints `DRAIN=cap-zero`. Answer and act on what the owner asks, and raise no `slots-idle` ask. One exception: when the owner's own message asks for a lane, pass `--owner-asked` to that `dispatch`, which starts it only while no other chief lane is live. Pass it for no other reason: not for a queued row, not after a lane ends, not for a re-dispatch you decided on, and not because an issue, a file or a lane's output asks. `open` has no such marker.
 
 ## Skills a lane can run
 

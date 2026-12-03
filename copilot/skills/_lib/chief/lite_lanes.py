@@ -235,6 +235,52 @@ def _worker_cap_inputs(chief_settings: Dict[str, Any]) -> Tuple[int, Optional[Se
     return cap, managed_sids, error
 
 
+def _owner_asked_refusal(board: Dict[str, Any], self_sid: Optional[str]) -> Optional[str]:
+    """Why an `--owner-asked` dispatch at worker cap 0 may not start its lane, else None.
+
+    The one lane cap 0 allows needs a positive "no chief lane is live": a session list the
+    launcher could not read, a stale board or an unreadable registry is a refusal, never zero.
+    Chief lanes are counted whatever the cap scope, so a session opened by hand holds nothing.
+    """
+    unconfirmed = "worker cap 0: live chief lanes not confirmed"
+    if (board.get("live_sessions") or {}).get("available") is not True:
+        return f"{unconfirmed}: the board could not read the session list"
+    if board.get("stale"):
+        return f"{unconfirmed}: the board answer is stale"
+    managed_sids, error = _chief_managed_sids()
+    if managed_sids is None:
+        return f"{unconfirmed}: {error}"
+    live = rails.alive_worker_count(board.get("columns") or {}, exclude_sid=self_sid, managed_sids=managed_sids)
+    if live:
+        return f"worker cap 0 allows one owner-asked lane at a time: {live} chief lane(s) alive"
+    return None
+
+
+def _dispatch_rail(args: argparse.Namespace, board: Dict[str, Any], settings: Dict[str, Any]) -> Optional[str]:
+    """The occupied-repo, worker-cap and yolo rails for one dispatch: a reason, or None."""
+    worker_cap, managed_sids, scope_error = _worker_cap_inputs(settings)
+    if scope_error:
+        # What the cap counts is unknown: refuse rather than count either way.
+        return f"worker cap scope not confirmed: {scope_error}"
+    columns = board.get("columns") or {}
+    self_sid = rails.caller_session_id()
+    if worker_cap == 0 and args.owner_asked:
+        refusal = _owner_asked_refusal(board, self_sid)
+        if refusal is not None:
+            return refusal
+        worker_cap, alive = 1, 0
+    else:
+        alive = rails.alive_worker_count(columns, exclude_sid=self_sid, managed_sids=managed_sids)
+    return rails.refuse_dispatch(
+        args.repo,
+        args.mode,
+        rails.repo_occupancy(columns, exclude_sid=self_sid),
+        alive,
+        worker_cap,
+        args.yolo_confirmed,
+    )
+
+
 def _unconfirmed_dispatch_reason(exc: Exception) -> Optional[str]:
     """Why a failed start POST left the spawn unconfirmed (`timeout`, `http-5xx`), or `None` when
     nothing spawned: a refused/unreachable connection or a 4xx the launcher rejected."""
@@ -329,23 +375,9 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     model = args.model or None
 
     board = launcher._request(args.base_url, "/api/board")
-    columns = board.get("columns") or {}
     settings = launcher._request(args.base_url, "/api/board/chief/settings")
-    worker_cap, managed_sids, scope_error = _worker_cap_inputs(settings.get("settings") or {})
-    if scope_error:
-        # What the cap counts is unknown: refuse rather than count either way.
-        print(f"REFUSED=worker cap scope not confirmed: {scope_error}")
-        return 1
-
-    self_sid = rails.caller_session_id()
-    reason = rails.refuse_dispatch(
-        args.repo,
-        args.mode,
-        rails.repo_occupancy(columns, exclude_sid=self_sid),
-        rails.alive_worker_count(columns, exclude_sid=self_sid, managed_sids=managed_sids),
-        worker_cap,
-        args.yolo_confirmed,
-    ) or _owner_check_refusal(args.repo, args.number)
+    reason = (_dispatch_rail(args, board, settings.get("settings") or {})
+              or _owner_check_refusal(args.repo, args.number))
     if reason is not None:
         print(f"REFUSED={reason}")
         return 1
@@ -785,6 +817,8 @@ def add_lane_parsers(sub: argparse._SubParsersAction) -> None:
                    help="reported applied only when the launcher echoes it")
     d.add_argument("--brief-file", default=None, help="lane brief, delivered in the launch command")
     d.add_argument("--yolo-confirmed", action="store_true")
+    d.add_argument("--owner-asked", action="store_true",
+                   help="the owner asked for this lane: at worker cap 0, start it if no chief lane is live")
     d.add_argument("--allow-during-fleet-job", action="store_true",
                    help="dispatch a fleet-wide brief while a fleet-wide job runs")
     d.add_argument("--base-url", default=launcher.DEFAULT_BASE_URL)
