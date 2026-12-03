@@ -555,7 +555,11 @@ a.chief-answer-ref::before {
 .board-done-actions {
   display: flex;
   align-items: center;
+  padding-left: 6px; /* wrapped, the first chip lines up with the title */
 }
+/* A row too narrow for the title and its actions wraps the actions under it,
+   instead of cutting the title to a few letters. */
+.board-item-done > .action-row-main { flex-basis: 220px; }
 .board-done-action {
   display: inline-flex;
   align-items: center;

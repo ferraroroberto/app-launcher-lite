@@ -166,4 +166,10 @@ def test_done_rows_show_proof_no_proof_or_nothing_and_the_judges_verdict(
                                 ".getAttribute('sandbox')") == ""
     authed_page.locator("#htmlViewerClose").click()
     expect(viewer).not_to_be_visible()
+    # The title keeps a readable stretch of its one line; Merge request and Proof give way.
+    for width in (390, 1440):
+        authed_page.set_viewport_size({"width": width, "height": 844})
+        title = stable_eval(with_report, "li => li.querySelector('.action-row-title').clientWidth")
+        assert title >= 160, f"title is {title}px wide at {width}px"
+    authed_page.set_viewport_size({"width": 390, "height": 844})
     _check_verdicts(authed_page, payload)
