@@ -48,8 +48,17 @@ def _check_fix_body_fits(page: Page) -> None:
     overflow = "el => el.scrollHeight - el.clientHeight"
     assert stable_eval(body, overflow) <= 1, "pre-filled text scrolls inside the box"
     draft = body.input_value()
-    body.fill(draft + "\n\nOne more line of detail." * 12)
+    body.fill(draft + "\n\nOne more line of detail." * 24)
     assert stable_eval(body, overflow) <= 1, "typed text scrolls inside the box"
+    # Taller than the screen: a line typed at the end stays above the sticky footer.
+    page.locator("#proofFixDialog").evaluate("el => { el.scrollTop = 0; }")
+    body.evaluate("el => el.setSelectionRange(el.value.length, el.value.length)")
+    body.press("Enter")
+    body.press("x")
+    # The last line ends 11px (padding and border) above the box's own bottom.
+    hidden = ("el => el.getBoundingClientRect().bottom - 11 -"
+              " el.closest('dialog').querySelector('.detail-actions').getBoundingClientRect().top")
+    assert stable_eval(body, hidden) <= 0, "the typed line is behind the footer"
     body.fill(draft)
 
 

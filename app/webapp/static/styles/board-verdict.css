@@ -43,7 +43,9 @@
   font-size: var(--font-body-sm);
 }
 
-/* File a fix: the issue's title and body, pre-filled, to edit before filing. */
+/* File a fix: the issue's title and body, pre-filled, to edit before filing.
+   The padding is the sticky footer's height: a typed line stays above it. */
+.proof-fix-dialog { scroll-padding-bottom: 6rem; }
 .proof-fix-body { display: flex; flex-direction: column; gap: 8px; }
 .proof-fix-body p { margin: 0; }
 .proof-fix-text { min-height: 12em; resize: none; font: inherit; }
