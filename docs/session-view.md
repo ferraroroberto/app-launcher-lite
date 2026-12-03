@@ -54,9 +54,28 @@ Chat shows the session's whole conversation as a chat-style list, read from Copi
 - **Steps** — tool calls with their results, thinking and harness plumbing are folded per run into one quiet **step line**: the run's newest step in plain words, then muted counts (*Edited 3 files, ran 2 commands, read main.js*), the edits' total `+N −M`, a `N failed` chip and the run's duration. Opened, each item hangs off a thin rail: a command as a `$` block with its output, an edit as its diff, anything else as a card. Everything is drawn as text, never markup. **Hide steps** in the ⋮ menu leaves a plain you-and-agent exchange.
 - **Hide automatic** folds turns nobody typed (the chief's doorbell line, once the chief is active) into a slim *N automatic turns ›* divider. The server marks such a prompt; the client never decides.
 - **Edited N files** — a turn that edited files ends with a card listing each file with an A / M / D badge and its `+N −M` (first 3 shown, then **Show N more**). It appears once the turn is over, counts only successful steps and opens [Changed files](#changed-files) on **This turn**.
-- **File chips** — a reply naming a file this session edited, when unambiguous, shows an accent chip that opens that file's diff.
+- **File chips** — a file a reply names is a chip whose menu opens, downloads or diffs it ([File chips](#file-chips)).
 - **Edit steps open as their diff**: added lines green, removed red. Copilot's recorded edit text carries no file position, so its diffs show no line-number gutter and separate hunks with `⋯`. A page carries at most 80 lines of each step's diff; **Show full diff** fetches the rest, capped at 200 KB.
 - **Failed tool calls** are marked with a red glyph and a `failed` chip.
+
+## File chips
+
+A reply that names a file, in a code span or as a bare path in its text, shows a **file chip** there when the file is one this session edited or one the launcher may show: the code chip in the accent colour, with a file glyph and the file's name (plus a line reference such as `:12` when the reply gave one). A tap opens the chip's menu, with the file's full path as its header:
+
+- **Open** shows the file in the app: an image in the lightbox, a PDF in a new tab, Markdown and HTML in the viewer (HTML without scripts, as a sent file is), and any other text file as one listing (cut at 200,000 characters; Download has the whole file).
+- **Download** saves it under its own name.
+- **Show changes**, only for a file this session edited, opens its diff in [Changed files](#changed-files): on **This turn** when the chip's own turn edited the file, as its Edited card row does, otherwise on the whole session.
+- **Copy path** copies the full path.
+
+The menu is read-only: nothing in it writes, renames or deletes.
+
+- **Where a file may come from.** The session's folder, a worktree of it (a sibling folder named `<project>-wt-<N>`), the `outbox_scratch_roots` folders ([config.md](config.md)), and the machine's top-level temp folder (`C:\tmp` on Windows, `/tmp` elsewhere). A relative name is taken against the session's folder. The checks are the outbox's ([Files an agent sends to Chat](interactive-terminal.md#files-an-agent-sends-to-chat)): the path is fully resolved, `..`, symlinks and junctions included, before it is compared with those folders, and a worktree folder counts only as it resolves, so a `<project>-wt-<N>` junction to another folder admits nothing. Images, PDF, Markdown, HTML and archives are typed by their bytes as a sent file is; any other extension opens only when its bytes are UTF-8 text. 15 MB at most, 25 MB for HTML.
+- **Secret files.** A file named `.env*`, `*.key`, `*.pem` or a credentials file is refused by its resolved name, before any read (`REFUSE_SECRET_FILES` in `src/session_view/file_peek.py`). The rule is about names only: a secret kept under another name is not recognised.
+- **Out of reach or missing.** A code span holding a path with a folder that the launcher won't open (outside those folders, not there, a folder, too large, a secret file, or a type it won't show) is a muted chip; its menu greys Open and Download and its header says why, and nothing is read. Any other name it can't open stays a plain code chip.
+- **How it is asked.** Each name is checked once per open Chat, in batches, by `POST /api/claude-code/sessions/<id>/files/probe` (a stat only, no read); the bytes come from `GET .../files/raw?path=…` (`&download=1` for an attachment) when a chip is tapped. Both are Tailscale + passkey, like the transcript. A chip's tap fetches the bytes ahead of the choice for a file up to 5 MB, because iOS drops a download or a new tab started after a wait. A file created after the reply that named it was checked links once Chat is reopened.
+- **Edited files link by name**, and only when the name is unambiguous: the reply's text must be the file's whole path, or its name with any of the folders above it (`styles.css`, `static/styles.css`), that no other edited file also ends with. In plain text a run is a chip only if it looks like a path, with a folder or an extension.
+- **"Edited" means the steps Chat has loaded.** A file edited on an older page links once that page is loaded.
+- Copy and read-aloud take the reply's own text, so chips change neither. The Team OS conversation viewer has no chips.
 
 ## Changed files
 
