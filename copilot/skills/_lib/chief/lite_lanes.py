@@ -681,13 +681,16 @@ def cmd_stop(args: argparse.Namespace) -> int:
 
 def _stop_after_timeout(base_url: str, sid: str, mode: str) -> int:
     """The stop POST went unanswered: one board read says whether it landed.
-    The write alone is never taken as success, and an unreadable board is
-    left as `UNCONFIRMED`."""
+    The write alone is never taken as success, and an unreadable board or an
+    unread session list is left as `UNCONFIRMED`."""
     try:
         board = launcher._request(base_url, "/api/board")
     except (TimeoutError, urllib.error.URLError, ValueError) as exc:
-        print(f"UNCONFIRMED=timeout after {launcher.REQUEST_TIMEOUT:g}s; "
-              f"follow-up board read failed ({type(exc).__name__}) sid={sid} mode={mode}")
+        unread = f"follow-up board read failed ({type(exc).__name__})"
+    else:
+        unread = sessions_unread_refusal(board)
+    if unread:
+        print(f"UNCONFIRMED=timeout after {launcher.REQUEST_TIMEOUT:g}s; {unread} sid={sid} mode={mode}")
         return 1
     if rails.session_holds_live_pty(board.get("columns") or {}, sid):
         print(f"STILL_LIVE sid={sid} mode={mode} (stop timed out; the board still shows the session alive)")

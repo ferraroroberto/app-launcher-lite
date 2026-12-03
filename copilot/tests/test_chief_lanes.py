@@ -641,15 +641,29 @@ class StopTests(StubbedLauncherCase):
         self.assertEqual(list(self.inbox.glob("*.json")), [other])
         self.assertEqual(list((self.inbox / ".claimed").iterdir()), claimed)
 
+    def _timed_out_stop(self, board: object) -> tuple:
+        """`stop` whose POST goes unanswered, followed by this one board read."""
+        with mock.patch.object(launcher, "resolve_sid_via_board", return_value=("lane-1", None)),                 mock.patch.object(launcher, "_request", side_effect=[TimeoutError(), board]):
+            return self._stop()
+
     def test_a_stop_that_is_not_confirmed_writes_no_mark(self) -> None:
-        live = {"columns": {"claude_turn": [_card("lane-1", "demo")]}}
-        for board, verdict in ((live, "STILL_LIVE"), (TimeoutError(), "UNCONFIRMED")):
-            with mock.patch.object(launcher, "resolve_sid_via_board", return_value=("lane-1", None)),                     mock.patch.object(launcher, "_request", side_effect=[TimeoutError(), board]):
-                code, out = self._stop()
+        live = _board(_card("lane-1", "demo"))[1]
+        unread = _board(live_sessions={"available": False, "error": "session-host unreachable"})[1]
+        for board, verdict in ((live, "STILL_LIVE"), (TimeoutError(), "UNCONFIRMED"),
+                               (unread, "UNCONFIRMED=timeout"), ({"columns": {}}, "UNCONFIRMED=timeout")):
+            code, out = self._timed_out_stop(board)
             self.assertEqual(code, 1, out)
             self.assertIn(verdict, out)
+            self.assertNotIn("STOPPED", out)
             self.assertNotIn("STOP_MARK", out)
             self.assertFalse(self.mark.exists())
+        self.assertIn("session list not read", self._timed_out_stop(unread)[1])
+
+    def test_a_timed_out_stop_is_confirmed_by_a_read_list_without_the_lane(self) -> None:
+        code, out = self._timed_out_stop(_board()[1])
+        self.assertEqual(code, 0, out)
+        self.assertIn("STOPPED sid=lane-1 mode=quit (stop timed out", out)
+        self.assertTrue(self.mark.exists())
 
 
 class FileTests(StubbedLauncherCase):
