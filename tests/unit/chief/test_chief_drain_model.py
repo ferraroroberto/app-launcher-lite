@@ -42,7 +42,7 @@ sys.exit(chief_ops.main(sys.argv[3:]))
 
 def _launcher(cfg: WebappConfig, posted: list) -> ThreadingHTTPServer:
     gets = {
-        "/api/board": {"columns": {"claude_turn": [], "your_turn": []}},
+        "/api/board": {"columns": {"claude_turn": [], "your_turn": []}, "live_sessions": {"available": True}},
         "/api/board/chief/settings": {"settings": board_chief._chief_settings_payload(cfg)},
         "/api/board/chief/skills": {"ready": True, "source": "bundled"},
         "/api/jobs": {"jobs": []},
