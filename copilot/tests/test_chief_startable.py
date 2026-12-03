@@ -39,7 +39,7 @@ class StartableTests(unittest.TestCase):
         self.plan = Path(folder.name) / "chief-plan.json"
         self.issues: dict = {}
         self.reads: list = []
-        self.board: object = {"columns": COLUMNS}
+        self.board: object = {"columns": COLUMNS, "live_sessions": {"available": True}}
         for patcher in (
             mock.patch.dict(os.environ, {"COPILOT_HOOKS_STATE_DIR": folder.name,
                                          "APP_LAUNCHER_SESSION_ID": CHIEF_SID}),

@@ -52,6 +52,9 @@ dispatch-stopped>` (plus `no_lane_blocked=<repos>` for rows only a live lane hol
 back); an unreadable cap prints `SLOTS_IDLE=unknown`, and a full cap prints
 nothing. A real run records the line, and `slots-idle` (the chief's Stop hook)
 reads it back while it is under two minutes old, else counts the slots itself.
+A session list the launcher could not read is `unknown`, never a count: drain starts
+nothing and prints `DRAIN=unknown reason=sessions-unread` (a dry run:
+`free_slots=unknown`), and `slots-idle` and `startable` print `unknown` with the reason.
 At a worker cap of 0 no slot is ever idle: `slots-idle` says `SLOTS_IDLE=0`.
 
 **Startable rows** (Lite). `startable` is the launcher fallback wake's question before it rings
@@ -491,6 +494,18 @@ def _intake(args: argparse.Namespace, plan_path: Path, ledger_path: Path,
     return doc, ledger, adds
 
 
+def _drain_unread(args: argparse.Namespace, added: int, unread: str) -> int:
+    """No row is previewed or started and no slot counted on a session list that was not read."""
+    line = f"SLOTS_IDLE=unknown reason={unread}"
+    if args.dry_run:
+        print(f"DRAIN=dry-run added={added} dispatched=unknown free_slots=unknown")
+    else:
+        print(f"DRAIN=unknown reason=sessions-unread added={added}")
+        record_last(line)
+    print(line)
+    return 1
+
+
 def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int:
     try:
         reply = launcher._request(args.base_url, "/api/board/chief/settings")
@@ -514,7 +529,11 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
         print(f"DRAIN=unknown reason=intake-failed ({exc})")
         return 1
 
-    columns = (launcher._request(args.base_url, "/api/board").get("columns") or {})
+    board = launcher._request(args.base_url, "/api/board")
+    unread = lite_lanes.sessions_unread_refusal(board)
+    if unread:
+        return _drain_unread(args, len(adds), unread)
+    columns = board.get("columns") or {}
     busy = set(rails.repo_occupancy(columns, exclude_sid=rails.caller_session_id()))
     known = {ref.lower() for ref in ledger}
     free = _free_slots(args, columns, reply)
@@ -605,11 +624,15 @@ def live_idle_line(args: argparse.Namespace, plan_path: Path) -> str:
     if off is not None:
         return _switch_off_line(off)
     try:
-        columns = launcher._request(args.base_url, "/api/board").get("columns") or {}
+        board = launcher._request(args.base_url, "/api/board")
         doc = chief_plan.load(plan_path)
         known = {ref.lower() for ref in load_ledger(ledger_file())}
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return "SLOTS_IDLE=unknown reason=state-unreadable"
+    unread = lite_lanes.sessions_unread_refusal(board)
+    if unread:
+        return f"SLOTS_IDLE=unknown reason={unread}"
+    columns = board.get("columns") or {}
     free = _free_slots(args, columns, reply)
     if free is None or free <= 0:
         return idle_line(free, [], set()) or "SLOTS_IDLE=0"
@@ -672,9 +695,13 @@ def startable_line(args: argparse.Namespace, plan_path: Path) -> str:
         if covering_ask(doc):
             return "STARTABLE=no reason=slots-idle-asked"
         known = {ref.lower() for ref in load_ledger(ledger_file())}
-        columns = launcher._request(args.base_url, "/api/board").get("columns") or {}
+        board = launcher._request(args.base_url, "/api/board")
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
         return f"STARTABLE=unknown reason=state-unreadable ({exc})"
+    unread = lite_lanes.sessions_unread_refusal(board)
+    if unread:
+        return f"STARTABLE=unknown reason={unread}"
+    columns = board.get("columns") or {}
     busy = set(rails.repo_occupancy(columns, exclude_sid=rails.caller_session_id()))
     rows = queued_rows(doc)
     unknown = None

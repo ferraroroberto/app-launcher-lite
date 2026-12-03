@@ -210,6 +210,9 @@ def slots_hold(now: float) -> Optional[str]:
     if _recent("chief-slots-nudge", now):
         return None
     _stamp("chief-slots-nudge")
+    if value == "unknown":
+        return (f"{line}: the free-slot count is not known. Re-run `chief_ops.py slots-idle`, or tell the "
+                "owner with `chief_ops.py plan ask ... --id slots-idle`, then end the turn.")
     return (f"{line}: worker slots are free while plan rows wait. Dispatch from the top of the plan "
             "queue, or ask the owner with `chief_ops.py plan ask ... --id slots-idle`, then end the turn.")
 

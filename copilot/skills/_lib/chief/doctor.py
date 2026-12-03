@@ -306,11 +306,17 @@ class Doctor:
             words = line.split()
             return status, " ".join(words[:2]) if status == PASS else line
 
+        def sessions(out: str) -> Tuple[str, str]:
+            status, line = is_json(out)
+            if status == PASS and json.loads(out).get("occupancy") == "unknown":
+                return UNKNOWN, "occupancy unknown"
+            return status, line
+
         return [
             ("wake", ["wake"], key("WAKE=", "doorbell=unknown")),
             ("inbox-count", ["inbox", "--count"], key("PENDING=")),
             ("board", ["board", "--json"], is_json),
-            ("sessions", ["sessions", "--json"], is_json),
+            ("sessions", ["sessions", "--json"], sessions),
             ("chief-sid", ["chief-sid"], key("CHIEF_SID=")),
             ("plan-show", ["plan", "show"], is_json),
             ("slots-idle", ["slots-idle"], key("SLOTS_IDLE=")),

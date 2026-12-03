@@ -41,7 +41,7 @@ from chief.steer_delivery import (
     recent_output_window,
 )
 
-from . import digest, launcher, lite_stop, mailbox, rails
+from . import digest, launcher, lite_stop, mailbox, owner_hold, rails
 
 # Slash commands that start lane work. Their end must reach the chief's mailbox, which only a
 # chief-managed session's hooks write, so a plain `open`, or a `say` into a session that is not
@@ -122,25 +122,31 @@ def cmd_board(args: argparse.Namespace) -> int:
 ROSTER_BOARD_TIMEOUT = 5.0
 
 
-def _roster_columns(base_url: str) -> Tuple[Dict[str, Any], Optional[str]]:
-    """`(columns, None)` from the Board, or `(columns, why)` built from the bounded
-    `/api/claude-code/roster` probe when the Board did not answer in time; each roster
-    card's status is the host's lane state, `unknown` where the host cannot tell.
+def _roster_columns(base_url: str) -> Tuple[Dict[str, Any], Optional[str], Optional[str]]:
+    """`(columns, fallback, unread)`. The columns come from the Board, or, with `fallback` saying
+    why, from the bounded `/api/claude-code/roster` probe when the Board did not answer in time;
+    each roster card's status is the host's lane state, `unknown` where the host cannot tell.
+    `unread` is why the session list was not read, so empty columns are never taken as free.
     A roster that also fails raises, so `main` reports it as its own state."""
     try:
         board = launcher._request(base_url, "/api/board", timeout=ROSTER_BOARD_TIMEOUT)
-        return board.get("columns") or {}, None
+        return board.get("columns") or {}, None, sessions_unread_refusal(board)
     except (OSError, ValueError) as exc:
         why = (f"board did not answer within {ROSTER_BOARD_TIMEOUT:g}s" if launcher.is_timeout(exc)
                else f"board unreadable ({type(exc).__name__})")
-    rows = launcher._request(base_url, "/api/claude-code/roster").get("sessions") or []
+    rows = launcher._request(base_url, "/api/claude-code/roster").get("sessions")
+    unread = None if isinstance(rows, list) else "session list not read: the roster answer carries no list"
     cards = [{**row, "alive": True, "status": row.get("state") or "unknown",
-              "age_seconds": row.get("quiet_seconds")} for row in rows if isinstance(row, dict)]
-    return {"claude_turn": cards, "your_turn": []}, why
+              "age_seconds": row.get("quiet_seconds")} for row in rows or [] if isinstance(row, dict)]
+    return {"claude_turn": cards, "your_turn": []}, why, unread
 
 
 def cmd_sessions(args: argparse.Namespace) -> int:
-    columns, fallback = _roster_columns(args.base_url)
+    columns, fallback, unread = _roster_columns(args.base_url)
+    if unread:
+        print(json.dumps({"occupancy": "unknown", "reason": unread}, indent=2) if args.json
+              else f"OCCUPANCY=unknown reason={unread}")
+        return 1
     self_sid = rails.caller_session_id()
     chief_sid = rails.find_chief_session(columns)
     occupancy = rails.repo_occupancy(columns, exclude_sid=self_sid, hide_chief=True)
@@ -248,19 +254,39 @@ def sessions_unread_refusal(board: Dict[str, Any]) -> Optional[str]:
     return "session list not read: live lanes and repo occupancy unknown" + (f" ({error})" if error else "")
 
 
+def _stale_board_refusal(board: Dict[str, Any]) -> Optional[str]:
+    """Why the board answer cannot vouch for a lane just started, else None.
+
+    `stale: true` is the earlier copy the launcher serves when a fresh read runs past its
+    deadline (`app/webapp/hot_poll.py`, 1.5 s). A lane started since is not in it, so no age
+    is allowed; an answer that does not say is not taken as fresh.
+    """
+    if board.get("stale") is False:
+        return None
+    if board.get("stale") is not True:
+        return "sessions stale not ruled out: the board answer does not say it is a fresh read"
+    age = board.get("age_seconds")
+    copy = f"{age:g}s old" if isinstance(age, (int, float)) else "of unknown age"
+    return (f"sessions stale: the Board answered with a copy {copy}, which can miss a lane just "
+            f"started; retry in a few seconds")
+
+
+def board_refusal(board: Dict[str, Any]) -> Optional[str]:
+    """Why no lane may start on this board answer: its session list unread, or stale."""
+    return sessions_unread_refusal(board) or _stale_board_refusal(board)
+
+
 def _owner_asked_refusal(board: Dict[str, Any], self_sid: Optional[str]) -> Optional[str]:
     """Why an `--owner-asked` dispatch at worker cap 0 may not start its lane, else None.
 
-    The one lane cap 0 allows needs a positive "no chief lane is live": a stale board or an
-    unreadable registry is a refusal, never zero (an unread session list is refused before this).
+    The one lane cap 0 allows needs a positive "no chief lane is live": an unreadable registry
+    is a refusal, never zero (an unread or stale session list is refused before this).
     Chief lanes are counted whatever the cap scope, so a session opened by hand holds nothing.
+    A lane the Board does not list yet is `owner_hold`'s to refuse.
     """
-    unconfirmed = "worker cap 0: live chief lanes not confirmed"
-    if board.get("stale"):
-        return f"{unconfirmed}: the board answer is stale"
     managed_sids, error = _chief_managed_sids()
     if managed_sids is None:
-        return f"{unconfirmed}: {error}"
+        return f"worker cap 0: live chief lanes not confirmed: {error}"
     live = rails.alive_worker_count(board.get("columns") or {}, exclude_sid=self_sid, managed_sids=managed_sids)
     if live:
         return f"worker cap 0 allows one owner-asked lane at a time: {live} chief lane(s) alive"
@@ -268,10 +294,10 @@ def _owner_asked_refusal(board: Dict[str, Any], self_sid: Optional[str]) -> Opti
 
 
 def _dispatch_rail(args: argparse.Namespace, board: Dict[str, Any], settings: Dict[str, Any]) -> Optional[str]:
-    """The unread-list, occupied-repo, worker-cap and yolo rails for one dispatch: a reason, or None."""
-    unread = sessions_unread_refusal(board)
-    if unread is not None:
-        return unread
+    """The unread or stale list, occupied-repo, worker-cap and yolo rails for one dispatch."""
+    unusable = board_refusal(board)
+    if unusable is not None:
+        return unusable
     worker_cap, managed_sids, scope_error = _worker_cap_inputs(settings)
     if scope_error:
         # What the cap counts is unknown: refuse rather than count either way.
@@ -389,8 +415,8 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     model = args.model or None
 
     board = launcher._request(args.base_url, "/api/board")
-    settings = launcher._request(args.base_url, "/api/board/chief/settings")
-    reason = (_dispatch_rail(args, board, settings.get("settings") or {})
+    settings = launcher._request(args.base_url, "/api/board/chief/settings").get("settings") or {}
+    reason = (_dispatch_rail(args, board, settings)
               or _owner_check_refusal(args.repo, args.number))
     if reason is not None:
         print(f"REFUSED={reason}")
@@ -413,11 +439,21 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     body["brief"] = brief
     if args.effort:
         body["effort"] = args.effort
+    # The one lane cap 0 allows holds its slot from before the POST until the Board lists it.
+    ref = f"{args.repo}#{args.number}"
+    held = args.owner_asked and _worker_cap_inputs(settings)[0] == 0
+    if held:
+        reason = owner_hold.take(board.get("columns") or {}, ref)
+        if reason is not None:
+            print(f"REFUSED={reason}")
+            return 1
     try:
         result = launcher._request(args.base_url, "/api/board/issues/start", method="POST", body=body,
                                    timeout=DISPATCH_TIMEOUT)
     except (TimeoutError, urllib.error.URLError) as exc:
         unconfirmed = _unconfirmed_dispatch_reason(exc)
+        if held:
+            owner_hold.release() if unconfirmed is None else owner_hold.keep(ref, None)
         if unconfirmed is None:
             refused = _http_refusal(exc)
             if refused is None:
@@ -428,6 +464,8 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         print(_unconfirmed_dispatch_text(args.repo, args.number, unconfirmed))
         return 1
     sid = (result.get("session") or {}).get("session_id")
+    if held:
+        owner_hold.keep(ref, str(sid) if sid else None)
     # One handle per dispatch, carried by every mailbox event the worker
     # writes, so a re-dispatch of the same issue is told apart.
     dispatch_id = uuid.uuid4().hex
