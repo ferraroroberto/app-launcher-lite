@@ -42,6 +42,17 @@ def _verdict(state: str, **extra) -> dict:
 DOUBT = "Faint fragment beside the button on the phone shot"
 
 
+def _check_fix_body_fits(page: Page) -> None:
+    """The File a fix body is as tall as its text: the sheet is the one scroller."""
+    body = page.locator("#proofFixBody")
+    overflow = "el => el.scrollHeight - el.clientHeight"
+    assert stable_eval(body, overflow) <= 1, "pre-filled text scrolls inside the box"
+    draft = body.input_value()
+    body.fill(draft + "\n\nOne more line of detail." * 12)
+    assert stable_eval(body, overflow) <= 1, "typed text scrolls inside the box"
+    body.fill(draft)
+
+
 def _check_verdicts(page: Page, payload: dict) -> None:
     """The proof judge's verdict rows: ok, a doubt with its three buttons, not judged."""
     filed: list = []
@@ -84,6 +95,7 @@ def _check_verdicts(page: Page, payload: dict) -> None:
     expect(page.locator("#proofFixTitle")).to_have_value(
         "Fix: Faint fragment beside the button on the phone shot")
     expect(page.locator("#proofFixBody")).to_have_value(re.compile(r"merge request !42, which closed #32"))
+    _check_fix_body_fits(page)
     assert filed == []
     page.locator("#proofFixFile").click()
     expect(sheet).not_to_be_visible()
