@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -154,6 +155,28 @@ class _Unauthorized(BaseHTTPRequestHandler):
         return
 
 
+def _ask_a_server_that_wants_a_credential() -> access.Verdict:
+    """Run the real probe against a loopback server that always answers 401.
+
+    Git gets a throwaway global config, no system config and no askpass program:
+    Git Credential Manager, wired in either config, records every server that asks
+    for a login in the global one, even with prompts off.
+    """
+    server = HTTPServer(("127.0.0.1", 0), _Unauthorized)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            isolated = {"GIT_CONFIG_GLOBAL": str(Path(td) / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
+                        "GIT_ASKPASS": ""}
+            with mock.patch.dict(os.environ, isolated):
+                return access.check(REPO, f"http://127.0.0.1:{server.server_port}/g/p.git")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(5)
+
+
 class RealGitTests(unittest.TestCase):
     def test_a_local_repository_answers_ok(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -171,14 +194,21 @@ class RealGitTests(unittest.TestCase):
             self.assertEqual(verdict.status, access.OK, verdict.reason)
 
     def test_a_server_that_wants_a_credential_is_missing_under_the_real_git_wording(self) -> None:
-        server = HTTPServer(("127.0.0.1", 0), _Unauthorized)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        self.addCleanup(thread.join, 5)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        verdict = access.check(REPO, f"http://127.0.0.1:{server.server_port}/g/p.git")
+        verdict = _ask_a_server_that_wants_a_credential()
         self.assertEqual(verdict.status, access.MISSING, verdict.reason)
+
+    def test_the_refused_probe_reads_and_writes_no_ambient_git_config(self) -> None:
+        # A stand-in for the user's and the machine's config, wired to a credential
+        # helper that rewrites it, as Git Credential Manager does.
+        before = b'[credential]\n\thelper = "!git config --global probe.touched yes; :"\n'
+        with tempfile.TemporaryDirectory() as td:
+            stand_in = Path(td) / "gitconfig"
+            stand_in.write_bytes(before)
+            ambient = {"GIT_CONFIG_GLOBAL": str(stand_in), "GIT_CONFIG_SYSTEM": str(stand_in),
+                       "GIT_CONFIG_NOSYSTEM": "0"}
+            with mock.patch.dict(os.environ, ambient):
+                _ask_a_server_that_wants_a_credential()
+            self.assertEqual(stand_in.read_bytes(), before)
 
 
 class CliTests(unittest.TestCase):
