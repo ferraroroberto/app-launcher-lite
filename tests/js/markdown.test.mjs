@@ -225,3 +225,28 @@ console.log('markdown CRLF: OK');
   assert.equal(escapeHtml('<b>&</b>'), '&lt;b&gt;&amp;&lt;/b&gt;');
 }
 console.log('markdown link attribute: OK');
+
+// With `docLinks` (the document reader), a relative link it names opens in the
+// reader and any other shows its label only. Without it, text stays as written.
+{
+  const links = { 'notes.md': 'demo-notes' };
+  const src = 'see [the notes](notes.md), [`other.md`](other.md), [a part](#part) and [web](https://example.com/)';
+  assert.equal(
+    renderMarkdown(src, { docLinks: links }),
+    '<p>see <a href="#" class="md-doc-link" data-track="document.link" data-doc-link="demo-notes">the notes</a>, '
+      + '<code>other.md</code>, a part and <a href="https://example.com/" target="_blank" rel="noopener">web</a></p>',
+  );
+  assert.ok(renderMarkdown(src).includes('[the notes](notes.md)'));
+  // Every block that carries inline text follows the same rule.
+  const blocks = renderMarkdown(
+    ['# [h](x.md)', '- [i](x.md)', '> [q](x.md)', '', '| [t](x.md) |', '|---|', '| [c](x.md) |'].join('\n'),
+    { docLinks: {} },
+  );
+  assert.ok(!blocks.replace(/ data-copy="[^"]*"/, '').includes('](x.md)'), blocks);
+  // A link written as code is an example, and an image is not a link.
+  const kept = renderMarkdown('`[a](notes.md)` `[b](x.md)` ![alt](pic.png)', { docLinks: links });
+  assert.equal(kept, '<p><code>[a](notes.md)</code> <code>[b](x.md)</code> ![alt](pic.png)</p>');
+  // An inherited object key is not a listed document.
+  assert.equal(renderMarkdown('[a](toString)', { docLinks: {} }), '<p>a</p>');
+}
+console.log('markdown docLinks: OK');

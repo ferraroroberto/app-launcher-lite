@@ -23,11 +23,6 @@ import { startPoll } from './shared/poll.js';
 import { pauseWhenHidden, pollMs } from './shared/perf-config.js';
 
 // --------------------------------------------------------- settings panel
-// No Edit mode: Add, Edit and Remove are always one tap away, so there is
-// no edit-mode switch or persisted key. A device that still holds the
-// stale key drops it here, once per boot.
-try { localStorage.removeItem('launcher.editMode'); } catch (_) { /* storage blocked */ }
-
 // Boot-autostart is its own dedicated endpoint, not a
 // patchConfig() field — enabling/disabling it writes/removes a Startup-folder
 // wrapper bat (a real filesystem side effect), so the click re-fetches
