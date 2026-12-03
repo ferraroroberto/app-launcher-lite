@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest import mock
 
-from test_chief_lanes import StubbedLauncherCase, _card, _ops
+from test_chief_lanes import StubbedLauncherCase, _board, _card, _ops
 
 from chief import lite_lanes, lite_open
 
@@ -58,7 +58,7 @@ class SlowHostCase(StubbedLauncherCase):
         super().setUp()
         self.stub.routes.update({
             "/api/apps": (200, {"apps": [{"id": p, "name": p, "kind": "claude-code"} for p in ("demo", "other")]}),
-            "/api/board": (200, {"columns": {"claude_turn": [], "your_turn": []}}),
+            "/api/board": _board(),
             "/api/board/chief/settings": (200, {"settings": {"worker_cap": 4, "worker_cap_scope": "all"}}),
         })
         self.message = self.state / "message.txt"
@@ -226,7 +226,7 @@ class ResumeTests(SlowHostCase):
         self.assertEqual(code, 1, out)
         self.assertEqual(self._facts(out)["LAUNCHED"], "unknown")
         time.sleep(SLOW)  # the first spawn finishes server-side after the caller gave up
-        self.stub.routes["/api/board"] = (200, {"columns": {"claude_turn": [_card("s-1", "demo")]}})
+        self.stub.routes["/api/board"] = _board(_card("s-1", "demo"))
         self._transcript("s-1")
         code, out = self._open("demo", "--request-id", "rid-1")
         self.assertEqual(fake.spawns, 1, "the repeat answers from the first launch")
@@ -286,7 +286,7 @@ class RosterTests(SlowHostCase):
         self.assertNotIn("no repo currently occupied", out)
 
     def test_a_board_that_answers_is_used_unchanged(self) -> None:
-        self.stub.routes["/api/board"] = (200, {"columns": {"claude_turn": [_card("s-1", "demo")]}})
+        self.stub.routes["/api/board"] = _board(_card("s-1", "demo"))
         code, out = _ops("sessions", "--base-url", self.stub.url)
         self.assertEqual(code, 0, out)
         self.assertNotIn("SOURCE=", out)

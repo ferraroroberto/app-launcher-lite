@@ -235,16 +235,27 @@ def _worker_cap_inputs(chief_settings: Dict[str, Any]) -> Tuple[int, Optional[Se
     return cap, managed_sids, error
 
 
+def sessions_unread_refusal(board: Dict[str, Any]) -> Optional[str]:
+    """Why the board's live lanes cannot be counted, else None.
+
+    A session list the launcher could not read arrives as empty columns, which the rails would
+    take for no live lane and every repo free, so it is a refusal at every worker cap.
+    """
+    live = board.get("live_sessions") or {}
+    if live.get("available") is True:
+        return None
+    error = live.get("error")
+    return "session list not read: live lanes and repo occupancy unknown" + (f" ({error})" if error else "")
+
+
 def _owner_asked_refusal(board: Dict[str, Any], self_sid: Optional[str]) -> Optional[str]:
     """Why an `--owner-asked` dispatch at worker cap 0 may not start its lane, else None.
 
-    The one lane cap 0 allows needs a positive "no chief lane is live": a session list the
-    launcher could not read, a stale board or an unreadable registry is a refusal, never zero.
+    The one lane cap 0 allows needs a positive "no chief lane is live": a stale board or an
+    unreadable registry is a refusal, never zero (an unread session list is refused before this).
     Chief lanes are counted whatever the cap scope, so a session opened by hand holds nothing.
     """
     unconfirmed = "worker cap 0: live chief lanes not confirmed"
-    if (board.get("live_sessions") or {}).get("available") is not True:
-        return f"{unconfirmed}: the board could not read the session list"
     if board.get("stale"):
         return f"{unconfirmed}: the board answer is stale"
     managed_sids, error = _chief_managed_sids()
@@ -257,7 +268,10 @@ def _owner_asked_refusal(board: Dict[str, Any], self_sid: Optional[str]) -> Opti
 
 
 def _dispatch_rail(args: argparse.Namespace, board: Dict[str, Any], settings: Dict[str, Any]) -> Optional[str]:
-    """The occupied-repo, worker-cap and yolo rails for one dispatch: a reason, or None."""
+    """The unread-list, occupied-repo, worker-cap and yolo rails for one dispatch: a reason, or None."""
+    unread = sessions_unread_refusal(board)
+    if unread is not None:
+        return unread
     worker_cap, managed_sids, scope_error = _worker_cap_inputs(settings)
     if scope_error:
         # What the cap counts is unknown: refuse rather than count either way.

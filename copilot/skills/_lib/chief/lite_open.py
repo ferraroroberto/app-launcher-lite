@@ -26,6 +26,7 @@ from .lite_lanes import (
     chief_managed,
     load_dispatch_brief,
     note_lane_mark,
+    sessions_unread_refusal,
 )
 
 # Seconds a just-spawned Copilot TUI needs before it reads input: a live probe sent text 2 s after
@@ -190,8 +191,11 @@ def _deliver_first_message(args: argparse.Namespace, sid: str, message: str,
 
 
 def _open_refusal(args: argparse.Namespace, project: Dict[str, Any]) -> Optional[str]:
-    """`dispatch`'s occupied-repo and worker-cap rails for a plain open, else None."""
+    """`dispatch`'s unread-list, occupied-repo and worker-cap rails for an open, else None."""
     board = launcher._request(args.base_url, "/api/board")
+    unread = sessions_unread_refusal(board)
+    if unread is not None:
+        return unread
     columns = board.get("columns") or {}
     settings = launcher._request(args.base_url, "/api/board/chief/settings")
     worker_cap, managed_sids, scope_error = _worker_cap_inputs(settings.get("settings") or {})
