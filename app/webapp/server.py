@@ -44,6 +44,7 @@ from app.webapp.routers import (
     apps,
     auth,
     board,
+    board_owner,
     claude_code,
     config,
     copilot_usage,
@@ -539,6 +540,9 @@ async def _lifespan(app: FastAPI):
         # Always started: it re-reads the chief_doorbell toggle every tick and
         # does nothing while it is off, so a Settings save arms it live.
         tasks.append(asyncio.create_task(chief_doorbell.tick_forever(app)))
+        # Board answers a restart left waiting run once, at start. Canonical
+        # instance only, so a disposable gate webapp never posts to GitLab.
+        tasks.append(asyncio.create_task(board_owner.resume_answer_jobs(app)))
         # Always started: it reads the Prevent lock switch every beat and holds
         # and sends nothing while it is off. Canonical instance only, so a
         # disposable gate webapp never moves the real pointer.

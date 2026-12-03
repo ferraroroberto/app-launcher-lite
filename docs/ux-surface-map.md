@@ -1517,6 +1517,10 @@ flowchart LR
   - group unknown on a row whose repo could not be checked against the group, with the reason as a line under the plan's age
   - Clear merged
   - a row's note, when it has one
+  - a Sent answers group, a row per answer sent from the Board until it lands, the same on every device
+- **Does:**
+  - Retry on a failed sent answer resends that answer alone
+  - Dismiss on a not confirmed or failed sent answer drops its row and sends nothing
 - **Leads to:**
   - [Plan note](#boardplan-note-sheet-plan-note) (a row's note)
   - [Answer the chief](#boardanswer-sheet-answer-the-chief) (questions)
@@ -1568,7 +1572,10 @@ flowchart LR
   - a row unfolds its detail in place
   - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
   - Trust this folder on a needs-folder-trust row answers Copilot's prompt with remember this folder
-  - a group's Answer (n) opens the answer sheet
+  - a group's Answer (n) opens the answer sheet, counting what the sheet will ask
+- **States:**
+  - answers being sent: a group with none left to ask shows a busy Sending (n), a row a busy Sending; neither takes a tap
+  - answers not confirmed: the same buttons read Not confirmed and are disabled
 - **Leads to:**
   - [Session drawer](#boarddrawer-session-drawer) (session row)
   - [Answer the chief](#boardanswer-sheet-answer-the-chief) (Answer)
@@ -1608,12 +1615,18 @@ flowchart LR
   - an Other field on every item
   - an Anything else box
   - Done
+  - a row per sent answer at the top, its state in words, a Retry on a failed one and a Dismiss on a not confirmed or failed one
 - **Does:**
-  - Done sends every answer at once
-  - after Done a toast says Sent to chief only for a confirmed send; a queued or unconfirmed one says which it is
+  - Done stores every answer at once and the sheet stays open on their rows, asking only what is unanswered
+  - Retry on a failed row resends that answer alone, never a second time once it landed
+  - Dismiss on a not confirmed or failed row drops it and sends nothing
   - Clear all empties the shown questions' picks, and an unpicked question is not sent; Pick all recommended puts them back; typed text and files stay
   - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
   - tap a web address in a question or its detail opens it in a new tab
+- **States:**
+  - a sent answer is received, working, done, not confirmed or failed with its reason
+  - a not confirmed message to the chief says to check the chief's Chat and turns done by itself once the chief's log shows it
+  - the card locks only while Done stores the answers
 - **Why:** one sheet answers everything that waits, instead of one dialog per question
 
 ### `board.mrs-jobs` MRs and jobs

@@ -452,6 +452,11 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
         owner_checks_mod, "MARKS_FILE", tmp_path / "owner-check-marks.json"
     )
     owner_checks_mod.reset_owner_cache()
+    # The answer sheet's sent answers are a file the webapp writes.
+    from src.board import answer_jobs as answer_jobs_mod
+    monkeypatch.setattr(
+        answer_jobs_mod, "ANSWER_JOBS_FILE", tmp_path / "board-answer-jobs.json"
+    )
     # The lid keep-awake switch: its saved values go to tmp, and powercfg is
     # a plan with no lid, so no test reads or changes a real power plan.
     import subprocess as _subprocess

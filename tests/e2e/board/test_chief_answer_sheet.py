@@ -16,6 +16,7 @@ from tests.e2e.board._chief_support import (
     _assert_ref_link_targets,
     _board_payload,
     _capture_chief_input,
+    _expect_received,
     _mock_board,
     _mock_chief_upload,
     _mock_ensure,
@@ -204,10 +205,11 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
     no option keeps it as one quiet line. Anything else is the shared
     composer (mic + image, no Send of its own), and a pasted image uploads to
     the chief's session and rides the message as its path, as a Chat send
-    carries it. Done sends exactly one message, composed from every answer,
-    through the chat bar's ensure → input path; the sheet closes, a toast
-    says so, and the card marks what this viewer answered. A web address in a
-    question or its detail is a link that opens in a new tab."""
+    carries it. Done hands the webapp exactly one message, composed from
+    every answer, to type into the running chief; the sheet shows its
+    Received row at once, a toast says so, and the card marks what this
+    viewer answered. A web address in a question or its detail is a link
+    that opens in a new tab."""
     _mock_board(authed_page, _board_payload(with_chief=True))
     _route_plan_from(authed_page, {"plan": _plan_with(tmp_path, _LINKED_QUESTIONS)})
     ensured: dict = {}
@@ -256,11 +258,11 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
     _assert_urls_are_tappable_links(authed_page, dialog)
 
     done.click()
-    expect(authed_page.locator("#toast")).to_contain_text("Sent to chief")
-    expect(dialog).to_be_hidden()
-    assert ensured.get("body", {}).get("fresh") is not True, "answers must never restart the chief"
-    # #1351: answers must keep the live chief that asked.
-    assert ensured["body"].get("restart") is not True, "answers must keep a live chief"
+    expect(authed_page.locator("#toast")).to_contain_text("Received")
+    _expect_received(dialog, 1)
+    # Answers keep the live chief that asked: the page never ensures (so
+    # never restarts) it, the webapp types into the running one.
+    assert ensured == {}, "answers must never ensure or restart the chief"
     assert posts == [{
         "data": (
             "Answers from the Board (2 of 3):\n"
@@ -419,14 +421,15 @@ def test_done_alone_sends_the_recommendations_and_a_long_answer_is_kept_whole(
     message whole, with no limit line far from the cap. Near the cap the field says how many
     characters are left, before Done.
 
-    #1002: only a confirmed send says "Sent to chief"; a queued or unconfirmed one says what it is."""
-    posts = _capture_chief_input(authed_page, "confirmed", "pending", "unconfirmed")
+    Done says only that the webapp received the answers, never that the chief read them: whether
+    it did is the message's own row, which a later send never resends."""
+    posts = _capture_chief_input(authed_page)
     _mock_ensure(authed_page, {})
     open_sheet_with_answer(authed_page, base_url, tmp_path, None)
     dialog = authed_page.locator("#chiefAnswersDialog")
     expect(dialog.locator(".chief-answer")).to_have_count(4)
     dialog.locator("#chiefAnswersDone").click()
-    expect(authed_page.locator("#toast")).to_contain_text("Sent to chief")
+    expect(authed_page.locator("#toast")).to_contain_text("Received")
     assert posts == [{
         "data": (
             "Answers from the Board (2 of 4):\n"
@@ -445,8 +448,7 @@ def test_done_alone_sends_the_recommendations_and_a_long_answer_is_kept_whole(
     expect(count).to_be_hidden()
 
     dialog.locator("#chiefAnswersDone").click()
-    expect(authed_page.locator("#toast")).to_have_text(
-        "Typed into the chief; it will read it after its current turn")
+    expect(authed_page.locator("#toast")).to_contain_text("Received")
     sent = posts[1]["data"]
     assert ("word " * 1001)[:4999].strip() + "x" in sent, "the 5,000-character answer must arrive whole"
 
@@ -454,6 +456,5 @@ def test_done_alone_sends_the_recommendations_and_a_long_answer_is_kept_whole(
     open_sheet_with_answer(authed_page, base_url, tmp_path, 19500)
     expect(count).to_have_text("500 characters left")
     dialog.locator("#chiefAnswersDone").click()
-    expect(authed_page.locator("#toast")).to_have_text(
-        "Typed into the chief, but it did not confirm it: check the chief")
+    expect(authed_page.locator("#toast")).to_contain_text("Received")
     assert len(posts) == 3, "an unconfirmed answer must never be resent by itself"
