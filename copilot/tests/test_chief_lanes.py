@@ -50,6 +50,12 @@ def _card(sid: str, repo: str) -> dict:
             "label": "", "cwd": f"E:/x/{repo}"}
 
 
+def _board(*cards: dict, **extra) -> tuple:
+    """A `/api/board` reply whose session list was read, holding `cards`."""
+    return 200, {"columns": {"claude_turn": list(cards), "your_turn": []},
+                 "live_sessions": {"available": True}, **extra}
+
+
 class StubLauncher:
     """A loopback HTTP server answering the lite launcher endpoints from a dict.
 
@@ -122,7 +128,7 @@ class DispatchTests(StubbedLauncherCase):
     def setUp(self) -> None:
         super().setUp()
         self.stub.routes.update({
-            "/api/board": (200, {"columns": {"claude_turn": [], "your_turn": []}}),
+            "/api/board": _board(),
             "/api/board/chief/settings": (200, {"settings": {"worker_cap": 2, "worker_cap_scope": "all"}}),
             "/api/board/chief/skills": (200, _SKILLS_READY),
             "/api/jobs": (200, {"jobs": []}),
@@ -157,8 +163,7 @@ class DispatchTests(StubbedLauncherCase):
             200, {"settings": {"worker_cap": cap, "worker_cap_scope": scope}})
 
     def _live(self, *cards: dict, **board) -> None:
-        self.stub.routes["/api/board"] = (200, {"columns": {"claude_turn": list(cards), "your_turn": []},
-                                                "live_sessions": {"available": True}, "stale": False, **board})
+        self.stub.routes["/api/board"] = _board(*cards, **{"stale": False, **board})
 
     def _owner_asked(self, repo: str = "demo") -> tuple:
         return _ops("dispatch", repo, "7", "--owner-asked", "--base-url", self.stub.url)
@@ -182,14 +187,10 @@ class DispatchTests(StubbedLauncherCase):
 
     def test_cap_zero_owner_asked_starts_nothing_when_live_lanes_are_not_confirmed(self) -> None:
         self._cap(0)
-        for board, why in (({"live_sessions": {"available": False}}, "session list"),
-                           ({"live_sessions": None}, "session list"),
-                           ({"stale": True}, "stale")):
-            self._live(**board)
-            code, out = self._owner_asked()
-            self.assertEqual(code, 1, out)
-            self.assertIn("REFUSED=worker cap 0: live chief lanes not confirmed", out)
-            self.assertIn(why, out)
+        self._live(stale=True)
+        code, out = self._owner_asked()
+        self.assertEqual(code, 1, out)
+        self.assertIn("REFUSED=worker cap 0: live chief lanes not confirmed: the board answer is stale", out)
         self._live()
         (self.state / "chief-managed.json").write_text("not json", encoding="utf-8")
         code, out = self._owner_asked()
@@ -209,6 +210,18 @@ class DispatchTests(StubbedLauncherCase):
         self._live()
         code, out = self._owner_asked()
         self.assertNotEqual(code, 0, out)
+        self.assertEqual(self.stub.posts, [])
+
+    def test_an_unread_session_list_is_refused_never_counted_as_zero_lanes(self) -> None:
+        for cap in (1, 3, 0):
+            self._cap(cap)
+            for unread in ({"available": False, "error": "session-host unreachable"}, None):
+                self._live(live_sessions=unread)
+                for flags in ((), ("--owner-asked",)):
+                    code, out = _ops("dispatch", "demo", "7", "--base-url", self.stub.url, *flags)
+                    self.assertEqual(code, 1, out)
+                    self.assertIn("REFUSED=session list not read", out)
+                    self.assertNotIn("worker cap", out)
         self.assertEqual(self.stub.posts, [])
 
     def test_every_dispatch_brief_opens_with_this_checkouts_skills(self) -> None:
@@ -266,7 +279,7 @@ class DispatchTests(StubbedLauncherCase):
         self.assertFalse(rails.is_fleet_wide_brief(lite_lanes.lane_preamble("start")))
 
     def test_occupied_repo_is_refused_before_any_post(self) -> None:
-        self.stub.routes["/api/board"] = (200, {"columns": {"claude_turn": [_card("other", "demo")]}})
+        self.stub.routes["/api/board"] = _board(_card("other", "demo"))
         code, out = _ops("dispatch", "demo", "7", "--base-url", self.stub.url)
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith("REFUSED="), out)
@@ -314,7 +327,7 @@ class OpenTests(StubbedLauncherCase):
         self.stub.routes.update({
             "/api/apps": (200, {"apps": [{"id": "demo", "name": "demo", "kind": "claude-code"},
                                          {"id": "tray", "name": "tray", "kind": "tray"}]}),
-            "/api/board": (200, {"columns": {"claude_turn": [], "your_turn": []}}),
+            "/api/board": _board(),
             "/api/board/chief/settings": (200, {"settings": {"worker_cap": 2, "worker_cap_scope": "all"}}),
             "/api/apps/demo/launch": (200, {"session": {"session_id": "plain-1"}}),
             "/api/claude-code/sessions/plain-1/input": (200, {"delivered": True, "reason": "unverified"}),
@@ -381,17 +394,24 @@ class OpenTests(StubbedLauncherCase):
         self.assertIn("STRANDED sid=plain-1", out)
 
     def test_occupied_project_is_refused_before_any_post(self) -> None:
-        self.stub.routes["/api/board"] = (200, {"columns": {"claude_turn": [_card("other", "demo")]}})
+        self.stub.routes["/api/board"] = _board(_card("other", "demo"))
         code, out = self._open()
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith("REFUSED=repo already has a live session"), out)
         self.assertEqual(self.stub.posts, [])
 
     def test_worker_cap_is_refused_before_any_post(self) -> None:
-        self.stub.routes["/api/board"] = (200, {"columns": {"claude_turn": [_card("a", "x"), _card("b", "y")]}})
+        self.stub.routes["/api/board"] = _board(_card("a", "x"), _card("b", "y"))
         code, out = self._open()
         self.assertEqual(code, 1)
         self.assertIn("REFUSED=at/over worker cap: 2/2 alive", out)
+        self.assertEqual(self.stub.posts, [])
+
+    def test_an_unread_session_list_is_refused_before_any_post(self) -> None:
+        self.stub.routes["/api/board"] = _board(live_sessions={"available": False})
+        code, out = self._open()
+        self.assertEqual(code, 1, out)
+        self.assertIn("REFUSED=session list not read", out)
         self.assertEqual(self.stub.posts, [])
 
     def test_unknown_or_non_coding_project_is_refused(self) -> None:
