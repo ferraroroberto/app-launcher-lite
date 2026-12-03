@@ -1668,6 +1668,7 @@ flowchart LR
   - the project it files in
   - the issue's title and body, pre-filled from the doubts, to edit
   - a File the issue button, the only way it files
+- **Does:** the body box grows to its text, as filled and as typed, so the sheet is the one thing that scrolls
 
 ## Settings
 

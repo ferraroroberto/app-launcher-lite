@@ -161,11 +161,23 @@ async function fileFix(btn) {
   }
 }
 
+// The body is as tall as its text, so the sheet is the one thing that scrolls.
+// Collapsing it to measure would move the sheet, so its scroll is put back.
+function fitBody() {
+  const dialog = byId('proofFixDialog');
+  const box = byId('proofFixBody');
+  const top = dialog.scrollTop;
+  box.style.height = 'auto';
+  box.style.height = (box.scrollHeight + box.offsetHeight - box.clientHeight) + 'px';
+  dialog.scrollTop = top;
+}
+
 function wire() {
   const dialog = byId('proofFixDialog');
   byId('proofFixClose').addEventListener('click', function () { dialog.close(); });
   dialog.addEventListener('click', function (ev) { if (ev.target === dialog) dialog.close(); });
   byId('proofFixFile').addEventListener('click', function () { fileFix(byId('proofFixFile')); });
+  byId('proofFixBody').addEventListener('input', fitBody);
   wired = true;
 }
 
@@ -179,4 +191,5 @@ export function openFixSheet(card) {
   byId('proofFixTitle').value = draft.title;
   byId('proofFixBody').value = draft.body;
   if (!dialog.open) dialog.showModal();
+  fitBody(); // only an open sheet has a height to measure
 }

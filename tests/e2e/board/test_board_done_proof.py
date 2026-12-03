@@ -42,6 +42,26 @@ def _verdict(state: str, **extra) -> dict:
 DOUBT = "Faint fragment beside the button on the phone shot"
 
 
+def _check_fix_body_fits(page: Page) -> None:
+    """The File a fix body is as tall as its text: the sheet is the one scroller."""
+    body = page.locator("#proofFixBody")
+    overflow = "el => el.scrollHeight - el.clientHeight"
+    assert stable_eval(body, overflow) <= 1, "pre-filled text scrolls inside the box"
+    draft = body.input_value()
+    body.fill(draft + "\n\nOne more line of detail." * 24)
+    assert stable_eval(body, overflow) <= 1, "typed text scrolls inside the box"
+    # Taller than the screen: a line typed at the end stays above the sticky footer.
+    page.locator("#proofFixDialog").evaluate("el => { el.scrollTop = 0; }")
+    body.evaluate("el => el.setSelectionRange(el.value.length, el.value.length)")
+    body.press("Enter")
+    body.press("x")
+    # The last line ends 11px (padding and border) above the box's own bottom.
+    hidden = ("el => el.getBoundingClientRect().bottom - 11 -"
+              " el.closest('dialog').querySelector('.detail-actions').getBoundingClientRect().top")
+    assert stable_eval(body, hidden) <= 0, "the typed line is behind the footer"
+    body.fill(draft)
+
+
 def _check_verdicts(page: Page, payload: dict) -> None:
     """The proof judge's verdict rows: ok, a doubt with its three buttons, not judged."""
     filed: list = []
@@ -84,6 +104,7 @@ def _check_verdicts(page: Page, payload: dict) -> None:
     expect(page.locator("#proofFixTitle")).to_have_value(
         "Fix: Faint fragment beside the button on the phone shot")
     expect(page.locator("#proofFixBody")).to_have_value(re.compile(r"merge request !42, which closed #32"))
+    _check_fix_body_fits(page)
     assert filed == []
     page.locator("#proofFixFile").click()
     expect(sheet).not_to_be_visible()
