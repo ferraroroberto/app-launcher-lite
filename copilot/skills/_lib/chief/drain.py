@@ -53,6 +53,12 @@ back); an unreadable cap prints `SLOTS_IDLE=unknown`, and a full cap prints
 nothing. A real run records the line, and `slots-idle` (the chief's Stop hook)
 reads it back while it is under two minutes old, else counts the slots itself.
 At a worker cap of 0 no slot is ever idle: `slots-idle` says `SLOTS_IDLE=0`.
+
+**Startable rows** (Lite). `startable` is the launcher fallback wake's question before it rings
+for free slots: can any queued row start? It runs drain's own row rule without the brief checks
+(the chief writes a brief when it dispatches) and prints one line: `STARTABLE=yes ref=<repo>#<N>`,
+`STARTABLE=no reason=slots-idle-asked|rows-held`, or `STARTABLE=unknown reason=...` when a read
+the rule needs did not answer. It reads no `auto_drain` switch, dispatches and writes nothing.
 """
 
 from __future__ import annotations
@@ -263,17 +269,20 @@ def _brief_unreadable(path: str) -> Optional[str]:
     return None
 
 
-def hand_row_skip(row: Dict[str, Any], doc: Dict[str, Any], busy: Set[str]) -> Optional[str]:
+def hand_row_skip(row: Dict[str, Any], doc: Dict[str, Any], busy: Set[str],
+                  need_brief: bool = True) -> Optional[str]:
     """Why a hand-queued row is not dispatched this turn (the `reason=` text); None means eligible.
 
     Cheapest checks first: a row with no brief never costs a `gh` read. A read that
-    cannot say is its own reason, never a pass.
+    cannot say is its own reason, never a pass. `need_brief` False leaves the brief out and
+    asks only whether the row can start at all.
     """
-    if not row.get("brief"):
-        return "no-brief"
-    unreadable = _brief_unreadable(row["brief"])
-    if unreadable:
-        return unreadable
+    if need_brief:
+        if not row.get("brief"):
+            return "no-brief"
+        unreadable = _brief_unreadable(row["brief"])
+        if unreadable:
+            return unreadable
     unmet = unmet_after(row["after"], doc, busy) if row.get("after") else None
     if unmet is not None:
         return f"after-unmet ({unmet})"
@@ -290,7 +299,8 @@ def hand_row_skip(row: Dict[str, Any], doc: Dict[str, Any], busy: Set[str]) -> O
     return None
 
 
-def row_skip(row: Dict[str, Any], doc: Dict[str, Any], known: Set[str], busy: Set[str]) -> Optional[str]:
+def row_skip(row: Dict[str, Any], doc: Dict[str, Any], known: Set[str], busy: Set[str],
+             need_brief: bool = True) -> Optional[str]:
     """Why a queued row is not dispatched this turn; None means eligible.
 
     `known` is drain's own refs (lowercased): those only need a free repo, hand rows all of `hand_row_skip`.
@@ -300,8 +310,8 @@ def row_skip(row: Dict[str, Any], doc: Dict[str, Any], known: Set[str], busy: Se
     if f"{row['repo']}{row['ref']}".lower() in known:
         if row["repo"].lower() in busy:
             return "repo-busy"
-        return _brief_unreadable(row["brief"]) if row.get("brief") else None
-    return hand_row_skip(row, doc, busy)
+        return _brief_unreadable(row["brief"]) if need_brief and row.get("brief") else None
+    return hand_row_skip(row, doc, busy, need_brief)
 
 
 def note_skip(reason: str, row: Dict[str, Any], doc: Dict[str, Any], busy: Set[str],
@@ -647,8 +657,46 @@ def cmd_slots_idle(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---- the launcher fallback wake's read ----------------------------------------------
+
+def _unevaluated(reason: str) -> bool:
+    """A `row_skip` reason that says the rule could not be read, not that the row is held."""
+    return reason == "state-unknown" or reason.endswith("(unreadable))")
+
+
+def startable_line(args: argparse.Namespace, plan_path: Path) -> str:
+    """The `STARTABLE=` line: whether any queued row could start now. A row found startable
+    wins; otherwise one unevaluated row makes the whole answer unknown, never `no`."""
+    try:
+        doc = chief_plan.load(plan_path)
+        if covering_ask(doc):
+            return "STARTABLE=no reason=slots-idle-asked"
+        known = {ref.lower() for ref in load_ledger(ledger_file())}
+        columns = launcher._request(args.base_url, "/api/board").get("columns") or {}
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+        return f"STARTABLE=unknown reason=state-unreadable ({exc})"
+    busy = set(rails.repo_occupancy(columns, exclude_sid=rails.caller_session_id()))
+    rows = queued_rows(doc)
+    unknown = None
+    for row in rows:
+        ref = f"{row['repo']}{row['ref']}"
+        reason = row_skip(row, doc, known, busy, need_brief=False)
+        if reason is None:
+            return f"STARTABLE=yes ref={ref}"
+        if unknown is None and _unevaluated(reason):
+            unknown = f"{ref} {reason}"
+    if unknown:
+        return f"STARTABLE=unknown reason={unknown}"
+    return f"STARTABLE=no reason=rows-held queued={len(rows)}"
+
+
+def cmd_startable(args: argparse.Namespace) -> int:
+    print(startable_line(args, Path(args.plan_file) if args.plan_file else chief_plan.plan_file()))
+    return 0
+
+
 def add_parsers(sub: argparse._SubParsersAction) -> None:
-    """Mount `drain` and `slots-idle` with fleet-config's argv."""
+    """Mount `drain` and `slots-idle` with fleet-config's argv, and Lite's `startable`."""
     dr = sub.add_parser("drain", help="queue unattended audit issues and fill free worker slots")
     dr.add_argument("--dry-run", action="store_true", help="print what it would add and dispatch; write nothing")
     dr.add_argument("--plan-file", default=None, help="plan to read and write (default: the live chief plan)")
@@ -659,3 +707,8 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
     si.add_argument("--plan-file", default=None)
     si.add_argument("--base-url", default=launcher.DEFAULT_BASE_URL)
     si.set_defaults(func=cmd_slots_idle)
+
+    st = sub.add_parser("startable", help="whether any queued row could start now; writes nothing")
+    st.add_argument("--plan-file", default=None)
+    st.add_argument("--base-url", default=launcher.DEFAULT_BASE_URL)
+    st.set_defaults(func=cmd_startable)

@@ -50,7 +50,8 @@ A launcher-side fallback (:mod:`src.chief.fallback_wake`) runs on the same
 loop, checked every minute under its own setting (``chief_fallback_minutes``,
 0 = off) whatever the doorbell switch says: it rings the same line through
 the same ring path when a mailbox event or idle worker slots have waited N
-minutes, with the same idle and composer safety.
+minutes, with the same idle and composer safety. Free slots ring only when a
+queued row can start (:mod:`src.chief.startable`).
 
 Breadcrumbs go to ``webapp/chief-doorbell.log``: every ring and its delivery
 verdict, and every skip reason when it changes, repeated every
@@ -69,12 +70,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
-from app.webapp.route_pools import BOARD_FILES, SESSION_FILES, SESSION_HOST, run_on
+from app.webapp.route_pools import (
+    BOARD_FILES,
+    OUTBOUND,
+    SESSION_FILES,
+    SESSION_HOST,
+    run_on,
+)
 from app.webapp.routers import board_chief
 from app.webapp.routers.board_spawn import read_live_sessions
 from src import board
 from src.board import card_status
-from src.chief import fallback_wake
+from src.chief import fallback_wake, startable
 from src.chief import plan as chief_plan
 from src.chief import timings as chief_timings
 from src.chief_session_end import read_registry
@@ -563,6 +570,13 @@ async def observe_fallback(cfg: Any) -> Tuple[Observation, fallback_wake.Facts]:
     return obs, facts
 
 
+async def check_queued_rows(cfg: Any, chief_sid: str) -> fallback_wake.RowCheck:
+    """Whether a queued row can start, by the chief's drain rule, off the loop."""
+    return await run_on(
+        OUTBOUND, startable.check_rows, cfg.fleet_config_dir, cfg.chief_plan_file, chief_sid
+    )
+
+
 async def fallback_tick_once(
     cfg: Any,
     fallback: fallback_wake.FallbackWake,
@@ -570,6 +584,7 @@ async def fallback_tick_once(
     *,
     now: Callable[[], float] = time.monotonic,
     observe_fn: Callable[[Any], Awaitable[Tuple[Observation, fallback_wake.Facts]]] = observe_fallback,
+    rows_fn: Callable[[Any, str], Awaitable[fallback_wake.RowCheck]] = check_queued_rows,
     send_fn: Callable[..., Dict[str, Any]] = session_client.send_input,
     record_fn: Callable[..., bool] = record_injected,
 ) -> str:
@@ -589,11 +604,16 @@ async def fallback_tick_once(
         return "not due"
     try:
         obs, facts = await observe_fn(cfg)
+        decision = fallback.decide(minutes, facts, tick_now)
+        if decision.check_rows:
+            rows = await rows_fn(cfg, str(obs.chief_sid or ""))
+            # The check takes seconds: the safety holds read the chief again.
+            obs, facts = await observe_fn(cfg)
+            decision = fallback.decide(minutes, facts, tick_now, rows)
     except Exception as exc:  # noqa: BLE001 — a failed read is a skip, never a crash
         reason = f"fallback observe failed: {exc}"
         skips.note(reason, None, tick_now)
         return reason
-    decision = fallback.decide(minutes, facts, tick_now)
     if not decision.ring:
         skips.note(f"fallback skip: {decision.reason}", obs, tick_now)
         return decision.reason

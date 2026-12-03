@@ -10,7 +10,12 @@ doorbell's line and its ring path, when either holds:
 * ``mailbox``: the oldest pending mailbox event has waited N minutes;
 * ``slots``: worker slots have been free beside ``queued`` plan rows for N
   minutes (the plan has work and the chief is not starting it). A cap of 0
-  never has a free slot, so it never rings for this.
+  never has a free slot, so it never rings for this. When this alone would
+  ring, :meth:`FallbackWake.decide` first asks whether any queued row can
+  start (``check_rows``; :mod:`src.chief.startable` answers it with the chief's
+  drain rule). None can, or an open ``slots-idle`` question covers the slot:
+  no ring, and the next look waits N minutes. An answer that could not be
+  evaluated rings, since unknown is not "nothing to do".
 
 The doorbell's safety holds: never while the chief is not idle, never while
 its composer is dirty. A composer that reads unknown holds the ring until it
@@ -26,7 +31,7 @@ clock. The launcher glue (observation, the ring, the log) is in
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Collection, Dict, List, Mapping, Optional
+from typing import Any, Collection, Dict, List, Mapping, Optional, Tuple
 
 from src.chief.identity import CHIEF_LABEL
 from src.chief.queue_status import QueueStatus, queue_status
@@ -107,21 +112,36 @@ class Facts:
 
 
 @dataclass(frozen=True)
+class RowCheck:
+    """Whether a queued row could start; ``startable`` ``None`` means the rule
+    could not be evaluated."""
+
+    startable: Optional[bool]
+    detail: str = ""
+
+
+@dataclass(frozen=True)
 class Decision:
     ring: bool
     #: Why it rings (``mailbox``, ``slots`` or both, plus the detail), or why not.
     reason: str
+    #: The slots trigger alone would ring: ask whether a row can start, then
+    #: decide again with the answer.
+    check_rows: bool = False
 
 
 class FallbackWake:
     """The fallback's state: when it last rang, since when slots have sat
-    idle and since when the composer has read unknown."""
+    idle, when no row was found startable and since when the composer has read
+    unknown."""
 
     def __init__(self) -> None:
         self._last_check: Optional[float] = None
         self._last_ring: Optional[float] = None
         self._slots_since: Optional[float] = None
         self._unknown_since: Optional[float] = None
+        #: ``(when, skip reason)`` of the last "no startable row" answer.
+        self._held: Optional[Tuple[float, str]] = None
 
     def due(self, now: float) -> bool:
         """``True`` once per :data:`CHECK_SECONDS`; marks the check taken."""
@@ -132,6 +152,7 @@ class FallbackWake:
 
     def reset(self) -> None:
         self._last_ring = self._slots_since = self._unknown_since = None
+        self._held = None
 
     def _reasons(self, facts: Facts, window: float, now: float) -> List[str]:
         reasons = []
@@ -140,13 +161,14 @@ class FallbackWake:
         if facts.slots_idle:
             if self._slots_since is None:
                 self._slots_since = now
-            if now - self._slots_since >= window:
+            held = self._held is not None and now - self._held[0] < window
+            if now - self._slots_since >= window and not held:
                 reasons.append(
                     f"{REASON_SLOTS} ({facts.free_slots} free, {facts.queued} queued "
                     f"for {int((now - self._slots_since) // 60)} min)"
                 )
         else:
-            self._slots_since = None
+            self._slots_since = self._held = None
         return reasons
 
     def _track_composer(self, facts: Facts, now: float) -> None:
@@ -156,8 +178,11 @@ class FallbackWake:
         else:
             self._unknown_since = None
 
-    def decide(self, minutes: int, facts: Facts, now: float) -> Decision:
-        """Whether to ring now, and why (or why not)."""
+    def decide(
+        self, minutes: int, facts: Facts, now: float, rows: Optional[RowCheck] = None
+    ) -> Decision:
+        """Whether to ring now, and why (or why not). ``rows`` answers a
+        previous decision's ``check_rows``."""
         if minutes <= 0:
             self.reset()
             return Decision(False, "off")
@@ -167,7 +192,7 @@ class FallbackWake:
             return Decision(False, facts.blocked)
         reasons = self._reasons(facts, window, now)
         if not reasons:
-            return Decision(False, "nothing waiting")
+            return Decision(False, self._held[1] if self._held else "nothing waiting")
         if self._last_ring is not None and now - self._last_ring < window:
             return Decision(False, "rang within the last window")
         if facts.idle is not True:
@@ -180,7 +205,15 @@ class FallbackWake:
             if now - since < window:
                 return Decision(False, "composer unknown")
             forced = "; composer unknown past the window, ringing once anyway"
+        if all(reason.startswith(REASON_SLOTS) for reason in reasons):
+            if rows is None:
+                return Decision(False, "queued rows not checked", check_rows=True)
+            if rows.startable is False:
+                self._held = (now, f"no startable row ({rows.detail})")
+                return Decision(False, self._held[1])
+            if rows.startable is None:
+                forced += f"; startable rows unknown ({rows.detail}), ringing anyway"
         self._last_ring = now
         self._unknown_since = None
-        self._slots_since = None
+        self._slots_since = self._held = None
         return Decision(True, "; ".join(reasons) + forced)

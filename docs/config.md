@@ -110,7 +110,7 @@ Settings > Chief, plus the chief's state files. The behaviour behind each switch
 | `chief_worker_cap_scope` | `chief` | What the cap counts: `chief` only the sessions the chief started, `all` every live session. |
 | `skills_dir` | `""` | Folder holding the `issue-add`, `issue-start`, `issue-yolo` and `issue-finish` skills a lane runs (Settings > Chief > **Skills folder**). Empty uses the ones bundled in the Copilot folder; a lane start is refused while one is missing. See [installing the Copilot side](../copilot/docs/install.md). |
 | `chief_doorbell` | `false` | Type one wake-up line into an idle chief whose mailbox holds events. |
-| `chief_fallback_minutes` | `30` | Ring the idle chief once when mail has waited this long, or worker slots sat free beside queued plan rows; 0–1440, `0` off. Independent of the doorbell. |
+| `chief_fallback_minutes` | `30` | Ring the idle chief once when mail has waited this long, or worker slots sat free while a queued plan row could start; 0–1440, `0` off. Independent of the doorbell. |
 | `chief_rering_seconds` | `60` | Wait before ringing again after a ring that did not land, 30–600. |
 | `chief_unread_alert_minutes` | `15` | Unread mail this old moves the chief to Your turn, 5–240. |
 | `chief_reoffer_minutes` | `15` | Claimed but unacknowledged mail is offered again after this long, 10–120. |

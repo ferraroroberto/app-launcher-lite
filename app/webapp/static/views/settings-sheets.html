@@ -320,7 +320,7 @@
             <span>Fallback check (minutes, 0 = off)</span>
             <input data-track="chief.fallback-minutes" id="chiefFallbackMinutes" type="number" class="input-native" inputmode="numeric" min="0" max="1440" step="1" aria-describedby="chiefFallbackHelp">
           </label>
-          <p id="chiefFallbackHelp" class="field-help">A backup for a missed doorbell. Rings the idle chief once when a mailbox event has waited this many minutes, or worker slots are free while plan rows wait. Never while it is mid-turn or you are typing to it, and at most once per this many minutes, whether the doorbell is on or off.</p>
+          <p id="chiefFallbackHelp" class="field-help">A backup for a missed doorbell. Rings the idle chief once when a mailbox event has waited this many minutes, or worker slots are free while a queued plan row can start. Never while it is mid-turn or you are typing to it, and at most once per this many minutes, whether the doorbell is on or off.</p>
           <div class="row">
             <span>Auto-drain queue</span>
             <button data-track="chief.auto-drain" type="button" id="chiefAutoDrainToggle" class="toggle" role="switch" aria-checked="true" aria-label="Auto-drain queue" aria-describedby="chiefAutoDrainHelp" title="Let the chief start unattended audit fixes when a worker slot frees"><span class="knob"></span><span class="toggle-label">ON</span></button>
