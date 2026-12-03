@@ -60,6 +60,9 @@ Subcommands
       `STATUS=CLEAN|DIRTY|UNKNOWN`: a clean checkout plus the lane's GitLab
       merge request open (or merged and back on the default branch).
 
+  startable [--plan-file PATH]   whether any queued plan row could start now (the launcher
+      fallback wake's read): `STARTABLE=yes|no|unknown`; writes nothing.
+
   plan [--plan-file PATH] show|lane|drop-lane|add|set|move|remove|prune|wait|ask|unwait|clear ...
       The chief's structured plan, `chief-plan.json` format v1 (`chief_plan.py`
       is its only writer; `chief/plan_cli.py` the argv). Each transition is

@@ -5,14 +5,16 @@ into a real session."""
 from __future__ import annotations
 
 import logging
+import os
 from types import SimpleNamespace
 
 import pytest
 
 from app.webapp import chief_doorbell as bell_mod
 from app.webapp.chief_doorbell import Observation, _SkipLog, fallback_tick_once
-from src.chief import fallback_wake
-from src.chief.fallback_wake import Facts, FallbackWake
+from src.board import owner_checks
+from src.chief import fallback_wake, startable
+from src.chief.fallback_wake import Facts, FallbackWake, RowCheck
 
 _CONFIRMED = {"reason": "ok", "delivered": True, "submit_state": "confirmed"}
 _MIN = 60.0
@@ -24,10 +26,16 @@ def _facts(**kw) -> Facts:
     return Facts(**base)
 
 
-async def _run(minutes, facts_at, *, steps):
+async def _can_start(_cfg, _sid):
+    return RowCheck(True, "ref=app#1")
+
+
+async def _run(minutes, facts_at, *, steps, rows_fn=_can_start, **cfg_fields):
     """Check once a minute for ``steps`` minutes; ``facts_at(t)`` gives the
-    facts at clock ``t``. Returns (decisions, sends)."""
-    cfg = SimpleNamespace(chief_fallback_minutes=minutes, session_host_port=54321)
+    facts at clock ``t``. ``rows_fn=None`` leaves the real startable check in.
+    Returns (decisions, sends)."""
+    cfg = SimpleNamespace(chief_fallback_minutes=minutes, session_host_port=54321, **cfg_fields)
+    rows = {} if rows_fn is None else {"rows_fn": rows_fn}
     clock = SimpleNamespace(t=0.0)
     sends, decisions, observes = [], [], []
 
@@ -44,7 +52,7 @@ async def _run(minutes, facts_at, *, steps):
     for _ in range(steps):
         decisions.append(await fallback_tick_once(
             cfg, fallback, skips, now=lambda: clock.t, observe_fn=fake_observe,
-            send_fn=fake_send, record_fn=lambda *a, **k: True,
+            send_fn=fake_send, record_fn=lambda *a, **k: True, **rows,
         ))
         clock.t += _MIN
     return decisions, sends, observes
@@ -77,6 +85,62 @@ class TestFallbackTick:
     async def test_slots_with_no_queued_rows_never_ring(self):
         decisions, sends, _ = await _run(5, lambda t: _facts(free_slots=3, queued=0), steps=20)
         assert sends == [] and set(decisions) == {"nothing waiting"}
+
+
+def _copilot_folder(tmp_path, monkeypatch, line):
+    """A Copilot folder whose ``chief_ops.py`` prints ``line``, run as a real child."""
+    script = tmp_path / "skills" / "_lib" / "chief_ops.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(f"print({line!r})", encoding="utf-8")
+    for name in ("cli_env", "_cli_env"):
+        monkeypatch.setattr(owner_checks, name, lambda: dict(os.environ), raising=False)
+    return {"fleet_config_dir": str(tmp_path), "chief_plan_file": str(tmp_path / "plan.json")}
+
+
+class TestStartableRows:
+    """The slots trigger rings only when a queued row can start, asked through
+    the real child-process check."""
+
+    async def test_only_held_rows_never_ring_and_the_log_names_the_skip(self, tmp_path, monkeypatch, caplog):
+        """Regression: held rows beside a free slot rang the chief every window."""
+        cfg = _copilot_folder(tmp_path, monkeypatch, "STARTABLE=no reason=rows-held queued=4")
+        with caplog.at_level(logging.INFO, logger=bell_mod.logger.name):
+            decisions, sends, observes = await _run(
+                10, lambda t: _facts(free_slots=1, queued=4), steps=35, rows_fn=None, **cfg
+            )
+        assert sends == []
+        held = "no startable row (rows-held queued=4)"
+        assert set(decisions[10:]) == {held}
+        assert any(f"fallback skip: {held}" in r.getMessage() for r in caplog.records)
+        # One look per window (minutes 10, 20, 30), each re-reading the chief after it.
+        assert len(observes) == 35 + 3
+
+    @pytest.mark.parametrize("line, why", [
+        ("STARTABLE=yes ref=app#1", ""),
+        ("STARTABLE=unknown reason=state-unreadable", "startable rows unknown (state-unreadable)"),
+        ("usage: chief_ops: invalid choice", "startable rows unknown (no STARTABLE line)"),
+    ])
+    async def test_a_startable_or_unknown_row_rings_as_before(self, tmp_path, monkeypatch, caplog, line, why):
+        cfg = _copilot_folder(tmp_path, monkeypatch, line)
+        with caplog.at_level(logging.INFO, logger=bell_mod.logger.name):
+            decisions, sends, _ = await _run(
+                10, lambda t: _facts(free_slots=2, queued=3), steps=15, rows_fn=None, **cfg
+            )
+        assert [t for t, _, _ in sends] == [10 * _MIN] and decisions[10] == "ring"
+        rang = next(r.getMessage() for r in caplog.records if "chief fallback rang" in r.getMessage())
+        assert "fallback=slots (2 free, 3 queued for 10 min)" in rang and why in rang
+
+    async def test_a_mailbox_ring_never_asks_about_rows(self):
+        async def never(_cfg, _sid):
+            raise AssertionError("a mailbox ring asked about rows")
+
+        _, sends, _ = await _run(
+            10, lambda t: _facts(oldest_age=t, free_slots=1, queued=4), steps=11, rows_fn=never
+        )
+        assert [t for t, _, _ in sends] == [10 * _MIN]
+
+    def test_a_check_that_cannot_run_is_unknown(self, tmp_path):
+        assert startable.check_rows(str(tmp_path), "plan.json", "sid").startable is None
 
 
 class TestDecideSafety:

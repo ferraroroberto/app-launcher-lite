@@ -269,7 +269,7 @@ class WebappConfig:
     chief_doorbell: bool = False
     # The launcher's fallback wake, in minutes (0 = off): rings the idle chief
     # once when a mailbox event has waited that long or free worker slots sit
-    # beside queued plan rows (app.webapp.chief_doorbell). Independent of the
+    # while a queued plan row can start (app.webapp.chief_doorbell). Independent of the
     # doorbell switch, since it is the backup for a doorbell that is off or
     # missed.
     chief_fallback_minutes: int = DEFAULT_CHIEF_FALLBACK_MINUTES

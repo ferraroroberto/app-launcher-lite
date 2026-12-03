@@ -169,7 +169,7 @@ def _run_cli(fleet_config_dir: str, args: Sequence[str], timeout: float) -> Tupl
     """Run one owner_check command; ``(exit code, stdout)``. Tests replace this."""
     argv = _cli_argv(fleet_config_dir) + list(args)
     try:
-        env = _cli_env()
+        env = cli_env()
     except forge.GlabError as exc:
         raise OwnerCheckError(f"owner_check {args[0]} not run: {exc}") from exc
     try:
@@ -193,8 +193,8 @@ def _run_cli(fleet_config_dir: str, args: Sequence[str], timeout: float) -> Tupl
     return proc.returncode, proc.stdout
 
 
-def _cli_env() -> Dict[str, str]:
-    """The CLI's environment: UTF-8, and the same GitLab sign-in the Board's own reads get."""
+def cli_env() -> Dict[str, str]:
+    """A Copilot-folder helper's environment: UTF-8, and the GitLab sign-in the Board's own reads get."""
     env = glab_cli.env_for("")
     env["PYTHONUTF8"] = "1"
     # A token read here is for one host, so the CLI is held to it.
