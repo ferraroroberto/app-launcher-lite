@@ -123,7 +123,7 @@ class ChiefTests(PortsCase):
         self.addCleanup(self.stub.close)
         self.stub.routes.update({
             "/api/board": (200, {"columns": {"claude_turn": [_card("lane-9", "busy")], "your_turn": []},
-                                 "live_sessions": {"available": True}}),
+                                 "live_sessions": {"available": True}, "stale": False}),
             "/api/board/chief/settings": (200, {"settings": {"worker_cap": 2, "worker_cap_scope": "all"}}),
             "/api/board/chief-settings": (200, {"settings": {}}),
             "/api/jobs": (200, {"jobs": []}),

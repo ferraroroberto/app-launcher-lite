@@ -142,6 +142,12 @@ class GuardTests(unittest.TestCase):
         out = chief_guard.on_agent_stop(self.chief_payload(), "chief-1")
         self.assertIn("SLOTS_IDLE=2", out["reason"])
 
+    def test_unknown_slots_are_never_called_free(self) -> None:
+        self.lines["slots-idle"] = "SLOTS_IDLE=unknown reason=session list not read\n"
+        reason = chief_guard.on_agent_stop(self.chief_payload(), "chief-1")["reason"]
+        self.assertIn("not known", reason)
+        self.assertNotIn("slots are free", reason)
+
     def test_working_lanes_never_make_the_chief_ask_for_the_doorbell(self) -> None:
         (self.state / "chief-managed.json").write_text(json.dumps({"lane-1": {"repo": "demo", "number": 1}}),
                                                        encoding="utf-8")

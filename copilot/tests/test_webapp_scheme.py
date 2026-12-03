@@ -35,7 +35,8 @@ MODES = {
     "auto without a cert": "http",
 }
 
-_BOARD = {"columns": {"claude_turn": [_card("lane-1", "demo")], "your_turn": []}, "running_jobs": []}
+_BOARD = {"columns": {"claude_turn": [_card("lane-1", "demo")], "your_turn": []}, "running_jobs": [],
+          "live_sessions": {"available": True}}
 
 
 def _serve(stub: StubLauncher, scheme: str, tls: ssl.SSLContext, port: int = 0) -> None:

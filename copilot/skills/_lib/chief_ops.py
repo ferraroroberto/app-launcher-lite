@@ -15,7 +15,8 @@ overrides, loopback only), over HTTP or HTTPS, whichever that port serves
 Subcommands
 -----------
   board [--json]          ~12-line Board digest (`chief/digest.py`).
-  sessions [--json]       repo occupancy: the "is this repo busy" read before a dispatch.
+  sessions [--json]       repo occupancy: the "is this repo busy" read before a dispatch;
+      `OCCUPANCY=unknown` (exit 1) when the session list was not read.
   exchange <sid> [--tail N]   the last assistant text of a live session.
   issues <repo>#<N> ...   one GitLab state line per ref (`glab issue view`).
   dispatch <repo> <N> [--mode start|yolo] [--model M] [--effort E] [--brief-file F] [--owner-asked]
@@ -24,7 +25,8 @@ Subcommands
       refuse before the POST (`REFUSED=...`); a spawn the launcher may still be
       running is `DISPATCH=unconfirmed`, never retried. On success it marks the
       session chief-managed and prints `DISPATCHED`, `DISPATCH_ID=`. At worker
-      cap 0, `--owner-asked` starts one lane while no chief lane is live.
+      cap 0, `--owner-asked` starts one lane while no chief lane is live. A session list that
+      was not read, or a stale Board copy (`sessions stale`), refuses at every cap.
   open <repo> [--message-file F] [--request-id ID] [--settle S] [--timeout T]
       A plain Copilot session in a Coding project through `POST /api/apps/<id>/launch`,
       behind `dispatch`'s occupied-repo and worker-cap rails. Not lane work: never

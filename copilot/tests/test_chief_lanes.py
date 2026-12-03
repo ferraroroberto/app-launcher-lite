@@ -32,8 +32,9 @@ sys.path.append(str(REPO / "hooks"))
 
 import chief_inbox  # noqa: E402
 import chief_ops  # noqa: E402
+import chief_plan  # noqa: E402
 
-from chief import launcher, lite_lanes, lite_open, lite_verify  # noqa: E402
+from chief import drain, launcher, lite_lanes, lite_open, lite_stop, lite_verify  # noqa: E402
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -51,9 +52,9 @@ def _card(sid: str, repo: str) -> dict:
 
 
 def _board(*cards: dict, **extra) -> tuple:
-    """A `/api/board` reply whose session list was read, holding `cards`."""
+    """A fresh `/api/board` reply whose session list was read, holding `cards`."""
     return 200, {"columns": {"claude_turn": list(cards), "your_turn": []},
-                 "live_sessions": {"available": True}, **extra}
+                 "live_sessions": {"available": True}, "stale": False, **extra}
 
 
 class StubLauncher:
@@ -163,7 +164,7 @@ class DispatchTests(StubbedLauncherCase):
             200, {"settings": {"worker_cap": cap, "worker_cap_scope": scope}})
 
     def _live(self, *cards: dict, **board) -> None:
-        self.stub.routes["/api/board"] = _board(*cards, **{"stale": False, **board})
+        self.stub.routes["/api/board"] = _board(*cards, **board)
 
     def _owner_asked(self, repo: str = "demo") -> tuple:
         return _ops("dispatch", repo, "7", "--owner-asked", "--base-url", self.stub.url)
@@ -174,6 +175,7 @@ class DispatchTests(StubbedLauncherCase):
         for scope in ("all", "chief"):
             self._cap(0, scope)
             (self.state / "chief-managed.json").unlink(missing_ok=True)
+            (self.state / "chief-owner-asked.json").unlink(missing_ok=True)
             self.stub.posts.clear()
             self._live(_card("by-hand", "other"))
             code, out = self._owner_asked()
@@ -187,15 +189,60 @@ class DispatchTests(StubbedLauncherCase):
 
     def test_cap_zero_owner_asked_starts_nothing_when_live_lanes_are_not_confirmed(self) -> None:
         self._cap(0)
-        self._live(stale=True)
-        code, out = self._owner_asked()
-        self.assertEqual(code, 1, out)
-        self.assertIn("REFUSED=worker cap 0: live chief lanes not confirmed: the board answer is stale", out)
         self._live()
         (self.state / "chief-managed.json").write_text("not json", encoding="utf-8")
         code, out = self._owner_asked()
         self.assertEqual(code, 1, out)
         self.assertIn("chief-managed.json is not JSON", out)
+        self.assertEqual(self.stub.posts, [])
+
+    def test_a_second_owner_asked_lane_waits_while_the_board_does_not_list_the_first(self) -> None:
+        self._cap(0)
+        self._live()
+        self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
+        self.assertEqual(self._owner_asked()[0], 0)
+        code, out = self._owner_asked("second")
+        self.assertEqual(code, 1, out)
+        self.assertIn("REFUSED=worker cap 0 allows one owner-asked lane at a time: demo#7 (session lane-1)", out)
+        self.assertEqual(len(self.stub.posts), 1)
+        # Stopped by the chief, or listed by the Board as ended: the next one starts.
+        lite_stop.record_stop("lane-1")
+        self.assertEqual(self._owner_asked("second")[0], 0)
+        self._live({**_card("lane-1", "second"), "alive": False})
+        self.assertEqual(self._owner_asked("third")[0], 0)
+
+    def test_an_unconfirmed_owner_asked_start_holds_the_next_and_a_refused_one_does_not(self) -> None:
+        self._cap(0)
+        self._live()
+        for status, verdict in ((409, "REFUSED=launcher refused the start"), (503, "DISPATCH=unconfirmed")):
+            self.stub.routes["/api/board/issues/start"] = (status, {"detail": "no"})
+            code, out = self._owner_asked()
+            self.assertIn(verdict, out)
+        code, out = self._owner_asked("second")
+        self.assertEqual(code, 1, out)
+        self.assertIn("demo#7 (session not confirmed)", out)
+        self.assertEqual(len(self.stub.posts), 2)
+        hold = self.state / "chief-owner-asked.json"
+        row = json.loads(hold.read_text(encoding="utf-8"))
+        hold.write_text(json.dumps({**row, "at": row["at"] - 600}), encoding="utf-8")
+        self.assertIn("DISPATCH=unconfirmed", self._owner_asked("second")[1])
+        hold.write_text("not json", encoding="utf-8")
+        self.assertIn("live chief lanes not confirmed: chief-owner-asked.json unreadable", self._owner_asked()[1])
+        self.assertEqual(len(self.stub.posts), 3)
+
+    def test_a_stale_board_copy_is_refused_at_every_cap(self) -> None:
+        for cap in (1, 3, 0):
+            self._cap(cap)
+            self._live(stale=True, age_seconds=4.2)
+            for flags in ((), ("--owner-asked",)):
+                code, out = _ops("dispatch", "demo", "7", "--base-url", self.stub.url, *flags)
+                self.assertEqual(code, 1, out)
+                self.assertIn("REFUSED=sessions stale: the Board answered with a copy 4.2s old", out)
+                self.assertIn("retry", out)
+        self._cap(3)
+        self.stub.routes["/api/board"] = (200, {"columns": {}, "live_sessions": {"available": True}})
+        code, out = _ops("dispatch", "demo", "7", "--base-url", self.stub.url)
+        self.assertIn("REFUSED=sessions stale not ruled out", out)
         self.assertEqual(self.stub.posts, [])
 
     def test_owner_asked_changes_nothing_above_cap_zero(self) -> None:
@@ -305,6 +352,60 @@ class DispatchTests(StubbedLauncherCase):
         self.assertEqual(code, 2)
 
 
+class UnreadViewTests(StubbedLauncherCase):
+    """A session list the launcher could not read is `unknown` in every view, never free slots."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        settings = {"worker_cap": 3, "worker_cap_scope": "all", "auto_drain": True}
+        self.stub.routes.update({
+            "/api/board": _board(live_sessions={"available": False, "error": "session-host unreachable"}),
+            "/api/board/chief/settings": (200, {"settings": settings}),
+        })
+        self.plan = self.state / "chief-plan.json"
+        chief_plan.update(self.plan, lambda doc: chief_plan.add_item(doc, "demo#7", "A row"))
+        for name, answer in (("fetch_open_issues", ([], [])),):
+            patcher = mock.patch.object(drain, name, return_value=answer)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        issue = mock.patch.object(launcher, "fetch_issue_state", return_value={"state": "OPEN", "labels": []})
+        issue.start()
+        self.addCleanup(issue.stop)
+
+    def _view(self, *argv: str) -> tuple:
+        return _ops(*argv, "--base-url", self.stub.url)
+
+    def test_sessions(self) -> None:
+        code, out = self._view("sessions")
+        self.assertEqual(code, 1, out)
+        self.assertIn("OCCUPANCY=unknown reason=session list not read", out)
+        self.assertIn("session-host unreachable", out)
+        self.assertNotIn("no repo currently occupied", out)
+        _code, out = self._view("sessions", "--json")
+        self.assertEqual(json.loads(out)["occupancy"], "unknown")
+
+    def test_slots_idle(self) -> None:
+        _code, out = self._view("slots-idle", "--plan-file", str(self.plan))
+        self.assertTrue(out.startswith("SLOTS_IDLE=unknown reason=session list not read"), out)
+
+    def test_startable(self) -> None:
+        _code, out = self._view("startable", "--plan-file", str(self.plan))
+        self.assertTrue(out.startswith("STARTABLE=unknown reason=session list not read"), out)
+
+    def test_drain_dry_run(self) -> None:
+        _code, out = self._view("drain", "--dry-run", "--plan-file", str(self.plan))
+        self.assertIn("DRAIN=dry-run added=0 dispatched=unknown free_slots=unknown", out)
+        self.assertIn("SLOTS_IDLE=unknown reason=session list not read", out)
+
+    def test_a_real_drain_records_unknown_for_the_stop_hook(self) -> None:
+        code, out = self._view("drain", "--plan-file", str(self.plan))
+        self.assertEqual(code, 1, out)
+        self.assertIn("DRAIN=unknown reason=sessions-unread", out)
+        _code, out = self._view("slots-idle", "--plan-file", str(self.plan))
+        self.assertTrue(out.startswith("SLOTS_IDLE=unknown reason=session list not read"), out)
+        self.assertEqual(self.stub.posts, [])
+
+
 class BoardTests(StubbedLauncherCase):
     def test_board_reads_running_jobs_from_the_board_not_api_jobs(self) -> None:
         self.stub.routes["/api/board"] = (200, {"columns": {}, "running_jobs": ["cleanup-fleet-x"]})
@@ -412,6 +513,13 @@ class OpenTests(StubbedLauncherCase):
         code, out = self._open()
         self.assertEqual(code, 1, out)
         self.assertIn("REFUSED=session list not read", out)
+        self.assertEqual(self.stub.posts, [])
+
+    def test_a_stale_board_copy_is_refused_before_any_post(self) -> None:
+        self.stub.routes["/api/board"] = _board(stale=True, age_seconds=3.0)
+        code, out = self._open()
+        self.assertEqual(code, 1, out)
+        self.assertIn("REFUSED=sessions stale", out)
         self.assertEqual(self.stub.posts, [])
 
     def test_unknown_or_non_coding_project_is_refused(self) -> None:
