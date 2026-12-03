@@ -1648,6 +1648,7 @@ flowchart LR
 - **Reach:** the last lane, closed by default
 - **Holds:**
   - what finished today
+  - on a row too narrow for both, the Merge request and Proof buttons sit under the title
   - under a row with a stored proof, the proof judge's verdict, the screenshot count and matrix, the gate result and the diff size
   - Show earlier, which adds one more day per tap up to a week
 - **Does:** Open proof shows the proof report; Looks fine clears a judged doubt and remembers the owner's call
