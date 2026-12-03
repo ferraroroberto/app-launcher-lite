@@ -20,7 +20,7 @@ Walked 2026-11-18 against build `52a7d40`, at widths 390, 1280, themes light, da
 | [Apps](#apps) | 12 |
 | [Jobs](#jobs) | 10 |
 | [Team OS](#team-os) | 7 |
-| [Board](#board) | 16 |
+| [Board](#board) | 17 |
 | [Settings](#settings) | 21 |
 | [Keys and gestures](#keys-and-gestures) | 4 |
 
@@ -47,7 +47,7 @@ flowchart LR
   s74(["Team OS tab · Team OS"])
   s52(["Apps tab · Apps"])
   s64(["Jobs tab · Jobs"])
-  s97(["Settings · Settings"])
+  s98(["Settings · Settings"])
   s48(["Screen view · Screen"])
   s17(["Session menu · Code"])
   s30(["Project changed file menu · Code"])
@@ -64,7 +64,7 @@ flowchart LR
   s0 -->|"Apps"| s52
   s0 -->|"Jobs"| s64
   s1 -->|"CPU reading"| s2
-  s1 -->|"gear"| s97
+  s1 -->|"gear"| s98
   s2 -->|"Screen View live"| s48
   s12 -->|"header"| s1
   s17 -->|"Stop"| s7
@@ -274,8 +274,8 @@ flowchart LR
   s38(["Links sheet · Terminal"])
   s37(["Rename session · Terminal"])
   s7(["Confirm dialog · Chrome"])
-  s103(["Chief sheet · Settings"])
-  s111(["Folders sheet · Settings"])
+  s104(["Chief sheet · Settings"])
+  s112(["Folders sheet · Settings"])
   s34(["Overlay session menu · Terminal"])
   s43(["Turn cards and step lines · Chat"])
   s44(["File chip menu · Chat"])
@@ -293,12 +293,12 @@ flowchart LR
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
   s17 -->|"Stop"| s7
-  s17 -->|"Chief settings"| s103
-  s18 -->|"Chief settings"| s103
+  s17 -->|"Chief settings"| s104
+  s18 -->|"Chief settings"| s104
   s19 -->|"row kebab"| s21
   s19 -->|"preset dropdown"| s20
   s19 -->|"Sync all"| s22
-  s19 -->|"Open Settings"| s111
+  s19 -->|"Open Settings"| s112
   s19 -->|"row tap"| s32
   s21 -->|"Show changes"| s28
   s23 -->|"an unlinked row, or a linked row's kebab"| s25
@@ -663,7 +663,7 @@ flowchart LR
   s28(["Changes overlay · Code"])
   s7(["Confirm dialog · Chrome"])
   s92(["Session drawer · Board"])
-  s121(["Composer keys · Keys and gestures"])
+  s122(["Composer keys · Keys and gestures"])
   s16 -->|"row tap"| s32
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
@@ -680,7 +680,7 @@ flowchart LR
   s34 -->|"Changed files"| s28
   s34 -->|"Stop and kill"| s7
   s92 -->|"Terminal"| s32
-  s121 -->|"keys button"| s39
+  s122 -->|"keys button"| s39
 ```
 
 ### `terminal.overlay` Session overlay
@@ -949,12 +949,12 @@ flowchart LR
   s50["Quality sheet"]
   s51["Readout"]
   s2(["PC load sheet · Chrome"])
-  s120(["Screen view keys · Keys and gestures"])
+  s121(["Screen view keys · Keys and gestures"])
   s2 -->|"Screen View live"| s48
   s48 -->|"Quality"| s50
   s48 -->|"Paste to PC"| s49
   s48 -->|"readout switch"| s51
-  s120 -->|"Screen view"| s48
+  s121 -->|"Screen view"| s48
 ```
 
 ### `screen.view` Screen view
@@ -1307,14 +1307,14 @@ flowchart LR
   s79["Skill file"]
   s80["Weekly recap"]
   s0(["Primary navigation · Chrome"])
-  s111(["Folders sheet · Settings"])
+  s112(["Folders sheet · Settings"])
   s7(["Confirm dialog · Chrome"])
   s0 -->|"Team"| s74
   s74 -->|"Skills"| s75
   s74 -->|"Weekly recap"| s80
   s75 -->|"model picker"| s76
   s75 -->|"row kebab"| s77
-  s75 -->|"Open Settings"| s111
+  s75 -->|"Open Settings"| s112
   s77 -->|"Read"| s78
   s78 -->|"a file"| s79
   s79 -->|"Delete log"| s7
@@ -1409,6 +1409,7 @@ flowchart LR
   s94["Answer the chief"]
   s95["MRs and jobs"]
   s96["Done today"]
+  s97["File a fix sheet"]
   s0(["Primary navigation · Chrome"])
   s32(["Session overlay · Terminal"])
   s41(["Chat pane · Chat"])
@@ -1435,6 +1436,7 @@ flowchart LR
   s92 -->|"Terminal"| s32
   s92 -->|"Chat"| s41
   s93 -->|"Stop"| s7
+  s96 -->|"File a fix"| s97
 ```
 
 ### `board.tab` Board tab
@@ -1646,8 +1648,25 @@ flowchart LR
 - **Reach:** the last lane, closed by default
 - **Holds:**
   - what finished today
+  - under a row with a stored proof, the proof judge's verdict, the screenshot count and matrix, the gate result and the diff size
   - Show earlier, which adds one more day per tap up to a week
-- **States:** empty line
+- **Does:** Open proof shows the proof report; Looks fine clears a judged doubt and remembers the owner's call
+- **States:**
+  - empty line
+  - judge ok: a check mark and the judge's one sentence
+  - doubt: each doubt quoted, with Open proof, Looks fine and File a fix
+  - looks fine: a doubt the owner set aside, no buttons
+  - not judged: the reason the judge could not run or read the report, never shown as ok
+- **Leads to:** [File a fix sheet](#boardproof-fix-sheet-file-a-fix-sheet) (File a fix)
+
+### `board.proof-fix-sheet` File a fix sheet
+
+- **Root:** `data-surface`
+- **Reach:** File a fix on a Done row's judged doubt
+- **Holds:**
+  - the project it files in
+  - the issue's title and body, pre-filled from the doubts, to edit
+  - a File the issue button, the only way it files
 
 ## Settings
 
@@ -1655,57 +1674,57 @@ A group list in a pane; every row that holds more than a switch opens a sheet wi
 
 ```mermaid
 flowchart LR
-  s97["Settings"]
-  s98["Settings rows"]
-  s99["Data structure group"]
-  s100["Data structure sheet"]
-  s101["Document sheet"]
-  s102["GitHub Copilot sheet"]
-  s103["Chief sheet"]
-  s104["Chief model menu"]
-  s105["GitLab sheet"]
-  s106["Local hub sheet"]
-  s107["Speech to text sheet"]
-  s108["Serve over sheet"]
-  s109["Launch preset menu"]
-  s110["API tokens sheet"]
-  s111["Folders sheet"]
-  s112["Chat folder menu"]
-  s113["Passkeys sheet"]
-  s114["Terminal sheet"]
-  s115["Performance sheet"]
-  s116["Diagnostics sheet"]
-  s117["Update automatically row"]
+  s98["Settings"]
+  s99["Settings rows"]
+  s100["Data structure group"]
+  s101["Data structure sheet"]
+  s102["Document sheet"]
+  s103["GitHub Copilot sheet"]
+  s104["Chief sheet"]
+  s105["Chief model menu"]
+  s106["GitLab sheet"]
+  s107["Local hub sheet"]
+  s108["Speech to text sheet"]
+  s109["Serve over sheet"]
+  s110["Launch preset menu"]
+  s111["API tokens sheet"]
+  s112["Folders sheet"]
+  s113["Chat folder menu"]
+  s114["Passkeys sheet"]
+  s115["Terminal sheet"]
+  s116["Performance sheet"]
+  s117["Diagnostics sheet"]
+  s118["Update automatically row"]
   s1(["Tab header · Chrome"])
   s17(["Session menu · Code"])
   s18(["Stopped chief menu · Code"])
   s19(["Projects · Code"])
   s75(["Skills · Team OS"])
-  s1 -->|"gear"| s97
-  s17 -->|"Chief settings"| s103
-  s18 -->|"Chief settings"| s103
-  s19 -->|"Open Settings"| s111
-  s75 -->|"Open Settings"| s111
-  s97 -->|"the groups"| s98
-  s97 -->|"a document row"| s101
-  s97 -->|"the Data structure group"| s99
-  s97 -->|"Coding agent"| s102
-  s97 -->|"Chief"| s103
-  s97 -->|"GitLab"| s105
-  s97 -->|"Speed limits"| s115
-  s97 -->|"Serve over"| s108
-  s97 -->|"Speech to text"| s107
-  s97 -->|"Local hub"| s106
-  s97 -->|"API tokens"| s110
-  s97 -->|"Folders"| s111
-  s97 -->|"Passkeys"| s113
-  s97 -->|"Terminal"| s114
-  s97 -->|"Diagnostics"| s116
-  s99 -->|"a database row"| s100
-  s102 -->|"preset kebab"| s109
-  s103 -->|"model"| s104
-  s103 -->|"Chief prompt"| s101
-  s111 -->|"a folder's kebab"| s112
+  s1 -->|"gear"| s98
+  s17 -->|"Chief settings"| s104
+  s18 -->|"Chief settings"| s104
+  s19 -->|"Open Settings"| s112
+  s75 -->|"Open Settings"| s112
+  s98 -->|"the groups"| s99
+  s98 -->|"a document row"| s102
+  s98 -->|"the Data structure group"| s100
+  s98 -->|"Coding agent"| s103
+  s98 -->|"Chief"| s104
+  s98 -->|"GitLab"| s106
+  s98 -->|"Speed limits"| s116
+  s98 -->|"Serve over"| s109
+  s98 -->|"Speech to text"| s108
+  s98 -->|"Local hub"| s107
+  s98 -->|"API tokens"| s111
+  s98 -->|"Folders"| s112
+  s98 -->|"Passkeys"| s114
+  s98 -->|"Terminal"| s115
+  s98 -->|"Diagnostics"| s117
+  s100 -->|"a database row"| s101
+  s103 -->|"preset kebab"| s110
+  s104 -->|"model"| s105
+  s104 -->|"Chief prompt"| s102
+  s112 -->|"a folder's kebab"| s113
 ```
 
 ### `settings.pane` Settings
@@ -2019,14 +2038,14 @@ Inputs that are not elements.
 
 ```mermaid
 flowchart LR
-  s118["Swipe a row"]
-  s119["Long-press hint"]
-  s120["Screen view keys"]
-  s121["Composer keys"]
+  s119["Swipe a row"]
+  s120["Long-press hint"]
+  s121["Screen view keys"]
+  s122["Composer keys"]
   s48(["Screen view · Screen"])
   s39(["On-screen keys · Terminal"])
-  s120 -->|"Screen view"| s48
-  s121 -->|"keys button"| s39
+  s121 -->|"Screen view"| s48
+  s122 -->|"keys button"| s39
 ```
 
 ### `keys.swipe-row` Swipe a row
@@ -2187,6 +2206,7 @@ flowchart LR
 | [Session drawer](#boarddrawer-session-drawer) | Terminal | [Session overlay](#terminaloverlay-session-overlay) |
 | [Session drawer](#boarddrawer-session-drawer) | Chat | [Chat pane](#chatoverlay-chat-pane) |
 | [Drawer menu](#boarddrawer-menu-drawer-menu) | Stop | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
+| [Done today](#boarddone-done-today) | File a fix | [File a fix sheet](#boardproof-fix-sheet-file-a-fix-sheet) |
 | [Settings](#settingspane-settings) | the groups | [Settings rows](#settingsgroups-settings-rows) |
 | [Settings](#settingspane-settings) | a document row | [Document sheet](#settingsdocument-document-sheet) |
 | [Settings](#settingspane-settings) | the Data structure group | [Data structure group](#settingsdata-structure-data-structure-group) |

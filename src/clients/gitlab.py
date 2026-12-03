@@ -362,6 +362,42 @@ def issue_body(group: str, repo: str, number: int, host: str = "") -> str:
     return str(_issue(group, repo, number, host, _GLAB_TIMEOUT_SECONDS).get("description") or "")
 
 
+def _diff_size(diffs: Sequence[Dict[str, Any]]) -> Tuple[int, int]:
+    """Added and removed lines across a merge request's file diffs (unified diff text)."""
+    added = removed = 0
+    for row in diffs:
+        for line in str(row.get("diff") or "").splitlines():
+            if line.startswith("+") and not line.startswith("+++"):
+                added += 1
+            elif line.startswith("-") and not line.startswith("---"):
+                removed += 1
+    return added, removed
+
+
+def mr_facts(group: str, repo: str, number: int, host: str = "") -> Dict[str, Any]:
+    """``additions``, ``deletions`` and ``body`` of merge request ``group/repo!number``.
+
+    :class:`GlabError` when the MR itself did not read. GitLab's MR object
+    carries no line counts, so they are summed from its ``/diffs`` page; a
+    diff read that fails, or a page that fills (more files than it shows),
+    leaves both ``None`` (size unknown) rather than a short count.
+    """
+    project = _project(group, repo)
+    mr = _api_json(f"projects/{project}/merge_requests/{int(number)}", host)
+    if not isinstance(mr, dict):
+        raise GlabError("glab merge request read printed no object")
+    additions: Optional[int] = None
+    deletions: Optional[int] = None
+    try:
+        diffs = _api_list(f"projects/{project}/merge_requests/{int(number)}/diffs?per_page={_PAGE}", host)
+    except GlabError as exc:
+        logger.warning("⚠️ glab diff read for %s!%s failed: %s", repo, number, exc)
+    else:
+        if len(diffs) < _PAGE:
+            additions, deletions = _diff_size(diffs)
+    return {"additions": additions, "deletions": deletions, "body": str(mr.get("description") or "")}
+
+
 def issue_title(
     group: str, repo: str, number: int, *, timeout: float = 4.0, host: str = ""
 ) -> str:

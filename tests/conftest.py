@@ -457,6 +457,11 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     monkeypatch.setattr(
         answer_jobs_mod, "ANSWER_JOBS_FILE", tmp_path / "board-answer-jobs.json"
     )
+    # The proof judge's verdicts go to tmp, and no test starts a real judge.
+    from src.board import proof_judge as proof_judge_mod
+    from src.board import proof_verdicts as proof_verdicts_mod
+    monkeypatch.setattr(proof_verdicts_mod, "STORE_FILE", tmp_path / "proof-verdicts.json")
+    monkeypatch.setattr(proof_judge_mod, "_worker", proof_judge_mod._Worker(spawn=lambda target: None))
     # The lid keep-awake switch: its saved values go to tmp, and powercfg is
     # a plan with no lid, so no test reads or changes a real power plan.
     import subprocess as _subprocess
