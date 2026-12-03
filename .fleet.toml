@@ -104,6 +104,7 @@ copy = [
   "webapp/chief-answered.json",
   "webapp/chief-journal-look.json",
   "webapp/owner-check-marks.json",
+  "webapp/board-answer-jobs.json",
   "webapp/jobs-dismissed.json",
   "webapp/spawned-apps.json",
   "webapp/lid-keep-awake.json",
@@ -1423,6 +1424,11 @@ name   = "job-run-status-ui"
 module = "app/webapp/static/jobs/run-status.js"
 type   = "RunStatus"
 derive = "runStatus"
+
+[[state_machines]]
+name   = "board-answer-job-ui"
+module = "app/webapp/static/board/answer-jobs.js"
+type   = "AnswerState"
 
 [[state_machines]]
 name   = "board-attention-state"

@@ -15,6 +15,7 @@ import { boardRepoFilter, isChiefCard, matchesRepoFilter } from './board-dispatc
 import { renderBoard, setLaneException } from '../board.js';
 import { DESKTOP_BOARD } from './board-columns.js';
 import { clearMergedButton, mergedCount } from './plan-prune.js';
+import { allJobs, jobRows, shownJobs } from './answer-jobs.js';
 import { CLOSED, NOT_LOADED, bucketIndex, bucketName, groupPlanRows } from './plan-buckets.js';
 
 // The fleet chief records its lanes, its queue and what waits on the owner in a
@@ -419,6 +420,18 @@ export function openOwnerAnswersAt(ownerRef, kind) {
   openOwnerAnswers(state.chiefPlan, chiefRunState(body, liveRead), ownerRef, kind);
 }
 
+// The answers sent from the Board, until they land: here as well as in the
+// sheet, so a reload or another device sees them with no sheet open.
+function sentGroup(sent) {
+  return sent.length ? [foldGroup({
+    key: 'plan:sent',
+    track: 'board.plan-sent-fold',
+    heading: 'Sent answers (' + sent.length + ')',
+    rows: jobRows(sent, renderBoard),
+    cls: 'board-plan-group-sent',
+  })] : [];
+}
+
 export function renderChiefPlan(body, liveRead) {
   const host = els.boardColumns && els.boardColumns.querySelector('.board-plan-body');
   if (!host) return;
@@ -442,11 +455,12 @@ export function renderChiefPlan(body, liveRead) {
   const index = backlog.some(function (c) { return typeof c.bucket === 'string'; })
     ? bucketIndex(backlog) : null;
   // Rebuilt only when what it shows changes, not on every 5 s poll.
-  const sig = JSON.stringify([unread, plan, run, age, answered, filter, index]);
+  const sent = shownJobs(allJobs(body && body.answer_jobs));
+  const sig = JSON.stringify([unread, plan, run, age, answered, filter, index, sent]);
   if (host.dataset.sig === sig) return;
   host.dataset.sig = sig;
   host.dataset.state = plan.state;
-  const nodes = [];
+  const nodes = sentGroup(sent);
   if (unread) {
     nodes.push(planLine('board-plan-note', 'Reading the plan…'));
   } else if (plan.state === 'unreadable') {

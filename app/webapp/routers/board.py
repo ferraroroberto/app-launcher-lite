@@ -13,8 +13,8 @@
     POST /api/board/github/refresh        → run the gh searches now, and start the
                                             owner-check list's and the CI sweep's
                                             refresh (token-gated)
-    POST /api/board/owner-checks/answer   → answer owner checks (board_owner.py;
-                                            Tailscale + passkey)
+    POST /api/board/answers               → store the answer sheet's answers, apply them
+                                            after (board_owner.py; Tailscale + passkey)
     POST /api/board/issues/file           → file a GitHub issue, nothing spawned
                                             (token-gated)
     GET  /api/board/sessions/{sid}/exchange → last user↔assistant exchange
@@ -87,6 +87,7 @@ from app.webapp.routers.board_spawn import (
 from src import agents, audit, board
 from src.board import (
     active_issue_claims,
+    answer_landed,
     backlog_buckets,
     owner_checks,
     proof_reports,
@@ -254,6 +255,10 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
     )
     github = forge.snapshot()
     live, live_error = live_read
+    # The sent answers' rows, from their file, so every device shows the same;
+    # an unconfirmed chief message the chief's log now shows turns done here.
+    sent_answers = await steps.run(
+        "read_answer_jobs", answer_landed.refresh, live if live_error is None else None)
 
     live = board_chief._reconcile_chief_labels(
         live, state["rows"], cfg.fleet_config_dir
@@ -302,23 +307,7 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
         .replace("+00:00", "Z"),
         "columns": columns,
         "github": _github_section(github),
-        # ``available: false`` means the session-host could not be read, so
-        # Claude's turn and Your turn are unknown, not empty — the
-        # same contract as ``github.available``.
-        "live_sessions": {
-            "available": live_error is None,
-            "error": live_error,
-        },
-        "sessions_state": {
-            "available": state["available"],
-            "stale": state["stale"],
-            "updated_at": state["updated_at"],
-        },
-        "active_issues": {
-            "available": active_issues["available"],
-            "updated_at": active_issues["updated_at"],
-            "count": len(active_issues["rows"]),
-        },
+        **_source_sections(live_error, state, active_issues),
         **_jobs_snapshot_fields(),
         # Where each backlog issue stands: the per-bucket counts every card
         # reads, and the sources the buckets could not read, so the client
@@ -328,6 +317,29 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
         # cache: ``available: false`` until a list has landed, never "none".
         # Each item carries its backlog ``bucket`` and whether it is ``counted``.
         "owner_checks": owner_section,
+        "answer_jobs": sent_answers,
+    }
+
+
+def _source_sections(
+    live_error: Optional[str], state: Dict[str, Any], active_issues: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Whether each card source could be read, and how fresh it is.
+
+    ``live_sessions.available: false`` means the session-host could not be
+    read, so Claude's turn and Your turn are unknown, not empty: the same
+    contract as ``github.available``.
+    """
+    return {
+        "live_sessions": {"available": live_error is None, "error": live_error},
+        "sessions_state": {
+            "available": state["available"], "stale": state["stale"], "updated_at": state["updated_at"],
+        },
+        "active_issues": {
+            "available": active_issues["available"],
+            "updated_at": active_issues["updated_at"],
+            "count": len(active_issues["rows"]),
+        },
     }
 
 
