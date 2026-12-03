@@ -22,12 +22,11 @@ from .lite_lanes import (
     LANE_COMMAND,
     _transcript_copies,
     _transcript_has_user_turn,
-    _worker_cap_inputs,
     chief_managed,
     load_dispatch_brief,
     note_lane_mark,
-    board_refusal,
 )
+from .lite_rails import board_refusal, worker_cap_inputs
 
 # Seconds a just-spawned Copilot TUI needs before it reads input: a live probe sent text 2 s after
 # spawn and it was lost while the launcher answered `delivered`; 8 s after spawn it landed.
@@ -198,7 +197,7 @@ def _open_refusal(args: argparse.Namespace, project: Dict[str, Any]) -> Optional
         return unusable
     columns = board.get("columns") or {}
     settings = launcher._request(args.base_url, "/api/board/chief/settings")
-    worker_cap, managed_sids, scope_error = _worker_cap_inputs(settings.get("settings") or {})
+    worker_cap, managed_sids, scope_error = worker_cap_inputs(settings.get("settings") or {})
     if scope_error:
         return f"worker cap scope not confirmed: {scope_error}"
     self_sid = rails.caller_session_id()

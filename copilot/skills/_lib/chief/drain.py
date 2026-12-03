@@ -84,7 +84,7 @@ from fleet_core.hooks_state import state_dir
 from issue_host import _MARKER_RE
 from owner_check import github as forge
 
-from . import launcher, lite_lanes, rails
+from . import launcher, lite_lanes, lite_rails, rails
 
 logger = logging.getLogger(__name__)
 
@@ -460,7 +460,7 @@ def _dispatch_one(args: argparse.Namespace, row: Dict[str, Any], brief_file: str
 
 
 def _free_slots(args: argparse.Namespace, columns: Dict[str, Any], reply: Dict[str, Any]) -> Optional[int]:
-    cap, managed, scope_error = lite_lanes._worker_cap_inputs(reply.get("settings") or {})
+    cap, managed, scope_error = lite_rails.worker_cap_inputs(reply.get("settings") or {})
     if scope_error:
         return None
     alive = rails.alive_worker_count(columns, exclude_sid=rails.caller_session_id(), managed_sids=managed)
@@ -530,7 +530,7 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
         return 1
 
     board = launcher._request(args.base_url, "/api/board")
-    unread = lite_lanes.sessions_unread_refusal(board)
+    unread = lite_rails.sessions_unread_refusal(board)
     if unread:
         return _drain_unread(args, len(adds), unread)
     columns = board.get("columns") or {}
@@ -629,7 +629,7 @@ def live_idle_line(args: argparse.Namespace, plan_path: Path) -> str:
         known = {ref.lower() for ref in load_ledger(ledger_file())}
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return "SLOTS_IDLE=unknown reason=state-unreadable"
-    unread = lite_lanes.sessions_unread_refusal(board)
+    unread = lite_rails.sessions_unread_refusal(board)
     if unread:
         return f"SLOTS_IDLE=unknown reason={unread}"
     columns = board.get("columns") or {}
@@ -698,7 +698,7 @@ def startable_line(args: argparse.Namespace, plan_path: Path) -> str:
         board = launcher._request(args.base_url, "/api/board")
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
         return f"STARTABLE=unknown reason=state-unreadable ({exc})"
-    unread = lite_lanes.sessions_unread_refusal(board)
+    unread = lite_rails.sessions_unread_refusal(board)
     if unread:
         return f"STARTABLE=unknown reason={unread}"
     columns = board.get("columns") or {}

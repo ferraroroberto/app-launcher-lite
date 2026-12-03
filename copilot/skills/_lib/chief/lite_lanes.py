@@ -20,7 +20,7 @@ import urllib.error
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Optional, Set, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import chief_managed
 from fleet_core import hooks_state
@@ -42,6 +42,7 @@ from chief.steer_delivery import (
 )
 
 from . import digest, launcher, lite_stop, mailbox, owner_hold, rails
+from .lite_rails import dispatch_rail, sessions_unread_refusal, worker_cap_inputs
 
 # Slash commands that start lane work. Their end must reach the chief's mailbox, which only a
 # chief-managed session's hooks write, so a plain `open`, or a `say` into a session that is not
@@ -210,117 +211,6 @@ def _owner_check_refusal(repo: str, number: int) -> Optional[str]:
     return refusal
 
 
-def _chief_managed_sids() -> Tuple[Optional[Set[str]], str]:
-    """`(sids, error)` from the chief-managed marks: a missing file is an empty set (nothing
-    dispatched yet), an unreadable one is `None` with the reason, never an empty set."""
-    path = chief_managed.state_file()
-    try:
-        text = path.read_text(encoding="utf-8-sig")
-    except FileNotFoundError:
-        return set(), ""
-    except OSError as exc:
-        return None, f"{path.name} unreadable: {exc}"
-    try:
-        rows = json.loads(text)
-    except ValueError as exc:
-        return None, f"{path.name} is not JSON: {exc}"
-    if not isinstance(rows, dict):
-        return None, f"{path.name} is not a mapping"
-    return set(rows), ""
-
-
-def _worker_cap_inputs(chief_settings: Dict[str, Any]) -> Tuple[int, Optional[Set[str]], str]:
-    """`(cap, managed_sids, scope_error)` from the launcher's chief settings: the cap, the session
-    ids the cap counts (`None` counts every live session), and why the scope is unconfirmed."""
-    raw_cap = chief_settings.get("worker_cap")
-    cap = int(raw_cap) if raw_cap is not None else rails.DEFAULT_WORKER_CAP
-    scope, error = rails.resolve_cap_scope(chief_settings.get("worker_cap_scope"))
-    if scope != "chief":
-        return cap, None, error or ""
-    managed_sids, error = _chief_managed_sids()
-    return cap, managed_sids, error
-
-
-def sessions_unread_refusal(board: Dict[str, Any]) -> Optional[str]:
-    """Why the board's live lanes cannot be counted, else None.
-
-    A session list the launcher could not read arrives as empty columns, which the rails would
-    take for no live lane and every repo free, so it is a refusal at every worker cap.
-    """
-    live = board.get("live_sessions") or {}
-    if live.get("available") is True:
-        return None
-    error = live.get("error")
-    return "session list not read: live lanes and repo occupancy unknown" + (f" ({error})" if error else "")
-
-
-def _stale_board_refusal(board: Dict[str, Any]) -> Optional[str]:
-    """Why the board answer cannot vouch for a lane just started, else None.
-
-    `stale: true` is the earlier copy the launcher serves when a fresh read runs past its
-    deadline (`app/webapp/hot_poll.py`, 1.5 s). A lane started since is not in it, so no age
-    is allowed; an answer that does not say is not taken as fresh.
-    """
-    if board.get("stale") is False:
-        return None
-    if board.get("stale") is not True:
-        return "sessions stale not ruled out: the board answer does not say it is a fresh read"
-    age = board.get("age_seconds")
-    copy = f"{age:g}s old" if isinstance(age, (int, float)) else "of unknown age"
-    return (f"sessions stale: the Board answered with a copy {copy}, which can miss a lane just "
-            f"started; retry in a few seconds")
-
-
-def board_refusal(board: Dict[str, Any]) -> Optional[str]:
-    """Why no lane may start on this board answer: its session list unread, or stale."""
-    return sessions_unread_refusal(board) or _stale_board_refusal(board)
-
-
-def _owner_asked_refusal(board: Dict[str, Any], self_sid: Optional[str]) -> Optional[str]:
-    """Why an `--owner-asked` dispatch at worker cap 0 may not start its lane, else None.
-
-    The one lane cap 0 allows needs a positive "no chief lane is live": an unreadable registry
-    is a refusal, never zero (an unread or stale session list is refused before this).
-    Chief lanes are counted whatever the cap scope, so a session opened by hand holds nothing.
-    A lane the Board does not list yet is `owner_hold`'s to refuse.
-    """
-    managed_sids, error = _chief_managed_sids()
-    if managed_sids is None:
-        return f"worker cap 0: live chief lanes not confirmed: {error}"
-    live = rails.alive_worker_count(board.get("columns") or {}, exclude_sid=self_sid, managed_sids=managed_sids)
-    if live:
-        return f"worker cap 0 allows one owner-asked lane at a time: {live} chief lane(s) alive"
-    return None
-
-
-def _dispatch_rail(args: argparse.Namespace, board: Dict[str, Any], settings: Dict[str, Any]) -> Optional[str]:
-    """The unread or stale list, occupied-repo, worker-cap and yolo rails for one dispatch."""
-    unusable = board_refusal(board)
-    if unusable is not None:
-        return unusable
-    worker_cap, managed_sids, scope_error = _worker_cap_inputs(settings)
-    if scope_error:
-        # What the cap counts is unknown: refuse rather than count either way.
-        return f"worker cap scope not confirmed: {scope_error}"
-    columns = board.get("columns") or {}
-    self_sid = rails.caller_session_id()
-    if worker_cap == 0 and args.owner_asked:
-        refusal = _owner_asked_refusal(board, self_sid)
-        if refusal is not None:
-            return refusal
-        worker_cap, alive = 1, 0
-    else:
-        alive = rails.alive_worker_count(columns, exclude_sid=self_sid, managed_sids=managed_sids)
-    return rails.refuse_dispatch(
-        args.repo,
-        args.mode,
-        rails.repo_occupancy(columns, exclude_sid=self_sid),
-        alive,
-        worker_cap,
-        args.yolo_confirmed,
-    )
-
-
 def _unconfirmed_dispatch_reason(exc: Exception) -> Optional[str]:
     """Why a failed start POST left the spawn unconfirmed (`timeout`, `http-5xx`), or `None` when
     nothing spawned: a refused/unreachable connection or a 4xx the launcher rejected."""
@@ -416,7 +306,7 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
 
     board = launcher._request(args.base_url, "/api/board")
     settings = launcher._request(args.base_url, "/api/board/chief/settings").get("settings") or {}
-    reason = (_dispatch_rail(args, board, settings)
+    reason = (dispatch_rail(args, board, settings)
               or _owner_check_refusal(args.repo, args.number))
     if reason is not None:
         print(f"REFUSED={reason}")
@@ -441,7 +331,7 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         body["effort"] = args.effort
     # The one lane cap 0 allows holds its slot from before the POST until the Board lists it.
     ref = f"{args.repo}#{args.number}"
-    held = args.owner_asked and _worker_cap_inputs(settings)[0] == 0
+    held = args.owner_asked and worker_cap_inputs(settings)[0] == 0
     if held:
         reason = owner_hold.take(board.get("columns") or {}, ref)
         if reason is not None:
