@@ -1610,6 +1610,7 @@ flowchart LR
   - Done
 - **Does:**
   - Done sends every answer at once
+  - after Done a toast says Sent to chief only for a confirmed send; a queued or unconfirmed one says which it is
   - Clear all empties the shown questions' picks, and an unpicked question is not sent; Pick all recommended puts them back; typed text and files stay
   - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
   - tap a web address in a question or its detail opens it in a new tab

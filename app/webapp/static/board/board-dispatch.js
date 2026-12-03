@@ -250,7 +250,8 @@ export function matchesRepoFilter(card, filter) {
 
 // The one path a message takes into the chief's PTY: ensure, then type it
 // through the kind-agnostic /input route. The answer sheet
-// (board-answers.js) sends through here. Returns ensure's body.
+// (board-answers.js) sends through here. Returns the /input verdict: a call
+// that did not throw is not yet a confirmed send.
 export async function sendToChief(text) {
   // resume=true: the lazy first-send ensure used to always spawn a
   // blank chief, silently discarding a resumable conversation exactly like
@@ -260,8 +261,7 @@ export async function sendToChief(text) {
   // Never `restart`: with a chief alive the text lands in it — a
   // restart here would drop the in-flight turn of the chief being answered.
   const ensured = await ensureChief(false, true);
-  await sendSessionMessage(ensured.session_id, text);
-  return ensured;
+  return sendSessionMessage(ensured.session_id, text);
 }
 
 // Keep the project filter's list in step with a project list that may land

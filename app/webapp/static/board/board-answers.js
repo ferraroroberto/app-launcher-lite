@@ -52,6 +52,8 @@ import { terminalJsonApi } from '../webauthn.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { el } from '../dom-utils.js';
 import { createDictation, voiceDictationAvailable } from '../voice.js';
+import { SubmitState, submitState } from '../chat/submit-state.js';
+import { sendOutcome } from '../sessions.js';
 import { startWorkTimer } from '../work-timer.js';
 import { growTextarea, mountComposer } from '../composer.js';
 import { uploadSessionFile } from '../terminal/terminal-compose.js';
@@ -151,7 +153,7 @@ async function recordAnswered(plan, keys) {
       renderBoard();
     }
   } catch (exc) {
-    apiFailToast('Sent, but other devices still show these questions open', exc);
+    apiFailToast('Other devices still show these questions open', exc);
   }
 }
 
@@ -541,6 +543,17 @@ function refList(refs) {
   return refs.length > 3 ? shown + ' and ' + (refs.length - 3) + ' more' : shown;
 }
 
+// Done's toast for a send to the chief. Which verdict counts as landed is
+// sessions.js::sendOutcome's rule; only that one may say "Sent".
+function chiefSendToast(verdict) {
+  const outcome = sendOutcome(verdict);
+  if (outcome.kind === 'good') return { text: 'Sent to chief', kind: 'good' };
+  if (submitState(verdict || {}) === SubmitState.PENDING) {
+    return { text: 'Typed into the chief; it will read it after its current turn', kind: '' };
+  }
+  return { text: 'Typed into the chief, but it did not confirm it: check the chief', kind: outcome.kind };
+}
+
 async function submitAnswers() {
   if (!sheet || sending) return;
   // A stopped dictation is still settling into the box: wait for it,
@@ -569,11 +582,13 @@ async function submitAnswers() {
     // With no chief running only Validated / Done / Later get this far
     // (syncDone): GitLab holds them, and the chief reads them there.
     const tell = forChief && chiefRun === 'running';
+    let said = { text: 'Saved on GitLab', kind: 'good' };
     if (tell) {
-      await sendToChief(composeAnswers(sheet.items, sheet.drafts, alsoText(), sheet.shown, owner.lines,
+      const verdict = await sendToChief(composeAnswers(sheet.items, sheet.drafts, alsoText(), sheet.shown, owner.lines,
         sheet.ownerKind ? groupLabel(sheet.ownerKind) : ''));
+      said = chiefSendToast(verdict);
       if (plan) markSent(plan, keys);
-      // Sent: the drafts it carried are done with, so the next open starts
+      // Typed: the drafts it carried are done with, so the next open starts
       // clean. One typed for an item the filter hid was not sent, and stays.
       // The close handler saves the box into `sheet.also`, so empty the box.
       sheet.shown.forEach(function (i) { sheet.drafts[i] = emptyChiefDraft(sheet.items[i]); });
@@ -589,7 +604,7 @@ async function submitAnswers() {
       openOwnerAnswers(plan, chiefRun, null, sheet.ownerKind);
     } else {
       els.chiefAnswersDialog.close();
-      toast(tell ? 'Sent to chief' : 'Saved on GitLab', 'good', { icon: tell ? 'crown' : 'circle-check' });
+      toast(said.text, said.kind, { icon: tell ? 'crown' : 'circle-check' });
     }
     if (tell && plan && keys.length) recordAnswered(plan, keys);
   } catch (exc) {
