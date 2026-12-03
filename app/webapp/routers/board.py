@@ -90,6 +90,7 @@ from src.board import (
     answer_landed,
     backlog_buckets,
     owner_checks,
+    proof_judge,
     proof_reports,
     view_refresh,
 )
@@ -190,9 +191,9 @@ _DONE_DAYS_BACK_MAX = 7
 async def get_board_done(request: Request, days_back: int = 1) -> Dict[str, Any]:
     """Issues closed on one earlier local day, for the Done lane's "Show earlier".
 
-    ``days_back=1`` is yesterday on this host's clock. One ``gh`` search per
-    request, run only when the user taps, so it never rides the 5 s poll. The
-    day is a local calendar day (see :func:`forge.local_day_window`).
+    ``days_back=1`` is yesterday on this host's clock, a local calendar day (see
+    :func:`forge.local_day_window`). One ``glab`` read per tap, never on the
+    5 s poll; the day's stored proofs then go to the proof judge.
     """
     if not 1 <= days_back <= _DONE_DAYS_BACK_MAX:
         raise HTTPException(
@@ -209,7 +210,8 @@ async def get_board_done(request: Request, days_back: int = 1) -> Dict[str, Any]
     except forge.GlabError as exc:
         logger.warning(f"⚠️ glab done read for {day.isoformat()} failed: {exc}")
         raise HTTPException(status_code=502, detail=f"glab could not read that day: {exc}")
-    items = await run_on(BOARD_FILES, proof_reports.annotate, items, cfg.projects_dir)
+    items = await run_on(BOARD_FILES, proof_judge.annotate, items, cfg.projects_dir)
+    proof_judge.start(cfg, items)
     return {"days_back": days_back, "day": day.isoformat(), "items": items}
 
 
@@ -292,7 +294,7 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
         "chief_mailbox_unread", chief_doorbell.unread_mailbox_age, cfg))
     columns = board.build_board(session_cards, github, job_cards)
     columns["done"] = await steps.run(
-        "annotate_proof", proof_reports.annotate, columns["done"], cfg.projects_dir)
+        "annotate_proof", proof_judge.annotate, columns["done"], cfg.projects_dir)
     _mark_active_backlog(columns, active_issues["rows"], claim_states)
     bucket_sources = await steps.run(
         "read_plan_index", _read_bucket_sources,
@@ -481,13 +483,15 @@ async def refresh_github(request: Request) -> Dict[str, Any]:
     """Run the group-wide GitLab reads now: the ↻ tap, which always runs.
 
     The route keeps the full app's path so the Board's client is shared. The
-    owner-check list refreshes beside it in a background thread, so the ↻
-    never waits on it; the poll shows it landing. The open Board's own
-    refresh is server-side, started from its poll (see :func:`get_board`).
+    owner-check list refreshes beside it in a background thread, and the proof
+    judge starts after the reads for today's Done, so the ↻ never waits on
+    either; the poll shows them landing. The open Board's own refresh is
+    server-side, started from its poll (see :func:`get_board`).
     """
     cfg: WebappConfig = request.app.state.webapp_config
     view_refresh.start_side_sweeps(cfg)
     snap = await run_on(OUTBOUND, forge.refresh, cfg.gitlab_group, cfg.gitlab_host)
+    proof_judge.start(cfg, snap.get("done") or [])
     return _github_section(snap)
 
 

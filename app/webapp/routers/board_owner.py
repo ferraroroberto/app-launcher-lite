@@ -5,6 +5,8 @@
                               the slow work after (Tailscale + passkey)
     POST /api/board/answers/{key}/retry → run a failed answer again
     POST /api/board/answers/{key}/dismiss → drop a not-confirmed or failed row
+    POST /api/board/proof/{repo}/{pr}/accept → the owner's "Looks fine" on the
+                              proof judge's doubt on a Done row
 
 The list itself rides ``GET /api/board`` as its ``owner_checks`` section, read
 from :mod:`src.board.owner_checks`'s cache, and the sent answers as its
@@ -36,7 +38,7 @@ from app.webapp.route_pools import BOARD_FILES, OUTBOUND, run_on
 from app.webapp.routers._helpers import audit_off_loop, maybe_json
 from app.webapp.routers.board_chief import _live_sessions_with_chief_label
 from src import audit
-from src.board import answer_jobs, answer_landed, owner_checks
+from src.board import answer_jobs, answer_landed, owner_checks, proof_verdicts
 from src.chief import answers as chief_answers
 from src.chief import identity as chief_identity
 from src.clients import gitlab as forge
@@ -386,3 +388,20 @@ def _record_answered(cfg: WebappConfig, payload: Dict[str, Any]) -> None:
         chief_answers.record_answered(payload["plan_updated_at"], ids)
     except OSError as exc:
         logger.warning("⚠️ chief answered marks not written: %s", exc)
+
+
+@router.post("/api/board/proof/{repo}/{pr}/accept")
+async def accept_proof_doubt(repo: str, pr: int) -> Dict[str, Any]:
+    """The owner's "Looks fine" on the proof judge's doubt: remembered, and the row stops asking.
+
+    404 when there is no doubt on file for that merge request (no verdict, or
+    an ``ok`` or ``not_judged`` one), so a stale tap changes nothing.
+    """
+    try:
+        row = await run_on(BOARD_FILES, proof_verdicts.accept, repo, pr)
+    except OSError as exc:
+        logger.warning("⚠️ proof verdict %s#%s not saved: %s", repo, pr, exc)
+        raise HTTPException(status_code=500, detail="the owner's call could not be saved")
+    if row is None:
+        raise HTTPException(status_code=404, detail="no judged doubt for that merge request")
+    return {"repo": repo, "pr": pr, "verdict": proof_verdicts.public(row)}

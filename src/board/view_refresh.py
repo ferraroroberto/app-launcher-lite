@@ -22,7 +22,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
-from src.board import owner_checks
+from src.board import owner_checks, proof_judge
 from src.clients import gitlab as forge
 
 logger = logging.getLogger(__name__)
@@ -99,9 +99,10 @@ def start_side_sweeps(cfg: Any) -> None:
 
 
 def refresh_all(cfg: Any) -> None:
-    """The open Board's refresh: the side sweep, then the ``glab`` reads."""
+    """The open Board's refresh: the side sweep, the ``glab`` reads, then the proof judge."""
     start_side_sweeps(cfg)
-    forge.refresh(cfg.gitlab_group, cfg.gitlab_host)
+    snap = forge.refresh(cfg.gitlab_group, cfg.gitlab_host)
+    proof_judge.start(cfg, snap.get("done") or [])
 
 
 def on_view(state: Any, cfg: Any) -> bool:
