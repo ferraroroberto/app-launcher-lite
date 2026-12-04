@@ -144,6 +144,9 @@ def test_stage_verdict(tmp_path, monkeypatch, name: str, files: dict[str, str], 
         shutil.copy2(REPO_ROOT / "scripts" / "runtime_write_resolve.py", tmp_path / "scripts")
     if name == "request_budget":
         shutil.copy2(REPO_ROOT / "scripts" / "request_budget_scan.py", tmp_path / "scripts")
+    if name == "doc_refs":
+        (tmp_path / "scripts" / "doc_refs").mkdir()
+        shutil.copy2(REPO_ROOT / "scripts" / "doc_refs" / "doc_refs_trees.py", tmp_path / "scripts" / "doc_refs")
     if files is _INSTALLABLE:
         (tmp_path / "src").mkdir()
         for module in (*REPO_ROOT.glob("src/installer*.py"), REPO_ROOT / "src" / "ports_scan.py"):
