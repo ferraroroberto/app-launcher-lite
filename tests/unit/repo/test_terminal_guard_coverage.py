@@ -100,6 +100,11 @@ DELIBERATELY_TOKEN_ONLY: Dict[str, str] = {
         "GitHub metadata /api/board already serves token-gated, one more day "
         "of it. No session, transcript or terminal access."
     ),
+    "/api/board/digest/read": (
+        "Writes the time the morning digest card was read to a machine-local "
+        "file, hiding it until the next morning. It reads nothing and injects "
+        "nothing, like the Job dismiss."
+    ),
     "/api/board/worktrees": (
         "Leftover worktrees: repo, issue number, branch and counts, copied from "
         "the last sweep. Keep and Remove beside it carry their own passkey row."

@@ -1,5 +1,7 @@
 """Owner checks and the answer sheet's answers: the Board's replies to work waiting on the owner.
 
+    POST /api/board/digest/read → the morning digest card was read: it leaves
+                                  every device until the next morning (token-gated)
     POST /api/board/answers → store the answer sheet's owner-check answers and
                               its message to the chief, reply at once and do
                               the slow work after (Tailscale + passkey)
@@ -38,7 +40,13 @@ from app.webapp.route_pools import BOARD_FILES, OUTBOUND, run_on
 from app.webapp.routers._helpers import audit_off_loop, maybe_json
 from app.webapp.routers.board_chief import _live_sessions_with_chief_label
 from src import audit
-from src.board import answer_jobs, answer_landed, owner_checks, proof_verdicts
+from src.board import (
+    answer_jobs,
+    answer_landed,
+    morning_digest,
+    owner_checks,
+    proof_verdicts,
+)
 from src.chief import answers as chief_answers
 from src.chief import identity as chief_identity
 from src.clients import gitlab as forge
@@ -405,3 +413,17 @@ async def accept_proof_doubt(repo: str, pr: int) -> Dict[str, Any]:
     if row is None:
         raise HTTPException(status_code=404, detail="no judged doubt for that merge request")
     return {"repo": repo, "pr": pr, "verdict": proof_verdicts.public(row)}
+
+
+@router.post("/api/board/digest/read")
+async def post_digest_read() -> Dict[str, Any]:
+    """The morning digest was read: Dismiss, or the answer sheet submitted.
+
+    Token-gated: it only hides a card until the next morning, on every device.
+    """
+    try:
+        at = await run_on(BOARD_FILES, morning_digest.record_read)
+    except OSError as exc:
+        logger.warning("⚠️ Board digest read stamp not written: %s", exc)
+        raise HTTPException(status_code=500, detail="digest not marked read") from exc
+    return {"read_at": at}

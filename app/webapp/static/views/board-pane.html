@@ -51,6 +51,9 @@
            first read with Retry in place of the lanes, or a stale line over
            the last good lanes. -->
       <div id="boardFetchState" class="empty-state" role="status" hidden></div>
+      <!-- The morning digest (board/morning-digest.js, which fills it): offered
+           once a day from 05:00 after a night with something in it, until read. -->
+      <section id="boardDigest" class="card board-digest" data-surface="board.digest" aria-labelledby="boardDigestTitle" hidden></section>
       <!-- Each lane is a section card like every other tab's (#1198):
            stacked on the phone, side by side in the desktop grid, in the
            order Backlog, Chief's plan, Bot's turn, Your turn, MRs and

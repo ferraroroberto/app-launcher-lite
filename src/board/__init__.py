@@ -91,7 +91,9 @@ logger = logging.getLogger(__name__)
 _UNREADABLE_JOBS: set[str] = set()
 
 
-def jobs_attention(*, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+def jobs_attention(
+    *, now: Optional[datetime] = None, since: Optional[datetime] = None
+) -> List[Dict[str, Any]]:
     """Failed-today, unconfirmed-today, stuck and unreadable runs across all jobs.
 
     A card's ``state`` is ``"failed"``, ``"unconfirmed"`` (the run may
@@ -109,6 +111,9 @@ def jobs_attention(*, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
     runs it on the hot-poll pool. Job timestamps are naive local ISO strings
     (``run_job_cmd`` writes ``datetime.now().isoformat()``), so "today" is the
     local calendar day.
+
+    ``since`` widens "today" to every run finished from that moment on, for the
+    morning digest's night.
 
     A job whose run history cannot be read gets an ``unreadable`` card rather
     than being skipped: skipping it meant that job could never raise
@@ -128,14 +133,16 @@ def jobs_attention(*, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
         # executor, so the Board doesn't keep rendering a
         # "stuck" card for a run that nothing is actually executing.
         runtime = snap.jobs[job.id]  # current() covers every job it is given
-        card = _job_attention_card(job, runtime, now_local, dismissed)
+        card = _job_attention_card(job, runtime, now_local, dismissed, since)
         if card is not None:
             cards.append(card)
 
     return cards
 
 
-def _job_attention_card(job: Any, runtime: Any, now_local: datetime, dismissed: Any) -> Optional[Dict[str, Any]]:
+def _job_attention_card(
+    job: Any, runtime: Any, now_local: datetime, dismissed: Any, since: Optional[datetime]
+) -> Optional[Dict[str, Any]]:
     """The attention card one job's latest run raises, or ``None``."""
     latest = runtime.latest
     if runtime.error is not None:
@@ -181,7 +188,7 @@ def _job_attention_card(job: Any, runtime: Any, now_local: datetime, dismissed: 
         finished = parse_iso(latest.get("finished_at"))
         if (
             finished is not None
-            and finished.astimezone().date() == now_local.date()
+            and (finished >= since if since else finished.astimezone().date() == now_local.date())
             and not jobs_dismissed.is_dismissed(
                 dismissed, job.id, latest.get("run_id")
             )
