@@ -28,7 +28,8 @@ same page and PTY, each leg a former test kept as a named helper:
 
 Last, the terminal follows its box (``_refit_legs.py``): the mirror window,
 then a terminal first opened under a phone keyboard, at phone and desktop widths.
-Then a PC browser joins the phone's session (``_two_sizers_leg.py``).
+Then a PC browser joins the phone's session and the two take the terminal in
+turn (``_two_sizers_leg.py``).
 
 The bar legs stub the context ring's route with a number (a stub-child PTY
 paints no statusline, and the ring only draws with one) and the sessions
@@ -504,6 +505,9 @@ def _leg_terminal_bar_fits_at_once_on_default_phone(
         )
 
 
+# The two-device leg waits out several real 5 s polls to show that nothing else is
+# sent, so this sweep needs more than the suite's 120 s on a loaded box.
+@pytest.mark.timeout(240)
 def test_overlay_keeps_composer_reachable_on_a_phone(
     authed_page: Page, base_url: str, launched_pty_session: str, browser_name: str,
     browser: Browser, request: pytest.FixtureRequest,

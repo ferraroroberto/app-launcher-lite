@@ -197,6 +197,9 @@ function disposeTerminal(t) {
   clearTerminalReconnect(t);
   if (t.sizeTimer) t.sizeTimer.stop();
   if (t.boxObserver) t.boxObserver.disconnect();
+  if (t.onVisibility) {
+    document.removeEventListener('visibilitychange', t.onVisibility);
+  }
   if (t.disposeTouch) { try { t.disposeTouch(); } catch (_) {} }
   if (t.disposeLatest) { try { t.disposeLatest(); } catch (_) {} }
   if (t.onWindowResize) window.removeEventListener('resize', t.onWindowResize);
@@ -340,7 +343,7 @@ export async function attachTerminalPane(session) {
     // resizeSettleTimer holds a pending settled resize frame, queuedSize the
     // size it waits on.
     lastSentSize: null, queuedSize: null, fsSized: false, resizeSettleTimer: null,
-    sentAt: 0, reclaimedAt: 0,
+    sentAt: 0, reclaimedAt: 0, justShown: false,
     batchBuf: null, batchTimer: null, batchQuietTimer: null, batchDeadline: 0,
     onShutdown: closeTerminal,
   };
@@ -422,7 +425,6 @@ function resumeCachedTerminal(sid, cached, tt) {
   if (wsAlive) {
     if (cached.ws.readyState === WebSocket.OPEN) setTerminalStatus(null);
     if (cached.applySize) cached.applySize();
-    if (cached.onShown) cached.onShown();
     try {
       cached.term.refresh(0, cached.term.rows - 1);
       cached.term.scrollToBottom();
@@ -434,6 +436,7 @@ function resumeCachedTerminal(sid, cached, tt) {
     cached.giveUpAt = 0;
     connectTerminalWs(cached);
   }
+  if (cached.onShown) cached.onShown();
 }
 
 // Build the xterm instance (+ fit addon on the phone, + WebGL renderer) and
@@ -588,7 +591,7 @@ function pinOverlayToKeyboard() {
 }
 
 // Full-screen differential agent: once sized, the PTY's columns are PINNED
-// for the rest of the terminal's lifetime and its rows never shrink. A box
+// while this device holds the PTY, and its rows never shrink. A box
 // that gets smaller (keyboard up, taller composer, browser chrome, rotation)
 // PANS the canvas instead. Empirical (probe): Codex/ratatui re-emits its
 // ENTIRE transcript on any winsize change (~65 KB on a long conversation), so
@@ -627,6 +630,13 @@ function panCanvas(term) {
 }
 
 function reflowTerminal(t) {
+  fitTerminal(t);
+  queuePtySize(t);
+  t.fsSized = true;
+}
+
+// Fit xterm to its box, with no pan and no PTY frame.
+function fitTerminal(t) {
   const term = t.term;
   try { if (t.fit) t.fit.fit(); } catch (_) {}
   // Keep the prompt (bottom row) in view after a keyboard-driven
@@ -635,8 +645,6 @@ function reflowTerminal(t) {
     const b = term.buffer.active;
     if (b.viewportY >= b.baseY - 1) term.scrollToBottom();
   } catch (_) {}
-  queuePtySize(t);
-  t.fsSized = true;
 }
 
 function sizeKey(size) {
@@ -683,9 +691,12 @@ function sendPtySize(t) {
   }));
 }
 
-// A desktop browser's terminal sizes the shared PTY too. Output laid out for
-// its width shows as scattered fragments in a phone's narrower grid, and the
-// agent only repaints on a size change, so the phone sends its own size again.
+// Every device on a session sizes the one PTY. Output laid out for another
+// width shows as fragments or a narrow strip, and the agent only repaints on a
+// size change, so a terminal whose PTY holds a size it did not send takes it
+// back: once when it is brought to the front, fitted to its box as it is now,
+// and on a phone also while it is watched. A watching desktop never does, so
+// the two do not trade the size.
 // `session` is a sessions-list row asked for at `askedAt`; a row asked for
 // around our own send may still hold the old size. The cooldown keeps two
 // watching phones from taking the size off each other on every poll.
@@ -693,14 +704,24 @@ const RECLAIM_COOLDOWN_MS = 30000;
 const SIZE_APPLY_MS = 1000;
 
 export function reclaimPtySize(t, session, askedAt) {
-  if (t.mirror || isDesktopClient() || inChatMode()) return;
-  if (!t.lastSentSize || t.resizeSettleTimer ||
-      askedAt - t.sentAt < SIZE_APPLY_MS) return;
+  if (t.mirror || inChatMode()) return;
+  const shown = t.justShown;
+  // A settle pending on show is the show's own fit; this send replaces it.
+  if (!shown && (isDesktopClient() || t.resizeSettleTimer)) return;
+  if (!t.lastSentSize || askedAt - t.sentAt < SIZE_APPLY_MS) return;
   if (!session.rows || !session.cols) return;
+  if (!t.ws || t.ws.readyState !== WebSocket.OPEN) return;
+  t.justShown = false;
   const theirs = sizeKey(session);
-  if (theirs === sizeKey(ptySendSize(t.term.rows, t.term.cols))) return;
+  // Still our own size: nobody else resized it, so a pinned canvas stays.
+  if (theirs === t.lastSentSize) return;
   if (Date.now() - t.reclaimedAt < RECLAIM_COOLDOWN_MS) return;
   t.reclaimedAt = Date.now();
+  if (shown) {
+    if (t.resizeSettleTimer) clearTimeout(t.resizeSettleTimer);
+    fitTerminal(t);
+    panCanvas(t.term);
+  }
   t.lastSentSize = theirs;
   sendPtySize(t);
 }
@@ -708,6 +729,7 @@ export function reclaimPtySize(t, session, askedAt) {
 // The pane is in front of the user again: check the PTY's size now, without
 // waiting out the poll or an earlier cooldown.
 function recheckPtySize(t) {
+  t.justShown = true;
   t.reclaimedAt = 0;
   kickViewRefresh();
 }
@@ -730,6 +752,10 @@ function wireSizeTracking(t) {
     return;
   }
   setTimeout(applySize, 0);
+  t.onVisibility = function () {
+    if (!document.hidden && t === state.terminal) recheckPtySize(t);
+  };
+  document.addEventListener('visibilitychange', t.onVisibility);
   t.onWindowResize = applySize;
   window.addEventListener('resize', applySize);
   // iOS doesn't fire 'resize' when its chrome (URL bar / home
