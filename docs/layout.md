@@ -18,6 +18,7 @@ app-launcher-lite/
 │       ├── static_trim.py     # strips comments from the JS modules the static mount serves
 │       ├── module_preload.py  # expands index.html's modulepreload markers into one link per module of an entry's import graph
 │       ├── demand_cache.py    # a slow read kept in memory and rebuilt in the background while it is polled
+│       ├── worktree_sweep.py  # when the worktree sweep runs: lane end, issue closed, webapp start, a viewed Board
 │       ├── hot_poll.py        # bounded builds for the polls that read live transcripts
 │       ├── perf_apply.py      # resizes the thread pools to the Settings > Performance limits after a save and at boot
 │       ├── session_host/      # loopback PTY host on :8466: owns every agent ConPTY; a second HTTP
@@ -59,6 +60,7 @@ app-launcher-lite/
 │   ├── installer.py            # setup.bat's work, vendored: venv, requirements, configs from samples (never overwriting), checklist
 │   ├── installer_*.py          # setup.bat -MigrateFrom / -Replace / -InPlace and their [install.migrate] declaration, vendored
 │   ├── git_upstream/           # ahead/behind against origin and the guarded fast-forward
+│   ├── worktrees/              # leftover lane worktrees: contract.py (the copilot folder's sweep and safe remover, run as commands), facts.py, service.py (passes, Keep, Remove)
 │   ├── documents/              # Settings > Documents: allowlist validation, path jail, read
 │   ├── data_structure/         # Settings > Data structure: which of the app's SQLite files are shown (read by the vendored schema_routes.py)
 │   ├── auth/                   # job-scoped API tokens, the passkey (WebAuthn) gate, the self-signed TLS certificate

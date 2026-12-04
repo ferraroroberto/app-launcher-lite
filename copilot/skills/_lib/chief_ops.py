@@ -63,6 +63,10 @@ Subcommands
       `STATUS=CLEAN|DIRTY|UNKNOWN`: a clean checkout plus the lane's GitLab
       merge request open (or merged and back on the default branch).
 
+  leftovers [--root DIR] [--apply] [--check PATH]   `sweep` in JSON for
+      app-launcher-lite's Board (`chief/lite_leftovers.py`): session rows on stdin,
+      `--apply` removes `finished` only, `--check` says what holds one tree.
+
   startable [--plan-file PATH]   whether any queued plan row could start now (the launcher
       fallback wake's read): `STARTABLE=yes|no|unknown`; writes nothing.
 
@@ -119,6 +123,7 @@ from chief import (  # noqa: E402
     lite_compact,
     lite_file,
     lite_lanes,
+    lite_leftovers,
     lite_merge,
     lite_open,
     lite_rerun,
@@ -142,6 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     lite_merge.add_parser(sub)
     lite_rerun.add_parser(sub)
     lite_sweep.add_parser(sub)
+    lite_leftovers.add_parser(sub)
     drain.add_parsers(sub)
     lite_compact.add_compact_parsers(sub)
     chief_handover.add_parser(sub)

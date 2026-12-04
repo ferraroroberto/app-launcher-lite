@@ -61,6 +61,7 @@ flowchart TB
       R_JOBS["jobs.py + jobs_run_store_routes.py\n+ jobs_webhook_routes.py + jobs_outbox_routes.py\n/api/jobs/* (Jobs tab)"]
       R_TEAMOS["team_os.py — /api/team-os/* (Team OS tab)\nskills from team_os_dir launched as Copilot sessions"]
       R_BOARD["board.py — /api/board (Board tab), issue start, file issue\n+ board_chief.py (chief ensure/settings)\n+ board_spawn.py (shared spawn-then-type, Copilot flags)\n+ board_owner.py (answer sheet: store at once, apply after; proof Looks fine)"]
+      R_WORKTREES["worktrees/ — /api/board/worktrees\nleftover worktrees: the list, changes, Keep, Remove (src/worktrees)"]
       R_PROGRESS["progress.py — /api/progress\nHistory sheet: lines from local git, MRs and issues from GitLab, cached"]
       R_SPEECH["speech.py — /api/transcribe, /api/speech/test\ndictation proxy to an OpenAI-shaped endpoint"]
       R_WEBAUTHN["webauthn.py — passkey ceremonies"]
@@ -77,6 +78,10 @@ flowchart TB
   RECONCILE["src/chief/reconcile.py
 publishes a managed lane's missed turn end or exit"]
   WSERVER -->|"lifespan reconcile tick, canonical only"| RECONCILE
+  WTSWEEP["worktree_sweep.py
+sweeps finished lane worktrees on lane end or a closed issue, lists the rest (src/worktrees)
+runs copilot's chief_ops.py leftovers and worktree_claim.py"]
+  WSERVER -->|"lifespan 30 s lane-end watch, canonical only"| WTSWEEP
 
   subgraph static["app/webapp/static/ — vanilla JS PWA (Android first)"]
     STATICJS["index.html, tabs.js, state.js,\nsession-overlay.js over terminal.js + terminal/\n+ chat/ (Chat view), composer.js,\nsessions.js, jobs.js + jobs/, board.js + board/,\napps.js + apps/, team-os.js, settings/"]

@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import JSONResponse, Response
 from starlette.types import Scope
 
-from app.webapp import chief_doorbell, loop_lag, perf_apply
+from app.webapp import chief_doorbell, loop_lag, perf_apply, worktree_sweep
 from app.webapp.observability import (
     RequestTimingMiddleware,
     ensure_autostart_log_handler,
@@ -30,6 +30,7 @@ from app.webapp.observability import (
     ensure_doorbell_log_handler,
     ensure_slow_log_handler,
     ensure_warning_log_handler,
+    ensure_worktree_sweep_log_handler,
 )
 from app.webapp.restart_targets import build_restart_router, start_startup_check
 from app.webapp.route_pools import (
@@ -557,6 +558,7 @@ async def _lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(state_reconcile.tick_forever(
             lambda: getattr(app.state, "webapp_config", None)
         )))
+        tasks.append(asyncio.create_task(worktree_sweep.tick_forever(app)))
         # The Projects tiles' ahead/behind: a slow fetch round while a page
         # polls git status. Canonical only, so a gate webapp stays offline.
         tasks.append(asyncio.create_task(claude_code.fetch_tick_forever(app)))
@@ -617,6 +619,7 @@ def create_app() -> FastAPI:
     ensure_slow_log_handler()
     ensure_autostart_log_handler(_autostart_log)
     ensure_doorbell_log_handler(chief_doorbell.logger)
+    ensure_worktree_sweep_log_handler(logging.getLogger("src.worktrees.service"), worktree_sweep.logger)
     ensure_chief_events_log_handler()
     ensure_warning_log_handler()
 
