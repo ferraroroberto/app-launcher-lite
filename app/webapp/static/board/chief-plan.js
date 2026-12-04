@@ -389,7 +389,9 @@ function pendingQuestions(plan, answered, filter) {
 // One waiting question: its one-line text (the sheet asks the full
 // question), its ref as the meta, a chevron; a tap opens the answer sheet on
 // it. One already answered says so and does nothing on tap: the sheet skips
-// it.
+// it. The phone draws it on one line. The desktop grid puts the meta under the
+// title: sharing a line in a lane, a long title squeezes the issue number out
+// of the ref.
 function questionRow(plan, run, open, i, answered) {
   const w = plan.waiting_on_owner[i];
   const sent = answered.indexOf(itemKey(w, i)) !== -1;
@@ -403,7 +405,7 @@ function questionRow(plan, run, open, i, answered) {
     meta: [ref, sent ? 'answered, waiting for the chief' : ''].filter(Boolean).join(' · '),
     chips: groupChips(w),
     tail: shortDate(w.asked_at),
-    density: w.group_unknown ? '' : 'one-line',
+    density: w.group_unknown || onDesktop() ? '' : 'one-line',
     label: 'Answer: ' + title,
     onMain: openSheet,
     inert: sent,
@@ -456,7 +458,7 @@ export function renderChiefPlan(body, liveRead) {
     ? bucketIndex(backlog) : null;
   // Rebuilt only when what it shows changes, not on every 5 s poll.
   const sent = shownJobs(allJobs(body && body.answer_jobs));
-  const sig = JSON.stringify([unread, plan, run, age, answered, filter, index, sent]);
+  const sig = JSON.stringify([unread, plan, run, age, answered, filter, index, sent, onDesktop()]);
   if (host.dataset.sig === sig) return;
   host.dataset.sig = sig;
   host.dataset.state = plan.state;
