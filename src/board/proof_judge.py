@@ -371,7 +371,7 @@ def due_jobs(cards: Sequence[Dict[str, Any]], projects_dir: str,
 
 
 def annotate(items: List[Dict[str, Any]], projects_dir: str) -> List[Dict[str, Any]]:
-    """Done cards with their proof state and, once judged, the proof judge's verdict."""
+    """Done cards with their proof state and judge verdict, less those whose doubt is handled."""
     return proof_verdicts.attach(proof_reports.annotate(items, projects_dir))
 
 

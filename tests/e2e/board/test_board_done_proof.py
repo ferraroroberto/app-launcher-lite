@@ -63,14 +63,19 @@ def _check_fix_body_fits(page: Page) -> None:
 
 
 def _check_verdicts(page: Page, payload: dict) -> None:
-    """The proof judge's verdict rows: ok, a doubt with its three buttons, not judged."""
+    """The proof judge's verdict rows: ok, a doubt with its three buttons, not judged.
+
+    Filing a fix and Looks fine each answer every doubt on their row, so the
+    row leaves; the mock drops it from the next poll, as the server does.
+    """
     filed: list = []
     accepted: list = []
 
     def file_issue(route) -> None:
         filed.append(route.request.post_data_json)
-        route.fulfill(status=200, content_type="application/json",
-                      body='{"repo": "demo-project", "url": "https://example.invalid/issues/9"}')
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({
+            "repo": "demo-project", "url": "https://example.invalid/-/issues/9",
+            "number": 9, "recorded": True, "chief": "sent"}))
 
     def accept(route) -> None:
         accepted.append(route.request.method)
@@ -79,8 +84,13 @@ def _check_verdicts(page: Page, payload: dict) -> None:
         route.fulfill(status=200, content_type="application/json",
                       body=json.dumps({"verdict": body}))
 
+    def leaves(number: int, title: str) -> None:
+        payload["columns"]["done"] = [c for c in payload["columns"]["done"] if c["number"] != number]
+        _mock_board(page, payload)
+        expect(rows.filter(has_text=title)).to_have_count(0)
+
     page.route(re.compile(r".*/api/board/issues/file$"), file_issue)
-    page.route(re.compile(r".*/api/board/proof/demo-project/42/accept$"), accept)
+    page.route(re.compile(r".*/api/board/proof/demo-project/44/accept$"), accept)
     rows = page.locator("#boardColDone li.board-item")
     ok, doubt, unjudged = rows.nth(3), rows.nth(4), rows.nth(5)
     expect(ok.locator(".board-verdict-head")).to_have_text("Judge ok")
@@ -101,23 +111,48 @@ def _check_verdicts(page: Page, payload: dict) -> None:
     doubt.locator(".board-verdict-btn", has_text="File a fix").click()
     sheet = page.locator("#proofFixDialog")
     expect(sheet).to_be_visible()
+    # A short title in the closed issue's area; the doubt itself is in the body.
     expect(page.locator("#proofFixTitle")).to_have_value(
-        "Fix: Faint fragment beside the button on the phone shot")
+        "Board: Faint fragment beside the button on the phone shot")
+    expect(page.locator("#proofFixTitle")).to_have_attribute("maxlength", "72")
     expect(page.locator("#proofFixBody")).to_have_value(re.compile(r"merge request !42, which closed #32"))
     _check_fix_body_fits(page)
     assert filed == []
     page.locator("#proofFixFile").click()
     expect(sheet).not_to_be_visible()
-    assert [f["repo"] for f in filed] == ["demo-project"]
+    # The server tells the chief and marks the doubt from the row it names.
+    assert [(f["repo"], f["proof"]) for f in filed] == [("demo-project", {"pr": 42, "issue": 32})]
+    leaves(32, "judged with a doubt")
 
-    # Looks fine records the owner's call and the row stops asking.
-    doubt.locator(".board-verdict-btn", has_text="Looks fine").click()
-    # The next poll carries the stored call, as the server's would.
-    payload["columns"]["done"][4]["verdict"]["accepted_at"] = "2026-12-03T10:00:00Z"
-    _mock_board(page, payload)
-    expect(doubt.locator(".board-verdict-head")).to_have_text("Looks fine, your call (1 doubt set aside)")
-    expect(doubt.locator(".board-verdict-btn")).to_have_count(0)
+    # Looks fine records the owner's call, and that row leaves too.
+    rows.filter(has_text="a second doubt").locator(".board-verdict-btn", has_text="Looks fine").click()
+    leaves(34, "a second doubt")
     assert accepted == ["POST"]
+    _check_answered_earlier_row(page)
+
+
+def _check_answered_earlier_row(page: Page) -> None:
+    """An earlier day's rows are kept in the page, so an answered one must not be redrawn from them."""
+    row = _closed(35, "an earlier doubt", datetime.now(timezone.utc) - timedelta(days=1),
+                  proof="available", proof_pr=45, verdict=_verdict("doubt", doubts=[DOUBT]))
+
+    def serve_day(route) -> None:
+        back = int(route.request.url.rsplit("=", 1)[1])
+        day = (datetime.now() - timedelta(days=back)).date().isoformat()
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"days_back": back, "day": day, "items": [row] if back == 1 else []}))
+
+    page.route(re.compile(r".*/api/board/done\?days_back=\d+$"), serve_day)
+    page.route(re.compile(r".*/api/board/proof/demo-project/45/accept$"),
+               lambda route: route.fulfill(status=200, content_type="application/json", body="{}"))
+    earlier = page.locator("#boardColDone .board-done-earlier")
+    page.locator("#boardColDone .board-done-more").click()
+    earlier.locator(".board-verdict-btn", has_text="Looks fine").click()
+    expect(earlier.locator("li.board-item")).to_have_count(0)
+    # Reading one more day rebuilds the block from the kept rows.
+    page.locator("#boardColDone .board-done-more").click()
+    expect(earlier.locator(".board-day")).to_have_count(2)
+    expect(earlier.locator("li.board-item")).to_have_count(0)
 
 
 @pytest.mark.iphone
@@ -137,10 +172,12 @@ def test_done_rows_show_proof_no_proof_or_nothing_and_the_judges_verdict(
     payload["columns"]["done"] += [
         _closed(31, "judged clean", now - timedelta(minutes=16), proof_pr=41, pr=41, **judged,
                 verdict=_verdict("ok", summary="Matches all 4 criteria.")),
-        _closed(32, "judged with a doubt", now - timedelta(minutes=17), proof_pr=42, pr=42, **judged,
+        _closed(32, "Board: judged with a doubt", now - timedelta(minutes=17), proof_pr=42, pr=42, **judged,
                 verdict=_verdict("doubt", doubts=[DOUBT])),
         _closed(33, "not judged", now - timedelta(minutes=18), proof_pr=43, pr=43, **judged,
                 verdict=_verdict("not_judged", reason="the model hub did not answer")),
+        _closed(34, "a second doubt", now - timedelta(minutes=19), proof_pr=44, pr=44, **judged,
+                verdict=_verdict("doubt", doubts=[DOUBT])),
     ]
     _mock_board(authed_page, payload)
     fetched: list = []
@@ -155,7 +192,7 @@ def test_done_rows_show_proof_no_proof_or_nothing_and_the_judges_verdict(
     _unfold(authed_page, "boardColDone")
 
     rows = authed_page.locator("#boardColDone li.board-item")
-    expect(rows).to_have_count(6)
+    expect(rows).to_have_count(7)
     with_report, without, plain = rows.nth(0), rows.nth(1), rows.nth(2)
     # A row with no stored report has no verdict; "no proof" stays its own chip.
     expect(without.locator(".board-verdict")).to_have_count(0)

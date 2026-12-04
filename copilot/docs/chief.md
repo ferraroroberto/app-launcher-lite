@@ -63,7 +63,7 @@ The plan holds only the work of the launcher's `gitlab_group`: `plan add` (and e
 |---|---|---|
 | `plan ...` | `chief-plan.json`, format v1; each transition also journalled | `src/chief/plan.py`, `src/chief/queue_status.py`; `src/chief/plan_prune.py` loads `chief_plan.py` by path and calls `prune_plan_file` |
 | `note ...` | `chief-journal.jsonl`, one JSON line per event, beside the plan file | `src/chief/journal.py` |
-| `inbox`, `ack` | claims events into `chief-inbox/.claimed/`, deletes them on ack; a claim unacked for Lite's `chief_reoffer_minutes` (default 15) is offered again | the chief itself; the launcher publishes `session-end`, `job-failed`, `cap-raised` and other events into the same directory |
+| `inbox`, `ack` | claims events into `chief-inbox/.claimed/`, deletes them on ack; a claim unacked for Lite's `chief_reoffer_minutes` (default 15) is offered again | the chief itself; the launcher publishes `session-end`, `job-failed`, `cap-raised`, `fix-filed` and other events into the same directory |
 | `chief_managed.py mark` | `chief-managed.json`, one row per chief-dispatched launcher session | called by the launcher's `POST /api/board/issues/start` through `<this repo>/.venv/Scripts/python.exe`; read by `hooks/chief_inbox.py` and the launcher's reaper (`src/chief_session_end.py`) |
 
 The state directory is `~/.copilot/app-launcher-lite-state/`, or `COPILOT_HOOKS_STATE_DIR` when set (the same override `hooks/session_state.py` honours). `skills/_lib/fleet_core/hooks_state.py` is the one place that resolves it.
