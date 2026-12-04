@@ -6,6 +6,7 @@
  */
 
 import { revealInCard } from '../dom-utils.js';
+import { icon } from '../_vendored/icons/icons.js';
 
 let openStep = '';
 
@@ -50,9 +51,7 @@ function loopStrip(steps) {
     const li = element('li');
     li.append(b);
     if (i < steps.length - 1) {
-      const arrow = element('span', 'muted', '→');
-      arrow.setAttribute('aria-hidden', 'true');
-      li.append(arrow);
+      li.insertAdjacentHTML('beforeend', icon('arrow-right', 'muted'));
     }
     list.append(li);
   });
