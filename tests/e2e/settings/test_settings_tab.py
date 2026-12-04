@@ -549,7 +549,5 @@ def test_chief_sheet_switches_and_auto_compact_threshold_save_and_reload(
     assert posts[-1] == {"chief_fallback_minutes": 30}, posts
 
     _assert_chief_timing_saves_and_fixed_panel_shows(page, posts, saving)
-
     _assert_chief_explainer_expands_links_and_follows_a_save(page, saving)
-
     _assert_chief_switches_save_flip_and_reload(page, base_url, posts, saving)
