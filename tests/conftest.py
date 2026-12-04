@@ -27,7 +27,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-# Redirect this repo's whole fleet runtime-data directory before any `src.*`
+# Redirect this repo's whole fleet runtime-data directory before any app
 # module is imported, so `src.jobs.index.INDEX_DIR` — resolved at import time —
 # never points at the real store during a test run.
 #
@@ -37,14 +37,13 @@ if str(PROJECT_ROOT) not in sys.path:
 # restored `INDEX_DIR`, so a purely function-scoped patch leaks the real
 # production index intermittently — observed on roughly one full run in two.
 # Setting the env var makes the module-level default itself safe, so a late
-# thread has nowhere unsafe to write. `setdefault`, so a deliberate outer
-# override still wins.
-os.environ.setdefault(
-    "APP_LAUNCHER_DATA_DIR",
-    str(Path(tempfile.gettempdir()) / "app-launcher-test-runtime-data"),
-)
+# thread has nowhere unsafe to write, and spawned servers inherit it. Assigned,
+# not defaulted: an outer value is where the real data was moved to.
+from tests.e2e._autoboot_env import runtime_data_env  # noqa: E402
 
-# Same shape, same reason, for the audit module's session files (issue #913).
+os.environ.update(runtime_data_env(Path(tempfile.gettempdir()) / "app-launcher-lite-test-runtime-data"))
+
+# Same reason, for the audit module's session files (issue #913).
 # `src.audit` resolves its directory from `__file__`, so the real-PTY tests
 # that drive a genuine ConPTY through `PtySession` — the submit probes and the
 # #64 readback — wrote their `<id>.transcript` into the checkout's own
@@ -344,7 +343,7 @@ def _isolated_jobs_index(tmp_path, monkeypatch):
     without this they would all share one index for the whole session and see
     each other's runs.
 
-    Staying off the *real* index is the module-level ``APP_LAUNCHER_DATA_DIR``
+    Staying off the *real* index is the module-level ``runtime_data_env``
     above, not this fixture — verified by disabling this fixture and confirming
     a jobs test still writes only into the temp root.
     """

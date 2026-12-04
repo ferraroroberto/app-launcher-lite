@@ -242,7 +242,7 @@ webkit_budget_check = { src = "scripts/tools/webkit_budget_check.py", sha = "48d
 # [verify] -- the launch recipe the generated verify-app-launcher skill reads
 # (project-scaffolding docs/verify-skill.md). `boot` is the session fixture the
 # e2e suite boots a disposable webapp + session-host from; ready_path and
-# data_dir_env are the generator defaults (/healthz, APP_LAUNCHER_DATA_DIR).
+# data_dir_env are the generator defaults (/healthz, APP_LAUNCHER_LITE_DATA_DIR).
 ratchet_baseline = { src = "scripts/ratchet_baseline.py", sha = "48db2132dab2dfc38b6154948ca17fd1f4b9232f", dest = "scripts/ratchet_baseline.py" }
 personal_data_ratchet = { src = "scripts/personal_data_ratchet.py", sha = "c89a673b2ef53cb417f321239b2276457d7736ce", dest = "scripts/personal_data_ratchet.py" }
 fleet_glossary = { src = "docs/fleet-glossary.md", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "docs/fleet-glossary.md" }
@@ -783,7 +783,7 @@ playbook = "docs/install.md"
 enabled      = true
 smoke        = ["{python}", "-m", "app.webapp.serve", "--host", "127.0.0.1", "--port", "{port}", "--server", "uvicorn"]
 ready_path   = "/healthz"
-data_dir_env = "APP_LAUNCHER_DATA_DIR"
+data_dir_env = "APP_LAUNCHER_LITE_DATA_DIR"
 
 [test_weight]
 ratio_ceiling = "1.0034"
