@@ -654,7 +654,7 @@ function visibleCards(columns) {
   const visible = {};
   COLUMNS.forEach(function (col) {
     visible[col.key] = (columns[col.key] || []).filter(function (card) {
-      return !isOffBoard(card) && matchesRepoFilter(card, repoFilter);
+      return !isOffBoard(card) && !card.doubtAnswered && matchesRepoFilter(card, repoFilter);
     });
   });
   return visible;

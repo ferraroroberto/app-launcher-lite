@@ -15,6 +15,7 @@
  */
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
+import { renderBoard } from '../board.js';
 import { el } from '../dom-utils.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { plural } from '../shared/format.js';
@@ -58,20 +59,21 @@ function verdictButton(label, cls, onClick, opts) {
   return btn;
 }
 
-// An answered row leaves at once; the next poll no longer carries it.
-function dropRow(block) {
-  const row = block.closest('li');
-  (row || block).remove();
+// An answered row leaves at once. The mark rides the card, because an earlier
+// day's cards are kept in the page and redrawn; later reads omit it server-side.
+function leaveBoard(card) {
+  card.doubtAnswered = true;
+  renderBoard();
 }
 
-async function looksFine(card, btn, block) {
+async function looksFine(card, btn) {
   btn.disabled = true;
   try {
     await terminalJsonApi(
       '/api/board/proof/' + encodeURIComponent(card.repo) + '/' + encodeURIComponent(card.proof_pr) + '/accept',
       { method: 'POST' },
     );
-    dropRow(block);
+    leaveBoard(card);
   } catch (exc) {
     apiFailToast('Could not save "looks fine"', exc);
     btn.disabled = false;
@@ -104,9 +106,9 @@ export function verdictBlock(card) {
       verdictButton('Open proof', 'button-tint',
         function (btn) { openProof(card, btn); }, { track: 'board.verdict-open-proof' }),
       verdictButton('Looks fine', 'button-tint',
-        function (btn) { looksFine(card, btn, block); }, { track: 'board.verdict-looks-fine' }),
+        function (btn) { looksFine(card, btn); }, { track: 'board.verdict-looks-fine' }),
       verdictButton('File a fix', 'button-ghost',
-        function () { openFixSheet(card, block); }, { track: 'board.verdict-file-fix' }),
+        function () { openFixSheet(card); }, { track: 'board.verdict-file-fix' }),
     );
     block.appendChild(actions);
   }
@@ -152,7 +154,6 @@ export function fixDraft(card) {
 }
 
 let fixCard = null;
-let fixBlock = null;
 let wired = false;
 
 function byId(id) { return document.getElementById(id); }
@@ -176,7 +177,7 @@ async function fileFix(btn) {
     if (!res.recorded) {
       toast('Filed ' + ref + ', but the Board could not mark the doubt');
     } else {
-      if (fixBlock) dropRow(fixBlock);
+      leaveBoard(fixCard);
       toast(res.chief === 'sent' ? 'Filed ' + ref + ' and sent to the chief'
         : 'Filed ' + ref + '; the chief was not told (' + res.chief + ')');
     }
@@ -207,12 +208,11 @@ function wire() {
   wired = true;
 }
 
-export function openFixSheet(card, block) {
+export function openFixSheet(card) {
   const dialog = byId('proofFixDialog');
   if (!dialog) return;
   if (!wired) wire();
   fixCard = card;
-  fixBlock = block || null;
   const draft = fixDraft(card);
   byId('proofFixRepo').textContent = card.repo;
   byId('proofFixTitle').value = draft.title;

@@ -128,6 +128,31 @@ def _check_verdicts(page: Page, payload: dict) -> None:
     rows.filter(has_text="a second doubt").locator(".board-verdict-btn", has_text="Looks fine").click()
     leaves(34, "a second doubt")
     assert accepted == ["POST"]
+    _check_answered_earlier_row(page)
+
+
+def _check_answered_earlier_row(page: Page) -> None:
+    """An earlier day's rows are kept in the page, so an answered one must not be redrawn from them."""
+    row = _closed(35, "an earlier doubt", datetime.now(timezone.utc) - timedelta(days=1),
+                  proof="available", proof_pr=45, verdict=_verdict("doubt", doubts=[DOUBT]))
+
+    def serve_day(route) -> None:
+        back = int(route.request.url.rsplit("=", 1)[1])
+        day = (datetime.now() - timedelta(days=back)).date().isoformat()
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"days_back": back, "day": day, "items": [row] if back == 1 else []}))
+
+    page.route(re.compile(r".*/api/board/done\?days_back=\d+$"), serve_day)
+    page.route(re.compile(r".*/api/board/proof/demo-project/45/accept$"),
+               lambda route: route.fulfill(status=200, content_type="application/json", body="{}"))
+    earlier = page.locator("#boardColDone .board-done-earlier")
+    page.locator("#boardColDone .board-done-more").click()
+    earlier.locator(".board-verdict-btn", has_text="Looks fine").click()
+    expect(earlier.locator("li.board-item")).to_have_count(0)
+    # Reading one more day rebuilds the block from the kept rows.
+    page.locator("#boardColDone .board-done-more").click()
+    expect(earlier.locator(".board-day")).to_have_count(2)
+    expect(earlier.locator("li.board-item")).to_have_count(0)
 
 
 @pytest.mark.iphone

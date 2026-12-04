@@ -87,7 +87,7 @@ export function renderDoneEarlier(ghLoaded) {
   const groups = earlier.map(function (group) {
     return {
       group: group,
-      items: group.items.filter(function (card) { return matchesRepoFilter(card, filter); }),
+      items: group.items.filter(function (card) { return !card.doubtAnswered && matchesRepoFilter(card, filter); }),
     };
   });
   const sig = JSON.stringify(groups.map(function (g) {
