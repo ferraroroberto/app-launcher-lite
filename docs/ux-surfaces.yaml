@@ -1785,12 +1785,12 @@ surfaces:
       - Show earlier, which adds one more day per tap up to a week
       - Merged overnight, Failed overnight and Jobs failed overnight groups at the foot, once the morning card's count opens them
     does:
-      - Open proof shows the proof report; Looks fine clears a judged doubt and remembers the owner's call
+      - Open proof shows the proof report; Looks fine remembers the owner's call on a judged doubt
+      - a row whose doubts are answered, set aside with Looks fine or filed as a fix, leaves the card and stays gone after a reload
     states:
       - empty line
       - "judge ok: a check mark and the judge's one sentence"
       - "doubt: each doubt quoted, with Open proof, Looks fine and File a fix"
-      - "looks fine: a doubt the owner set aside, no buttons"
       - "not judged: the reason the judge could not run or read the report, never shown as ok"
     links:
       - to: board.proof-fix-sheet
@@ -1808,6 +1808,8 @@ surfaces:
       - a File the issue button, the only way it files
     does:
       - the body box grows to its text, as filled and as typed, so the sheet is the one thing that scrolls
+      - files the issue labelled bug and assigned to the signed-in user, with a title of at most 72 characters, and tells the chief about it
+      - a filing that fails leaves the doubt open and says why
 
   # ---------------------------------------------------------------- settings
   - id: settings.pane

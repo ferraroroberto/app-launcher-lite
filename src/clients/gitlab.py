@@ -335,9 +335,15 @@ def _my_user_id(host: str) -> Optional[int]:
     return uid if isinstance(uid, int) else None
 
 
-def create_issue(group: str, repo: str, title: str, body: str, host: str = "") -> str:
-    """File one issue on ``group/repo`` assigned to the signed-in user; returns its URL."""
+def create_issue(group: str, repo: str, title: str, body: str, host: str = "",
+                 labels: Sequence[str] = ()) -> str:
+    """File one issue on ``group/repo`` assigned to the signed-in user; returns its URL.
+
+    GitLab creates any of ``labels`` the project does not have yet.
+    """
     payload: Dict[str, Any] = {"title": title, "description": body}
+    if labels:
+        payload["labels"] = ",".join(labels)
     uid = _my_user_id(host)
     if uid is not None:
         payload["assignee_ids"] = [uid]
@@ -346,6 +352,16 @@ def create_issue(group: str, repo: str, title: str, body: str, host: str = "") -
     if not url:
         raise GlabError("glab issue create returned no issue URL")
     return url
+
+
+# GitLab's web URL for an issue ends in ``issues`` or, on newer versions, ``work_items``.
+_ISSUE_URL_NUMBER = re.compile(r"/-/(?:issues|work_items)/(\d+)/?$")
+
+
+def issue_number_from_url(url: str) -> Optional[int]:
+    """The issue number at the end of a :func:`create_issue` URL; ``None`` when it names none."""
+    match = _ISSUE_URL_NUMBER.search(url.strip())
+    return int(match.group(1)) if match else None
 
 
 def _issue(group: str, repo: str, number: int, host: str, timeout: float) -> Dict[str, Any]:
