@@ -28,6 +28,8 @@ fills only the pool of its kind:
   starves the short subprocess and ``glab`` calls on :data:`OUTBOUND`;
 * :data:`MISC_FILES`: the smaller views' own files (Settings, Documents,
   progress, the Copilot usage log, diagnostics);
+* :data:`SWEEP`: the worktree sweep's passes and removals, one at a time: a
+  pass spawns git and a ``glab`` or ``gh`` read per leftover;
 * :data:`MIRROR_CHECKS`: one Team Mirror row check each, a fetch of a team
   repo that may hang, so a slow one holds its own thread and no one else's.
 
@@ -62,6 +64,7 @@ APP_PROBES = TimedExecutor("app-probes", max_workers=8)
 SERVICE_CALLS = TimedExecutor("service-calls", max_workers=6)
 # Settings and the smaller sheets read a file or two per open, never in bulk.
 MISC_FILES = TimedExecutor("misc-files", max_workers=4)
+SWEEP = TimedExecutor("worktree-sweep", max_workers=1)
 # As many as the card asks for at once (apps/team-mirror.js), plus one.
 MIRROR_CHECKS = TimedExecutor("mirror-checks", max_workers=4)
 

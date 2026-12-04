@@ -135,6 +135,18 @@ def ensure_autostart_log_handler(*targets: logging.Logger) -> None:
     )
 
 
+_WORKTREE_SWEEP_LOG_PATH = (
+    Path(__file__).resolve().parent.parent.parent / "webapp" / "worktree-sweep.log"
+)
+
+
+def ensure_worktree_sweep_log_handler(*targets: logging.Logger) -> None:
+    """Persist every worktree the sweep removes or keeps to
+    ``webapp/worktree-sweep.log``: a removed folder leaves no other trace, and
+    under the tray's ``pythonw`` an INFO line with no file handler vanishes."""
+    ensure_file_log_handler(_WORKTREE_SWEEP_LOG_PATH, *targets)
+
+
 def ensure_doorbell_log_handler(target: logging.Logger) -> None:
     """Send the chief doorbell's rings and skip reasons to
     ``webapp/chief-doorbell.log`` at INFO, for the same reason as the

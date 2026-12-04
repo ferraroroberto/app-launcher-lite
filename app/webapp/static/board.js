@@ -84,6 +84,7 @@ import { isDismissible, isFailing } from './board/attention-state.js';
 import { renderCiCard } from './board/ci-card.js';
 import { ClaimState, claimState } from './board/claim-state.js';
 import { syncFoldAll, wireFoldAll } from './board/fold-all.js';
+import { pollWorktrees } from './board/worktrees-card.js';
 import {
   bucketChipEls, bucketNodes, hasBuckets, notPlannedCount,
 } from './board/backlog-buckets.js';
@@ -874,6 +875,7 @@ async function readBoard() {
   if (plan) state.chiefPlan = plan;
   renderBoard();
   pollJournal();
+  pollWorktrees();
   if (plan) return;
   await planRead;
   if (editSeq !== boardEditSeq) return;
