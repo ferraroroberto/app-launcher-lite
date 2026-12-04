@@ -1471,7 +1471,7 @@ flowchart LR
   - Refresh runs glab for GitLab issues, merge requests and what finished today
   - the project combo narrows every lane to one repository
 - **States:** a status strip and a fetch-state strip, each hidden until there is something to say
-- **Desktop:** the Board spans the whole width right of the rail
+- **Desktop:** the Board spans the whole width right of the rail; the cards sit in columns at least 340px wide, and the ones that do not fit wrap, Backlog keeping the first column
 - **Leads to:**
   - [Overnight since 22:00](#boarddigest-overnight-since-2200) (the morning card)
   - [Project combo list](#boardrepo-menu-project-combo-list) (project combo)
@@ -1556,6 +1556,7 @@ flowchart LR
 - **Reach:** the card under Backlog
 - **Holds:**
   - the chief's lanes, its queue and what waits on the owner, for the repos of the GitLab group only
+  - a question row's text, issue ref and the day it was asked, on one line on a phone and two on the desktop
   - Checking GitLab… on a row whose repo the first GitLab refresh has yet to check against the group
   - group unknown on a row whose repo could not be checked against the group, with the reason as a line under the plan's age
   - Clear merged

@@ -89,6 +89,7 @@ import { renderDigest } from './board/morning-digest.js';
 import {
   bucketChipEls, bucketNodes, hasBuckets, notPlannedCount,
 } from './board/backlog-buckets.js';
+import { sizeLaneGrid, watchLaneGrid } from './board/lane-grid.js';
 
 // `glab` marks where a column's cards come from: 'all' columns are
 // GitLab-only, so before the cache is loaded their count is unknown, never
@@ -636,17 +637,6 @@ function renderBoardHead(body, ghLoaded, liveRead, visible) {
 }
 
 
-// The desktop grid: one column per lane that holds rows, the plan
-// and Bot's turn sharing one as always; an empty lane spans the grid as
-// a strip under them (CSS). The pane carries the count, so the project
-// filter above stays exactly one lane wide.
-function sizeLaneGrid() {
-  const cells = Array.from(els.boardColumns.children).filter(function (el) {
-    return !el.classList.contains('is-empty');
-  }).length;
-  els.boardColumns.parentElement.style.setProperty('--board-lanes', String(Math.max(1, cells)));
-}
-
 // Each lane's cards as drawn: managed sessions (Telegram, the chief) leave the
 // columns, and the project filter narrows the rest.
 function visibleCards(columns) {
@@ -802,7 +792,7 @@ export function renderBoard() {
       col.key === 'your_turn' ? owner : 0);
   });
   renderDigest(body, liveRead);
-  sizeLaneGrid();
+  sizeLaneGrid(els.boardColumns);
 
   // A card that changed column moved its kept <li> between lists, which
   // blurs; hand the focus back.
@@ -944,6 +934,7 @@ export function wireBoard() {
   if (!els.tabBoard) return;
   els.tabBoard.addEventListener('click', openBoardTab);
   wireDispatch();
+  watchLaneGrid(els.boardColumns);
   wireFoldAll(els.boardFoldAll, els.boardColumns);
   els.boardRefresh.addEventListener('click', function () { refreshGithub(els.boardRefresh); });
 }
