@@ -86,6 +86,20 @@ class TestChiefSettings:
         assert client.post("/api/config", json={"chief_reoffer_minutes": 30}).status_code == 200
         assert client.get("/api/board/chief/settings").json()["settings"]["chief_reoffer_minutes"] == 30
 
+    def test_the_explainer_follows_a_saved_setting(self, webapp_client, _bypass_gate):
+        """Settings > Chief > How the chief works reads what was just saved,
+        by either route a chief setting is saved through."""
+        client, _, _ = webapp_client
+
+        def right_now() -> dict:
+            rows = client.get("/api/config").json()["chief_explainer"]["now"]
+            return {row["key"]: row["value"] for row in rows}
+
+        assert client.put("/api/board/chief/settings", json={"worker_cap": 5}).status_code == 200
+        assert client.post("/api/config", json={"chief_fallback_minutes": 25}).status_code == 200
+        assert right_now()["chief_worker_cap"] == 5
+        assert right_now()["chief_fallback_minutes"] == 25
+
     def test_put_persists_and_reloads(self, webapp_client, _bypass_gate):
         client, app, _ = webapp_client
         resp = client.put(

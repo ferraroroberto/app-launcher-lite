@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.webapp import perf_apply
+from app.webapp.chief_explainer import explainer_payload
 from app.webapp.route_pools import OUTBOUND, run_on
 from app.webapp.routers._helpers import (
     PROJECT_ROOT,
@@ -102,6 +103,8 @@ def _chief_config_payload(cfg: WebappConfig) -> Dict[str, Any]:
         # the read-only "How the chief works" panel lists.
         **chief_timings.config_payload(cfg),
         "chief_fixed_timings": chief_timings.fixed_payload(),
+        # The same panel's loop, live values and asks and never lists.
+        "chief_explainer": explainer_payload(cfg),
         "chief_auto_drain": cfg.chief_auto_drain,
         "chief_job_failures": cfg.chief_job_failures,
         # The chief's model, context, effort and worker cap, read-only here so

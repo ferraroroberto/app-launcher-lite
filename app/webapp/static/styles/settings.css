@@ -316,8 +316,13 @@ button.settings-row:active { background: var(--card-2); }
 .speech-recording audio { width: 100%; }
 .speech-recording-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Settings › Chief › How the chief works: each fixed value's reason sits on
-   its own line under the label and value. */
+/* Settings › Chief › How the chief works: the loop and the live values each
+   wrap as one row; the gaps keep the buttons' 44px tap areas apart. */
+.chief-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.chief-strip li { display: flex; align-items: center; gap: 8px; }
+.chief-now button { color: var(--accent-text); }
+.chief-strip [aria-expanded="true"] { color: var(--fg); border-color: var(--accent-text); }
+/* Each fixed value's reason sits on its own line under the label and value. */
 .context-sheet-row.chief-fixed-row { flex-wrap: wrap; gap: 2px 12px; min-height: 0; padding: 10px 0; }
 .chief-fixed-row .chief-fixed-why {
   flex-basis: 100%;
