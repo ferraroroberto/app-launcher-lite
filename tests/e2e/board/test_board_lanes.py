@@ -40,6 +40,9 @@ def test_lane_toolbar_and_start_with_geometry(
     """
     _mock_board(authed_page)
     _open_board(authed_page, base_url)
+    # A rendered row (attached: the phone folds Backlog): until the first read
+    # lands, the lanes are hidden behind the loading block and measure 0x0.
+    expect(authed_page.locator("#boardColBacklog .board-item").first).to_be_attached()
 
     # One browser task for every related box (#1346): the lanes re-render on
     # the poll.
