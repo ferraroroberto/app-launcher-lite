@@ -135,7 +135,7 @@ function row(item) {
     actions.appendChild(see);
   }
   if (item.mark) {
-    const keep = button('button-surface', 'Keep', function () {
+    const keep = button('button-tint', 'Keep', function () {
       decide(item, 'keep', 'Couldn’t keep it', 'Kept. It returns if it changes');
     });
     keep.dataset.track = 'board.worktree-keep';
