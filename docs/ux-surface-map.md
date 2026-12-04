@@ -20,7 +20,7 @@ Walked 2026-11-18 against build `52a7d40`, at widths 390, 1280, themes light, da
 | [Apps](#apps) | 12 |
 | [Jobs](#jobs) | 10 |
 | [Team OS](#team-os) | 7 |
-| [Board](#board) | 18 |
+| [Board](#board) | 19 |
 | [Settings](#settings) | 21 |
 | [Keys and gestures](#keys-and-gestures) | 4 |
 
@@ -47,7 +47,7 @@ flowchart LR
   s74(["Team OS tab · Team OS"])
   s52(["Apps tab · Apps"])
   s64(["Jobs tab · Jobs"])
-  s99(["Settings · Settings"])
+  s100(["Settings · Settings"])
   s48(["Screen view · Screen"])
   s17(["Session menu · Code"])
   s30(["Project changed file menu · Code"])
@@ -57,15 +57,15 @@ flowchart LR
   s57(["Listener menu · Apps"])
   s70(["Job menu · Jobs"])
   s79(["Skill file · Team OS"])
-  s91(["Leftover worktrees card · Board"])
-  s94(["Drawer menu · Board"])
+  s92(["Leftover worktrees card · Board"])
+  s95(["Drawer menu · Board"])
   s0 -->|"Board"| s81
   s0 -->|"Code"| s12
   s0 -->|"Team"| s74
   s0 -->|"Apps"| s52
   s0 -->|"Jobs"| s64
   s1 -->|"CPU reading"| s2
-  s1 -->|"gear"| s99
+  s1 -->|"gear"| s100
   s2 -->|"Screen View live"| s48
   s12 -->|"header"| s1
   s17 -->|"Stop"| s7
@@ -76,8 +76,8 @@ flowchart LR
   s57 -->|"Stop process"| s7
   s70 -->|"Remove"| s7
   s79 -->|"Delete log"| s7
-  s91 -->|"Remove"| s7
-  s94 -->|"Stop"| s7
+  s92 -->|"Remove"| s7
+  s95 -->|"Stop"| s7
 ```
 
 ### `chrome.nav` Primary navigation
@@ -277,12 +277,12 @@ flowchart LR
   s38(["Links sheet · Terminal"])
   s37(["Rename session · Terminal"])
   s7(["Confirm dialog · Chrome"])
-  s105(["Chief sheet · Settings"])
-  s113(["Folders sheet · Settings"])
+  s106(["Chief sheet · Settings"])
+  s114(["Folders sheet · Settings"])
   s34(["Overlay session menu · Terminal"])
   s43(["Turn cards and step lines · Chat"])
   s44(["File chip menu · Chat"])
-  s91(["Leftover worktrees card · Board"])
+  s92(["Leftover worktrees card · Board"])
   s0 -->|"Code"| s12
   s12 -->|"Usage"| s13
   s12 -->|"Sessions"| s16
@@ -297,12 +297,12 @@ flowchart LR
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
   s17 -->|"Stop"| s7
-  s17 -->|"Chief settings"| s105
-  s18 -->|"Chief settings"| s105
+  s17 -->|"Chief settings"| s106
+  s18 -->|"Chief settings"| s106
   s19 -->|"row kebab"| s21
   s19 -->|"preset dropdown"| s20
   s19 -->|"Sync all"| s22
-  s19 -->|"Open Settings"| s113
+  s19 -->|"Open Settings"| s114
   s19 -->|"row tap"| s32
   s21 -->|"Show changes"| s28
   s23 -->|"an unlinked row, or a linked row's kebab"| s25
@@ -316,7 +316,7 @@ flowchart LR
   s34 -->|"Changed files"| s28
   s43 -->|"file row"| s28
   s44 -->|"Show changes"| s28
-  s91 -->|"See changes"| s28
+  s92 -->|"See changes"| s28
 ```
 
 ### `code.tab` Code tab
@@ -668,8 +668,8 @@ flowchart LR
   s41(["Chat pane · Chat"])
   s28(["Changes overlay · Code"])
   s7(["Confirm dialog · Chrome"])
-  s93(["Session drawer · Board"])
-  s123(["Composer keys · Keys and gestures"])
+  s94(["Session drawer · Board"])
+  s124(["Composer keys · Keys and gestures"])
   s16 -->|"row tap"| s32
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
@@ -685,8 +685,8 @@ flowchart LR
   s34 -->|"Links"| s38
   s34 -->|"Changed files"| s28
   s34 -->|"Stop and kill"| s7
-  s93 -->|"Terminal"| s32
-  s123 -->|"keys button"| s39
+  s94 -->|"Terminal"| s32
+  s124 -->|"keys button"| s39
 ```
 
 ### `terminal.overlay` Session overlay
@@ -832,7 +832,7 @@ flowchart LR
   s47["HTML viewer"]
   s32(["Session overlay · Terminal"])
   s28(["Changes overlay · Code"])
-  s93(["Session drawer · Board"])
+  s94(["Session drawer · Board"])
   s32 -->|"Chat mode"| s41
   s41 -->|"queued chip"| s45
   s41 -->|"image thumbnail"| s46
@@ -845,7 +845,7 @@ flowchart LR
   s44 -->|"Open an image"| s46
   s44 -->|"Open a text, Markdown or HTML file"| s47
   s44 -->|"Show changes"| s28
-  s93 -->|"Chat"| s41
+  s94 -->|"Chat"| s41
 ```
 
 ### `chat.overlay` Chat pane
@@ -955,12 +955,12 @@ flowchart LR
   s50["Quality sheet"]
   s51["Readout"]
   s2(["PC load sheet · Chrome"])
-  s122(["Screen view keys · Keys and gestures"])
+  s123(["Screen view keys · Keys and gestures"])
   s2 -->|"Screen View live"| s48
   s48 -->|"Quality"| s50
   s48 -->|"Paste to PC"| s49
   s48 -->|"readout switch"| s51
-  s122 -->|"Screen view"| s48
+  s123 -->|"Screen view"| s48
 ```
 
 ### `screen.view` Screen view
@@ -1313,14 +1313,14 @@ flowchart LR
   s79["Skill file"]
   s80["Weekly recap"]
   s0(["Primary navigation · Chrome"])
-  s113(["Folders sheet · Settings"])
+  s114(["Folders sheet · Settings"])
   s7(["Confirm dialog · Chrome"])
   s0 -->|"Team"| s74
   s74 -->|"Skills"| s75
   s74 -->|"Weekly recap"| s80
   s75 -->|"model picker"| s76
   s75 -->|"row kebab"| s77
-  s75 -->|"Open Settings"| s113
+  s75 -->|"Open Settings"| s114
   s77 -->|"Read"| s78
   s78 -->|"a file"| s79
   s79 -->|"Delete log"| s7
@@ -1404,50 +1404,56 @@ flowchart LR
   s83["Backlog"]
   s84["Start with menu"]
   s85["Issue menu"]
-  s86["Since you last looked"]
-  s87["Chief's plan"]
-  s88["Plan note"]
-  s89["Bot's turn"]
-  s90["Finished sessions"]
-  s91["Leftover worktrees card"]
-  s92["Your turn"]
-  s93["Session drawer"]
-  s94["Drawer menu"]
-  s95["Answer the chief"]
-  s96["MRs and jobs"]
-  s97["Done today"]
-  s98["File a fix sheet"]
+  s86["Overnight since 22:00"]
+  s87["Since you last looked"]
+  s88["Chief's plan"]
+  s89["Plan note"]
+  s90["Bot's turn"]
+  s91["Finished sessions"]
+  s92["Leftover worktrees card"]
+  s93["Your turn"]
+  s94["Session drawer"]
+  s95["Drawer menu"]
+  s96["Answer the chief"]
+  s97["MRs and jobs"]
+  s98["Done today"]
+  s99["File a fix sheet"]
   s0(["Primary navigation · Chrome"])
   s28(["Changes overlay · Code"])
   s7(["Confirm dialog · Chrome"])
   s32(["Session overlay · Terminal"])
   s41(["Chat pane · Chat"])
   s0 -->|"Board"| s81
+  s81 -->|"the morning card"| s86
   s81 -->|"project combo"| s82
   s81 -->|"Backlog"| s83
-  s81 -->|"Since you last looked"| s86
-  s81 -->|"Chief's plan"| s87
-  s81 -->|"Bot's turn"| s89
-  s81 -->|"Leftover worktrees"| s91
-  s81 -->|"Your turn"| s92
-  s81 -->|"MRs and jobs"| s96
-  s81 -->|"Done today"| s97
+  s81 -->|"Since you last looked"| s87
+  s81 -->|"Chief's plan"| s88
+  s81 -->|"Bot's turn"| s90
+  s81 -->|"Leftover worktrees"| s92
+  s81 -->|"Your turn"| s93
+  s81 -->|"MRs and jobs"| s97
+  s81 -->|"Done today"| s98
   s83 -->|"Start with"| s84
   s83 -->|"row kebab"| s85
-  s87 -->|"a row's note"| s88
-  s87 -->|"questions"| s95
-  s89 -->|"row tap"| s93
-  s89 -->|"Finished fold"| s90
-  s90 -->|"row tap"| s93
-  s91 -->|"See changes"| s28
-  s91 -->|"Remove"| s7
-  s92 -->|"session row"| s93
-  s92 -->|"Answer"| s95
-  s93 -->|"kebab"| s94
-  s93 -->|"Terminal"| s32
-  s93 -->|"Chat"| s41
-  s94 -->|"Stop"| s7
-  s97 -->|"File a fix"| s98
+  s86 -->|"Answer"| s96
+  s86 -->|"merged, failed or jobs failed"| s98
+  s86 -->|"pipelines red"| s97
+  s86 -->|"sessions running"| s90
+  s88 -->|"a row's note"| s89
+  s88 -->|"questions"| s96
+  s90 -->|"row tap"| s94
+  s90 -->|"Finished fold"| s91
+  s91 -->|"row tap"| s94
+  s92 -->|"See changes"| s28
+  s92 -->|"Remove"| s7
+  s93 -->|"session row"| s94
+  s93 -->|"Answer"| s96
+  s94 -->|"kebab"| s95
+  s94 -->|"Terminal"| s32
+  s94 -->|"Chat"| s41
+  s95 -->|"Stop"| s7
+  s98 -->|"File a fix"| s99
 ```
 
 ### `board.tab` Board tab
@@ -1459,6 +1465,7 @@ flowchart LR
 - **Holds:**
   - the tab header
   - a project combo, Refresh and Collapse all
+  - the Overnight since 22:00 card, when one is offered
   - the lanes Backlog, Since you last looked, Chief's plan, Bot's turn, Your turn, MRs and jobs and Done today
 - **Does:**
   - Refresh runs glab for GitLab issues, merge requests and what finished today
@@ -1466,6 +1473,7 @@ flowchart LR
 - **States:** a status strip and a fetch-state strip, each hidden until there is something to say
 - **Desktop:** the Board spans the whole width right of the rail
 - **Leads to:**
+  - [Overnight since 22:00](#boarddigest-overnight-since-2200) (the morning card)
   - [Project combo list](#boardrepo-menu-project-combo-list) (project combo)
   - [Backlog](#boardbacklog-backlog) (Backlog)
   - [Since you last looked](#boardjournal-since-you-last-looked) (Since you last looked)
@@ -1507,6 +1515,27 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** a Backlog row's kebab
 - **Holds:** YOLO (start and ship), Open on GitLab, Copy link
+
+### `board.digest` Overnight since 22:00
+
+- **Root:** `data-surface`
+- **Reach:** the card at the top of the Board, from 05:00 local after a night with something in it, until it is read
+- **Holds:**
+  - counts of merged and failed journal entries and failed Jobs since 22:00, red pipelines and running sessions
+  - a For you list, one line per unanswered chief question and waiting owner check
+  - an Answer (n) button and a Dismiss button
+- **Does:**
+  - tap merged, failed or jobs failed opens that group at the foot of Done today; tap pipelines red opens MRs and jobs; tap sessions opens Bot's turn; each tap clears the project filter
+  - Answer opens the answer sheet on the first waiting decision, counting what that sheet will ask
+  - Dismiss, or a submitted answer sheet, hides the card on every device until the next morning
+- **States:**
+  - a source that could not be read shows ? in its count with the reason under the counts, never zero
+  - a night with nothing new: no card
+- **Leads to:**
+  - [Answer the chief](#boardanswer-sheet-answer-the-chief) (Answer)
+  - [Done today](#boarddone-done-today) (merged, failed or jobs failed)
+  - [MRs and jobs](#boardmrs-jobs-mrs-and-jobs) (pipelines red)
+  - [Bot's turn](#boardbots-turn-bots-turn) (sessions running)
 
 ### `board.journal` Since you last looked
 
@@ -1640,7 +1669,9 @@ flowchart LR
 ### `board.answer-sheet` Answer the chief
 
 - **Root:** `data-surface`
-- **Reach:** Answer in an owner-check group or a chief question
+- **Reach:**
+  - Answer in an owner-check group or a chief question
+  - the Answer button of the Overnight since 22:00 card
 - **Holds:**
   - one block per waiting item with its options, the recommended one already picked
   - on chief questions with a recommendation, one button reading Clear all or Pick all recommended
@@ -1682,6 +1713,7 @@ flowchart LR
   - on a row too narrow for both, the Merge request and Proof buttons sit under the title
   - under a row with a stored proof, the proof judge's verdict, the screenshot count and matrix, the gate result and the diff size
   - Show earlier, which adds one more day per tap up to a week
+  - Merged overnight, Failed overnight and Jobs failed overnight groups at the foot, once the morning card's count opens them
 - **Does:** Open proof shows the proof report; Looks fine clears a judged doubt and remembers the owner's call
 - **States:**
   - empty line
@@ -1707,57 +1739,57 @@ A group list in a pane; every row that holds more than a switch opens a sheet wi
 
 ```mermaid
 flowchart LR
-  s99["Settings"]
-  s100["Settings rows"]
-  s101["Data structure group"]
-  s102["Data structure sheet"]
-  s103["Document sheet"]
-  s104["GitHub Copilot sheet"]
-  s105["Chief sheet"]
-  s106["Chief model menu"]
-  s107["GitLab sheet"]
-  s108["Local hub sheet"]
-  s109["Speech to text sheet"]
-  s110["Serve over sheet"]
-  s111["Launch preset menu"]
-  s112["API tokens sheet"]
-  s113["Folders sheet"]
-  s114["Chat folder menu"]
-  s115["Passkeys sheet"]
-  s116["Terminal sheet"]
-  s117["Performance sheet"]
-  s118["Diagnostics sheet"]
-  s119["Update automatically row"]
+  s100["Settings"]
+  s101["Settings rows"]
+  s102["Data structure group"]
+  s103["Data structure sheet"]
+  s104["Document sheet"]
+  s105["GitHub Copilot sheet"]
+  s106["Chief sheet"]
+  s107["Chief model menu"]
+  s108["GitLab sheet"]
+  s109["Local hub sheet"]
+  s110["Speech to text sheet"]
+  s111["Serve over sheet"]
+  s112["Launch preset menu"]
+  s113["API tokens sheet"]
+  s114["Folders sheet"]
+  s115["Chat folder menu"]
+  s116["Passkeys sheet"]
+  s117["Terminal sheet"]
+  s118["Performance sheet"]
+  s119["Diagnostics sheet"]
+  s120["Update automatically row"]
   s1(["Tab header · Chrome"])
   s17(["Session menu · Code"])
   s18(["Stopped chief menu · Code"])
   s19(["Projects · Code"])
   s75(["Skills · Team OS"])
-  s1 -->|"gear"| s99
-  s17 -->|"Chief settings"| s105
-  s18 -->|"Chief settings"| s105
-  s19 -->|"Open Settings"| s113
-  s75 -->|"Open Settings"| s113
-  s99 -->|"the groups"| s100
-  s99 -->|"a document row"| s103
-  s99 -->|"the Data structure group"| s101
-  s99 -->|"Coding agent"| s104
-  s99 -->|"Chief"| s105
-  s99 -->|"GitLab"| s107
-  s99 -->|"Speed limits"| s117
-  s99 -->|"Serve over"| s110
-  s99 -->|"Speech to text"| s109
-  s99 -->|"Local hub"| s108
-  s99 -->|"API tokens"| s112
-  s99 -->|"Folders"| s113
-  s99 -->|"Passkeys"| s115
-  s99 -->|"Terminal"| s116
-  s99 -->|"Diagnostics"| s118
-  s101 -->|"a database row"| s102
-  s104 -->|"preset kebab"| s111
-  s105 -->|"model"| s106
-  s105 -->|"Chief prompt"| s103
-  s113 -->|"a folder's kebab"| s114
+  s1 -->|"gear"| s100
+  s17 -->|"Chief settings"| s106
+  s18 -->|"Chief settings"| s106
+  s19 -->|"Open Settings"| s114
+  s75 -->|"Open Settings"| s114
+  s100 -->|"the groups"| s101
+  s100 -->|"a document row"| s104
+  s100 -->|"the Data structure group"| s102
+  s100 -->|"Coding agent"| s105
+  s100 -->|"Chief"| s106
+  s100 -->|"GitLab"| s108
+  s100 -->|"Speed limits"| s118
+  s100 -->|"Serve over"| s111
+  s100 -->|"Speech to text"| s110
+  s100 -->|"Local hub"| s109
+  s100 -->|"API tokens"| s113
+  s100 -->|"Folders"| s114
+  s100 -->|"Passkeys"| s116
+  s100 -->|"Terminal"| s117
+  s100 -->|"Diagnostics"| s119
+  s102 -->|"a database row"| s103
+  s105 -->|"preset kebab"| s112
+  s106 -->|"model"| s107
+  s106 -->|"Chief prompt"| s104
+  s114 -->|"a folder's kebab"| s115
 ```
 
 ### `settings.pane` Settings
@@ -2074,14 +2106,14 @@ Inputs that are not elements.
 
 ```mermaid
 flowchart LR
-  s120["Swipe a row"]
-  s121["Long-press hint"]
-  s122["Screen view keys"]
-  s123["Composer keys"]
+  s121["Swipe a row"]
+  s122["Long-press hint"]
+  s123["Screen view keys"]
+  s124["Composer keys"]
   s48(["Screen view · Screen"])
   s39(["On-screen keys · Terminal"])
-  s122 -->|"Screen view"| s48
-  s123 -->|"keys button"| s39
+  s123 -->|"Screen view"| s48
+  s124 -->|"keys button"| s39
 ```
 
 ### `keys.swipe-row` Swipe a row
@@ -2221,6 +2253,7 @@ flowchart LR
 | [Skill menu](#teamskill-menu-skill-menu) | Read | [Skill sheet](#teamskill-sheet-skill-sheet) |
 | [Skill sheet](#teamskill-sheet-skill-sheet) | a file | [Skill file](#teamdoc-sheet-skill-file) |
 | [Skill file](#teamdoc-sheet-skill-file) | Delete log | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
+| [Board tab](#boardtab-board-tab) | the morning card | [Overnight since 22:00](#boarddigest-overnight-since-2200) |
 | [Board tab](#boardtab-board-tab) | project combo | [Project combo list](#boardrepo-menu-project-combo-list) |
 | [Board tab](#boardtab-board-tab) | Backlog | [Backlog](#boardbacklog-backlog) |
 | [Board tab](#boardtab-board-tab) | Since you last looked | [Since you last looked](#boardjournal-since-you-last-looked) |
@@ -2232,6 +2265,10 @@ flowchart LR
 | [Board tab](#boardtab-board-tab) | Done today | [Done today](#boarddone-done-today) |
 | [Backlog](#boardbacklog-backlog) | Start with | [Start with menu](#boardmodel-menu-start-with-menu) |
 | [Backlog](#boardbacklog-backlog) | row kebab | [Issue menu](#boardissue-menu-issue-menu) |
+| [Overnight since 22:00](#boarddigest-overnight-since-2200) | Answer | [Answer the chief](#boardanswer-sheet-answer-the-chief) |
+| [Overnight since 22:00](#boarddigest-overnight-since-2200) | merged, failed or jobs failed | [Done today](#boarddone-done-today) |
+| [Overnight since 22:00](#boarddigest-overnight-since-2200) | pipelines red | [MRs and jobs](#boardmrs-jobs-mrs-and-jobs) |
+| [Overnight since 22:00](#boarddigest-overnight-since-2200) | sessions running | [Bot's turn](#boardbots-turn-bots-turn) |
 | [Chief's plan](#boardchief-plan-chiefs-plan) | a row's note | [Plan note](#boardplan-note-sheet-plan-note) |
 | [Chief's plan](#boardchief-plan-chiefs-plan) | questions | [Answer the chief](#boardanswer-sheet-answer-the-chief) |
 | [Bot's turn](#boardbots-turn-bots-turn) | row tap | [Session drawer](#boarddrawer-session-drawer) |

@@ -6,6 +6,8 @@
     GET  /api/board/proof/{repo}/{pr}     → a merged UI PR's stored visual-proof report
                                             (Tailscale + passkey)
     GET  /api/board/chief-plan            → the chief's plan + answered marks (token-gated)
+    POST /api/board/digest/read           → the morning digest card was read
+                                            (board_owner.py; token-gated)
     POST /api/board/chief/answered        → record answered questions
                                             (Tailscale + passkey)
     POST /api/board/chief-plan/prune      → clear the plan's merged rows through
@@ -89,6 +91,7 @@ from src.board import (
     active_issue_claims,
     answer_landed,
     backlog_buckets,
+    morning_digest,
     owner_checks,
     proof_judge,
     proof_reports,
@@ -303,6 +306,10 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
         forge.membership(cfg.gitlab_group, cfg.gitlab_host))
     buckets, owner_section = _place_backlog(
         columns, github, bucket_sources, active_issues["available"])
+    digest = await steps.run(
+        "morning_digest", functools.partial(
+            morning_digest.build, Path(cfg.chief_plan_file), columns["other"],
+            cfg.gitlab_group, gitlab_host=cfg.gitlab_host))
 
     return {
         "generated_at": datetime.now(timezone.utc)
@@ -321,6 +328,8 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
         # Each item carries its backlog ``bucket`` and whether it is ``counted``.
         "owner_checks": owner_section,
         "answer_jobs": sent_answers,
+        # The morning digest card's gate and what only the server can list.
+        "digest": digest,
     }
 
 

@@ -1456,6 +1456,7 @@ surfaces:
     holds:
       - the tab header
       - a project combo, Refresh and Collapse all
+      - the Overnight since 22:00 card, when one is offered
       - the lanes Backlog, Since you last looked, Chief's plan, Bot's turn, Your turn, MRs and jobs and Done today
     does:
       - Refresh runs glab for GitLab issues, merge requests and what finished today
@@ -1464,6 +1465,8 @@ surfaces:
       - a status strip and a fetch-state strip, each hidden until there is something to say
     desktop: the Board spans the whole width right of the rail
     links:
+      - to: board.digest
+        via: the morning card
       - to: board.repo-menu
         via: project combo
       - to: board.backlog
@@ -1530,6 +1533,33 @@ surfaces:
       - a Backlog row's kebab
     holds:
       - YOLO (start and ship), Open on GitLab, Copy link
+
+  - id: board.digest
+    area: board
+    title: Overnight since 22:00
+    root: data-surface
+    reach:
+      - the card at the top of the Board, from 05:00 local after a night with something in it, until it is read
+    holds:
+      - counts of merged and failed journal entries and failed Jobs since 22:00, red pipelines and running sessions
+      - a For you list, one line per unanswered chief question and waiting owner check
+      - an Answer (n) button and a Dismiss button
+    does:
+      - tap merged, failed or jobs failed opens that group at the foot of Done today; tap pipelines red opens MRs and jobs; tap sessions opens Bot's turn; each tap clears the project filter
+      - Answer opens the answer sheet on the first waiting decision, counting what that sheet will ask
+      - Dismiss, or a submitted answer sheet, hides the card on every device until the next morning
+    states:
+      - "a source that could not be read shows ? in its count with the reason under the counts, never zero"
+      - "a night with nothing new: no card"
+    links:
+      - to: board.answer-sheet
+        via: Answer
+      - to: board.done
+        via: merged, failed or jobs failed
+      - to: board.mrs-jobs
+        via: pipelines red
+      - to: board.bots-turn
+        via: sessions running
 
   - id: board.journal
     area: board
@@ -1707,6 +1737,7 @@ surfaces:
     root: data-surface
     reach:
       - Answer in an owner-check group or a chief question
+      - the Answer button of the Overnight since 22:00 card
     holds:
       - one block per waiting item with its options, the recommended one already picked
       - on chief questions with a recommendation, one button reading Clear all or Pick all recommended
@@ -1752,6 +1783,7 @@ surfaces:
       - on a row too narrow for both, the Merge request and Proof buttons sit under the title
       - under a row with a stored proof, the proof judge's verdict, the screenshot count and matrix, the gate result and the diff size
       - Show earlier, which adds one more day per tap up to a week
+      - Merged overnight, Failed overnight and Jobs failed overnight groups at the foot, once the morning card's count opens them
     does:
       - Open proof shows the proof report; Looks fine clears a judged doubt and remembers the owner's call
     states:

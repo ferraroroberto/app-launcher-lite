@@ -60,6 +60,7 @@ import { uploadSessionFile } from '../terminal/terminal-compose.js';
 import { linkify } from '../chat/transcript-text.js';
 import { chiefSessionId } from './board-dispatch.js';
 import { markLooked } from './journal-look.js';
+import { markDigestRead } from './morning-digest.js';
 import { optionList, otherRow, paintOptions } from './answer-item.js';
 import {
   attachedLines, disposeAnswerFiles, emptyFiles, filesUploading, mountAnswerFiles, syncAnswerFiles,
@@ -616,6 +617,7 @@ async function submitAnswers() {
   }
   // Submitting answers is a look at the Board, with the chief running or not.
   markLooked();
+  markDigestRead();
   renderBoard();
   if (stored.failed) {
     apiFailToast('Some answers not sent: they stay in the sheet to send again', stored.failed);

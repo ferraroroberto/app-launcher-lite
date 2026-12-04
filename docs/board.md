@@ -63,6 +63,7 @@ All Board routes live in `app/webapp/routers/board.py`, except the `/api/board/c
 | `GET /api/board/done` | bearer-token | One earlier local day of closed issues, for Show earlier. |
 | `GET /api/board/proof/{repo}/{pr}` | Tailscale + passkey | A merged UI MR's visual-proof report. |
 | `POST /api/board/issues/file` | Tailscale + passkey | File a new GitLab issue in a project of the group. |
+| `POST /api/board/digest/read` | bearer-token | The morning digest card was read: hides it on every device until the next morning (see [The morning digest card](#the-morning-digest-card)). |
 | `GET /api/board/sessions/{sid}/exchange` | Tailscale + passkey | The last user-to-assistant exchange of a session (drill-down drawer). |
 | `POST /api/board/issues/start` | Tailscale + passkey | One-tap `/issue-start` or `/issue-yolo` for a Backlog card. |
 
@@ -173,6 +174,26 @@ A lane builds in a `<repo>-wt-<N>` worktree, and that folder can outlive the lan
 - **Remove** asks again, naming the uncommitted files that are lost and the unpushed commits that stay only on the local branch. It is refused when the tree changed since it was drawn, when a session or a claim holds it, and when that cannot be established.
 
 The card reads `GET /api/board/worktrees` after a Board read, at most every 15 s; that only copies the last pass from memory. Keep and Remove are passkey-gated (`POST /api/board/worktrees/{id}/keep` and `/remove`); the list and a row's `changes` reads take the bearer token, like the Coding tab's. The routes live in `app/webapp/routers/worktrees/`.
+
+## The morning digest card
+
+**Overnight since 22:00**, at the top of the Board: what shipped, what broke, what is running and what waits on you, offered once a day.
+
+**When it shows.** From 05:00 on this host's clock, when something happened between 22:00 the evening before and 05:00: a `merged`, `failed`, `dispatched` or `asked` line in the chief's journal, a Job run that failed, or a default-branch pipeline that turned red. It stays until it is read. **Dismiss**, or a submitted answer sheet, stamps `webapp/board-digest-read.json` (`POST /api/board/digest/read`, token auth like the Job dismiss; gitignored, machine-local, `{"at": <UTC seconds>}`), so every device drops it until the next morning. A night with nothing new shows no card. This stamp is separate from the journal card's last look.
+
+**The data.** `GET /api/board` carries `digest` (`src/board/morning_digest.py`): `{"show": false}` before 05:00 and once read, else `{show, morning, journal: {state, reason, merged, failed}, jobs: {reason, failed}}`. The journal lists hold its entries since 22:00, one per `repo#N`; `jobs.failed` the Jobs whose latest run failed since 22:00, by the same rules as the MRs and jobs rows (a dismissed or deferred run is none). Every other number is drawn by `board/morning-digest.js` from the same payload and rules as the list it links to.
+
+| Shown | Counts | Tap opens |
+|---|---|---|
+| `N merged`, `N failed` | the journal's entries since 22:00 | its own group at the foot of Done today |
+| `N jobs failed` | the Jobs whose latest run failed since 22:00 | its own group at the foot of Done today; a row opens Jobs |
+| `N pipelines red (projects)` | the red pipeline rows of MRs and jobs | MRs and jobs |
+| `N sessions running` | Bot's turn's count | Bot's turn |
+| **For you (n)** | the unanswered chief questions, then the owner checks waiting on you, one line each | **Answer n** |
+
+The merged, failed and Job groups are the digest's own: *Done today* holds the issues closed since midnight and *MRs and jobs* the runs that failed today, so both miss the evening's. The counts are fleet-wide, so a tap clears the project filter. **Answer n** opens the answer sheet on the first waiting decision: the chief's questions when there are any, else the first owner check's group; `n` is what that sheet will ask.
+
+A source that could not be read shows `?` in its count with the reason on a line below (an unreadable journal or Job history, a run not confirmed, GitLab not read or a project unread, the session-host unreachable, the plan or owner-check list not read), never zero. A zero that was read is left out.
 
 ## The chief
 
