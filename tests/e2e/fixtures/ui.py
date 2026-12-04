@@ -234,6 +234,8 @@ def set_terminal_status(page: Page, message: str | None) -> None:
 # window.__resizeFrames, before any app script runs (add_init_script).
 RECORD_RESIZE_FRAMES = r"""
 (() => {
+  // A page can be given this twice; a second wrapper would count each frame twice.
+  if (window.__resizeFrames) return;
   window.__resizeFrames = [];
   const send = WebSocket.prototype.send;
   WebSocket.prototype.send = function (data) {
