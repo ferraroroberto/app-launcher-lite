@@ -399,6 +399,39 @@ def _assert_chief_timing_saves_and_fixed_panel_shows(page: Page, posts: list, sa
     expect(page.locator("#chiefFixedRules li").first).to_be_visible()
 
 
+def _assert_chief_explainer_expands_links_and_follows_a_save(page: Page, saving) -> None:
+    """How the chief works: a loop step opens its sentence, each live value
+    lands on its setting, and a save updates it without a reload."""
+    step = page.locator('#chiefExplainer [data-step="doorbell"]')
+    detail = page.locator("#chiefLoopDetail")
+    expect(detail).to_be_hidden()
+    step.click()
+    expect(detail).to_contain_text("fixed line")
+    expect(step).to_have_attribute("aria-expanded", "true")
+    step.click()
+    expect(detail).to_be_hidden()
+    expect(page.locator('#chiefExplainer [data-list="Asks you when"] li')).to_have_count(3)
+    expect(page.locator('#chiefExplainer [data-list="Never does"] li')).to_have_count(3)
+
+    for key, control in (
+        ("chief_worker_cap", "#chiefWorkerCap"),
+        ("chief_doorbell", "#chiefDoorbellToggle"),
+        ("chief_auto_compact_threshold", "#chiefAutoCompactThreshold"),
+        ("chief_fallback_minutes", "#chiefFallbackMinutes"),
+    ):
+        page.locator(f'#chiefExplainer [data-key="{key}"]').click()
+        expect(page.locator(control)).to_be_focused()
+        expect(page.locator(control)).to_be_in_viewport()
+
+    value = page.locator('#chiefExplainer [data-key="chief_fallback_minutes"]')
+    expect(value).to_have_text("Fallback ring after 30 min")
+    fallback = page.locator("#chiefFallbackMinutes")
+    for minutes, words in (("25", "after 25 min"), ("30", "after 30 min")):
+        fallback.fill(minutes)
+        saving(lambda: fallback.press("Tab"))
+        expect(value).to_have_text(f"Fallback ring {words}")
+
+
 def _assert_chief_switches_save_flip_and_reload(page: Page, base_url: str, posts: list, saving) -> None:
     """Each Chief switch sits at its default, saves at once through the
     ordinary /api/config POST, survives a reload and flips back to the
@@ -516,5 +549,7 @@ def test_chief_sheet_switches_and_auto_compact_threshold_save_and_reload(
     assert posts[-1] == {"chief_fallback_minutes": 30}, posts
 
     _assert_chief_timing_saves_and_fixed_panel_shows(page, posts, saving)
+
+    _assert_chief_explainer_expands_links_and_follows_a_save(page, saving)
 
     _assert_chief_switches_save_flip_and_reload(page, base_url, posts, saving)

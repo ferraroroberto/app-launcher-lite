@@ -37,6 +37,7 @@ import { wireGitlabTest } from './gitlab-settings.js';
 import { renderHub, wireHub } from './hub-settings.js';
 import { performanceRowValue } from './performance.js';
 import { wireMirrorBrowser } from './mirror-browser.js';
+import { renderChiefExplainer } from './chief-explainer.js';
 
 // ------------------------------------------------------------ navigation
 // The open sheets, the shown one last.
@@ -394,6 +395,7 @@ function renderSkillsPreflight(preflight) {
 
 function renderChiefFields(cfg) {
   renderSkillsPreflight(cfg.skills_preflight);
+  renderChiefExplainer(cfg.chief_explainer);
   if (chiefModelCombo) {
     const models = ((cfg.copilot || {}).models_available || []).slice();
     const current = cfg.chief_model || '';

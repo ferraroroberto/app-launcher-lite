@@ -362,8 +362,10 @@
             <input data-track="chief.hold-minutes" id="chiefHoldMinutes" data-chief-timing="chief_hold_minutes" data-timing-name="Turn-end hold" type="number" class="input-native" inputmode="numeric" min="5" max="60" step="1" aria-describedby="chiefHoldHelp">
           </label>
           <p id="chiefHoldHelp" class="field-help">When compaction is due or worker slots sit free, the chief is held back from ending its turn, at most once per this many minutes.</p>
-          <h3 class="opt-group-title" id="chiefFixedTitle">How the chief works</h3>
-          <p class="opt-hint">Fixed values and rules, shown so you can see how the chief behaves. These cannot be changed here.</p>
+          <h3 class="opt-group-title">How the chief works</h3>
+          <div id="chiefExplainer"></div>
+          <h4 class="opt-group-title" id="chiefFixedTitle">Fixed values and rules</h4>
+          <p class="opt-hint">Shown so you can see how the chief behaves. These cannot be changed here.</p>
           <dl id="chiefFixedList" class="context-sheet-list chief-fixed-list" aria-labelledby="chiefFixedTitle"></dl>
           <ul id="chiefFixedRules" class="chief-fixed-rules"></ul>
           <div class="row">

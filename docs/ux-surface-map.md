@@ -1911,7 +1911,10 @@ flowchart LR
   - a Skills folder field, with a line saying whether each issue skill is found, missing or unknown
   - Automations - Doorbell, Fallback check in minutes, Auto-drain queue, Auto-compact with its threshold and Job failures
   - Timings - Doorbell re-ring in seconds, Unread mail alert, Re-offer claimed mail and Turn-end hold in minutes
-  - How the chief works - the fixed timings, each with its value and reason, and the fixed rules, read-only
+  - How the chief works, read-only - the loop strip (Lane ends, Doorbell, Inbox, Verify, Stop and plan, Drain next)
+  - Right now - the live worker cap, doorbell, fallback ring and compact values, each a button to its setting
+  - Asks you when and Never does
+  - Fixed values and rules - the fixed timings, each with its value and reason, and the fixed rules
   - a Chief prompt row with Open
   - a one-line explanation under every control
   - Done
@@ -1922,6 +1925,10 @@ flowchart LR
   - model, context and effort apply when the chief next starts; Same as Coding agent follows that sheet
   - a chief model outside the Copilot list starts on Copilot's own pick, with a warning
   - the Skills folder saves on blur; empty uses the bundled issue skills, and a lane start is refused while one is missing
+  - tapping a loop step shows one sentence about it, and tapping it again hides it
+  - tapping a Right now value scrolls to its setting and focuses it
+  - a saved setting updates Right now without a reload
+- **States:** a Right now value whose settings file cannot be read says unknown, never a default
 - **Leads to:**
   - [Chief model menu](#settingschief-model-menu-chief-model-menu) (model)
   - [Document sheet](#settingsdocument-document-sheet) (Chief prompt)
