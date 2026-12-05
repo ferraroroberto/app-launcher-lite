@@ -1,13 +1,16 @@
-"""The disposable webapp keeps a client's idle connection open.
+"""The disposable webapp keeps an idle connection open and drops a closed one.
 
 Whatever server module the e2e autoboot spawns is started here with a stub
 app. ``http.client`` reuses its socket without checking it first, so a server
 that closed it while idle fails the second request every time, where a pooled
-client fails only when it sends just as the close happens.
+client fails only when it sends just as the close happens. A server that holds
+a connection its client has closed keeps an open file for each one, and a Mac
+shell allows 256.
 """
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import pathlib
 import re
@@ -15,7 +18,7 @@ import socket
 import subprocess
 import sys
 import time
-from typing import Any
+from typing import Any, Iterator
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent.parent
 # The stub app's import path for the server process (pytest imports this file
@@ -45,7 +48,8 @@ def _get(conn: http.client.HTTPConnection) -> bytes:
     return conn.getresponse().read()
 
 
-def test_the_autoboot_server_keeps_an_idle_connection_open() -> None:
+@contextlib.contextmanager
+def _connected_to_the_autoboot_server() -> Iterator[http.client.HTTPConnection]:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -64,10 +68,24 @@ def test_the_autoboot_server_keeps_an_idle_connection_open() -> None:
             except OSError:
                 assert server.poll() is None and time.monotonic() < deadline, "server did not start"
                 time.sleep(0.1)
-        assert _get(conn) == b"ok"
-        time.sleep(_IDLE_S)
-        assert _get(conn) == b"ok"
+        yield conn
     finally:
         conn.close()
         server.kill()
         server.wait(timeout=10)
+
+
+def test_the_autoboot_server_keeps_an_idle_connection_open() -> None:
+    with _connected_to_the_autoboot_server() as conn:
+        assert _get(conn) == b"ok"
+        time.sleep(_IDLE_S)
+        assert _get(conn) == b"ok"
+
+
+def test_the_autoboot_server_closes_a_connection_its_client_closed() -> None:
+    with _connected_to_the_autoboot_server() as conn:
+        assert _get(conn) == b"ok"
+        # End only the sending side, so the server's own close stays observable.
+        conn.sock.shutdown(socket.SHUT_WR)
+        conn.sock.settimeout(5)
+        assert conn.sock.recv(1) == b""
