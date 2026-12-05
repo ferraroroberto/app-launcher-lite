@@ -3,7 +3,7 @@ the ``/answer`` route against a fake of Copilot's form.
 
 ``copilot_ask_user.jsonl`` is what Copilot CLI 1.0.117 wrote for throwaway
 questions (answered, declined, cancelled, an empty form, an autopilot decline).
-The screens are the ones it painted.
+The screens are the ones it painted. The long-list screens are 1.0.121's.
 """
 
 from __future__ import annotations
@@ -25,8 +25,29 @@ def _events() -> List[Dict[str, Any]]:
     return [json.loads(line) for line in CAPTURE.read_text(encoding="utf-8").splitlines()]
 
 
+_NINE_LABELS = tuple(f"{i}. {text}" for i, text in enumerate((
+    "Add regression tests for the parser so the quoting bug cannot come back unnoticed",
+    "Update the readme with the new setup steps and the two environment variables",
+    "Rename the storage module so its name says what it actually holds today",
+    "Remove the dead code paths left behind after the migration to the new client",
+    "Tighten the type hints on the public functions in the service layer",
+    "Add logging around the retry loop so the next failure can be diagnosed",
+    "Refresh the architecture diagram to include the new background worker",
+    "Bump the pinned dependencies and re-run the whole test suite",
+    "Write a short note describing the decision and why the other option lost"), 1))
+# A list longer than a small terminal; the first and last defaults start ticked.
+_NINE = {"type": "tool.execution_start", "data": {
+    "toolCallId": "call_nine", "toolName": "ask_user", "arguments": {
+        "message": "Several follow-ups are independent of one another.\n"
+                   "Tell me which ones to do now; anything you leave out I will note for later.",
+        "requestedSchema": {"properties": {"picks": {
+            "type": "array", "title": "Follow-ups", "description": "Pick any number",
+            "items": {"type": "string", "enum": list(_NINE_LABELS)},
+            "default": [_NINE_LABELS[0], _NINE_LABELS[8]]}}}}}}
+
+
 def _form(message: str) -> ask.AskForm:
-    for e in _events():
+    for e in [*_events(), _NINE]:
         args = e["data"].get("arguments")
         if args and args["message"] == message:
             return ask.form_from_arguments(args)
@@ -250,7 +271,7 @@ def test_the_form_is_read_off_the_screen():
 @pytest.mark.parametrize("screen, form, index", [
     ("", "Pick a fruit", 0),
     (_SINGLE.replace("Copilot needs information.", ""), "Pick a fruit", 0),
-    (_SINGLE.replace("   Red apple\n", ""), "Pick a fruit", 0),            # clipped
+    (_SINGLE.replace("   Dark cherry\n", ""), "Pick a fruit", 0),          # a gap in the list
     (_SINGLE.replace("Dark cherry", "Dark plum"), "Pick a fruit", 0),      # another list
     (_SINGLE.replace("   Red", " ❯ Red"), "Pick a fruit", 0),              # mid-repaint
     (_SINGLE, "Pick sides", 0),
@@ -259,6 +280,57 @@ def test_the_form_is_read_off_the_screen():
 ])
 def test_a_screen_that_does_not_plainly_show_the_field_is_none(screen, form, index):
     assert ask_form.read_form(screen.splitlines(), _form(form), index) is None
+
+
+# Copilot scrolls a list that does not fit, with no mark saying so.
+_FIRST_PAGE = """\
+ Copilot needs information.
+ Several follow-ups are independent of one another.
+ Tell me which ones to do now; anything you leave out I will note for later.
+
+ Follow-ups:
+ Pick any number
+ ❯ ✓ 1. Add regression tests for the parser so the quoting bug cannot come back
+ unnoticed
+   • 2. Update the readme with the new setup steps and the two environment
+ variables
+   • 3. Rename the storage module so its name says what it actually holds today
+   • 4. Remove the dead code paths left behind after
+
+ ↑/↓ select · space toggle · enter accept · ctrl+d decline · esc cancel
+────────────────"""
+
+# Scrolled to the end, after a question so long that its heading left the screen.
+_LAST_PAGE_NO_HEADING = """\
+ [Current]  Sessions   Issues   Pull requests   Gists
+
+ Tell me which ones to do now; anything you leave out I will note for later.
+
+ Follow-ups:
+ Pick any number
+ variables
+   • 7. Refresh the architecture diagram to include the new background worker
+   • 8. Bump the pinned dependencies and re-run the whole test suite
+   ✓ 9. Write a short note describing the decision and why the other option
+ lost
+ ❯ • Other (type your answer below)
+
+ ↑/↓ select · space toggle · enter accept · ctrl+d decline · esc cancel
+────────────────
+────────────────
+❯ Type your answer...
+────────────────"""
+
+
+def test_a_scrolled_list_is_read_with_the_rows_it_hides():
+    form = _form(_NINE["data"]["arguments"]["message"])
+    read = lambda text: ask_form.read_form(text.splitlines(), form, 0)  # noqa: E731
+    assert read(_FIRST_PAGE) == ask_form.Screen(
+        cursor=0, ticked=frozenset({0}), unseen=frozenset(range(4, 10)))
+    assert read(_LAST_PAGE_NO_HEADING) == ask_form.Screen(
+        cursor=9, ticked=frozenset({8}), box="", unseen=frozenset(range(6)))
+    # Neither the heading nor the question's own end: not this question.
+    assert read(_LAST_PAGE_NO_HEADING.replace("note for later", "do next week")) is None
 
 
 # --- the route, against a fake of Copilot's form -----------------------------
@@ -274,6 +346,7 @@ class _Terminal:
         self.accepted: Any = None
         self.writes: List[str] = []
         self.keys_dropped = False
+        self.window = 0  # list rows that fit; 0 = all of them
         self.cursor, self.ticked, self.box = [], [], []
         for f in form.fields:
             picks = [f.values.index(v) for v in f.values
@@ -293,7 +366,10 @@ class _Terminal:
             return out + [f" {f.title}", f" {rule}", f" ❯ {self.box[self.at][-120:]}", f" {rule}",
                           " enter accept · ctrl+d decline · esc cancel", rule]
         out.append(f" {f.title}:")
-        for i, label in enumerate((*f.labels, "Other (type your answer)")):
+        every = (*f.labels, "Other (type your answer)")
+        # The first page, then whatever ends on the cursor's row.
+        first = max(0, self.cursor[self.at] - self.window + 1) if self.window else 0
+        for i, label in list(enumerate(every))[first:first + (self.window or len(every))]:
             tick = ("✓ " if i in self.ticked[self.at] else "• ") if f.kind == ask.MULTI else ""
             default = f.kind == ask.SINGLE and i < len(f.values) and f.values[i] == f.default
             mark = "❯" if i == self.cursor[self.at] else "✓" if default else " "
@@ -362,7 +438,7 @@ def answer(webapp_client, monkeypatch, tmp_path):
         shown: Any = None
 
         def __call__(self, message: str, answers: Any, call_id: Any = None, settled: bool = False):
-            events = [e for e in _events() if e["type"] == "tool.execution_start"
+            events = [e for e in [*_events(), _NINE] if e["type"] == "tool.execution_start"
                       and e["data"]["arguments"]["message"] == message]
             log.write_text(_tail(*events, *([] if not settled else [
                 {"type": "tool.execution_complete", "data": {"toolCallId": events[0]["data"]["toolCallId"]}},
@@ -415,6 +491,21 @@ def test_an_answer_reaches_the_form(answer, message, answers, accepted):
     assert res.status_code == 200, res.text
     assert res.json()["delivered"] == "unconfirmed"
     assert answer.terminal.accepted == accepted
+
+
+@pytest.mark.parametrize("window", [1, 4])
+@pytest.mark.parametrize("answers, picked", [
+    ([{"text": "all of them"}], ["all of them"]),
+    ([{"options": [5]}], [_NINE_LABELS[4]]),
+    ([{"options": [2, 7, 9]}], [_NINE_LABELS[1], _NINE_LABELS[6], _NINE_LABELS[8]]),
+])
+def test_an_answer_reaches_a_list_longer_than_the_terminal(answer, window, answers, picked):
+    message = _NINE["data"]["arguments"]["message"]
+    answer.terminal = _Terminal(_form(message))
+    answer.terminal.window = window
+    res = answer(message, answers)
+    assert res.status_code == 200, res.text
+    assert answer.terminal.accepted == {"picks": picked}
 
 
 def test_what_the_terminal_already_holds_is_put_right_first(answer):

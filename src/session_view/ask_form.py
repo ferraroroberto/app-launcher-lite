@@ -26,15 +26,24 @@ several)::
 - Ctrl+U empties a text box. ``@``, ``/`` and ``!`` are plain text in it. A box
   shows four rows, so of a long answer only the end is on screen.
 
+Probed on 1.0.121:
+
+- A list that does not fit the terminal is a window of lines, with no scroll
+  mark: the first page, or the lines ending on the cursor's row. A row may be
+  cut at either end, and the window can be a single row.
+- A question too long for the screen pushes the heading and its own first lines
+  off the top; its end stays above the field.
+
 Nothing is assumed about where the cursor or the ticks are: each write is
-worked out from the screen, and Enter follows only once the screen shows the
+worked out from the screen, a row scrolled out of sight is walked to before its
+tick counts as known, and Enter follows only once the screen has shown the
 answer. A screen that does not plainly show the field reads as ``None``.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import FrozenSet, List, Optional
 
 from src.transcript_flavors.ask_user_question import (
@@ -60,34 +69,56 @@ _PLACEHOLDER = squash("Type your answer...")
 _ROW_RE = re.compile(r"^ (❯|✓| ) (\S.*)$")
 _TICK_RE = re.compile(r"^([✓•])\s+(.*)$")
 _OTHER = squash("Other (type your answer")
-# A visible end shorter than this is too little to recognise a long answer by.
+# A visible end shorter than this is too little to recognise a long answer, or
+# a long question, by.
 _TAIL_MIN = 40
 
 
 @dataclass(frozen=True)
 class Screen:
     """One field as the terminal shows it: the cursor's row (the Other row is
-    ``len(labels)``), the ticked rows, and the text box's visible text without
-    whitespace (``None``: no box on screen)."""
+    ``len(labels)``), the ticked rows, the text box's visible text without
+    whitespace (``None``: no box on screen), and the rows scrolled out of
+    sight."""
 
     cursor: Optional[int] = None
     ticked: FrozenSet[int] = frozenset()
     box: Optional[str] = None
+    unseen: FrozenSet[int] = frozenset()
+
+
+def remember(known: Screen, now: Screen) -> Screen:
+    """``now``, keeping what ``known`` saw of the rows ``now`` has scrolled out
+    of sight."""
+    return Screen(cursor=now.cursor, box=now.box,
+                  ticked=now.ticked | (known.ticked & now.unseen),
+                  unseen=known.unseen & now.unseen)
+
+
+def glimpse(lines: List[str]) -> str:
+    """What of the form a screen that would not read does show, for the log:
+    never its text, which may hold the answer."""
+    heading = any(line.strip() == _ANCHOR for line in lines)
+    hint = any(_FOOTER in _hint(lines, i) for i in range(len(lines)))
+    return f"{len(lines)} lines, heading {'on' if heading else 'off'}, hint {'on' if hint else 'off'}"
 
 
 def read_form(lines: List[str], form: AskForm, index: int) -> Optional[Screen]:
     """Field ``index`` as the screen shows it, or ``None`` when the screen does
     not plainly show that field: another field's tab, a scrolled timeline, a
-    clipped list, or no form at all."""
+    list without its cursor, or no form at all. Without the form's heading, the
+    end of its own question must be on screen."""
     anchors = [i for i, line in enumerate(lines) if line.strip() == _ANCHOR]
-    if not anchors:
-        return None
-    body = [line.rstrip() for line in lines[anchors[-1] + 1:]]
+    body = [line.rstrip() for line in lines[anchors[-1] + 1 if anchors else 0:]]
     foot = next((i for i in range(len(body)) if _FOOTER in _hint(body, i)), None)
     if foot is None:
         return None
     f, top = form.fields[index], body[:foot]
     shown = squash("".join(top))
+    if not anchors:
+        asked = squash(form.message)
+        if len(asked) < _TAIL_MIN or asked[-_TAIL_MIN:] not in shown:
+            return None
     if len(form.fields) > 1 and f"[{squash(f.title)}]" not in shown:
         return None
     if f.kind in (TEXT, NUMBER):
@@ -123,40 +154,73 @@ def _box(lines: List[str]) -> Optional[str]:
     return None
 
 
-def _rows_of(top: List[str], count: int) -> Optional[List[List[str]]]:
-    """The last ``count`` list rows as ``[cursor mark, text]``."""
+def _rows_of(top: List[str], title: str) -> List[List[str]]:
+    """The list rows under the field's title line, as ``[cursor mark, text]``;
+    none without that line. What is above it is the question, whose own
+    indented lines look like rows."""
+    heading = squash(title) + ":"
+    above, start = "", None
+    for i, line in enumerate(top):
+        above += squash(line)
+        if above.endswith(heading):
+            start = i + 1
     rows: List[List[str]] = []
-    for line in top:
+    for line in top[start:] if start is not None else []:
         m = _ROW_RE.match(line)
         if m is not None:
             rows.append([m.group(1), m.group(2)])
         elif rows:
             rows[-1][1] += line     # a long label's wrapped rest
-    return rows[-count:] if len(rows) >= count else None
+    return rows
+
+
+def _row_ticked(f: AskField, row: int, mark: str, text: str, cut: bool) -> Optional[bool]:
+    """Whether a screen row that is option ``row`` is ticked; ``None`` when it
+    is not that option. ``cut``: the window may end part-way through it."""
+    ticked = False
+    if f.kind == MULTI:
+        m = _TICK_RE.match(text)
+        if m is None:
+            return None
+        ticked, text = m.group(1) == "✓", m.group(2)
+    seen = squash(text)
+    cut = cut and mark != "❯" and bool(seen)
+    if row == len(f.labels):
+        same = seen.startswith(_OTHER) or (cut and _OTHER.startswith(seen))
+    else:
+        label = squash(f.labels[row])
+        same = seen == label or (cut and label.startswith(seen))
+    return ticked if same else None
+
+
+def _window(f: AskField, rows: List[List[str]], first: int) -> Optional[Screen]:
+    """``rows`` read as the options from ``first`` on, or ``None``."""
+    cursors, ticked = [], set()
+    for i, (mark, text) in enumerate(rows):
+        tick = _row_ticked(f, first + i, mark, text, cut=i == len(rows) - 1)
+        if tick is None:
+            return None
+        if tick:
+            ticked.add(first + i)
+        if mark == "❯":
+            cursors.append(first + i)
+    if len(cursors) != 1:
+        return None
+    unseen = frozenset(range(len(f.labels) + 1)) - frozenset(range(first, first + len(rows)))
+    return Screen(cursor=cursors[0], ticked=frozenset(ticked), unseen=unseen)
 
 
 def _read_rows(f: AskField, top: List[str], bottom: List[str]) -> Optional[Screen]:
-    other = len(f.labels)
-    rows = _rows_of(top, other + 1)
-    if rows is None:
-        return None
-    cursors, ticked = [], set()
-    for i, (mark, text) in enumerate(rows):
-        if f.kind == MULTI:
-            m = _TICK_RE.match(text)
-            if m is None:
-                return None
-            if m.group(1) == "✓":
-                ticked.add(i)
-            text = m.group(2)
-        seen = squash(text)
-        if not (seen.startswith(_OTHER) if i == other else seen == squash(f.labels[i])):
-            return None
-        if mark == "❯":
-            cursors.append(i)
-    if len(cursors) != 1:
-        return None
-    return Screen(cursor=cursors[0], ticked=frozenset(ticked), box=_box(bottom))
+    """The list as one unbroken run of the field's options."""
+    count, rows = len(f.labels) + 1, _rows_of(top, f.title)
+    tries = [(rows, first) for first in range(count - len(rows) + 1)] if rows else []
+    if len(rows) > count:
+        tries = [(rows[-count:], 0)]    # a description's indented lines sit above
+    for run, first in tries:
+        screen = _window(f, run, first)
+        if screen is not None:
+            return replace(screen, box=_box(bottom))
+    return None
 
 
 def _holds(box: Optional[str], text: str) -> bool:
@@ -198,9 +262,12 @@ def next_write(f: AskField, target: Target, screen: Screen, settled: bool) -> Op
         if cursor != row:
             return _walk(cursor, row)
         return None if target.text is None or _holds(screen.box, text) else _retype(screen, text)
-    wrong = sorted((screen.ticked - {other}) ^ target.rows)
+    wrong = sorted(((screen.ticked - {other}) ^ target.rows) - screen.unseen)
     if wrong:
         return _walk(cursor, wrong[0]) + TOGGLE
+    hidden = screen.unseen - {other}
+    if hidden:
+        return _walk(cursor, max(hidden))   # the window then ends on that row
     if target.text is None and settled:
         return CURSOR_UP if cursor == other else None
     if cursor != other:
