@@ -59,15 +59,20 @@ def is_portable_wav(info: Dict[str, object]) -> bool:
     return (info["container"], info["rate"], info["channels"], info["bits"]) == ("wav", WAV_RATE, 1, 16)
 
 
-def silent_wav(seconds: float = 0.5) -> bytes:
-    """A short silent WAV in the portable shape, for the connection test."""
+def pcm_wav(pcm: bytes) -> bytes:
+    """16-bit little-endian mono PCM at 16 kHz wrapped as the portable WAV."""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)
         out.setframerate(WAV_RATE)
-        out.writeframes(b"\x00\x00" * int(WAV_RATE * seconds))
+        out.writeframes(pcm)
     return buf.getvalue()
+
+
+def silent_wav(seconds: float = 0.5) -> bytes:
+    """A short silent WAV in the portable shape, for the connection test."""
+    return pcm_wav(b"\x00\x00" * int(WAV_RATE * seconds))
 
 
 def find_ffmpeg() -> Optional[str]:

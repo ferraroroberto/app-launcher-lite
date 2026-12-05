@@ -147,20 +147,26 @@ function scriptNode(ctx, onBlock) {
 // Starts capturing `stream` on `ctx` (from openPcmContext). Resolves to
 // `{ kind, stop() }`, or null when no capture could start (the context is
 // closed then). `stop()` ends the capture and resolves to the WAV Blob, or
-// null when no audio arrived; `kind` is 'worklet' or 'script'.
-export async function startPcmCapture(ctx, stream) {
+// null when no audio arrived; `kind` is 'worklet' or 'script'. `onSamples`,
+// when given, also receives each run of 16 kHz samples as it is made, the
+// tail included before `stop()` resolves, so a streamed take sends them live.
+export async function startPcmCapture(ctx, stream, onSamples) {
   if (!ctx) return null;
   const rs = createResampler(ctx.sampleRate, OUT_RATE);
   const chunks = [];
   let total = 0;
+  const addSamples = function (out) {
+    if (!out.length) return;
+    chunks.push(out);
+    total += out.length;
+    if (onSamples) onSamples(out);
+  };
   const onBlock = function (block) {
     if (!block) {
       if (node && node.drained) node.drained();
       return;
     }
-    const out = Float32Array.from(rs.push(block));
-    chunks.push(out);
-    total += out.length;
+    addSamples(Float32Array.from(rs.push(block)));
   };
   let source;
   let node;
@@ -197,9 +203,7 @@ export async function startPcmCapture(ctx, stream) {
       if (node.port) node.port.onmessage = null;
       node.onaudioprocess = null;
       closeQuietly(ctx);
-      const tail = Float32Array.from(rs.flush());
-      chunks.push(tail);
-      total += tail.length;
+      addSamples(Float32Array.from(rs.flush()));
       if (!total) return null;
       const samples = new Float32Array(total);
       let at = 0;
@@ -208,6 +212,17 @@ export async function startPcmCapture(ctx, stream) {
       return encodeWav(samples, OUT_RATE);
     },
   };
+}
+
+// Float samples in [-1, 1] as 16-bit little-endian PCM, clipped. Pure, so plain
+// Node can pin it.
+export function toPcm16(samples) {
+  const out = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  return out;
 }
 
 // Releases a context that never started a capture (the take was abandoned).

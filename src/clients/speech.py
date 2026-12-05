@@ -21,6 +21,8 @@ _TRANSCRIBE_TIMEOUT = 60.0
 # The reachability half of the connection test: a server that has not
 # answered in this long is reported as unknown, never waited on.
 _PROBE_TIMEOUT = 5.0
+# The streaming check runs while the mic button arms, so it is kept short.
+_STREAM_PROBE_TIMEOUT = 2.0
 # The transcription half sends half a second of silence; a cold model may
 # take a while to load before it answers.
 _PROBE_TRANSCRIBE_TIMEOUT = 20.0
@@ -175,6 +177,29 @@ def _probe_server(base_url: str, api_key: str) -> Dict[str, str]:
     if code >= 500:
         return {"state": STATE_UNKNOWN, "detail": f"The server answered with an error (HTTP {code})."}
     return {"state": STATE_REACHABLE, "detail": f"The server answered (HTTP {code})."}
+
+
+def streams(base_url: str, api_key: str) -> bool:
+    """True when the endpoint is a local LLM hub with a ready transcription
+    backend: ``GET <base>/audio/health`` answers 200 with ``status`` ``ok``.
+
+    A hub transcribes on this PC or the LAN at no cost per call, so a take can
+    be transcribed again every second as it grows. Any other answer, or none,
+    is False: a hosted OpenAI-shaped endpoint keeps the one upload per take.
+    """
+    url = f"{base_url.rstrip('/')}/audio/health"
+    try:
+        resp = _loopback_http.pooled_request(
+            "GET", url, timeout=_STREAM_PROBE_TIMEOUT, headers=_headers(api_key)
+        )
+        body = resp.json() if resp.status_code == 200 else None
+    except (requests.RequestException, ValueError) as exc:
+        logger.info("ℹ️ dictation not streamed: no readable answer from %s (%s)", url, type(exc).__name__)
+        return False
+    ok = isinstance(body, dict) and body.get("status") == "ok"
+    if not ok:
+        logger.info("ℹ️ dictation not streamed: %s answered HTTP %s without status ok", url, resp.status_code)
+    return ok
 
 
 def check_connection(base_url: str, model: str, api_key: str) -> Dict[str, str]:

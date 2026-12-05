@@ -1989,6 +1989,7 @@ flowchart LR
   - every field saves as it changes
   - Test connection sends a short test recording with the saved settings and reports Transcribes, Refuses audio, Reachable (transcription not confirmed), Refused or Unknown, with a reason
   - with Dictation off no record button shows in any message box
+  - with a local hub as the Base URL a take's text appears in the box while it is recorded; any other endpoint gets the text once the take stops
   - the recordings list loads each time the sheet opens; Play fetches the kept audio, Transcribe converts it to 16 kHz mono WAV in the browser and sends that to the saved endpoint (the stored recording goes as it is only where the browser cannot convert, and the server then needs ffmpeg)
 - **States:**
   - the Settings row reads Off, On or No URL

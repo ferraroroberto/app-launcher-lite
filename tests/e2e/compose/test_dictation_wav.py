@@ -8,7 +8,8 @@ from the microphone stream, so no recorder container is decoded; with PCM
 capture removed the page converts the recorder's blob, and with Web Audio
 removed too it uploads the recorder's own container: the server then converts
 it (ffmpeg on PATH) or says the format is unsupported, never a bare HTTP 500,
-and the toast names the browser step that failed. On a page that is not a
+and the toast names the browser step that failed. The same setup streams takes
+to a fake hub (`_dictation_stream.py`). On a page that is not a
 secure origin a tap says HTTPS is needed instead of recording.
 """
 
@@ -21,6 +22,7 @@ from playwright.sync_api import Page, expect
 
 from src.clients.speech_audio import find_ffmpeg
 from tests import fake_speech_backend
+from tests.e2e.compose._dictation_stream import check_streamed_dictation
 from tests.e2e.fixtures.waits import wait_until
 from tests.e2e.settings._speech import set_speech
 
@@ -127,6 +129,11 @@ def test_dictation_uploads_wav_a_strict_backend_transcribes(
         wait_until(page, lambda: page.evaluate(_KEPT_AS_WAV), "the kept take stored as WAV")
         kept = page.evaluate(_KEPT_AUDIO_HEAD)
         assert kept.startswith("RIFF"), f"the kept take is not a WAV: {kept!r}"
+        # An endpoint that is not a hub is offered no streamed session.
+        assert any("no streamed session (HTTP 409)" in line for line in console), "the take did not fall back"
+
+        check_streamed_dictation(page, base_url, auth_token, console)
+        set_speech(base_url, auth_token, speech_enabled=True, speech_base_url=fake_url)
 
         # Without PCM capture the recorder's blob is decoded to the same WAV.
         page.evaluate("""() => {

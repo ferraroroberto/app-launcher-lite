@@ -9,6 +9,10 @@ Beside that upload, each take is also streamed to ``/api/transcribe/recordings``
 while it is recorded (``src/recordings.py``), so a crashed page or a failed
 transcription leaves the audio on disk for Settings to replay and transcribe
 again. Those routes sit under ``/api/transcribe/`` to share its passkey gate.
+
+When the endpoint is a local hub (``speech_client.streams``), the page streams
+the take instead to ``/api/transcribe/sessions``, and partial transcripts come
+back over Server-Sent Events while the owner speaks (``src/speech/stream.py``).
 """
 
 from __future__ import annotations
@@ -17,13 +21,14 @@ import logging
 from typing import Any, Dict, Optional, Tuple
 
 from fastapi import APIRouter, Body, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.webapp.route_pools import SERVICE_CALLS, run_on
 from app.webapp.routers._helpers import audit_off_loop, client_ip
 from src import audit, recordings
 from src.clients import speech as speech_client
+from src.speech import stream as speech_stream
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
@@ -65,6 +70,89 @@ async def transcribe(request: Request, file: UploadFile = File(...)) -> Dict[str
         bytes=len(content),
         silent=bool(result.get("silent")),
         client=client_ip(request),
+    )
+    return result
+
+
+def _takes(request: Request) -> speech_stream.TakeStore:
+    store = getattr(request.app.state, "speech_takes", None)
+    if store is None:
+        store = request.app.state.speech_takes = speech_stream.TakeStore()
+    return store
+
+
+def _take(request: Request, take_id: str) -> speech_stream.Take:
+    try:
+        return _takes(request).get(take_id)
+    except speech_stream.StreamError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+
+
+def _transcriber(cfg: WebappConfig) -> speech_stream.Transcribe:
+    """One WAV of the take in, ``{"transcript", "silent"}`` out, on the service pool."""
+    async def transcribe(wav: bytes) -> Dict[str, Any]:
+        return await run_on(
+            SERVICE_CALLS, speech_client.transcribe,
+            cfg.speech_base_url, cfg.speech_model, cfg.speech_api_key,
+            "take.wav", wav, "audio/wav",
+        )
+    return transcribe
+
+
+@router.post("/api/transcribe/sessions")
+async def stream_open(request: Request) -> Dict[str, Any]:
+    """Open a streamed take when the endpoint can transcribe it as it grows,
+    else 409 and the page sends the whole take to ``/api/transcribe``."""
+    cfg = _endpoint(request)
+    if not await run_on(SERVICE_CALLS, speech_client.streams, cfg.speech_base_url, cfg.speech_api_key):
+        raise HTTPException(status_code=409, detail="the speech endpoint does not stream")
+    try:
+        take = _takes(request).open()
+    except speech_stream.StreamError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    logger.info("ℹ️ streamed take %s opened", take.take_id)
+    return {"session_id": take.take_id, "format": "pcm_s16le", "rate": speech_stream.WAV_RATE}
+
+
+@router.post("/api/transcribe/sessions/{take_id}/chunk")
+async def stream_chunk(request: Request, take_id: str, seq: int) -> Dict[str, Any]:
+    """Append chunk ``seq`` of the take's PCM; a partial follows when due."""
+    cfg = _endpoint(request)
+    take = _take(request, take_id)
+    data = await request.body()
+    try:
+        result = _takes(request).append(take, seq, data)
+    except speech_stream.StreamError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    speech_stream.kick_partial(take, _transcriber(cfg))
+    return result
+
+
+@router.get("/api/transcribe/sessions/{take_id}/events")
+async def stream_events(request: Request, take_id: str) -> StreamingResponse:
+    """The take's partial transcripts as Server-Sent Events. ``EventSource``
+    sends no headers, so the gates read the bearer and passkey from the query."""
+    take = _take(request, take_id)
+    return StreamingResponse(
+        speech_stream.events(take, request.is_disconnected),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/api/transcribe/sessions/{take_id}/finish")
+async def stream_finish(request: Request, take_id: str) -> Dict[str, Any]:
+    """Transcribe the whole take once more; that text is the one the composer keeps."""
+    cfg = _endpoint(request)
+    take = _take(request, take_id)
+    try:
+        result = await speech_stream.finish(_takes(request), take, _transcriber(cfg))
+    except speech_client.SpeechError as exc:
+        logger.warning("⚠️ streamed transcription failed (HTTP %s): %s", exc.status, exc)
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    await audit_off_loop(
+        audit.audit_event, "transcribe", bytes=len(take.pcm), silent=result["silent"],
+        client=client_ip(request), streamed=True, gaps=result["gaps"],
     )
     return result
 
