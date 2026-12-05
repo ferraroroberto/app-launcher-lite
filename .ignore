@@ -70,6 +70,7 @@
 /src/build_info.py
 /src/compression.py
 /src/health_routes.py
+/src/hub_endpoint.py
 /src/installer.py
 /src/installer_declaration.py
 /src/installer_inplace.py
