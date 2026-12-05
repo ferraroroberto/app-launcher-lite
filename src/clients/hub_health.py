@@ -276,7 +276,7 @@ def fetch(base_url: str) -> Dict[str, Any]:
 
 
 class _Reader:
-    """The sampler's scan: one fetch of the saved or detected hub, with the transition breadcrumbs."""
+    """The sampler's scan: one fetch of the looked-up hub, with the transition breadcrumbs."""
 
     def __init__(self, base_url: Callable[[], str]) -> None:
         self._base_url = base_url

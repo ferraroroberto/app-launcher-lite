@@ -20,6 +20,7 @@ import { runBusy } from '../_vendored/button/busy.js';
 import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { patchConfig, wireConfigSwitch } from './claude-options.js';
 import { setSwitch } from '../_vendored/switch/switch.js';
+import { HUB_SOURCES } from './hub-settings.js';
 
 // The connection test's verdicts, strongest first: only `transcribes` proves a
 // recording would come back as text.
@@ -54,8 +55,8 @@ function renderEndpoint(s) {
   line.hidden = !!s.base_url || !to;
   if (line.hidden) return;
   if (!to.url) line.textContent = 'Not confirmed: ' + to.reason + '.';
-  else if (to.source === 'detected') line.textContent = 'Audio goes to ' + to.url + ' (detected, not saved).';
-  else line.textContent = 'Audio goes to ' + to.url + ' (from the saved hub address).';
+  else if (to.source === 'saved') line.textContent = 'Audio goes to ' + to.url + ' (from the saved hub address).';
+  else line.textContent = 'Audio goes to ' + to.url + ' (' + HUB_SOURCES[to.source] + ', not saved).';
 }
 
 export function renderSpeech(cfg) {

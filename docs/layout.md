@@ -66,7 +66,7 @@ app-launcher-lite/
 │   ├── data_structure/         # Settings > Data structure: which of the app's SQLite files are shown (read by the vendored schema_routes.py)
 │   ├── auth/                   # job-scoped API tokens, the passkey (WebAuthn) gate, the self-signed TLS certificate
 │   ├── middleware/             # the webapp's auth gate: trust (loopback / tailnet), credentials, route guard table, bearer, the unreadable-config refusal
-│   ├── clients/                # loopback HTTP clients (shared base, session-host), the local hub address resolver (hub_endpoint.py, read by every hub client) and the GitLab client (gitlab.py, via glab)
+│   ├── clients/                # loopback HTTP clients (shared base, session-host), the local hub address (hub_endpoint.py, Lite's binding of the vendored src/hub_endpoint.py, read by every hub client) and the GitLab client (gitlab.py, via glab)
 │   ├── launching/              # agent launch: Copilot flags (flags.py), the `--model` of every headless Copilot run (headless_model.py), spawn helpers (launcher.py), the tray-restart check and which checkout a process runs from (process_checkout.py), the refusal to start a standalone webapp on a port already in use (port_guard.py, run by scripts/webapp.bat), the PowerShell script launcher (ps_script.py), setup.bat's app-side probes (install_checks.py)
 │   ├── board/                  # Board backend: column assembly, session-state join, drawer exchange, proof reports, owner checks, the morning digest's gate (morning_digest.py), the viewed Board's single-flight forge refresh (view_refresh.py)
 │   ├── chief/                  # the chief's plan, journal, answers and dispatch briefs

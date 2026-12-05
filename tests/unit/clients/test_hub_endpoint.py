@@ -1,7 +1,7 @@
-"""Finding the local hub: the saved address wins, else the first well-known one
-that answers ``/healthz`` as a hub, else ``unknown`` with the reason. Real
-loopback listeners stand in for the hubs; every client of the address reads it
-through the one resolver."""
+"""Finding the local hub through the vendored resolver: a saved address, then the
+machine file, then the first well-known one that answers ``/healthz`` as a hub,
+else ``unknown`` with the reason. Real loopback listeners stand in for the hubs;
+every client of the address reads it through Lite's one binding."""
 
 from __future__ import annotations
 
@@ -13,9 +13,11 @@ from typing import Callable, Iterator, List
 
 import pytest
 
+from src import hub_endpoint as resolver
 from src import middleware, notifications
 from src.clients import hub_endpoint as he
 from src.clients import speech as speech_client
+from tests.unit.clients._hub_lookup import open_hub_lookup
 
 HUB = {"ok": True, "service": "local-llm-hub"}
 HUB_LITE = {"ok": True, "service": "local-llm-hub-lite"}
@@ -66,11 +68,15 @@ def loopback_client(monkeypatch) -> None:
 
 
 @pytest.fixture
-def detect_among(monkeypatch) -> Callable[..., he.Detector]:
-    """Turn detection on (the suite runs with it off) over the test's own addresses."""
+def machine_file(monkeypatch, tmp_path):
+    return open_hub_lookup(monkeypatch, tmp_path)
+
+
+@pytest.fixture
+def detect_among(monkeypatch, machine_file) -> Callable[..., he.Detector]:
+    """Open the lookup (the suite runs with it shut) and detect over the test's own addresses."""
 
     def use(*candidates: str, **kwargs: object) -> he.Detector:
-        monkeypatch.delenv(he.ENV_DETECT, raising=False)
         detector = he.Detector(candidates, **kwargs)
         monkeypatch.setattr(he, "DETECTOR", detector)
         return detector
@@ -79,15 +85,15 @@ def detect_among(monkeypatch) -> Callable[..., he.Detector]:
 
 
 def test_the_hub_lite_port_is_asked_before_the_full_hub_port():
-    assert [url.rsplit(":", 1)[1] for url in he.CANDIDATES] == ["8020", "8000"]
+    assert [url.rsplit(":", 1)[1] for url in he.DETECTOR.urls] == ["8020", "8000"]
 
 
 def test_the_first_address_that_answers_as_a_hub_wins(serve, closed_port, detect_among):
     lite, full = serve(HUB_LITE), serve(HUB)
     detect_among(lite, full)
-    assert he.resolve("") == he.HubEndpoint(lite, he.SOURCE_DETECTED)
+    assert he.resolve("") == he.HubEndpoint(lite, resolver.SOURCE_DETECTED)
     detect_among(closed_port, full)
-    assert he.resolve("") == he.HubEndpoint(full, he.SOURCE_DETECTED)
+    assert he.resolve("") == he.HubEndpoint(full, resolver.SOURCE_DETECTED)
 
 
 @pytest.mark.parametrize("body, status, why", [
@@ -99,26 +105,36 @@ def test_the_first_address_that_answers_as_a_hub_wins(serve, closed_port, detect
 def test_another_service_on_the_port_is_not_taken_for_the_hub(serve, closed_port, detect_among, body, status, why):
     detect_among(closed_port, serve(body, status))
     got = he.resolve("")
-    assert (got.url, got.source) == ("", he.SOURCE_UNKNOWN)
+    assert (got.url, got.source) == ("", resolver.SOURCE_UNKNOWN)
     assert "nothing answered" in got.reason and why in got.reason
 
 
 def test_a_saved_address_wins_and_nothing_is_probed(serve, detect_among, monkeypatch):
     detect_among(serve(HUB_LITE))
-    monkeypatch.setattr(he, "_why_not_a_hub", lambda url: pytest.fail("probed with an address saved"))
-    assert he.resolve(" http://saved.test:1 ") == he.HubEndpoint("http://saved.test:1", he.SOURCE_SAVED)
+    monkeypatch.setattr(resolver, "why_not_a_hub", lambda *a: pytest.fail("probed with an address saved"))
+    assert he.resolve(" http://saved.test:1 ") == he.HubEndpoint("http://saved.test:1", resolver.SOURCE_SAVED)
     assert he.speech("", "http://saved.test:1").url == "http://saved.test:1/v1"
     assert he.speech("http://speech.test/v1", "http://saved.test:1").url == "http://speech.test/v1"
+
+
+def test_the_machine_file_is_used_unprobed_until_an_address_is_saved(machine_file, monkeypatch):
+    machine_file.write_text('local_llm_hub_lite = "http://machine.test:7"\n', encoding="utf-8")
+    monkeypatch.setattr(resolver, "why_not_a_hub", lambda *a: pytest.fail("probed with a machine file"))
+    assert he.resolve("") == he.HubEndpoint("http://machine.test:7", resolver.SOURCE_MACHINE)
+    assert he.speech("", "").url == "http://machine.test:7/v1"
+    assert he.resolve("http://saved.test:1").source == resolver.SOURCE_SAVED
+    machine_file.write_text('local_llm_hub_lite = "machine.test:7"\n', encoding="utf-8")
+    assert (he.resolve("").url, he.resolve("").source) == ("", resolver.SOURCE_UNKNOWN)
 
 
 def test_a_result_is_reused_until_it_is_old_then_probed_again(detect_among, monkeypatch):
     now = [100.0]
     asked: List[str] = []
-    monkeypatch.setattr(he, "_why_not_a_hub", lambda url: asked.append(url) or "nothing answered")
+    monkeypatch.setattr(resolver, "why_not_a_hub", lambda url, fetch: asked.append(url) or "nothing answered")
     detector = detect_among("http://one.test", clock=lambda: now[0])
     assert detector.cached() == (None, False)
     detector.detect()
-    now[0] += he.CACHE_SECONDS - 1
+    now[0] += resolver.CACHE_SECONDS - 1
     detector.detect()
     assert len(asked) == 1 and detector.cached()[1] is True
     now[0] += 2

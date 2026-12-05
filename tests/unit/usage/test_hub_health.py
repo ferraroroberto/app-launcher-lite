@@ -26,6 +26,7 @@ import pytest
 from app.webapp.routers import misc
 from src.clients import hub_endpoint
 from src.clients import hub_health as hh
+from tests.unit.clients._hub_lookup import open_hub_lookup
 
 
 class _Clock:
@@ -235,11 +236,12 @@ def test_the_route_serves_the_cached_verdict_with_its_age(webapp_client, monkeyp
     assert [url for url, _ in calls] == ["http://hub.test/admin/api/machines/health"]
 
 
-def test_the_route_reads_the_detected_hub_when_none_is_saved(webapp_client, monkeypatch):
+def test_the_route_reads_the_detected_hub_when_none_is_saved(webapp_client, monkeypatch, tmp_path):
     client, app, _ = webapp_client
+    open_hub_lookup(monkeypatch, tmp_path)
     app.state.webapp_config.llm_hub_url = ""
     monkeypatch.setattr(hub_endpoint, "DETECTOR", SimpleNamespace(
-        detect=lambda: hub_endpoint.HubEndpoint("http://found.test", hub_endpoint.SOURCE_DETECTED)))
+        detect=lambda: hub_endpoint.HubEndpoint("http://found.test", "detected")))
     calls = _serve(monkeypatch, {"verdict": "ok"})
     sampler = misc.hub_health_sampler(app)
     sampler.executor = _Inline()

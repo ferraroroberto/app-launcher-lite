@@ -412,8 +412,8 @@ class WebappConfig:
     # --- failure summaries ---------------------------------
     # Base URL of the optional local LLM hub. It turns a failed job's output tail
     # into a one-line summary, and its /admin/api/machines/health feeds the CPU
-    # sheet's machine health. Empty (the default) detects a hub on this computer
-    # (``src/clients/hub_endpoint.py``): this app has no hub dependency.
+    # sheet's machine health. Empty (the default) leaves the address to the hub
+    # lookup (``src/clients/hub_endpoint.py``): this app has no hub dependency.
     llm_hub_url: str = ""
     # --- Jobs-tab failure notifications ---------------------
     # Pushover credentials — both empty means no-op notifier (executor
@@ -427,7 +427,7 @@ class WebappConfig:
     # hours). 0 disables the streak fire.
     notify_failure_streak: int = 0
     # Pipe the run's output tail through the local LLM hub
-    # (http://127.0.0.1:8000, claude-haiku-4-5) for a one-line
+    # (``llm_hub_url``, claude-haiku-4-5) for a one-line
     # "what went wrong" summary prepended to the push body. Default off
     # so the issue lands without a hard dependency on the hub.
     notify_failure_summary: bool = False
@@ -719,8 +719,7 @@ def _validate(cfg: WebappConfig) -> None:
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError(
                 "speech_base_url must be an http(s) URL with a host, "
-                # port-host-exempt: an example in an error message, the documented default of a service this repo does not own
-                f"e.g. http://127.0.0.1:8000/v1; got {cfg.speech_base_url!r}"
+                f"e.g. http://HOST:PORT/v1; got {cfg.speech_base_url!r}"
             )
     for problem in performance.problems(performance.values_of(cfg)):
         raise ValueError(problem)
