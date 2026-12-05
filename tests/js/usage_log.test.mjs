@@ -172,4 +172,13 @@ console.warn = warn;
 off.trackView('board'); off.flush(); proto.trackView('board'); proto.flush();
 assert.equal(sent.length, before, 'a disabled logger still sent a request');
 
+// 6. An automated browser (a test run) says so on its sends, so the server
+//    stores none of them; a person's browser sends no such header.
+usagePosts.forEach(function (r) { assert.equal(r.init.headers['X-Launcher-Origin'], undefined); });
+navigator.webdriver = true;
+fire('document', 'visibilitychange');
+const automated = sent.slice(before).filter(function (r) { return r.url === USAGE_ENDPOINT; });
+assert.ok(automated.length >= 1, 'the automated visit produced no usage request');
+automated.forEach(function (r) { assert.equal(r.init.headers['X-Launcher-Origin'], 'test'); });
+
 console.log('OK');

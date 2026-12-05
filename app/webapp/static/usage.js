@@ -7,6 +7,10 @@
  * vendored client takes it through its `headers` option (a function, so a
  * rotated token is read on every send); nothing here replaces window.fetch or
  * navigator.sendBeacon, and no other request is touched.
+ *
+ * The log counts real use, so an automated browser (a test run, including one
+ * against the live tray) names itself on the same sends and the server stores
+ * none of them.
  */
 
 import { initUsageLog } from './_vendored/usage-log/usage-log.js';
@@ -15,6 +19,12 @@ import { authHeaders } from './api.js';
 export const USAGE_ENDPOINT = '/api/usage/events';
 
 let logger = null;
+
+function usageHeaders() {
+  const headers = authHeaders();
+  if (navigator.webdriver) headers['X-Launcher-Origin'] = 'test';
+  return headers;
+}
 
 // The page's handle on the logger for a feature counted when it succeeded,
 // where no click carries it: `usage.track('<literal id>')`. A call before the
@@ -30,7 +40,7 @@ export const usage = {
 // as the first view. tabs.js announces every switch, Settings included, as a
 // `launcher:tab` event; its tab name is the view id.
 export function wireUsageLog() {
-  logger = initUsageLog({ headers: function () { return authHeaders(); } });
+  logger = initUsageLog({ headers: usageHeaders });
   document.addEventListener('launcher:tab', function (e) {
     // dynamic-id-exempt: tabs.js names the tab from the closed set of data-tab values in the page's nav
     logger.trackView(e.detail.tab);

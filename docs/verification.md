@@ -34,6 +34,8 @@ Dev loop, with the tray up (`tray.bat`):
 
 The dev loop targets the live tray on `https://127.0.0.1:8465` and boots nothing itself; if the tray is not up every test is skipped with a message. Because that instance is the one the phone uses, targeting it is an explicit opt-in (`LAUNCHER_E2E_LIVE=1`, which `run-e2e.ps1` sets): a bare `pytest tests/e2e` exits with a guard message instead of driving a live instance. Loopback access bypasses the bearer-token middleware and the passkey gate.
 
+The usage log counts real use only. An automated browser (`navigator.webdriver`) sends `X-Launcher-Origin: test` with its events and the server answers without storing them (`app/webapp/usage_test_traffic.py`), so a run against the live tray adds no rows. This holds for any driven browser, not only this suite. A test that needs real rows reports `webdriver` as false, on the disposable instance only.
+
 Terminal tests get a live PTY from `launched_pty_session`, a deterministic lightweight stub child that needs only Python, so the suite does not depend on `copilot` being installed. `launched_claude_pty_session` (a real agent child, for the few assertions that depend on the real agent's rendered output) skips on a machine without the CLI.
 
 Byte loss at the PTY write boundary and concurrent first paint have non-browser guards in the pytest suite (`tests/unit/session_host/`, Windows/pywinpty-gated). Leaked browser helpers, stub children and disposable servers are swept after every session (`tests/e2e/_browser_sweep.py`, `tests/e2e/_process_teardown.py`, `tests/e2e/_owned_processes.py`).

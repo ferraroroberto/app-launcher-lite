@@ -29,6 +29,15 @@ _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 _ENVELOPE = {"session_id", "device_class", "os_class", "events"}
 
 
+def _hide(page: Page) -> None:
+    """Report the page hidden, which makes the client flush its queue."""
+    page.evaluate(
+        "Object.defineProperty(document, 'visibilityState',"
+        " { value: 'hidden', configurable: true });"
+        " document.dispatchEvent(new Event('visibilitychange'));"
+    )
+
+
 def test_views_and_taps_reach_the_own_origin_with_the_contract_only(
     authed_page: Page, base_url: str, auth_token: str,
 ) -> None:
@@ -56,11 +65,7 @@ def test_views_and_taps_reach_the_own_origin_with_the_contract_only(
     page.locator("#paneJobs .settings-open-btn").click()
     # The page goes hidden: the client flushes with a keepalive fetch carrying
     # the bearer header (a beacon cannot), and replaces nothing global.
-    page.evaluate(
-        "Object.defineProperty(document, 'visibilityState',"
-        " { value: 'hidden', configurable: true });"
-        " document.dispatchEvent(new Event('visibilitychange'));"
-    )
+    _hide(page)
     wait_until(page, lambda: any(
         e.get("kind") == "session_end" for p in posts for e in p["body"].get("events", [])
     ), "the page-hidden flush")
@@ -77,6 +82,7 @@ def test_views_and_taps_reach_the_own_origin_with_the_contract_only(
     for p in posts:
         assert set(p["body"]) == _ENVELOPE
         assert p["body"]["device_class"] in {"phone", "tablet", "desktop"}
+        assert p["headers"].get("x-launcher-origin") == "test"
         if auth_token:
             assert p["headers"].get("authorization") == f"Bearer {auth_token}"
     for e in events:
@@ -90,8 +96,8 @@ def test_views_and_taps_reach_the_own_origin_with_the_contract_only(
         assert page.evaluate(f"{api}.toString().includes('[native code]')"), f"{api} was wrapped"
     expect(page.locator("#paneSettings")).to_be_visible()
 
-    # Unmocked from here, so it writes real rows: it runs only against the
-    # disposable instance, never the live tray's log.
+    # Unmocked from here, and one step writes real rows: it runs only against
+    # the disposable instance, never the live tray's log.
     if not os.environ.get("LAUNCHER_E2E_AUTOBOOT"):
         return
     page.unroute(_USAGE)
@@ -101,24 +107,37 @@ def test_views_and_taps_reach_the_own_origin_with_the_contract_only(
 def _assert_a_tracked_sheet_and_its_controls_reach_the_summary(
     page: Page, base_url: str, auth_token: str,
 ) -> None:
-    """A sheet's view and the taps inside it land in ``/api/usage/summary``."""
-    page.locator("#tabJobs").click()
-    page.locator('[data-track="jobs-filters"]').click()
-    sheet = page.locator("#jobsSortSheet")
-    expect(sheet).to_be_visible()
-    sheet.locator('[data-track="jobs-sort.name"]').click()
-    sheet.locator('[data-track="jobs-sort.done"]').click()
-    expect(sheet).to_be_hidden()
+    """A sheet's view and the taps inside it land in ``/api/usage/summary`` for a
+    person's visit, and not at all for this automated browser's."""
     headers = {"Authorization": f"Bearer {auth_token}"} if auth_token else {}
 
-    def summary() -> dict:
-        page.evaluate(
-            "Object.defineProperty(document, 'visibilityState',"
-            " { value: 'hidden', configurable: true });"
-            " document.dispatchEvent(new Event('visibilitychange'));"
-        )
+    def read() -> dict:
         return page.request.get(f"{base_url}/api/usage/summary?days=1", headers=headers).json()
 
+    def use_the_sort_sheet() -> None:
+        page.locator("#tabJobs").click()
+        page.locator('[data-track="jobs-filters"]').click()
+        sheet = page.locator("#jobsSortSheet")
+        expect(sheet).to_be_visible()
+        sheet.locator('[data-track="jobs-sort.name"]').click()
+        sheet.locator('[data-track="jobs-sort.done"]').click()
+        expect(sheet).to_be_hidden()
+
+    def summary() -> dict:
+        _hide(page)
+        return read()
+
+    before = read()["events"]
+    use_the_sort_sheet()
+    with page.expect_response(_USAGE):
+        _hide(page)
+    flush_requests(page)
+    assert read()["events"] == before, "an automated browser's events were stored"
+
+    # The same page as a person's browser reports it.
+    page.add_init_script("Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });")
+    page.reload(wait_until="domcontentloaded")
+    use_the_sort_sheet()
     wait_until(page, lambda: "jobs-sort.done" in summary()["controls"], "the sheet taps in the summary",
                interval_ms=250)
     report = summary()

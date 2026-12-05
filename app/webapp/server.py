@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import JSONResponse, Response
 from starlette.types import Scope
@@ -69,6 +69,7 @@ from app.webapp.routers import (
 )
 from app.webapp.routers._helpers import PROJECT_ROOT, STATIC_DIR
 from app.webapp.static_trim import trim_js
+from app.webapp.usage_test_traffic import drop_test_traffic
 from src import (
     app_runtime,
     instance_role,
@@ -694,9 +695,11 @@ def create_app() -> FastAPI:
     app.include_router(build_restart_router(app))
     # Local-only view/tap log. Behind the bearer-token middleware like
     # every /api route; static/usage.js hands the vendored client the bearer
-    # header through its `headers` option.
+    # header through its `headers` option. An automated browser's batch is
+    # answered without being stored.
     app.include_router(usage_router(
         runtime_db_path("app-launcher-lite", "usage.sqlite3", create=True),
+        dependencies=[Depends(drop_test_traffic)],
     ))
 
     return app
