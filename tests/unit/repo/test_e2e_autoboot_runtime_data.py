@@ -1,35 +1,50 @@
-"""The e2e autoboot webapp writes its runtime data to a per-run folder (#1685).
+"""A test run keeps its runtime data out of the owner's real folder.
 
-The gate's disposable webapp mounts the usage log on ``runtime_db_path``,
-which with no override resolves the owner's real runtime-data folder, so every
-gate run wrote its browser traffic into the file the owner's own visits land
-in. These pin the three links without a browser: the env the autoboot builds,
-what ``src.runtime_data`` makes of it, and that the webapp spawn carries it.
+The app mounts the usage log on ``runtime_db_path``, which falls back to the
+real runtime-data folder unless this app's own variable is set. A harness that
+sets any other name writes its browser traffic into the file the owner's own
+visits land in, so these post through the real app rather than compare names.
 """
 from __future__ import annotations
 
 import ast
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from src.runtime_data import app_dir_env_var, runtime_db_path
+from src.runtime_data import app_dir_env_var
 from tests.e2e._autoboot_env import APP_SLUG, runtime_data_env
 
-_CONFTEST = Path(__file__).resolve().parent.parent.parent / "e2e" / "fixtures" / "autoboot.py"
+_TESTS = Path(__file__).resolve().parent.parent.parent
+_CONFTEST = _TESTS / "e2e" / "fixtures" / "autoboot.py"
 
 
-def test_env_carries_the_per_run_folder_under_the_apps_own_variable(tmp_path: Path) -> None:
-    assert runtime_data_env(tmp_path) == {app_dir_env_var(APP_SLUG): str(tmp_path)}
-
-
-def test_env_moves_the_usage_log_into_the_per_run_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("spawned", [False, True], ids=["pytest process", "e2e autoboot webapp"])
+def test_a_test_run_writes_no_usage_event_into_the_real_data_dir(
+    spawned: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest,
 ) -> None:
-    for name, value in runtime_data_env(tmp_path).items():
-        monkeypatch.setenv(name, value)
-    db = runtime_db_path(APP_SLUG, "usage.sqlite3", create=True)
-    assert db == tmp_path / "usage.sqlite3"
+    stand_in = tmp_path / "real-root"  # where an unisolated write lands, in place of the real root
+    monkeypatch.setenv("FLEET_DATA_ROOT", str(stand_in))
+    if spawned:
+        for name, value in runtime_data_env(tmp_path / "per-run").items():
+            monkeypatch.setenv(name, value)
+    client = request.getfixturevalue("webapp_client")[0]  # built after the env, like a boot
+
+    posted = client.post("/api/usage/events", json={
+        "session_id": "0" * 32, "device_class": "desktop", "os_class": "windows",
+        "events": [{"kind": "session_start"}],
+    })
+
+    assert posted.json() == {"accepted": 1, "rejected": 0}
+    assert list(stand_in.rglob("*.sqlite3")) == []
+    if spawned:
+        assert (tmp_path / "per-run" / "usage.sqlite3").is_file()
+
+
+def test_the_clean_tree_boot_sets_the_variable_the_app_reads() -> None:
+    fleet = tomllib.loads((_TESTS.parent / ".fleet.toml").read_text(encoding="utf-8"))
+    assert fleet["clean_tree_ratchet"]["data_dir_env"] == app_dir_env_var(APP_SLUG)
 
 
 def _webapp_extra_env_calls() -> list[str]:
@@ -53,5 +68,5 @@ def test_autoboot_webapp_spawn_applies_the_runtime_data_env() -> None:
     assert len(envs) == 1, "expected exactly one extra_env in _spawn_webapp"
     assert "runtime_data_env(" in envs[0], (
         "the autoboot webapp is spawned without the runtime-data override; "
-        "its usage log would land in the owner's real store (#1685)"
+        "its usage log would land in the owner's real store"
     )

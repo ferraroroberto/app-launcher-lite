@@ -48,7 +48,7 @@ A tab's behaviour in full: [features](features.md).
 | HTTPS certificate and key | `webapp/certificates/` | no |
 | Session transcripts, job runs, the chief's files, outbox | under `webapp/` | no |
 | Session status, written by the Copilot hooks | `~/.copilot/app-launcher-lite-state/` | outside the checkout |
-| Job index and usage databases | a folder named for this app under the runtime data root (`APP_LAUNCHER_DATA_DIR` overrides it) | outside the checkout |
+| Job index and usage databases | a folder named for this app under the runtime data root (`APP_LAUNCHER_LITE_DATA_DIR` overrides it) | outside the checkout |
 
 Every file the app writes while it runs is ignored by git or lives outside the checkout, so an update never conflicts. What a migration carries over: [install, update and migrate](install.md#migrate). The settings keys: [config](config.md).
 
