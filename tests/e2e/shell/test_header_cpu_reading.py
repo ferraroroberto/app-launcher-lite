@@ -544,7 +544,7 @@ def _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(
 
 
 _UNREAD_HEALTH = [
-    ("disabled", None, "No hub is set up"),
+    ("not_found", None, "No hub found on this PC"),
     ("unreachable", "local-llm-hub unreachable", "Couldn't reach the hub"),
     ("warming", None, "Reading the hub"),
     ("overrun", "the scan has run 6.0s", "taking too long"),
