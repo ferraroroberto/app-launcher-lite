@@ -1,10 +1,10 @@
 /* Settings › Local hub: the address of the local hub.
  *
- * Blank means the server finds the hub on this PC; the sheet then names the
- * address found and says it is detected, not saved, or why none was found.
+ * Blank means the server looks the hub up (variable, machine file, then
+ * detection); the sheet then names the address and its source, or why none.
  * The server checks the address answers /healthz before it saves anything, so a
  * refusal arrives as the reason in words and the saved value stays as it was.
- * Empty is a valid save: it goes back to finding the hub. The field follows the config
+ * Empty is a valid save: it goes back to the lookup. The field follows the config
  * (renderHub, run on every config read); the status line below it shows the
  * last attempt only, so a stale "Saved" never outlives the next edit.
  */
@@ -15,16 +15,24 @@ import { fetchConfig } from './claude-options.js';
 
 const byId = function (id) { return document.getElementById(id); };
 
-// Which address is in use, and whether it was saved or detected.
+// Where an address nobody saved came from, by the resolver's `source`.
+export const HUB_SOURCES = {
+  env: 'from FLEET_LOCAL_LLM_HUB_LITE_URL',
+  machine: 'from ~/.fleet/endpoints.toml',
+  detected: 'detected',
+};
+const ROW_SOURCES = { env: 'Variable', machine: 'Machine file', detected: 'Detected' };
+
+// Which address is in use, and where it came from.
 function renderFound(cfg) {
   const line = byId('hubFound');
   const hub = cfg && cfg.llm_hub;
   if (!line) return;
   line.hidden = !hub;
   if (!hub) return;
-  if (hub.source === 'saved') line.textContent = 'Saved address. Clear the field to detect the hub instead.';
-  else if (hub.url) line.textContent = 'Hub found at ' + hub.url + ' (detected, not saved).';
-  else line.textContent = 'Not confirmed: ' + hub.reason + '.';
+  if (!hub.url) line.textContent = 'Not confirmed: ' + hub.reason + '.';
+  else if (hub.source === 'saved') line.textContent = 'Saved address. Clear the field to stop using it.';
+  else line.textContent = 'Hub at ' + hub.url + ' (' + HUB_SOURCES[hub.source] + ', not saved).';
 }
 
 // Puts the saved address in the field and returns what the Settings row shows:
@@ -37,13 +45,17 @@ export function renderHub(cfg, overFocus) {
   const field = byId('hubUrl');
   if (field && (overFocus || field !== document.activeElement)) field.value = url;
   renderFound(cfg);
-  if (!url) {
-    const found = cfg && cfg.llm_hub && cfg.llm_hub.url;
-    return found ? 'Detected :' + new URL(found).port : 'Not found';
-  }
+  if (url) return place(url, 'This PC');
+  const hub = cfg && cfg.llm_hub;
+  if (!hub || !hub.url) return 'Not found';
+  return ROW_SOURCES[hub.source] + ' ' + place(hub.url);
+}
+
+// A loopback address reads as `here` (or its port), any other as its host.
+function place(url, here) {
   try {
     const at = new URL(url);
-    return ['127.0.0.1', 'localhost', '[::1]'].includes(at.hostname) ? 'This PC' : at.host;
+    return ['127.0.0.1', 'localhost', '[::1]'].includes(at.hostname) ? here || ':' + at.port : at.host;
   } catch (_) { return url; }
 }
 

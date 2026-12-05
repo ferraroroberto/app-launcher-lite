@@ -1964,16 +1964,16 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** Local hub in Connections
 - **Holds:**
-  - the hub address, blank meaning the hub on this PC is detected
-  - a line naming the address in use as saved or detected, or why none was found
+  - the hub address, blank meaning it is looked up (the FLEET_LOCAL_LLM_HUB_LITE_URL variable, then ~/.fleet/endpoints.toml, then detection on this PC)
+  - a line naming the address in use and its source (saved, variable, machine file or detected), or why none is known
   - Use the local hub, which saves the address detected on this PC and saves nothing when none is
   - Done, and a result line
 - **Does:**
   - the address saves as it changes (on leaving the field or Enter)
   - a non-blank address is saved only when the hub answers /healthz now; a bad address or a hub that does not answer is refused with the reason, the saved value stays and the field goes back to it
-  - saving a blank address goes back to detecting; either change takes effect without a restart
+  - saving a blank address goes back to the lookup; either change takes effect without a restart
   - the PC load sheet's Health row reads Not confirmed, with the reason, while no hub is saved or found or the hub does not answer
-- **States:** the Settings row reads This PC for a saved loopback address, the saved host and port, Detected with its port, or Not found
+- **States:** the Settings row reads This PC for a saved loopback address or the saved host and port; unsaved, Variable, Machine file or Detected with the port or host; else Not found
 
 ### `settings.speech` Speech to text sheet
 

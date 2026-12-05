@@ -387,7 +387,7 @@ Set the Pushover keys in `config/webapp_config.json` and flip `notify_on_failure
 | `pushover_api_token` / `pushover_user_key` | `""` | both required; otherwise the notifier is a no-op |
 | `notify_on_failure` | `false` | master switch |
 | `notify_failure_streak` | `0` | when above 0, also pushes "N consecutive failures" as the streak reaches exactly N |
-| `notify_failure_summary` | `false` | pipe the last ~500 characters of `output.log` through the [saved or detected hub](config.md#hub-address) for a one-line root-cause prefix; no hub or a hub down falls back to the raw tail |
+| `notify_failure_summary` | `false` | pipe the last ~500 characters of `output.log` through the [known hub](config.md#hub-address) for a one-line root-cause prefix; no hub or a hub down falls back to the raw tail |
 
 Not every `failed` run is announced as one: a code meaning "delivery never established" pushes as `❓ <job> — not confirmed` at `warning` severity (Pushover priority 0, no quiet-hours bypass) with the code's meaning in the footer; `killed`, `reaped` and `watchdog` runs are always failures; a `deferred` run is silent. The body is the optional summary, the output tail, and a footer `— job=<id> run=<rid> exit=<code>` with `(reaped — end time not confirmed)` or `(watchdog: <note>)` appended when applicable. The whole path sits in one `try`/`except`: bad credentials, a Pushover 5xx or an unreachable hub log at `WARNING` and never block the executor's exit.
 

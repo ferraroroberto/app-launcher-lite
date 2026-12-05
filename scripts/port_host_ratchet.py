@@ -17,6 +17,10 @@ The rules (docs/port-host-ratchet.md):
   * `host-literal` -- a private-LAN or CGNAT/tailnet IPv4 address
     (`10.x`, `172.16-31.x`, `192.168.x`, `100.64-127.x`) or a `*.ts.net`
     name; a CIDR network (`100.64.0.0/10`) is not a host;
+  * `hub-literal` -- a local LLM hub address (a loopback host with one of
+    `hub_ports`, `127.0.0.1:8000` / `localhost:8020`): hub clients ask the
+    vendored `hub_endpoint` resolver, which is the one place the address is
+    written (a vendored dest, so never scanned);
   * `bare-exempt` -- a `port-host-exempt` marker with no reason.
 
 Scripts and code are files ending `.py`, `.ps1`, `.psm1`, `.bat`, `.cmd`,
@@ -40,6 +44,7 @@ Opt-in, per adopter, in its own `.fleet.toml`:
     resolvers     = ["src/app_config.py"]              # globs; own the defaults
     include_tests = false                              # default
     exclude       = ["scripts/bench/**"]               # globs; never scanned
+    hub_ports     = [8000, 8020]                       # default; ports `hub-literal` treats as a hub
 
 Exit codes: 0 pass or not enabled; 1 a count rose, or the baseline is missing /
 a mode was refused; 2 bad configuration, baseline or arguments; 3 NOT CONFIRMED
@@ -88,7 +93,9 @@ _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and i
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-RULES: tuple[str, ...] = ("port-literal", "host-literal", "bare-exempt")
+RULES: tuple[str, ...] = ("port-literal", "host-literal", "hub-literal", "bare-exempt")
+# The ports the local LLM hub (8000) and the hub-lite (8020) listen on by default.
+DEFAULT_HUB_PORTS: tuple[int, ...] = (8000, 8020)
 BASELINE_VERSION = 1
 DEFAULT_BASELINE = ".ratchets/port-host.json"
 BUILTIN_EXCLUDES = ("**/node_modules/**", "**/.venv/**", "**/venv/**")
@@ -99,7 +106,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "rules", "resolvers", "include_tests", "exclude"}
+_CONFIG_KEYS = {"enabled", "baseline", "rules", "resolvers", "include_tests", "exclude", "hub_ports"}
 CODE_SUFFIXES = (".py", ".ps1", ".psm1", ".bat", ".cmd", ".sh", ".js", ".mjs", ".cjs", ".ts")
 #: Full-line comment openers per suffix; a line starting with one is prose.
 _COMMENT_OPENERS: dict[str, tuple[str, ...]] = {
@@ -125,6 +132,8 @@ _NAMED_PORT = re.compile(
 _PRIVATE_V4 = re.compile(
     r"(?<![\w.])(10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))"
     r"\.(\d{1,3})\.(\d{1,3})(?![\w.]|/\d)")
+# A loopback host and port: the shape of a local hub address.
+_LOOPBACK_PORT = re.compile(r"(?:(?i:\blocalhost)|(?<![\w.])127\.0\.0\.1|\[::1\])\s*:\s*" + _PORT)
 _TAILNET_NAME = re.compile(r"(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b")
 _EXEMPT = re.compile(r"port-host-exempt\b:?(.*)")
 
@@ -144,6 +153,7 @@ class Config:
     resolvers: tuple[str, ...] = ()
     include_tests: bool = False
     exclude: tuple[str, ...] = ()
+    hub_ports: tuple[int, ...] = DEFAULT_HUB_PORTS
 
 
 @dataclass(frozen=True)
@@ -196,8 +206,12 @@ def parse_config(toml_text: str) -> Config | None:
     if not rules or bad:
         raise ConfigError(f"[port_host_ratchet] rules must name rules from: {', '.join(RULES)}"
                           + (f" (unknown: {', '.join(bad)})" if bad else ""))
+    hub_ports = table.get("hub_ports", list(DEFAULT_HUB_PORTS))
+    if (not isinstance(hub_ports, list) or not hub_ports
+            or not all(isinstance(p, int) and not isinstance(p, bool) and 1 <= p <= 65535 for p in hub_ports)):
+        raise ConfigError("[port_host_ratchet] hub_ports must be a non-empty list of ports (1-65535)")
     return Config(baseline, tuple(r for r in RULES if r in rules), _str_list(table, "resolvers", ()),
-                  include_tests, _str_list(table, "exclude", ()))
+                  include_tests, _str_list(table, "exclude", ()), tuple(hub_ports))
 
 
 def vendored_dests(toml_text: str) -> tuple[str, ...]:
@@ -364,12 +378,15 @@ def _valid_port(text: str) -> bool:
     return 1 <= int(text) <= 65535
 
 
-def line_findings(line: str) -> list[tuple[str, str]]:
+def line_findings(line: str, hub_ports: tuple[int, ...] = DEFAULT_HUB_PORTS) -> list[tuple[str, str]]:
     """(rule, message) for each port or host literal on one line; one finding per rule."""
     found: list[tuple[str, str]] = []
     port = next((m for rx in (_HOST_PORT, _NAMED_PORT) for m in rx.finditer(line) if _valid_port(m.group(1))), None)
     if port is not None:
         found.append(("port-literal", f"port {port.group(1)} written in code: `{port.group(0).strip()}`"))
+    hub = next((m.group(0) for m in _LOOPBACK_PORT.finditer(line) if int(m.group(1)) in hub_ports), None)
+    if hub is not None:
+        found.append(("hub-literal", f"local hub address written in code: `{hub}`; ask the hub_endpoint resolver"))
     host = next((m.group(0) for m in _PRIVATE_V4.finditer(line)
                  if all(int(octet) <= 255 for octet in m.group(0).split("."))), None)
     if host is None:
@@ -397,7 +414,7 @@ class FileScan:
     exempted: list[tuple[int, str, str]] = field(default_factory=list)  # (line, rule, reason)
 
 
-def scan_source(text: str, path: str) -> FileScan:
+def scan_source(text: str, path: str, hub_ports: tuple[int, ...] = DEFAULT_HUB_PORTS) -> FileScan:
     """Port and host literals in one file's text, its comments and docstrings skipped."""
     suffix = PurePosixPath(path).suffix.lower()
     lines = text.splitlines()
@@ -407,7 +424,7 @@ def scan_source(text: str, path: str) -> FileScan:
         number = index + 1
         if number in skip or _is_comment(line, suffix):
             continue
-        found = line_findings(line)
+        found = line_findings(line, hub_ports)
         if not found:
             continue
         reason = _exemption(lines, index, suffix)
@@ -437,7 +454,7 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> Tree:
         if text is None:
             continue
         tree.scanned += 1
-        scanned = scan_source(text, path)
+        scanned = scan_source(text, path, cfg.hub_ports)
         tree.exempted += [(path, line, rule, reason) for line, rule, reason in scanned.exempted]
         hits = [Hit(path, line, rule, msg) for line, rule, msg in scanned.findings if rule in cfg.rules]
         if hits:

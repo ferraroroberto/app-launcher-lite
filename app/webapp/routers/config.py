@@ -137,8 +137,8 @@ async def _local_hub() -> hub_endpoint.HubEndpoint:
 async def get_config(request: Request) -> Dict[str, Any]:
     cfg: WebappConfig = request.app.state.webapp_config
     local_hub = await _local_hub()
-    hub = hub_endpoint.resolve(cfg.llm_hub_url, detect=lambda: local_hub)
-    speech_to = hub_endpoint.speech(cfg.speech_base_url, cfg.llm_hub_url, detect=lambda: local_hub)
+    hub = hub_endpoint.resolve(cfg.llm_hub_url, detector_fn=lambda: local_hub)
+    speech_to = hub_endpoint.speech(cfg.speech_base_url, cfg.llm_hub_url, detector_fn=lambda: local_hub)
     return {
         "host": cfg.host,
         "port": cfg.port,
@@ -176,7 +176,7 @@ async def get_config(request: Request) -> Dict[str, Any]:
         "gitlab_token_location": cfg.gitlab_token_location,
         # Settings > Folders: where the Team Mirror privacy scan reads its term list.
         "mirror_term_list_path": cfg.mirror_term_list_path,
-        # Settings > Local hub: the saved address (empty = detect it), the one
+        # Settings > Local hub: the saved address (empty = look it up), the one
         # in use with where it came from, and the one detected on this PC, which
         # the "Use the local hub" button saves.
         "llm_hub_url": cfg.llm_hub_url,

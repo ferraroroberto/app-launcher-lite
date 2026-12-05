@@ -70,9 +70,12 @@ os.environ["APP_PASSWORD_FILE"] = str(Path(tempfile.mkdtemp(prefix="app-launcher
 # so no outer value reaches a test.
 os.environ.pop("LAUNCHER_WEBAPP_CONFIG", None)
 
-# No test may reach whatever hub happens to run on this machine: hub detection
-# is off for the run and the servers it spawns; a detection test turns it back on.
-os.environ["APP_LAUNCHER_LITE_HUB_DETECT"] = "off"
+# No test may reach whatever hub happens to run on this machine, for the run and
+# the servers it spawns: detection is off, and the variable that outranks
+# `~/.fleet/endpoints.toml` holds a non-address, which the resolver reads as
+# `unknown` without going further. A lookup test clears both.
+os.environ["FLEET_HUB_DETECT"] = "off"
+os.environ["FLEET_LOCAL_LLM_HUB_LITE_URL"] = "off"
 
 # And no test may write the live chief mailbox or plan, whatever led it there.
 from tests import _live_state_guard  # noqa: E402

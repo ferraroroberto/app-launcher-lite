@@ -70,7 +70,7 @@ What is verified live against GitLab is listed in [GitLab](gitlab.md#verified-li
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `llm_hub_url` | `""` | Base URL of the local hub; empty [detects it](#hub-address). The PC load sheet's Health row and its ports, commit, memory-user and disk rows come from `GET <base>/admin/api/machines/health`, read by a background sampler once per 30 s with a 3 s limit, only while a page is open and visible. No hub saved or found reads `Not confirmed` with the reason. Set in Settings > Local hub (a blank address goes back to detecting, **Use the local hub** saves the detected address), or in the file. A saved address takes effect at once, with no restart. Settings accepts only `http` or `https` on this PC or a private-network address with no path, and saves it only when `<base>/healthz` answers; a refusal names the reason and keeps the saved value. Job failure summaries (`notify_failure_summary`), the proof judge, the Team Mirror PR text and dictation with no `speech_base_url` use the same hub. |
+| `llm_hub_url` | `""` | Base URL of the local hub; empty [looks it up](#hub-address). The PC load sheet's Health row and its ports, commit, memory-user and disk rows come from `GET <base>/admin/api/machines/health`, read by a background sampler once per 30 s with a 3 s limit, only while a page is open and visible. No hub known reads `Not confirmed` with the reason. Set in Settings > Local hub (a blank address goes back to the lookup, **Use the local hub** saves the detected address), or in the file. A saved address takes effect at once, with no restart. Settings accepts only `http` or `https` on this PC or a private-network address with no path, and saves it only when `<base>/healthz` answers; a refusal names the reason and keeps the saved value. Job failure summaries (`notify_failure_summary`), the proof judge, the Team Mirror PR text and dictation with no `speech_base_url` use the same hub. |
 
 ### Copilot launch settings
 
@@ -122,7 +122,19 @@ Settings > Chief, plus the chief's state files. The behaviour behind each switch
 
 ### Hub address
 
-One resolver, `src/clients/hub_endpoint.py`, decides the hub for every client. A saved `llm_hub_url` always wins and is never probed. With none saved, `127.0.0.1:8020` (hub-lite) and then `127.0.0.1:8000` are asked `/healthz`, and only `{"ok": true}` naming itself `local-llm-hub` or `local-llm-hub-lite` counts, so another service on one of those ports is not taken for the hub. Each probe has a 1 s limit, its result is kept for 30 s, and nothing probes unless something asks. No hub found is `unknown` with what each port did; no address is assumed. Changing a port is therefore a Settings edit or nothing at all, never a code change. Detection stays on this computer: a hub elsewhere on the private network has to be saved. `APP_LAUNCHER_LITE_HUB_DETECT=off` stops the probing, which the test suite sets so a run never reaches a live hub.
+Every hub client asks `src/clients/hub_endpoint.py`, Lite's binding of the fleet's vendored resolver `src/hub_endpoint.py` (copied byte for byte from project-scaffolding, which documents its contract). Lite asks for the hub-lite (`local_llm_hub_lite`) with detection on. The first of these that answers wins:
+
+1. the saved `llm_hub_url` (Settings > Local hub), never probed;
+2. the `FLEET_LOCAL_LLM_HUB_LITE_URL` environment variable;
+3. the `local_llm_hub_lite` key of `~/.fleet/endpoints.toml`, a machine file that is never committed;
+4. detection: `127.0.0.1:8020` (hub-lite) and then `127.0.0.1:8000` are asked `/healthz`, and only `{"ok": true}` naming itself `local-llm-hub` or `local-llm-hub-lite` counts, so another service on one of those ports is not taken for the hub.
+
+```toml
+# ~/.fleet/endpoints.toml
+local_llm_hub_lite = "http://127.0.0.1:8000"
+```
+
+A value that is set but wrong (not an `http` or `https` URL, a machine file that does not parse) is `unknown` with the reason and never falls through to a later step. So is detection that finds no hub; no address is assumed. Each probe has a 1 s limit, its result is kept for 30 s, and nothing probes unless something asks. Detection stays on this computer: a hub elsewhere on the private network has to be named in one of the first three. `FLEET_HUB_DETECT=off` stops detection, which the test suite sets, with a non-address in the variable, so a run never reaches a live hub. Settings > Local hub and the speech sheet name the source of an address nobody saved.
 
 A hub-lite serves only its local models. The failure summary and the proof judge ask for a Claude model, which it refuses, so they fall back to the raw tail and to Copilot.
 
@@ -133,7 +145,7 @@ Settings > Connections > **Speech to text**; the request and recording behaviour
 | Key | Default | Effect |
 | --- | --- | --- |
 | `speech_enabled` | `false` | Shows the record button in every message box. |
-| `speech_base_url` | `""` | Base `http(s)` URL of an OpenAI-shaped speech server; audio goes to `<base>/audio/transcriptions`. Empty uses `<hub>/v1` of the [saved or detected hub](#hub-address), and `speech_api_key` is then not sent. A local hub here also streams dictation ([streamed dictation](#streamed-dictation)). |
+| `speech_base_url` | `""` | Base `http(s)` URL of an OpenAI-shaped speech server; audio goes to `<base>/audio/transcriptions`. Empty uses `<hub>/v1` of the [looked-up hub](#hub-address), and `speech_api_key` is then not sent. A local hub here also streams dictation ([streamed dictation](#streamed-dictation)). |
 | `speech_model` | `""` | Model name sent with each upload; omitted when empty. |
 | `speech_api_key` | `""` | Bearer key sent when set. A secret, never returned by the API. |
 | `speech_keep_recordings_hours` | `24` | Hours each dictation take stays on disk, 0–720; `0` keeps none. While the config file cannot be read the window is unknown and nothing is deleted. |

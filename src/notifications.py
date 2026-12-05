@@ -18,7 +18,7 @@ chief mailbox event, lives in :mod:`src.chief.job_failed`):
   * ``notify_failure_streak`` — extra fire when the consecutive-failure
     count equals this value (0 = disabled).
   * ``notify_failure_summary`` — when true, pipe the output tail through
-    the local LLM hub (``http://127.0.0.1:8000``, ``claude-haiku-4-5``)
+    the local LLM hub (``src/clients/hub_endpoint.py``, ``claude-haiku-4-5``)
     for a one-line "what went wrong" summary prepended to the push body.
     Hub unreachable → silently falls back to the raw tail.
 """
