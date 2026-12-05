@@ -78,7 +78,7 @@ export function rememberAutomatic(sessionId, hidden) {
   }
 }
 
-function itemOf(li) {
+export function itemOf(li) {
   if (li.dataset.trAuto) return { kind: 'auto' };
   if (li.classList.contains('tr-agent-item')) {
     return {

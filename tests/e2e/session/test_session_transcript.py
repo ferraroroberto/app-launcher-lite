@@ -37,6 +37,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._contrast import contrast_ratio
+from tests.e2e.chat._snapshot import check_snapshot_download
 from tests.e2e.fixtures.ui import open_session_row, stub_session_mirror
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, stable_eval, stable_read
 
@@ -366,7 +367,7 @@ def _assert_step_group_folds_and_items(authed_page: Page) -> None:
     menu = authed_page.locator(".terminal-menu")
     eye = _menu_item(authed_page, "Hide steps: tool calls and system entries")
     expect(menu.locator(".row-menu-label")).to_have_text(
-        ["Rename", "Copy link", "Changed files", "Links", "Hide steps", "Hide automatic", "Load new", "Reload", "Compact", "Stop and kill"]
+        ["Rename", "Copy link", "Download snapshot", "Changed files", "Links", "Hide steps", "Hide automatic", "Load new", "Reload", "Compact", "Stop and kill"]
     )
     eye.click()
     expect(menu).to_be_hidden()
@@ -480,6 +481,9 @@ def test_transcript_shows_turns_folds_tools_and_loads_older(
     expect(turns_user.last).to_contain_text("Please fix the flaky test")
     expect(older).to_be_hidden()
     assert any("before=4096" in url for url in calls), calls
+
+    # ⋮ Download snapshot: the whole conversation as one offline file.
+    check_snapshot_download(authed_page, _SID, _NEWEST, _OLDER)
 
     # ‹ Back returns to the list, overlay gone.
     authed_page.locator("#terminalBack").click()

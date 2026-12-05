@@ -53,7 +53,7 @@ export function fmtAgo(epochSeconds) {
 
 // Last path segment of a session's project dir — the project folder name
 // the row's context line shows in place of the full path.
-function projectFolder(s) {
+export function projectFolder(s) {
   const dir = String((s && s.project_dir) || '');
   const parts = dir.split(/[\\/]/).filter(Boolean);
   return parts.length ? parts[parts.length - 1] : '';
@@ -381,6 +381,11 @@ function sessionOpenButton(s, isChief, remote) {
   return open;
 }
 
+// This launcher's own address for one session.
+export function sessionDeepLink(sid) {
+  return location.origin + location.pathname + '?session=' + encodeURIComponent(sid);
+}
+
 // What Copy link writes, and how to describe it. The server resolves the
 // provider's own session URL per agent as `web_url` (Claude's captured
 // remote-control link, Copilot's web view of its task): it keeps working
@@ -397,7 +402,7 @@ function sessionCopyLink(s) {
     return { url: s.web_url, message: (PROVIDER_NAMES[s.agent] || 'Provider') + ' web link copied' };
   }
   return {
-    url: location.origin + location.pathname + '?session=' + encodeURIComponent(s.session_id),
+    url: sessionDeepLink(s.session_id),
     message: 'Launcher link copied: works only while the launcher runs, on the tailnet',
   };
 }

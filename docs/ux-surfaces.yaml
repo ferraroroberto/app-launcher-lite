@@ -198,6 +198,7 @@ surfaces:
       - stopping a session or a running app, removing a job, running a job that asks for confirmation, and other destructive or costly actions
       - discarding a project's changes in Show changes (the sheet names the files and any live session in that folder)
       - removing a leftover worktree on the Board (the sheet names what is lost)
+      - saving a session snapshot once it is built (Save file downloads it to this device)
     holds:
       - a title and a message
       - an optional typed-confirmation field
@@ -741,14 +742,17 @@ surfaces:
     reach:
       - the kebab on the overlay bar
     holds:
-      - Rename, Copy link, Changed files, Links
+      - Rename, Copy link, Download snapshot, Changed files, Links
       - in Chat mode Show or Hide steps, Show or Hide automatic, Load new and Reload
       - Compact, for a Copilot session
       - Stop and kill
     does:
       - Compact sends /compact to the session and toasts the host's verdict
       - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
+      - Download snapshot reads the whole transcript, then offers one offline HTML file of the messages and replies, with a Chat and Terminal switch and a link back
     links:
+      - to: chrome.confirm-dialog
+        via: Download snapshot (Save file)
       - to: terminal.rename-dialog
         via: Rename
       - to: terminal.links-sheet

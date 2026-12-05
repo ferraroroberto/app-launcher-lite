@@ -30,7 +30,7 @@ What runs and what does not is stated plainly, so nothing reads as working that 
 
 **Also in `copilot/`:** the probe script, plan and journal, the mailbox, `chief_ops`, the guard hooks, compaction verbs (the session menu's **Compact** sends a bare `/compact`, verified on Copilot CLI 1.0.114), the merge verb (`glab mr merge --auto-merge`, [details](docs/gitlab.md#merging)), worktrees, claims and sweep, drain, owner checks, the weekly [handover distill](copilot/docs/chief.md#the-handover), and Jobs feeding the chief (a failed run's mailbox event and the `rerun_safe` re-run).
 
-**Session view:** the Chat view reads Copilot's transcript and shows a context ring, the Remote session setting shares sessions, and **Copy link** gives a session's Copilot web view ([which link](docs/session-view.md#copy-link); `copilot_web_url_prefix`, e.g. `https://ghe.example.com/copilot/tasks/`, overrides the derived one).
+**Session view:** the Chat view reads Copilot's transcript and shows a context ring, the Remote session setting shares sessions, **Download snapshot** saves a chat as [one offline file](docs/session-view.md#download-snapshot), and **Copy link** gives a session's Copilot web view ([which link](docs/session-view.md#copy-link); `copilot_web_url_prefix`, e.g. `https://ghe.example.com/copilot/tasks/`, overrides the derived one).
 
 **Visual proof:** the lane skills store a before and after report for a merged UI change on this PC, and its Done card offers **Proof** ([what is written and when](docs/board.md)).
 

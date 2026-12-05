@@ -23,6 +23,7 @@ The bar carries ‹ back, the title, an icon-only **Terminal ⇄ Chat** toggle a
 - **Rename · Copy link · Stop and kill** — always.
 - **Hide steps** (or **Show steps**), **Hide automatic** (or **Show automatic**), **Load new** and **Reload** — while Chat shows.
 - **Changed files** and **Links** — in either mode.
+- **Download snapshot** — in either mode ([Download snapshot](#download-snapshot)).
 - **Compact** — in either mode, for a Copilot session whose input route is open. It sends `/compact` through the same `/input` path as Chat's Send and toasts the host's verdict (*Compact: Sent…*). Verified on Copilot CLI 1.0.114: a bare `/compact` runs on an idle session, and sent while a turn is running it waits and runs when the turn ends. A `/compact <focus>` is not probed, so the item never sends one.
 
 The phone's floating tab bar hides while the session view is open.
@@ -34,6 +35,19 @@ The phone's floating tab bar hides while the session view is open.
 - **Claude:** the `claude.ai/code/...` URL captured from the terminal.
 - **Copilot:** `https://<host>/copilot/tasks/<task id>` (for example `https://ghe.example.com/copilot/tasks/<task id>`). The host is the one the Copilot CLI is signed in to, github.com included, and `copilot_web_url_prefix` overrides the prefix ([config](config.md)). On a github.com sign-in the link opens the session's task page for the signed-in owner (probed on a session in a GitHub repository), the same form the CLI's own copy-link action builds. The task id is `mc_task_id` in the session folder's `workspace.yaml`, which Copilot writes when the session is shared remotely (the **Remote session** setting, or `/remote on`). It is not the session id the folder is named by: GitHub's task API answers "not found" for that one (probed on CLI 1.0.114). Whether the built link opens on a GitHub Enterprise host is `unknown`: no such account has been tried.
 - **Otherwise** (no task id, no signed-in host and no override, a detached session): the launcher's own `?session=` link, and the toast says it works only while the launcher runs, on the tailnet.
+
+## Download snapshot
+
+**⋮ → Download snapshot** keeps a session as documentation: one self-contained `.html` file, named `<repo>-<session title>-<YYYYMMDD-HHMM>.html`, saved to the device that asked. It is built in the browser from the Chat view's own read routes, nothing is stored or uploaded, and the launcher is not needed to open it.
+
+The tap reads the transcript back to its first line, then opens **Snapshot ready**; **Save file** downloads it. The second tap is deliberate: iOS drops a download that starts after the reading has been awaited.
+
+- **What is in it:** your messages, the agent's replies in full and the questions it asked with their answers. Tool calls, tool results and their output, thinking, harness lines, sub-agent traffic and files the agent sent are left out.
+- **Header:** repo, session title, when the snapshot was taken, when the conversation started and ended, the model (`unknown` when the session reports none), the launcher's `?session=` link and, when the session has one, its web link ([Copy link](#copy-link)).
+- **Chat / Terminal switch.** Chat is drawn by the app's own renderer with the matching rules of the app's stylesheets, light or dark as the reader's device prefers; **Hide automatic**, when on, keeps those turns folded. Terminal is the same messages as text. It is rebuilt from the transcript, not copied from the screen: Copilot draws in the full-screen buffer, which keeps no scrollback and mixes tool output with the replies.
+- **No script, no request.** The switch is two radio buttons and a Content-Security-Policy refuses every fetch; only a link you tap goes anywhere.
+
+A page that cannot be read fails the whole snapshot with a toast, so a file never silently lacks the start of a conversation. A long message whose full text cannot be fetched stays, marked as cut short, and the header counts it.
 
 ## Stop and kill
 

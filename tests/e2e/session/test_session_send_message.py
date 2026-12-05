@@ -163,20 +163,20 @@ _DETACHED_SID = "s-send-967-detached"
 
 # Chat mode's full set: the chat-only rows sit between Links and Compact, which
 # closes the safe group above Stop, and nothing named Send appears for either kind.
-_CHAT_MENU = ["Rename", "Copy link", "Changed files", "Links", "Hide steps", "Hide automatic",
+_CHAT_MENU = ["Rename", "Copy link", "Download snapshot", "Changed files", "Links", "Hide steps", "Hide automatic",
               "Load new", "Reload", "Compact", "Stop and kill"]
 
 
 def _assert_menu_is_a_vertical_icon_and_label_list(menu) -> None:
     """#967's shape contract for the shared row-menu component, on the
-    overlay's ⋮ menu in Terminal mode: Rename · Copy link · Changed files ·
-    Links · Compact · Stop and kill (the chat-only rows are detached from the
+    overlay's ⋮ menu in Terminal mode: Rename · Copy link · Download snapshot ·
+    Changed files · Links · Compact · Stop and kill (the chat-only rows are detached from the
     DOM, not hidden — #982; Compact shows in both modes for a Copilot session)."""
     buttons = menu.locator("button")
-    expect(buttons).to_have_count(6)
+    expect(buttons).to_have_count(7)
     labels = menu.locator(".row-menu-label")
-    expect(labels).to_have_text(["Rename", "Copy link", "Changed files", "Links", "Compact", "Stop and kill"])
-    for i in range(6):
+    expect(labels).to_have_text(["Rename", "Copy link", "Download snapshot", "Changed files", "Links", "Compact", "Stop and kill"])
+    for i in range(7):
         expect(buttons.nth(i).locator("svg.icon")).to_have_count(1)
         expect(labels.nth(i)).to_be_visible()
 
