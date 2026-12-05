@@ -41,8 +41,7 @@ _HHMM_RE = _re_compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 # Once-shot schedule input: ISO-style ``YYYY-MM-DDTHH:MM`` (no seconds,
 # no timezone). The dialog uses ``<input type="datetime-local">`` which
 # emits exactly this format. Validated tighter than the schedule.at
-# field because schtasks /SD /ST treats malformed dates as silent
-# nothing-scheduled.
+# field because the value goes into the task XML's StartBoundary as written.
 _ONCE_AT_RE = _re_compile(
     r"^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$"
 )
@@ -432,7 +431,7 @@ class Job:
     # (proven non-elevated — every route to an S4U principal returns
     # ``Access is denied``, including the create-then-``Set-ScheduledTask``
     # patch that works for *Settings*). See
-    # ``src.jobs.schtasks.registration_script`` for the command that registers
+    # ``src.jobs.session_less_registration.registration_script`` for the command that registers
     # it and ``sync_schtasks`` for the hands-off rule.
     #
     # Mutually exclusive with ``visible``: an S4U task runs in session 0 with

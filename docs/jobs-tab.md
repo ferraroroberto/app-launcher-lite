@@ -92,11 +92,11 @@ A bounded set, no raw cron. A new shape is a code change.
 | `daily` | `at: "HH:MM"` | one task, `/SC DAILY /ST <at>` |
 | `daily_times` | `at: ["HH:MM", …]` | **N tasks**, one per time, suffixed `-1`, `-2`, … |
 | `weekly` | `day: "MON"…"SUN"`, `at: "HH:MM"` | one task, `/SC WEEKLY /D <day> /ST <at>` |
-| `once` | `at: "YYYY-MM-DDTHH:MM"` | one task, `/SC ONCE /SD <YYYY/MM/DD> /ST <HH:MM>`, self-cleaning |
+| `once` | `at: "YYYY-MM-DDTHH:MM"` | one task registered from XML with that local start time, self-cleaning |
 
 `daily_times` is the only fan-out: "06:00 / 12:00 / 18:00, skip midnight" fits no single preset. The user sees one row; Task Scheduler holds three entries.
 
-**`once`** fires one time and removes itself. `at` is the format `<input type="datetime-local">` emits. The slash date form is the locale-independent input `schtasks` accepts everywhere. When a `once` job fires from Task Scheduler the executor removes the entry and flips the registry's schedule to `none`; a manual fire leaves the schedule intact.
+**`once`** fires one time and removes itself. `at` is the format `<input type="datetime-local">` emits. The entry is registered with `/Create /XML`, a `TimeTrigger` whose `StartBoundary` is the ISO local time: `/SC ONCE /SD` is not used because `schtasks` reads `/SD` in the PC's short date pattern, so a `dd/mm/yyyy` PC rejects `YYYY/MM/DD`. When a `once` job fires from Task Scheduler the executor removes the entry and flips the registry's schedule to `none`; a manual fire leaves the schedule intact.
 
 **Pause / resume.** Pause is a state marker: the live `schedule` becomes `none` (so the sync layer deletes the entries) and the original is parked under `paused_schedule`; resume restores it byte for byte. `POST /api/jobs/<id>/pause` and `/resume`; pausing a manual-only job is a `400`, pausing a paused job is a no-op.
 
