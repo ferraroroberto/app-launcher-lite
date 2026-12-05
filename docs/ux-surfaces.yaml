@@ -1464,7 +1464,7 @@ surfaces:
       - the project combo narrows every lane to one repository
     states:
       - a status strip and a fetch-state strip, each hidden until there is something to say
-    desktop: the Board spans the whole width right of the rail; the cards sit in columns at least 340px wide, and the ones that do not fit wrap, Backlog keeping the first column
+    desktop: the Board spans the whole width right of the rail; the cards sit in columns at least 340px wide, and the ones that do not fit wrap, Backlog keeping the first column; adjacent cards are one gap apart, across and down
     links:
       - to: board.digest
         via: the morning card
