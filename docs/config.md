@@ -70,7 +70,7 @@ What is verified live against GitLab is listed in [GitLab](gitlab.md#verified-li
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `llm_hub_url` | `""` | Base URL of the local hub on this computer. The PC load sheet's Health row and its ports, commit, memory-user and disk rows come from `GET <base>/admin/api/machines/health`, read by a background sampler once per 30 s with a 3 s limit, only while a page is open and visible. Empty reads `Not confirmed` with the reason. Set in Settings > Local hub (a blank address turns the hub off, **Use the local hub** fills the hub-lite address), or in the file. A saved address takes effect at once, with no restart. Settings accepts only `http` or `https` on this PC or a private-network address with no path, and saves it only when `<base>/healthz` answers; a refusal names the reason and keeps the saved value. Job failure summaries use the same hub when `notify_failure_summary` is on. |
+| `llm_hub_url` | `""` | Base URL of the local hub; empty [detects it](#hub-address). The PC load sheet's Health row and its ports, commit, memory-user and disk rows come from `GET <base>/admin/api/machines/health`, read by a background sampler once per 30 s with a 3 s limit, only while a page is open and visible. No hub saved or found reads `Not confirmed` with the reason. Set in Settings > Local hub (a blank address goes back to detecting, **Use the local hub** saves the detected address), or in the file. A saved address takes effect at once, with no restart. Settings accepts only `http` or `https` on this PC or a private-network address with no path, and saves it only when `<base>/healthz` answers; a refusal names the reason and keeps the saved value. Job failure summaries (`notify_failure_summary`), the proof judge, the Team Mirror PR text and dictation with no `speech_base_url` use the same hub. |
 
 ### Copilot launch settings
 
@@ -120,6 +120,12 @@ Settings > Chief, plus the chief's state files. The behaviour behind each switch
 | `chief_job_failures` | `true` | Leave the chief a mailbox event when a Job run fails or its script is missing, while a chief is live. |
 | `chief_plan_file`, `chief_managed_file`, `chief_inbox_dir` | `chief-plan.json`, `chief-managed.json`, `chief-inbox` under `~/.copilot/app-launcher-lite-state/` | The chief's plan, the register of sessions it started and its mailbox folder. |
 
+### Hub address
+
+One resolver, `src/clients/hub_endpoint.py`, decides the hub for every client. A saved `llm_hub_url` always wins and is never probed. With none saved, `127.0.0.1:8020` (hub-lite) and then `127.0.0.1:8000` are asked `/healthz`, and only `{"ok": true}` naming itself `local-llm-hub` or `local-llm-hub-lite` counts, so another service on one of those ports is not taken for the hub. Each probe has a 1 s limit, its result is kept for 30 s, and nothing probes unless something asks. No hub found is `unknown` with what each port did; no address is assumed. Changing a port is therefore a Settings edit or nothing at all, never a code change. Detection stays on this computer: a hub elsewhere on the private network has to be saved. `APP_LAUNCHER_LITE_HUB_DETECT=off` stops the probing, which the test suite sets so a run never reaches a live hub.
+
+A hub-lite serves only its local models. The failure summary and the proof judge ask for a Claude model, which it refuses, so they fall back to the raw tail and to Copilot.
+
 ### Speech to text
 
 Settings > Connections > **Speech to text**; the request and recording behaviour is in the [README](../README.md#speech-to-text).
@@ -127,14 +133,14 @@ Settings > Connections > **Speech to text**; the request and recording behaviour
 | Key | Default | Effect |
 | --- | --- | --- |
 | `speech_enabled` | `false` | Shows the record button in every message box. |
-| `speech_base_url` | `""` | Base `http(s)` URL of an OpenAI-shaped speech server; audio goes to `<base>/audio/transcriptions`. A local hub here also streams dictation ([streamed dictation](#streamed-dictation)). |
+| `speech_base_url` | `""` | Base `http(s)` URL of an OpenAI-shaped speech server; audio goes to `<base>/audio/transcriptions`. Empty uses `<hub>/v1` of the [saved or detected hub](#hub-address), and `speech_api_key` is then not sent. A local hub here also streams dictation ([streamed dictation](#streamed-dictation)). |
 | `speech_model` | `""` | Model name sent with each upload; omitted when empty. |
 | `speech_api_key` | `""` | Bearer key sent when set. A secret, never returned by the API. |
 | `speech_keep_recordings_hours` | `24` | Hours each dictation take stays on disk, 0–720; `0` keeps none. While the config file cannot be read the window is unknown and nothing is deleted. |
 
 #### Streamed dictation
 
-When `GET <speech_base_url>/audio/health` answers 200 with `status` `ok`, as the local LLM hub does, a take is streamed and its text appears while the owner speaks. No setting turns it on, and any other answer (a hosted endpoint, a server with no such route, no answer within 2 s) keeps the single upload per take. A hub transcribes on this PC or the LAN at no cost per call, which is why it alone is streamed to.
+When `GET <endpoint>/audio/health` answers 200 with `status` `ok`, as the local LLM hub does, a take is streamed and its text appears while the owner speaks. No setting turns it on, and any other answer (a hosted endpoint, a server with no such route, no answer within 2 s) keeps the single upload per take. A hub transcribes on this PC or the LAN at no cost per call, which is why it alone is streamed to.
 
 The endpoint itself only transcribes whole files, so streaming needs no streaming model: an offline recognizer such as Parakeet or whisper serves it, with or without `speech_model`. The page sends the take to `POST /api/transcribe/sessions` and its `/chunk?seq=N` route as one-second runs of 16 kHz mono 16-bit PCM, so no container is decoded and no ffmpeg is needed. Whenever 0.8 s of new audio has arrived and no other partial for the take is running, the webapp sends everything heard so far, as WAV, to `<base>/audio/transcriptions`, and the text reaches the page over Server-Sent Events (`GET .../events`). `POST .../finish` transcribes the whole take once more, and that text is the one the box keeps. A retried chunk that had already landed is ignored by its sequence number. If a chunk was lost after its retries, or the finish failed, the page sends the whole take to `/api/transcribe` instead, so the kept text misses nothing. A take is capped at ten minutes, and one with no activity for two minutes is dropped (`src/speech/stream.py`).
 

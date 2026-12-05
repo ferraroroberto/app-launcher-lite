@@ -32,6 +32,7 @@ from typing import Any, List, NamedTuple, Optional, Protocol
 import requests
 
 from src.chief.job_failed import publish_job_failed
+from src.clients import hub_endpoint
 from src.clients import llm as llm_client
 from src.jobs.adapter_job import job_runs_adapter
 from src.jobs.history import read_output_tail
@@ -137,18 +138,17 @@ def summarise_failure(
     as the Coding-tab read-aloud summary, just with a root-cause-focused
     system prompt, a short (executor-safe) timeout, and a capped reply.
 
-    ``base_url`` is the configured hub base URL (``WebappConfig.llm_hub_url``)
-    — the caller threads it through so a user who moves the hub off ``:8000``
-    still gets failure summaries. An empty URL (the default) skips the summary.
+    ``base_url`` is the saved hub base URL (``WebappConfig.llm_hub_url``); when
+    empty the hub on this PC is detected.
 
-    Returns ``None`` when the hub is unreachable or the response is
+    Returns ``None`` when no hub is found, it is unreachable or the response is
     malformed — the caller falls back to the raw tail. Bounded by a
     short timeout so a wedged hub can't stall the executor's exit.
     """
     snippet = tail[-SUMMARY_TAIL_CHARS:] if tail else ""
     if not snippet.strip():
         return None
-    base = (base_url or "").strip()
+    base = hub_endpoint.resolve(base_url or "").url
     if not base:
         return None
     try:

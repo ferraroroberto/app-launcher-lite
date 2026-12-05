@@ -45,10 +45,11 @@ import { uploadForm } from './shared/voice-upload.js';
 
 // The mic-button availability gate shared by every dictation mount point
 // (compose bar, Board dispatch bar, Board drawer reply): Settings > Speech to
-// text must be on with a base URL, and the browser must support MediaRecorder.
+// text must be on with somewhere to send audio (a base URL, or the local hub),
+// and the browser must support MediaRecorder.
 export function voiceDictationAvailable() {
   const s = state.config && state.config.speech;
-  return !!(s && s.enabled && s.base_url) && !!window.MediaRecorder;
+  return !!(s && s.enabled && s.endpoint && s.endpoint.url) && !!window.MediaRecorder;
 }
 
 // Only one mic can own the microphone at a time — starting a second

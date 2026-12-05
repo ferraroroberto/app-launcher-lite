@@ -8,6 +8,7 @@ live terminal won't work on the current connection.
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
@@ -29,7 +30,7 @@ from src.auth import tls_certificate
 from src.chief import skills_preflight
 from src.chief import timings as chief_timings
 from src.chief.launch_settings import chief_model_problem
-from src.clients import gitlab_check, hub_health
+from src.clients import gitlab_check, hub_endpoint, hub_health
 from src.desktop import lid_keep_awake, prevent_lock
 from src.launching import copilot_remote
 from src.launching.flags import build_copilot_flags, missing_default_copilot_models
@@ -121,9 +122,23 @@ def _chief_config_payload(cfg: WebappConfig) -> Dict[str, Any]:
     }
 
 
+async def _local_hub() -> hub_endpoint.HubEndpoint:
+    """The hub detected on this PC without making a page wait: only the first
+    read probes in line, a stale result is served while a fresh probe runs."""
+    found, fresh = hub_endpoint.DETECTOR.cached()
+    if found is None:
+        return await run_on(OUTBOUND, hub_endpoint.DETECTOR.detect)
+    if not fresh:
+        OUTBOUND.submit(hub_endpoint.DETECTOR.detect)
+    return found
+
+
 @router.get("/api/config")
 async def get_config(request: Request) -> Dict[str, Any]:
     cfg: WebappConfig = request.app.state.webapp_config
+    local_hub = await _local_hub()
+    hub = hub_endpoint.resolve(cfg.llm_hub_url, detect=lambda: local_hub)
+    speech_to = hub_endpoint.speech(cfg.speech_base_url, cfg.llm_hub_url, detect=lambda: local_hub)
     return {
         "host": cfg.host,
         "port": cfg.port,
@@ -161,14 +176,18 @@ async def get_config(request: Request) -> Dict[str, Any]:
         "gitlab_token_location": cfg.gitlab_token_location,
         # Settings > Folders: where the Team Mirror privacy scan reads its term list.
         "mirror_term_list_path": cfg.mirror_term_list_path,
-        # Settings > Local hub: the saved address (empty = no hub) and the one
-        # the "Use the local hub" button fills.
+        # Settings > Local hub: the saved address (empty = detect it), the one
+        # in use with where it came from, and the one detected on this PC, which
+        # the "Use the local hub" button saves.
         "llm_hub_url": cfg.llm_hub_url,
-        "llm_hub_local_url": hub_health.LOCAL_HUB_URL,
+        "llm_hub": asdict(hub),
+        "llm_hub_local": asdict(local_hub),
         # Speech to text. The key is write-only: only whether one is set goes out.
         "speech": {
             "enabled": cfg.speech_enabled,
             "base_url": cfg.speech_base_url,
+            # Where audio goes now: the base URL, else the hub's /v1.
+            "endpoint": asdict(speech_to),
             "model": cfg.speech_model,
             "api_key_set": bool(cfg.speech_api_key),
             "keep_recordings_hours": cfg.speech_keep_recordings_hours,

@@ -2026,16 +2026,17 @@ surfaces:
     reach:
       - Local hub in Connections
     holds:
-      - the hub address, blank meaning no hub
-      - Use the local hub, which fills the hub-lite address and saves it
+      - the hub address, blank meaning the hub on this PC is detected
+      - a line naming the address in use as saved or detected, or why none was found
+      - Use the local hub, which saves the address detected on this PC and saves nothing when none is
       - Done, and a result line
     does:
       - the address saves as it changes (on leaving the field or Enter)
       - a non-blank address is saved only when the hub answers /healthz now; a bad address or a hub that does not answer is refused with the reason, the saved value stays and the field goes back to it
-      - saving a blank address turns the hub off; either change takes effect without a restart
-      - the PC load sheet's Health row reads Not confirmed, with the reason, while no hub is set or the hub does not answer
+      - saving a blank address goes back to detecting; either change takes effect without a restart
+      - the PC load sheet's Health row reads Not confirmed, with the reason, while no hub is saved or found or the hub does not answer
     states:
-      - the Settings row reads Off, This PC for a loopback address, or the saved host and port
+      - the Settings row reads This PC for a saved loopback address, the saved host and port, Detected with its port, or Not found
 
   - id: settings.speech
     area: settings
@@ -2044,7 +2045,8 @@ surfaces:
     reach:
       - Speech to text in Connections
     holds:
-      - a Dictation switch, the Base URL, an optional Model and an optional API key that is never shown again
+      - a Dictation switch, the Base URL (blank uses the local hub), an optional Model and an optional API key that is never shown again
+      - with the Base URL blank, a line naming where audio goes, or why nowhere
       - Remove key, once a key is set
       - Test connection, with its result line
       - Keep recordings (hours), 0 keeping none

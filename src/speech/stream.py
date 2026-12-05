@@ -55,6 +55,9 @@ class StreamError(Exception):
 class Take:
     take_id: str
     touched: float
+    # Where the take's audio goes, settled when it opens so one take never
+    # changes endpoint half way.
+    target: Any = None
     pcm: bytearray = field(default_factory=bytearray)
     last_seq: int = -1
     gaps: int = 0

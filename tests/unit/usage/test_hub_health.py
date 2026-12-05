@@ -19,10 +19,12 @@ import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 
 from app.webapp.routers import misc
+from src.clients import hub_endpoint
 from src.clients import hub_health as hh
 
 
@@ -95,11 +97,11 @@ def test_a_hub_that_does_not_answer_is_unknown_with_the_reason(monkeypatch):
     assert "unreachable" in got["reason"]
 
 
-def test_no_hub_url_is_unknown_and_never_asks(monkeypatch):
+def test_no_hub_saved_or_found_is_unknown_and_never_asks(monkeypatch):
     calls = _serve(monkeypatch, {"verdict": "ok"})
-    got = hh.fetch("  ")
-    assert (got["verdict"], got["why"]) == ("unknown", "disabled")
-    assert calls == []
+    got = hh._Reader(lambda: "  ").scan()
+    assert (got["verdict"], got["why"]) == ("unknown", "not_found")
+    assert got["reason"] and calls == []
 
 
 def test_a_hub_that_accepts_and_never_answers_is_cut_off_at_the_timeout(monkeypatch):
@@ -233,13 +235,18 @@ def test_the_route_serves_the_cached_verdict_with_its_age(webapp_client, monkeyp
     assert [url for url, _ in calls] == ["http://hub.test/admin/api/machines/health"]
 
 
-def test_the_route_says_unknown_when_the_hub_is_unset(webapp_client, monkeypatch):
+def test_the_route_reads_the_detected_hub_when_none_is_saved(webapp_client, monkeypatch):
     client, app, _ = webapp_client
     app.state.webapp_config.llm_hub_url = ""
+    monkeypatch.setattr(hub_endpoint, "DETECTOR", SimpleNamespace(
+        detect=lambda: hub_endpoint.HubEndpoint("http://found.test", hub_endpoint.SOURCE_DETECTED)))
     calls = _serve(monkeypatch, {"verdict": "ok"})
-    body = client.get("/api/system/health").json()
-    assert (body["verdict"], body["why"]) == ("unknown", "disabled")
-    assert calls == []
+    sampler = misc.hub_health_sampler(app)
+    sampler.executor = _Inline()
+    client.get("/api/system/health")
+    sampler.maybe_scan()
+    assert client.get("/api/system/health").json()["verdict"] == "ok"
+    assert [url for url, _ in calls] == ["http://found.test/admin/api/machines/health"]
 
 
 def test_the_route_answers_while_the_hub_hangs(webapp_client, monkeypatch):

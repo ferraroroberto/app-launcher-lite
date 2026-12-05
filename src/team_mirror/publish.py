@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
+from src.clients import hub_endpoint
 from src.clients import llm as llm_client
 from src.team_mirror import forge, origin, scan, snapshot, state
 from src.team_mirror.links import MirrorLink, work_identity
@@ -271,15 +272,16 @@ def _title(now: datetime) -> str:
 
 
 def draft_pr_text(ctx: Context, subjects: List[str], empty_text: str) -> Tuple[str, str]:
-    """The PR text and where it came from: ``hub``, or ``subjects`` when the hub is unset or down.
+    """The PR text and where it came from: ``hub``, or ``subjects`` when no hub is found or it is down.
 
     With no subjects the text is ``empty_text`` and the hub is not asked.
     """
     plain = "\n".join(f"- {s}" for s in subjects) or empty_text
-    if not ctx.hub_url.strip() or not subjects:
+    hub_url = hub_endpoint.resolve(ctx.hub_url).url if subjects else ""
+    if not hub_url:
         return plain, "subjects"
     try:
-        text = llm_client.summarize(ctx.hub_url, "\n".join(subjects), _PR_TEXT_PROMPT,
+        text = llm_client.summarize(hub_url, "\n".join(subjects), _PR_TEXT_PROMPT,
                                     max_tokens=_PR_TEXT_MAX_TOKENS, timeout=_PR_TEXT_TIMEOUT)
     except llm_client.LlmError as exc:
         logger.info("ℹ️ team mirror: the hub did not draft the PR text (%s); using the subjects", exc)

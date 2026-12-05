@@ -1,6 +1,7 @@
 """Settings > Local hub, walked inside the Settings sheets test: a bad address is
 refused in words and saves nothing, a hub that answers is saved and read back
-by the row, and clearing it turns the hub off, all without a reload."""
+by the row, and clearing it goes back to detecting (off in this run, so none is
+found and the local-hub button saves nothing), all without a reload."""
 
 from __future__ import annotations
 
@@ -47,7 +48,11 @@ def walk_hub_sheet(page: Page, base_url: str, auth_token: str) -> None:
     open_settings_sheet(page, "hubSheet")
     url, result = page.locator("#hubUrl"), page.locator("#hubResult")
     expect(url).to_have_value("")
-    expect(row).to_have_text("Off")
+    expect(row).to_have_text("Not found")
+    expect(page.locator("#hubFound")).to_contain_text("Not confirmed")
+    page.locator("#hubUseLocal").click()
+    expect(result).to_contain_text("Nothing saved")
+    assert _saved(base_url, auth_token) == ""
 
     url.fill("http://example.com")
     url.press("Enter")
@@ -95,7 +100,7 @@ def walk_hub_sheet(page: Page, base_url: str, auth_token: str) -> None:
 
     url.fill("")
     url.press("Enter")
-    expect(result).to_contain_text("No hub is set up")
+    expect(result).to_contain_text("No address is kept")
     assert _saved(base_url, auth_token) == ""
     close_settings_sheets(page)
-    expect(row).to_have_text("Off")
+    expect(row).to_have_text("Not found")

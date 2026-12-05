@@ -1,7 +1,8 @@
 """Speech to text: the dictation upload proxy and the Settings connection test.
 
 Every record button posts its take to ``/api/transcribe``; the webapp forwards
-it to the OpenAI-shaped endpoint set in Settings > Speech to text, converted
+it to the OpenAI-shaped endpoint set in Settings > Speech to text (with none
+set, the local hub's, ``src/clients/hub_endpoint.py``), converted
 to 16 kHz mono WAV when it arrives in another shape (``speech_audio``). With the
 switch off the route answers 503 and no record button is shown.
 
@@ -18,6 +19,7 @@ back over Server-Sent Events while the owner speaks (``src/speech/stream.py``).
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
 from fastapi import APIRouter, Body, File, HTTPException, Request, UploadFile
@@ -27,6 +29,7 @@ from starlette.concurrency import run_in_threadpool
 from app.webapp.route_pools import SERVICE_CALLS, run_on
 from app.webapp.routers._helpers import audit_off_loop, client_ip
 from src import audit, recordings
+from src.clients import hub_endpoint
 from src.clients import speech as speech_client
 from src.speech import stream as speech_stream
 from src.webapp_config import WebappConfig
@@ -35,28 +38,49 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _endpoint(request: Request) -> WebappConfig:
-    """The live config when dictation is on and has an endpoint, else a 503."""
+@dataclass(frozen=True)
+class _Target:
+    """Where one request's audio goes, and what is sent along."""
+
+    base_url: str
+    model: str
+    api_key: str
+
+
+def _enabled(request: Request) -> WebappConfig:
+    """The live config when dictation is on, else a 503."""
     cfg: WebappConfig = request.app.state.webapp_config
-    if not cfg.speech_enabled or not cfg.speech_base_url:
+    if not cfg.speech_enabled:
         raise HTTPException(status_code=503, detail="speech to text is off in Settings")
     return cfg
+
+
+async def _target(cfg: WebappConfig, *, status: int = 503) -> _Target:
+    """The endpoint to send audio to, else an error naming why there is none."""
+    found = await run_on(SERVICE_CALLS, hub_endpoint.speech, cfg.speech_base_url, cfg.llm_hub_url)
+    if not found.url:
+        raise HTTPException(
+            status_code=status, detail=f"No speech endpoint: no base URL is set and {found.reason}.",
+        )
+    # The key belongs to the endpoint the owner typed, never to a hub standing in.
+    return _Target(found.url, cfg.speech_model, cfg.speech_api_key if cfg.speech_base_url else "")
 
 
 @router.post("/api/transcribe")
 async def transcribe(request: Request, file: UploadFile = File(...)) -> Dict[str, Any]:
     """Transcribe one dictation take; the transcript lands in the composer for review."""
-    cfg = _endpoint(request)
+    cfg = _enabled(request)
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="empty recording")
+    target = await _target(cfg)
     try:
         result = await run_on(
             SERVICE_CALLS,
             speech_client.transcribe_upload,
-            cfg.speech_base_url,
-            cfg.speech_model,
-            cfg.speech_api_key,
+            target.base_url,
+            target.model,
+            target.api_key,
             file.filename or "recording.webm",
             content,
             file.content_type or "audio/webm",
@@ -88,12 +112,12 @@ def _take(request: Request, take_id: str) -> speech_stream.Take:
         raise HTTPException(status_code=exc.status, detail=str(exc))
 
 
-def _transcriber(cfg: WebappConfig) -> speech_stream.Transcribe:
+def _transcriber(target: _Target) -> speech_stream.Transcribe:
     """One WAV of the take in, ``{"transcript", "silent"}`` out, on the service pool."""
     async def transcribe(wav: bytes) -> Dict[str, Any]:
         return await run_on(
             SERVICE_CALLS, speech_client.transcribe,
-            cfg.speech_base_url, cfg.speech_model, cfg.speech_api_key,
+            target.base_url, target.model, target.api_key,
             "take.wav", wav, "audio/wav",
         )
     return transcribe
@@ -103,13 +127,14 @@ def _transcriber(cfg: WebappConfig) -> speech_stream.Transcribe:
 async def stream_open(request: Request) -> Dict[str, Any]:
     """Open a streamed take when the endpoint can transcribe it as it grows,
     else 409 and the page sends the whole take to ``/api/transcribe``."""
-    cfg = _endpoint(request)
-    if not await run_on(SERVICE_CALLS, speech_client.streams, cfg.speech_base_url, cfg.speech_api_key):
+    target = await _target(_enabled(request))
+    if not await run_on(SERVICE_CALLS, speech_client.streams, target.base_url, target.api_key):
         raise HTTPException(status_code=409, detail="the speech endpoint does not stream")
     try:
         take = _takes(request).open()
     except speech_stream.StreamError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc))
+    take.target = target
     logger.info("ℹ️ streamed take %s opened", take.take_id)
     return {"session_id": take.take_id, "format": "pcm_s16le", "rate": speech_stream.WAV_RATE}
 
@@ -117,14 +142,14 @@ async def stream_open(request: Request) -> Dict[str, Any]:
 @router.post("/api/transcribe/sessions/{take_id}/chunk")
 async def stream_chunk(request: Request, take_id: str, seq: int) -> Dict[str, Any]:
     """Append chunk ``seq`` of the take's PCM; a partial follows when due."""
-    cfg = _endpoint(request)
+    _enabled(request)
     take = _take(request, take_id)
     data = await request.body()
     try:
         result = _takes(request).append(take, seq, data)
     except speech_stream.StreamError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc))
-    speech_stream.kick_partial(take, _transcriber(cfg))
+    speech_stream.kick_partial(take, _transcriber(take.target))
     return result
 
 
@@ -143,10 +168,10 @@ async def stream_events(request: Request, take_id: str) -> StreamingResponse:
 @router.post("/api/transcribe/sessions/{take_id}/finish")
 async def stream_finish(request: Request, take_id: str) -> Dict[str, Any]:
     """Transcribe the whole take once more; that text is the one the composer keeps."""
-    cfg = _endpoint(request)
+    _enabled(request)
     take = _take(request, take_id)
     try:
-        result = await speech_stream.finish(_takes(request), take, _transcriber(cfg))
+        result = await speech_stream.finish(_takes(request), take, _transcriber(take.target))
     except speech_client.SpeechError as exc:
         logger.warning("⚠️ streamed transcription failed (HTTP %s): %s", exc.status, exc)
         raise HTTPException(status_code=exc.status, detail=str(exc))
@@ -165,12 +190,10 @@ async def speech_test(request: Request) -> Dict[str, Any]:
     Reads only the saved settings, never a URL from the request, so this route
     cannot be pointed at an arbitrary host.
     """
-    cfg: WebappConfig = request.app.state.webapp_config
-    if not cfg.speech_base_url:
-        raise HTTPException(status_code=400, detail="Set a base URL first.")
+    target = await _target(request.app.state.webapp_config, status=400)
     return await run_on(
         SERVICE_CALLS,
-        speech_client.check_connection, cfg.speech_base_url, cfg.speech_model, cfg.speech_api_key
+        speech_client.check_connection, target.base_url, target.model, target.api_key
     )
 
 
@@ -193,7 +216,7 @@ def _http(exc: recordings.RecordingError) -> HTTPException:
 @router.post("/api/transcribe/recordings")
 def recording_create(request: Request, body: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
     """Start keeping a take on disk: ``{"id"}``, ``null`` while the setting is 0."""
-    _endpoint(request)
+    _enabled(request)
     mime = str((body or {}).get("mime") or "audio/webm")
     return {"id": recordings.create(mime, _keep_hours(request))}
 
@@ -258,7 +281,7 @@ def recording_audio(take_id: str) -> FileResponse:
 
 
 def _transcribe_kept(
-    cfg: WebappConfig, take_id: str, converted: Optional[bytes] = None,
+    target: _Target, take_id: str, converted: Optional[bytes] = None,
 ) -> Tuple[Dict[str, Any], int]:
     """Send a kept take to the speech endpoint and record the outcome on it.
 
@@ -279,7 +302,7 @@ def _transcribe_kept(
         raise HTTPException(status_code=400, detail="empty recording")
     try:
         result = speech_client.transcribe_upload(
-            cfg.speech_base_url, cfg.speech_model, cfg.speech_api_key,
+            target.base_url, target.model, target.api_key,
             name, content, mime,
         )
     except speech_client.SpeechError as exc:
@@ -299,9 +322,9 @@ async def recording_transcribe(
     Settings converts the take to WAV in the browser and uploads it as ``file``;
     a body-less call sends the stored recording, which the server converts.
     """
-    cfg = _endpoint(request)
+    target = await _target(_enabled(request))
     converted = await file.read() if file else None
-    result, size = await run_in_threadpool(_transcribe_kept, cfg, take_id, converted)
+    result, size = await run_in_threadpool(_transcribe_kept, target, take_id, converted)
     await audit_off_loop(
         audit.audit_event, "transcribe", bytes=size, silent=bool(result.get("silent")),
         client=client_ip(request), kept=True,
