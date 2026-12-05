@@ -371,7 +371,7 @@ allow_refs = [
   # Other services' loopback ports the docs name on purpose: the hub, the
   # sibling apps, the session-host this repo spawns, and the Chrome DevTools
   # port the iPhone debugging doc uses.
-  ":8000", ":8443", ":8444", ":8466", ":8448", ":9221",
+  ":8000", ":8020", ":8443", ":8444", ":8466", ":8448", ":9221",
   # `:12` is the example line reference in a file chip's description, not a port.
   ":12",
   # Another repo's files, named as pointers (fleet-config's chief skill and a
