@@ -202,7 +202,7 @@
 .team-mirror-summary { margin: 0 0 8px; font-weight: 600; }
 .team-mirror-scan { margin-bottom: 8px; }
 .team-mirror-scan-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; font-size: var(--font-label); }
-.team-mirror-scan[data-state="clear"] .team-mirror-scan-head { color: var(--muted); }
+.team-mirror-scan[data-verdict="clear"] .team-mirror-scan-head { color: var(--muted); }
 .git-sync-body.team-mirror-findings li { display: block; padding: 4px 0; overflow-wrap: anywhere; }
 .team-mirror-file { margin: 0; font-weight: 600; }
 .team-mirror-finding { margin-top: 4px; color: var(--muted); }

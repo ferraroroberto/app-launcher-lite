@@ -189,6 +189,15 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     assert delta_checks[-1].endswith("/delta?refresh=1")
 
 
+_IS_MUTED_JS = """el => {
+  const probe = el.parentNode.appendChild(document.createElement('p'));
+  probe.style.color = 'var(--muted)';
+  const same = getComputedStyle(el).color === getComputedStyle(probe).color;
+  probe.remove();
+  return same;
+}"""
+
+
 def _a_publish_ends_in_close(page: Page, sent: dict) -> None:
     """Publish beta: a failed try, an opened request and a merge."""
     sheet = page.locator("#teamMirrorPreviewSheet")
@@ -200,6 +209,11 @@ def _a_publish_ends_in_close(page: Page, sent: dict) -> None:
     expect(sheet.locator("#teamMirrorFiles li")).to_have_count(3)
     expect(sheet.locator("#teamMirrorTeamList")).to_contain_text("docs: team note")
     expect(sheet.locator("#teamMirrorLeftOut")).to_have_text("Left out: private, LICENSE")
+    # The scan's verdict is not a loading state (data-state), and a clean one reads muted.
+    scan = sheet.locator("#teamMirrorScan")
+    expect(scan).to_have_attribute("data-verdict", "clear")
+    expect(scan).not_to_have_attribute("data-state", re.compile(""))
+    assert stable_eval(scan.locator(".team-mirror-scan-head"), _IS_MUTED_JS)
     publish =sheet.locator("#teamMirrorPublish")
     expect(publish).to_have_text("Publish and merge")
     expect(publish).to_be_disabled()
