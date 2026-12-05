@@ -71,6 +71,7 @@ flowchart LR
   s17 -->|"Stop"| s7
   s30 -->|"Discard changes or Delete file"| s7
   s31 -->|"a Discard all choice"| s7
+  s34 -->|"Download snapshot (Save file)"| s7
   s34 -->|"Stop and kill"| s7
   s54 -->|"Stop"| s7
   s57 -->|"Stop process"| s7
@@ -188,6 +189,7 @@ flowchart LR
   - stopping a session or a running app, removing a job, running a job that asks for confirmation, and other destructive or costly actions
   - discarding a project's changes in Show changes (the sheet names the files and any live session in that folder)
   - removing a leftover worktree on the Board (the sheet names what is lost)
+  - saving a session snapshot once it is built (Save file downloads it to this device)
 - **Holds:**
   - a title and a message
   - an optional typed-confirmation field
@@ -666,8 +668,8 @@ flowchart LR
   s17(["Session menu · Code"])
   s19(["Projects · Code"])
   s41(["Chat pane · Chat"])
-  s28(["Changes overlay · Code"])
   s7(["Confirm dialog · Chrome"])
+  s28(["Changes overlay · Code"])
   s94(["Session drawer · Board"])
   s124(["Composer keys · Keys and gestures"])
   s16 -->|"row tap"| s32
@@ -681,6 +683,7 @@ flowchart LR
   s32 -->|"bar kebab"| s34
   s33 -->|"keys button"| s39
   s33 -->|"attach button"| s40
+  s34 -->|"Download snapshot (Save file)"| s7
   s34 -->|"Rename"| s37
   s34 -->|"Links"| s38
   s34 -->|"Changed files"| s28
@@ -739,14 +742,16 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** the kebab on the overlay bar
 - **Holds:**
-  - Rename, Copy link, Changed files, Links
+  - Rename, Copy link, Download snapshot, Changed files, Links
   - in Chat mode Show or Hide steps, Show or Hide automatic, Load new and Reload
   - Compact, for a Copilot session
   - Stop and kill
 - **Does:**
   - Compact sends /compact to the session and toasts the host's verdict
   - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
+  - Download snapshot reads the whole transcript, then offers one offline HTML file of the messages and replies, with a Chat and Terminal switch and a link back
 - **Leads to:**
+  - [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (Download snapshot (Save file))
   - [Rename session](#terminalrename-dialog-rename-session) (Rename)
   - [Links sheet](#terminallinks-sheet-links-sheet) (Links)
   - [Changes overlay](#codechanges-overlay-changes-overlay) (Changed files)
@@ -2217,6 +2222,7 @@ flowchart LR
 | [Session overlay](#terminaloverlay-session-overlay) | bar kebab | [Overlay session menu](#terminalsession-menu-overlay-session-menu) |
 | [Terminal](#terminalhost-terminal) | keys button | [On-screen keys](#terminalkeys-popover-on-screen-keys) |
 | [Terminal](#terminalhost-terminal) | attach button | [Attach menu](#terminalattach-menu-attach-menu) |
+| [Overlay session menu](#terminalsession-menu-overlay-session-menu) | Download snapshot (Save file) | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Overlay session menu](#terminalsession-menu-overlay-session-menu) | Rename | [Rename session](#terminalrename-dialog-rename-session) |
 | [Overlay session menu](#terminalsession-menu-overlay-session-menu) | Links | [Links sheet](#terminallinks-sheet-links-sheet) |
 | [Overlay session menu](#terminalsession-menu-overlay-session-menu) | Changed files | [Changes overlay](#codechanges-overlay-changes-overlay) |

@@ -5,8 +5,8 @@
  * ✕ Kill or ↓ Jump control, so the bar fits a 390px phone without
  * scrolling.
  *
- *   ⋮ menu — Rename · Copy link · Changed files · [Hide/Show steps · Reload, Chat mode
- *   only] · Compact (a Copilot session, either mode) · Stop and kill. Copy link is the
+ *   ⋮ menu — Rename · Copy link · Download snapshot · Changed files · [Hide/Show
+ *   steps · Reload, Chat mode only] · Compact (a Copilot session, either mode) · Stop and kill. Copy link is the
  *   sessions list's copySessionLink. Built once on the vendored row-menu component
  *   (the same one as the sessions-list gear); the chat-only rows are
  *   declared with function-valued `hidden`, so the menu re-evaluates them
@@ -35,6 +35,7 @@ import {
   automaticIsHidden, groupsAreHidden, loadNew, reloadNewest,
   toggleAutomatic, toggleGroups,
 } from '../chat/session-transcript.js';
+import { downloadSnapshot } from '../chat/snapshot-export.js';
 import { inChatMode } from '../session-overlay.js';
 
 // Drops below the overlay bar, right edges 8px in. The offset is measured
@@ -70,10 +71,10 @@ function notInChat() {
   return !inChatMode();
 }
 
-// Whether ⋮ Changed files applies: any agent with a
-// transcript reader (a missing agent reads as Claude), whose transcript the
-// fold reads.
-function hasChangedFiles(s) {
+// Whether ⋮ Changed files and Download snapshot apply: any agent with a
+// transcript reader (a missing agent reads as Claude), whose transcript both
+// read.
+function readsTranscript(s) {
   return !!s && hasTranscriptReader(s);
 }
 
@@ -129,11 +130,22 @@ export function wireTerminalMenu() {
       glyph: 'link', label: 'Copy link', ariaLabel: 'Copy session link',
       onTap: copyCurrentSessionLink,
     },
+    // Download snapshot: the conversation as one offline HTML file, in both
+    // modes (snapshot-export.js). Needs a transcript to read.
+    {
+      dataset: { item: 'overlay-snapshot-btn', track: 'session.snapshot' },
+      glyph: 'download', label: 'Download snapshot',
+      hidden: function () { return !readsTranscript(currentSession()); },
+      onTap: function () {
+        const s = currentSession();
+        if (s) downloadSnapshot(s);
+      },
+    },
     // Changed files: every file this session edited, folded from
     // its transcript into the Show changes panel. In both modes.
     {
       glyph: 'file-diff', label: 'Changed files',
-      hidden: function () { return !hasChangedFiles(currentSession()); },
+      hidden: function () { return !readsTranscript(currentSession()); },
       onTap: function () {
         const s = currentSession();
         if (s) openSessionChanges(s, sessionTitle(s));

@@ -190,7 +190,7 @@ function plainTruncNote() {
 
 // The one-entry fetch behind both "Show the rest" and a capped copy. Throws
 // when the entry is unavailable (a rotated source, a bad offset).
-async function fetchEntryText(sid, e) {
+export async function fetchEntryText(sid, e) {
   const body = await terminalJsonApi(
     sessionRoute(sid, '/transcript/entry?offset=' + encodeURIComponent(e.offset))
   );
