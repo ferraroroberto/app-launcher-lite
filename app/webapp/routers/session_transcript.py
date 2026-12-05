@@ -296,7 +296,7 @@ async def _build_transcript(
     )
     if refusal is not None:
         return refusal
-    await steps.run("mark_automatic", mark_automatic, sid, page["entries"])
+    await steps.run("mark_automatic", mark_automatic, sid, page["entries"], transcript=path)
     # Size and read time ride the line so a slow or empty page on a long
     # session can be told apart from the logs alone.
     logger.info(
@@ -344,7 +344,9 @@ async def _tail_response(
     if refusal is not None:
         return refusal
     if tail["entries"] or tail["pending"]:
-        await steps.run("mark_automatic", mark_automatic, sid, tail["entries"], tail["pending"])
+        await steps.run(
+            "mark_automatic", mark_automatic, sid, tail["entries"], tail["pending"], transcript=path
+        )
     if tail["reset"]:
         logger.info(
             "ℹ️ transcript tail %s (%s): cursor reset at %d (size %d)",

@@ -1714,7 +1714,7 @@ surfaces:
     reach:
       - a live session row in Bot's turn or Your turn
     holds:
-      - the last exchange between the user and the agent
+      - the last exchange between the user and the agent, with no user message when a hook's hold started it
       - the shared composer
       - Chat and Terminal
       - a kebab with Rename and Stop

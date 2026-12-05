@@ -1,4 +1,4 @@
-"""Which user turns in a transcript the launcher or the harness typed, not a person.
+"""Which user turns in a transcript the launcher, a hook or the harness typed, not a person.
 
 The chief's doorbell types one fixed line into its terminal each time the
 mailbox has events, and the transcript records it as a user message with no
@@ -8,7 +8,7 @@ server half: it marks a ``user`` entry with ``auto`` — the origin name — onl
 when the origin is established, and leaves every other entry unmarked, which the
 client reads as visible.
 
-Three sources, all deterministic:
+Four sources, all deterministic:
 
 * the **injection ledger**: each time the launcher types input itself it appends
   a row (time, SHA-256 of the text, origin) to ``<session id>.injected.log``
@@ -17,7 +17,10 @@ Three sources, all deterministic:
   and each row is spent by one entry;
 * an **exact match on** :data:`DOORBELL_LINE`, for rings from before the ledger
   existed. The line is launcher-owned and fixed by the mailbox contract;
-* Claude's own ``isCompactSummary`` flag, set by the claude line reader.
+* Claude's own ``isCompactSummary`` flag, set by the claude line reader;
+* a hook's hold on a turn end: Copilot's record of the ``agentStop`` block just
+  before the message, read from the transcript itself
+  (:func:`src.transcript_flavors.copilot.copilot_hook_hold`).
 
 A ledger that cannot be read is *unknown*, never empty: :func:`read_ledger`
 returns ``None`` and no entry is marked from it.
@@ -35,6 +38,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src import audit, runtime_files
+from src.transcript_flavors.copilot import copilot_hook_hold
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +47,11 @@ DOORBELL_LINE = "⟳ chief-inbox: pending — run chief_ops.py inbox"
 
 ORIGIN_DOORBELL = "doorbell"
 ORIGIN_COMPACT_SUMMARY = "compact-summary"
+ORIGIN_HOOK_HOLD = "hook-hold"
+
+#: Bytes read before a message to find the hold's record. Only the prompt's own
+#: hook lines sit between the two, and a hold's reason is a few hundred bytes.
+HOLD_LOOKBACK_BYTES = 16 * 1024
 
 #: ``.log`` so the daily session-retention sweep ages the ledger out with the
 #: session's other files.
@@ -131,8 +140,29 @@ def _epoch(timestamp: Any) -> Optional[float]:
         return None
 
 
+def _is_hook_hold(transcript: Path, offset: int) -> bool:
+    """Whether the line at byte ``offset`` was fed back by a hook's hold. A
+    transcript that cannot be read leaves the turn unmarked."""
+    start = max(0, offset - HOLD_LOOKBACK_BYTES)
+    try:
+        with transcript.open("rb") as fh:
+            fh.seek(start)
+            earlier = fh.read(offset - start)
+            line = fh.readline()
+    except OSError as exc:
+        logger.warning("⚠️ hook-hold check could not read %s: %s", transcript.name, exc)
+        return False
+    return copilot_hook_hold(
+        [raw.decode("utf-8", errors="replace") for raw in earlier.split(b"\n")],
+        line.decode("utf-8", errors="replace"),
+    )
+
+
 def mark_automatic(
-    session_id: str, *batches: Iterable[Dict[str, Any]], directory: Optional[Path] = None
+    session_id: str,
+    *batches: Iterable[Dict[str, Any]],
+    directory: Optional[Path] = None,
+    transcript: Optional[Path] = None,
 ) -> int:
     """Set ``auto`` on the ``user`` entries of ``batches`` whose origin is
     established, in place. Returns how many it marked.
@@ -141,6 +171,8 @@ def mark_automatic(
     settled and pending halves), taken together so one ledger row is spent once
     across them. An entry already carrying ``auto`` (a compact summary) is left
     alone, and a sidechain or capped entry is never matched against text.
+    ``transcript`` is the file the entries were read from, by whose byte
+    ``offset`` a hook's hold is recognised.
     """
     marked = 0
     open_entries: List[Dict[str, Any]] = []
@@ -151,8 +183,12 @@ def mark_automatic(
             text = entry.get("text")
             if not isinstance(text, str) or entry.get("truncated"):
                 continue
+            offset = entry.get("offset")
             if text == DOORBELL_LINE:
                 entry["auto"] = ORIGIN_DOORBELL
+                marked += 1
+            elif transcript and isinstance(offset, int) and _is_hook_hold(transcript, offset):
+                entry["auto"] = ORIGIN_HOOK_HOLD
                 marked += 1
             else:
                 open_entries.append(entry)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from src.transcript_flavors import _shared, ask_user_question
 from src.transcript_flavors._shared import (
@@ -349,6 +349,34 @@ def _finish_patch_steps(steps: List[Entry], text: str, failed: bool) -> None:
         if rejected:
             step["error"] = True
             step["action"].pop("diff", None)
+
+
+def copilot_hook_hold(earlier: Sequence[str], line: str) -> bool:
+    """Whether ``line`` is a ``user.message`` that an ``agentStop`` hook's hold
+    on a turn end fed back, ``earlier`` being the lines before it in file order.
+
+    Copilot records such a prompt like a typed one. What sets it apart is its
+    own record just before (CLI 1.0.114): the hook's ``hook.end`` with
+    ``decision: block`` and the prompt as ``reason``, with only ``hook.*`` lines
+    between. A typed copy of the same text has no such record, and a block
+    record that is not among ``earlier`` leaves the answer False.
+    """
+    message = _loads(line)
+    if message is None or message.get("type") != "user.message":
+        return False
+    content = (message.get("data") or {}).get("content")
+    for raw in reversed(earlier):
+        if not raw.strip():
+            continue
+        event = _loads(raw)
+        if event is None or not str(event.get("type") or "").startswith("hook."):
+            return False
+        data = event.get("data") or {}
+        if event["type"] == "hook.end" and data.get("hookType") == "agentStop":
+            output = data.get("output")
+            return (isinstance(output, dict) and output.get("decision") == "block"
+                    and output.get("reason") == content)
+    return False
 
 
 def copilot_line_key(raw: str) -> Optional[str]:
