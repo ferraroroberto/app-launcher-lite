@@ -358,7 +358,7 @@ async def system_load_reading() -> Dict[str, Any]:
 
 def hub_health_sampler(app: Any) -> ListenersSampler[Dict[str, Any]]:
     """The app's hub machine-health sampler (its lifespan ticks it while polled).
-    The hub URL is read from the app's config at each fetch."""
+    The saved hub URL is read from the app's config at each fetch."""
     sampler = getattr(app.state, "hub_health_sampler", None)
     if sampler is None:
         sampler = app.state.hub_health_sampler = hub_health.build_sampler(
@@ -375,13 +375,10 @@ async def system_health_verdict(request: Request) -> Dict[str, Any]:
 
     A read never reaches the hub: a background sampler keeps the answer (one
     bounded fetch per 30 s while this is polled) and this returns it with its
-    age. No hub URL, an unreachable or hung hub, an answer that is not a verdict,
+    age. No hub saved or found, an unreachable or hung hub, an answer that is not a verdict,
     a fetch still warming up and one gone stale are all ``unknown`` with a
     ``why``, never ``ok``.
     """
-    cfg: WebappConfig = request.app.state.webapp_config
-    if not (cfg.llm_hub_url or "").strip():
-        return hub_health.fetch("")
     reading = hub_health_sampler(request.app).read()
     out = dict(reading.value) if reading.value is not None else hub_health.unavailable(
         reading.reason or "error", reading.detail)

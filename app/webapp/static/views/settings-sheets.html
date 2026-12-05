@@ -134,7 +134,7 @@
       </div>
     </dialog>
 
-    <!-- Local hub: the address the PC load sheet reads machine health from.
+    <!-- Local hub: its address, blank meaning the server detects it.
          hub-settings.js saves it as it changes through POST /api/config,
          which checks the hub answers before anything is stored. -->
     <dialog id="hubSheet" data-surface="settings.hub" class="detail-dialog settings-sheet" data-track-view="sheet.hub" aria-labelledby="hubSheetTitle">
@@ -148,10 +148,11 @@
         </div>
         <div class="settings-sheet-body">
           <label class="stacked">
-            <span>Hub address (blank = no hub)</span>
-            <input id="hubUrl" type="text" class="input-native" placeholder="http://127.0.0.1:8020" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="hubUrlHelp">
+            <span>Hub address (blank = detect it)</span>
+            <input id="hubUrl" type="text" class="input-native" placeholder="Detected on this PC" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="hubUrlHelp">
           </label>
-          <p id="hubUrlHelp" class="field-help">Feeds the PC load sheet its machine health. This PC or a private-network address; nothing is saved unless the hub answers.</p>
+          <p id="hubUrlHelp" class="field-help">Used for machine health, job failure summaries and dictation. This PC or a private-network address; nothing is saved unless the hub answers.</p>
+          <p id="hubFound" class="field-help" hidden></p>
           <div class="row">
             <button data-track="hub.use-local" type="button" id="hubUseLocal" class="button-tint">Use the local hub</button>
           </div>
@@ -184,7 +185,8 @@
             <span>Base URL</span>
             <input id="speechBaseUrl" type="text" class="input-native" placeholder="http://127.0.0.1:8000/v1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="speechBaseUrlHelp">
           </label>
-          <p id="speechBaseUrlHelp" class="field-help">Host and port of any OpenAI-shaped speech server, this PC or another. Audio is sent to <code>&lt;base URL&gt;/audio/transcriptions</code>.</p>
+          <p id="speechBaseUrlHelp" class="field-help">Blank uses the local hub. Or any OpenAI-shaped speech server, this PC or another. Audio is sent to <code>&lt;base URL&gt;/audio/transcriptions</code>.</p>
+          <p id="speechEndpoint" class="field-help" hidden></p>
           <label class="stacked">
             <span>Model (optional)</span>
             <input id="speechModel" type="text" class="input-native" placeholder="whisper-1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="speechModelHelp">

@@ -14,7 +14,8 @@ judges one PR after another, because each judge is a model call with images
 that can take minutes; it runs on its own named thread so it never holds a
 route pool's worker for that long.
 
-Which model reads the screenshots: the local-llm-hub when ``llm_hub_url`` is
+Which model reads the screenshots: the local-llm-hub when one is saved or found
+(``llm_hub_url`` empty detects it) and is
 set and it answers (its Anthropic-shape ``/v1/messages`` route is the only
 one that carries images, on the Claude path, so :data:`JUDGE_MODEL` is a
 Claude alias), otherwise a Copilot CLI one-shot with the screenshots attached
@@ -38,7 +39,7 @@ from html.parser import HTMLParser
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from src.board import proof_reports, proof_verdicts
-from src.clients import copilot_vision, llm
+from src.clients import copilot_vision, hub_endpoint, llm
 from src.clients import gitlab as forge
 
 logger = logging.getLogger(__name__)
@@ -244,11 +245,11 @@ class _NoModel(Exception):
 def ask_model(hub_url: str, copilot_model: str, question: str, images: Sequence[str],
               ask_hub: Optional[Callable[..., str]] = None,
               ask_copilot: Optional[Callable[..., str]] = None) -> str:
-    """The judge's reply: from the hub when it is set and answers, else from Copilot.
+    """The judge's reply: from the hub when there is one and it answers, else from Copilot.
 
     Raises :class:`_NoModel` naming why neither path answered.
     """
-    hub_why = "no model hub is set"
+    hub_why = "no model hub is set or found"
     if hub_url.strip():
         try:
             return (ask_hub or llm.ask_with_images)(
@@ -296,7 +297,8 @@ def judge(cfg: Any, repo: str, issue: int, pr: int,
     criteria = acceptance_criteria(issue_text)
     question = build_question(report, criteria, issue_text, images)
     try:
-        reply = ask_model(str(cfg.llm_hub_url or ""), str(cfg.copilot_model or ""), question,
+        hub_url = hub_endpoint.resolve(str(cfg.llm_hub_url or "")).url
+        reply = ask_model(hub_url, str(cfg.copilot_model or ""), question,
                           [s.data for s in images], ask_hub=ask_hub, ask_copilot=ask_copilot)
     except _NoModel as exc:
         return _not_judged(str(exc), **facts)

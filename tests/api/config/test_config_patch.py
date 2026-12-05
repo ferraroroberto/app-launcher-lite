@@ -509,19 +509,19 @@ class TestLocalHubUrl:
     def test_it_is_set_and_cleared_without_a_restart(self, webapp_client, monkeypatch):
         client, app, _ = webapp_client
         probed = self._hub(monkeypatch)
-        assert client.get("/api/system/health").json()["why"] == "disabled"
-        assert client.get("/api/config").json()["llm_hub_local_url"] == "http://127.0.0.1:8020"
+        assert client.get("/api/config").json()["llm_hub"]["source"] == "unknown"
 
         assert client.post("/api/config", json={"llm_hub_url": " http://127.0.0.1:8020/ "}).status_code == 200
         assert probed == ["http://127.0.0.1:8020"]
         assert app.state.webapp_config.llm_hub_url == "http://127.0.0.1:8020"
-        assert client.get("/api/config").json()["llm_hub_url"] == "http://127.0.0.1:8020"
-        assert client.get("/api/system/health").json()["why"] != "disabled"
+        saved = client.get("/api/config").json()
+        assert saved["llm_hub_url"] == "http://127.0.0.1:8020"
+        assert saved["llm_hub"] == {"url": "http://127.0.0.1:8020", "source": "saved", "reason": ""}
 
         assert client.post("/api/config", json={"llm_hub_url": ""}).status_code == 200
         assert probed == ["http://127.0.0.1:8020"]  # clearing asks nothing
         assert app.state.webapp_config.llm_hub_url == ""
-        assert client.get("/api/system/health").json()["why"] == "disabled"
+        assert client.get("/api/config").json()["llm_hub"]["source"] == "unknown"
 
     def test_an_unreachable_hub_is_refused_with_its_reason_and_nothing_is_saved(self, webapp_client, monkeypatch):
         client, app, _ = webapp_client

@@ -2,7 +2,8 @@
 
 The hub owns the measurement and the thresholds (its health watch samples the
 ports in use, the memory commit and the disk latency on this machine). Lite only
-reads ``GET /admin/api/machines/health`` over loopback and shows the verdict; it
+reads ``GET /admin/api/machines/health`` from the hub :mod:`src.clients.hub_endpoint`
+resolves, over loopback and shows the verdict; it
 never measures or judges the machine itself, because the computer it runs on may
 be slow and must never get stuck on a reading.
 
@@ -13,7 +14,7 @@ at a time, on a pool of its own, spaced :data:`CACHE_SECONDS` after the last one
 bounded connect per half minute), and only while the page asks. The route reads
 the cached answer.
 
-**Unknown is its own state.** A hub that is not configured, does not answer,
+**Unknown is its own state.** No hub saved or found, a hub that does not answer,
 answers with something that is not a verdict, itself reports ``unknown``, or a
 read that has not finished (``warming``), ran past its budget (``overrun``),
 raised (``error``) or went stale (``stale``) reads ``unknown`` with a ``why``;
@@ -34,7 +35,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from src.clients import _loopback_http
+from src.clients import _loopback_http, hub_endpoint
 from src.monitoring.listeners_sampler import ListenersSampler
 from src.request_timing import TimedExecutor
 
@@ -45,9 +46,10 @@ VERDICT_UNKNOWN = "unknown"
 
 # Gap between the end of one fetch and the start of the next, a good answer or not.
 CACHE_SECONDS = 30.0
-# A fetch running longer than this reads ``overrun``; the HTTP timeout below ends
-# it first, so this only fires when the transport itself wedges.
-FETCH_BUDGET_SECONDS = 5.0
+# A fetch running longer than this reads ``overrun``; finding the hub (one short
+# probe per well-known address) and the HTTP timeout below end it first, so this
+# only fires when the transport itself wedges.
+FETCH_BUDGET_SECONDS = 6.0
 # The hub answers from memory, so a healthy one answers in milliseconds; past
 # this it is down or wedged, and the page must not wait for it.
 _TIMEOUT = 3.0
@@ -60,10 +62,6 @@ _MAX_DISKS = 8
 _MAX_DRIVES = 4
 # The hub's per-disk states; anything else reads unknown, never ok.
 _DISK_STATES = frozenset({"ok", "watch", "alert", "unknown"})
-
-# What the Settings button "Use the local hub" fills in: where hub-lite listens.
-# port-host-exempt: hub-lite's documented address, offered as a convenience; the saved value lives in the ignored config
-LOCAL_HUB_URL = "http://127.0.0.1:8020"
 
 # The sampler's own thread: a slow or hung hub stalls only this reading.
 POOL = TimedExecutor("hub-health-sample", max_workers=1)
@@ -265,14 +263,11 @@ def health_url(base_url: str) -> str:
 
 
 def fetch(base_url: str) -> Dict[str, Any]:
-    """One bounded read of the hub; never raises. Blocking: only the sampler's
-    pool calls it, a request never does."""
-    base = (base_url or "").strip()
-    if not base:
-        return _unknown("disabled")
+    """One bounded read of the hub at ``base_url``; never raises. Blocking: only
+    the sampler's pool calls it, a request never does."""
     try:
         body = _loopback_http.request(
-            "GET", health_url(base), error=HubHealthError, service="local-llm-hub",
+            "GET", health_url(base_url.strip()), error=HubHealthError, service="local-llm-hub",
             timeout=_TIMEOUT, allow_empty=False,
         )
     except HubHealthError as exc:
@@ -281,16 +276,16 @@ def fetch(base_url: str) -> Dict[str, Any]:
 
 
 class _Reader:
-    """The sampler's scan: one fetch of the configured hub, with the transition breadcrumbs."""
+    """The sampler's scan: one fetch of the saved or detected hub, with the transition breadcrumbs."""
 
     def __init__(self, base_url: Callable[[], str]) -> None:
         self._base_url = base_url
         self._was_unknown = False
 
     def scan(self) -> Dict[str, Any]:
-        reading = fetch(self._base_url())
-        if reading.get("why") != "disabled":
-            self._note_transition(reading)
+        hub = hub_endpoint.resolve(self._base_url())
+        reading = fetch(hub.url) if hub.url else _unknown("not_found", hub.reason)
+        self._note_transition(reading)
         return reading
 
     def _note_transition(self, reading: Dict[str, Any]) -> None:
@@ -308,8 +303,8 @@ def build_sampler(
     executor: Any = POOL,
     clock: Callable[[], float] = time.monotonic,
 ) -> ListenersSampler[Dict[str, Any]]:
-    """The background sampler behind ``/api/system/health``. ``base_url`` is read
-    at each fetch."""
+    """The background sampler behind ``/api/system/health``. ``base_url`` is the
+    saved hub address (empty: detect it), read at each fetch."""
     return ListenersSampler(
         _Reader(base_url).scan,
         executor=executor,

@@ -46,10 +46,23 @@ function setValue(el, value) {
   if (el && el !== document.activeElement) el.value = value;
 }
 
+// With the base URL blank the local hub stands in: say which one, or why none.
+function renderEndpoint(s) {
+  const line = document.getElementById('speechEndpoint');
+  if (!line) return;
+  const to = s.endpoint;
+  line.hidden = !!s.base_url || !to;
+  if (line.hidden) return;
+  if (!to.url) line.textContent = 'Not confirmed: ' + to.reason + '.';
+  else if (to.source === 'detected') line.textContent = 'Audio goes to ' + to.url + ' (detected, not saved).';
+  else line.textContent = 'Audio goes to ' + to.url + ' (from the saved hub address).';
+}
+
 export function renderSpeech(cfg) {
   const s = (cfg && cfg.speech) || {};
   if (els.speechEnabledToggle) setSwitch(els.speechEnabledToggle, s.enabled === true);
   setValue(els.speechBaseUrl, s.base_url || '');
+  renderEndpoint(s);
   setValue(els.speechModel, s.model || '');
   if (els.speechApiKeyState) {
     els.speechApiKeyState.textContent = s.api_key_set ? 'A key is set.' : 'No key set.';
@@ -64,7 +77,7 @@ export function renderSpeech(cfg) {
 // What the Settings row shows: the state of dictation at a glance.
 export function speechValue(s) {
   if (!s || !s.enabled) return 'Off';
-  return s.base_url ? 'On' : 'No URL';
+  return s.endpoint && s.endpoint.url ? 'On' : 'No URL';
 }
 
 function showResult(state, detail) {

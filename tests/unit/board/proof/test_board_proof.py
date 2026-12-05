@@ -317,7 +317,7 @@ def test_no_model_path_is_not_judged_with_each_reason(judged_store, monkeypatch)
                                  "and Copilot did not answer (copilot exited 1: no auth)")
     monkeypatch.setattr(copilot_vision, "copilot_exe", lambda: None)
     assert _judge(judged_store, hub="")["reason"] == (
-        "no model can read the screenshots: no model hub is set, and Copilot is not installed")
+        "no model can read the screenshots: no model hub is set or found, and Copilot is not installed")
     assert _judge(judged_store, ask_hub=_ask("I think it looks great!")[0])["reason"] == (
         "the model's reply was not a verdict")
 

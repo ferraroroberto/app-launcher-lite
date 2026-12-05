@@ -23,7 +23,9 @@ def _upload(client, data=b"audio"):
 
 def test_settings_round_trip_and_key_is_write_only(webapp_client):
     client, app, overrides = webapp_client
-    assert client.get("/api/config").json()["speech"] == {
+    before = client.get("/api/config").json()["speech"]
+    assert before.pop("endpoint")["source"] == "unknown"  # nothing saved, detection off in the run
+    assert before == {
         "enabled": False, "base_url": "", "model": "", "api_key_set": False,
         "keep_recordings_hours": 24, "keep_recordings_hours_max": 720,
     }
@@ -33,6 +35,8 @@ def test_settings_round_trip_and_key_is_write_only(webapp_client):
     })
     assert resp.status_code == 200
     body = client.get("/api/config").json()
+    assert body["speech"].pop("endpoint") == {
+        "url": "http://127.0.0.1:8000/v1", "source": "saved", "reason": ""}
     assert body["speech"] == {
         "enabled": True, "base_url": "http://127.0.0.1:8000/v1",
         "model": "whisper-1", "api_key_set": True,

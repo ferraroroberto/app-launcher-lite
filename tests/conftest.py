@@ -70,6 +70,10 @@ os.environ["APP_PASSWORD_FILE"] = str(Path(tempfile.mkdtemp(prefix="app-launcher
 # so no outer value reaches a test.
 os.environ.pop("LAUNCHER_WEBAPP_CONFIG", None)
 
+# No test may reach whatever hub happens to run on this machine: hub detection
+# is off for the run and the servers it spawns; a detection test turns it back on.
+os.environ["APP_LAUNCHER_LITE_HUB_DETECT"] = "off"
+
 # And no test may write the live chief mailbox or plan, whatever led it there.
 from tests import _live_state_guard  # noqa: E402
 

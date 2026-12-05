@@ -210,7 +210,8 @@ class WebappConfig:
     prevent_lock: bool = False  # Settings > Prevent lock (src/desktop/prevent_lock.py): pointer nudge + keep-awake, off
     # Speech to text (Settings): audio from every record button goes to
     # ``<speech_base_url>/audio/transcriptions`` in the OpenAI shape, so any
-    # such server works, local or remote. ``speech_model`` and
+    # such server works, local or remote; empty uses the local hub
+    # (``src/clients/hub_endpoint.py``). ``speech_model`` and
     # ``speech_api_key`` are optional and sent only when set; the key is a
     # secret, kept in this gitignored file and never returned by the API.
     speech_enabled: bool = False
@@ -409,10 +410,10 @@ class WebappConfig:
     webauthn_rp_name: str = "Launcher"
     webauthn_origin: str = ""
     # --- failure summaries ---------------------------------
-    # Base URL of the optional local LLM hub on this computer. It turns a failed
-    # job's output tail into a one-line summary, and its
-    # /admin/api/machines/health feeds the CPU sheet's machine health. Empty (the
-    # default) skips both: this app has no hub dependency.
+    # Base URL of the optional local LLM hub. It turns a failed job's output tail
+    # into a one-line summary, and its /admin/api/machines/health feeds the CPU
+    # sheet's machine health. Empty (the default) detects a hub on this computer
+    # (``src/clients/hub_endpoint.py``): this app has no hub dependency.
     llm_hub_url: str = ""
     # --- Jobs-tab failure notifications ---------------------
     # Pushover credentials — both empty means no-op notifier (executor
