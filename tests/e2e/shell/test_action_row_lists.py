@@ -62,7 +62,7 @@ _ROW_BLEED = """
 # walks all four lists (#1215 merged what were three parametrize cases of
 # the same test, each paying its own boot for one evaluate).
 _LISTS = (
-    ("#tabClaude", "#claudeList > li"),    # Code > Projects (details.projects-card)
+    ("#tabClaude", "#claudeList li.action-row"),    # Code > Projects (details.projects-card)
     ("#tabTeamOS", "#teamOsList > li.action-row"),  # Team OS > Skills
     ("#tabApps", "#appsList > li"),        # Apps (.apps-list-card)
     ("#tabApps", "#registeredTraysList > li"),  # Apps > Trays
@@ -77,7 +77,7 @@ def test_rows_are_one_primary_action_plus_one_kebab(
     _mock(page)
     # The shared mock plus one tray, so the Trays list has a row to measure.
     _json_route(page, "**/api/apps", {"scan_root": "", "apps": [
-        {"id": "longproj", "name": _PROJECT, "kind": "claude-code",
+        {"id": "longproj", "name": _PROJECT, "kind": "claude-code", "forge": "gitlab",
          "project_dir": "", "added_at": "", "is_favorite": False, "repo_url": None},
         {"id": "longapp", "name": _APP, "kind": "streamlit", "bat_path": "",
          "added_at": "2026-01-01T00:00:00", "autostart": False},

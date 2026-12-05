@@ -84,7 +84,7 @@ export const state = {
   // running behind it), so the footer says so instead of implying a fresh read.
   gitStatusStale: false,
   // Coding-tab favorites filter. false = show all projects
-  // (favorites pinned to the top); true = show only starred projects. A
+  // (favorites first in each section); true = show only starred projects. A
   // client-side view toggle, persisted across reloads so the
   // 4 s apps poll re-renders without dropping it.
   codingFavFilter: localStorage.getItem('launcher.codingFavFilter') === '1',

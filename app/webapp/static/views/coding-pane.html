@@ -104,7 +104,20 @@
                   aria-pressed="false" aria-label="Filter favorites"
                   title="Show only favorites"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-star"></use></svg></button>
         </label>
-        <ul id="claudeList" class="card-list action-rows" aria-label="Claude Code projects"></ul>
+        <div id="claudeList" class="action-rows">
+          <details class="list-fold" data-fold="gitlab" open hidden>
+            <summary data-track="coding.fold-gitlab">GitLab <span class="collapse-count"></span></summary>
+            <ul class="card-list action-rows" aria-label="GitLab projects"></ul>
+          </details>
+          <details class="list-fold" data-fold="github" hidden>
+            <summary data-track="coding.fold-github">GitHub <span class="collapse-count"></span></summary>
+            <ul class="card-list action-rows" aria-label="GitHub projects"></ul>
+          </details>
+          <details class="list-fold" data-fold="other" hidden>
+            <summary data-track="coding.fold-other">Other <span class="collapse-count"></span></summary>
+            <ul class="card-list action-rows" aria-label="Other projects"></ul>
+          </details>
+        </div>
         <div id="claudeFilterEmpty" class="empty-state" hidden>
           <svg class="icon empty-state-icon" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg>
           <p class="empty-state-message">No projects match the filter.</p>
@@ -139,7 +152,16 @@
                   aria-label="Check the team repos now"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh-cw"></use></svg> Refresh</button>
         </div>
         <div id="teamMirrorState" class="empty-state" role="status" aria-live="polite" hidden></div>
-        <ul id="teamMirrorList" class="card-list action-rows" aria-label="Team mirrors"></ul>
+        <div id="teamMirrorList" class="action-rows">
+          <details class="list-fold" data-fold="linked" open hidden>
+            <summary data-track="team-mirror.fold-linked">Linked <span class="collapse-count"></span></summary>
+            <ul class="card-list action-rows" aria-label="Linked team mirrors"></ul>
+          </details>
+          <details class="list-fold" data-fold="unlinked" hidden>
+            <summary data-track="team-mirror.fold-unlinked">Not linked <span class="collapse-count"></span></summary>
+            <ul class="card-list action-rows" aria-label="Not linked team mirrors"></ul>
+          </details>
+        </div>
         <p id="teamMirrorFooter" class="group-footer" hidden></p>
         </div>
       </details>

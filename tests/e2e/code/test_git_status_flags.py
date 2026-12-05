@@ -97,7 +97,7 @@ def test_git_status_auto_annotates_tiles_without_tap(
     # Projects is collapsed by default (#383 review round) — expand it so
     # the rows and footer are visible.
     authed_page.locator("details.projects-card").evaluate(
-        "el => { el.open = true; }"
+        "el => { el.open = true; el.querySelectorAll('details').forEach(d => { d.open = true; }); }"
     )
 
     authed_page.wait_for_selector(".coding-item", timeout=10_000)

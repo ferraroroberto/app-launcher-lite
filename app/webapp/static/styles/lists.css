@@ -25,6 +25,27 @@
    disclosure's 14px inset (disclosure.bodyPadding). */
 .card.action-list > .collapse-body { padding-inline: 0; }
 .card.action-list > .collapse-body > :not(.action-rows) { margin-inline: 14px; }
+/* The foldable sections inside an action-list card: a 44px heading row with
+   the row count beside the name and the chevron pinned right. */
+.list-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row-sm);
+  padding: 0 14px;
+  border-top: 1px solid var(--line-muted);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.list-fold > summary::-webkit-details-marker { display: none; }
+.list-fold > summary::after {
+  content: "›" / "";
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--font-heading-lg);
+}
+.list-fold[open] > summary::after { transform: rotate(90deg); }
 /* Favorites filter: the star fills gold when the filter is active. */
 .fav-filter-btn.active .icon { fill: currentColor; }
 
@@ -305,7 +326,6 @@
 .fav-filter-btn.active { color: var(--star); }
 /* Shown in place of the list when the filter is on but nothing is starred. */
 .coding-fav-empty {
-  list-style: none;
   padding: 10px 4px;
   text-align: center;
 }

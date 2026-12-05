@@ -26,18 +26,19 @@ from playwright.sync_api import Page, expect
 pytestmark = [pytest.mark.smoke, pytest.mark.iphone]
 
 
-def _row(slug: str, fav: bool) -> dict:
+def _row(slug: str, fav: bool, forge: str) -> dict:
     return {
         "id": slug,
         "name": slug,
         "kind": "claude-code",
+        "forge": forge,
         "project_dir": f"E:/stubfolder/{slug}",
         "added_at": "",
         "is_favorite": fav,
     }
 
 
-def _install_routes(page: Page) -> None:
+def _install_routes(page: Page) -> dict:
     """Stateful mocks for /api/apps and the favorites toggle.
 
     `apps_state` is the single source of truth both routes share: the GET
@@ -52,9 +53,10 @@ def _install_routes(page: Page) -> None:
         "charlie": False,
         "delta": False,
     }
+    forges: dict = {}  # a slug not named here is on GitLab
 
     def _apps(route):
-        rows = [_row(slug, fav) for slug, fav in apps_state.items()]
+        rows = [_row(slug, fav, forges.get(slug, "gitlab")) for slug, fav in apps_state.items()]
         route.fulfill(
             status=200,
             content_type="application/json",
@@ -79,6 +81,7 @@ def _install_routes(page: Page) -> None:
 
     page.route("**/api/apps", _apps)
     page.route("**/api/claude-code/favorites", _favorites)
+    return forges
 
 
 def _order(page: Page) -> list:
@@ -140,12 +143,54 @@ def _assert_filter_is_icon_only_and_toggles(authed_page: Page) -> None:
     expect(btn).to_have_attribute("aria-pressed", "false")
 
 
+def _assert_forge_sections_fold_and_filter(page: Page, forges: dict) -> None:
+    """One section per forge: the folds hold over a re-render, a text match
+    opens its section and clearing puts the folds back, the star filter opens
+    nothing. Starts with delta the one favorite."""
+    gitlab, github, other = (page.locator(f'#claudeList [data-fold="{k}"]') for k in ("gitlab", "github", "other"))
+    expect(gitlab.locator("summary")).to_have_text("GitLab 4")
+    expect(github).to_be_hidden()
+    expect(other).to_be_hidden()
+
+    forges.update(charlie="github", alpha="other")
+    # bravo stays on GitLab, so a poll landing first cannot hide the star.
+    page.locator('.coding-item[data-id="bravo"] .star-btn').click()  # re-fetches
+    expect(gitlab.locator("summary")).to_have_text("GitLab 2")
+    expect(github.locator("summary")).to_have_text("GitHub 1")
+    expect(other.locator("summary")).to_have_text("Other 1")
+    expect(gitlab).to_have_attribute("open", "")
+    expect(github).not_to_have_attribute("open", "")
+    expect(other).not_to_have_attribute("open", "")
+
+    github.locator("summary").press("Enter")
+    gitlab.locator("summary").click()
+    page.locator('.coding-item[data-id="charlie"] .star-btn').click()
+    expect(page.locator('.coding-item[data-id="charlie"] .star-btn')).to_have_attribute("aria-pressed", "true")
+    expect(github).to_have_attribute("open", "")
+    expect(gitlab).not_to_have_attribute("open", "")
+
+    page.locator("#claudeFilterInput").fill("alpha")
+    expect(page.locator('.coding-item[data-id="alpha"]')).to_be_visible()
+    expect(gitlab).to_be_hidden()
+    expect(github).to_be_hidden()
+    page.locator("#claudeFilterInput").fill("")
+    expect(other).not_to_have_attribute("open", "")
+    expect(github).to_have_attribute("open", "")
+    expect(gitlab).not_to_have_attribute("open", "")
+
+    page.locator("#favFilterBtn").click()
+    expect(gitlab.locator("summary")).to_have_text("GitLab 2")
+    expect(github.locator("summary")).to_have_text("GitHub 1")
+    expect(other).to_be_hidden()
+    expect(gitlab).not_to_have_attribute("open", "")
+
+
 def test_favorites_pin_filter_and_star_toggle(authed_page: Page, base_url: str) -> None:
     """Every favourites check on one canned /api/apps render (#1215): the
     pin + filter, the filter button's shape, and last the star toggles that
     mutate the shared mock state."""
     # Routes must be live before boot's first /api/apps fetch.
-    _install_routes(authed_page)
+    forges = _install_routes(authed_page)
     # Start with the filter OFF regardless of any persisted pref from a
     # previous run on this profile.
     authed_page.add_init_script(
@@ -207,3 +252,5 @@ def test_favorites_pin_filter_and_star_toggle(authed_page: Page, base_url: str) 
         authed_page.locator("#claudeList .coding-item").first
     ).to_have_attribute("data-id", "delta")
     assert _order(authed_page) == ["delta", "alpha", "bravo", "charlie"]
+
+    _assert_forge_sections_fold_and_filter(authed_page, forges)

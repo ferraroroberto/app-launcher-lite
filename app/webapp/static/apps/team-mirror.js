@@ -13,6 +13,7 @@
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import { actionRow } from '../action-rows.js';
+import { syncFolds } from '../list-filter.js';
 import { chip } from '../glance.js';
 import { setAsyncState } from '../async-state.js';
 import { icon } from '../_vendored/icons/icons.js';
@@ -127,18 +128,24 @@ function blockHeading(text) {
 }
 
 // The server sends the rows block by block: linked or not, then the forge of the
-// project's own origin. A heading goes where the block changes, so a block with
-// no rows has none. A source that is neither forge, or unread, is Other.
+// project's own origin. Each of the first two is a fold; inside it a heading goes
+// where the forge changes. A source that is neither forge, or unread, is Other.
 function render() {
-  const items = [];
-  let block = '';
-  view.rows.forEach(function (row) {
-    const name = (row.link ? 'Linked' : 'Not linked') + ' · ' + (SOURCE_NAMES[row.source] || 'Other');
-    if (name !== block) items.push(blockHeading(name));
-    block = name;
-    items.push(rowItem(row));
+  const host = document.getElementById('teamMirrorList');
+  host.querySelectorAll('.list-fold').forEach(function (fold) {
+    const linked = fold.dataset.fold === 'linked';
+    const items = [];
+    let block = '';
+    view.rows.forEach(function (row) {
+      if (!!row.link !== linked) return;
+      const name = SOURCE_NAMES[row.source] || 'Other';
+      if (name !== block) items.push(blockHeading(name));
+      block = name;
+      items.push(rowItem(row));
+    });
+    fold.querySelector('ul').replaceChildren(...items);
   });
-  document.getElementById('teamMirrorList').replaceChildren(...items);
+  syncFolds(host, '');
   renderSummary();
 }
 

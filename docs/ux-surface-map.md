@@ -437,9 +437,12 @@ flowchart LR
   - the launch toolbar, with a launch preset dropdown when a preset is saved
   - Sync all and Refresh for the git check
   - a filter box with a favorites toggle
-  - one row per project folder, with its git flag
+  - three foldable sections by the forge of the project's own origin, each heading with its row count: GitLab (open), GitHub (folded) and Other (folded, for neither or no origin); a section with no rows has no heading
+  - in each section one row per project folder, favorites first, with its git flag
   - the time of the last git check
 - **Does:**
+  - a section heading folds or unfolds it; a fold lasts while the page is open
+  - a filter match opens its section, and clearing the filter puts the folds back; the favorites toggle opens nothing
   - a project row launches the coding agent in that folder
   - a preset picked in the toolbar launches it on that preset's model, effort and context
   - Refresh fetches every remote and re-reads branch, changes and ahead or behind
@@ -492,11 +495,12 @@ flowchart LR
 - **Holds:**
   - Publish all, counting the linked apps found behind (Publishing N of M while a run is out), and Refresh
   - one row per git project folder, an unlinked one saying Not linked
-  - the linked projects first, then the rest, each by the forge of the project's own origin (GitLab, GitHub, Other) and then A to Z, under headings such as Linked · GitLab or Not linked · Other; a block with no rows has no heading
+  - two foldable sections, Linked (open) and Not linked (folded), each heading with its row count; inside, the rows go by the forge of the project's own origin (GitLab, GitHub, Other) and then A to Z, under a heading per forge; a section with no rows has no heading
   - on each linked row, exactly one state chip: blue Up to date, or yellow Team changed, N to publish or Never published, only for a state just read
   - on each linked row, how long ago it was checked and its own refresh button
   - a footer saying a row is checked again after 30 minutes
 - **Does:**
+  - a section heading folds or unfolds it; a fold lasts while the page is open
   - rows show at once from their last saved state, then the due ones are checked one by one; it reads only while open
   - Refresh checks every linked team repo now, a row's refresh button checks that one
   - a linked row opens the Publish sheet, a row with no link opens the Link sheet
