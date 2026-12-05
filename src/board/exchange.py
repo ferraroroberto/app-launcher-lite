@@ -31,7 +31,7 @@ from src.board.transcript import _read_tail_bytes, _tail_lines
 from src.board.transcript_exchange import last_exchange
 from src.session_host_scan import _cook_input_line
 from src.session_view import capture_screen, transcript_locate
-from src.transcript_flavors.copilot import copilot_entries
+from src.transcript_flavors.copilot import copilot_entries, copilot_hook_hold
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +206,8 @@ def _flavor_last_exchange(
     raw = _read_tail(path, _EVENTS_TAIL_BYTES)
     if not raw:
         return unavailable("native_unavailable")
-    entries = entries_of(list(enumerate(raw.splitlines())), uncapped=True)
+    lines = raw.split("\n")
+    entries = entries_of(list(enumerate(lines)), uncapped=True)
     messages = [e for e in entries if e["kind"] in ("user", "assistant")]
     # The newest user turn, answered or not: what a caller matches its own
     # input's acknowledged write time against.
@@ -227,6 +228,9 @@ def _flavor_last_exchange(
         None,
     )
     assistant = messages[assistant_index]
+    # A hook's hold is not something the user wrote, so it is never shown as theirs.
+    if user_record and copilot_hook_hold(lines[:user_record["offset"]], lines[user_record["offset"]]):
+        user_record = None
     return {
         "available": True,
         "source": source,

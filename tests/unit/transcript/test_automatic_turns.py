@@ -1,4 +1,4 @@
-"""Which user turns are automatic: the injection ledger, the fixed doorbell line, compact summaries."""
+"""Which user turns are automatic: the injection ledger, the doorbell line, hook holds, compact summaries."""
 
 from __future__ import annotations
 
@@ -8,9 +8,12 @@ from typing import Any, Dict, List
 import pytest
 
 from src import audit, board
+from src.board.exchange import copilot_last_exchange
 from src.session_view import automatic_turns as at
+from src.session_view import transcript as st
 from tests.unit.transcript._support import (
     _assistant,
+    _event,
     _live,
     _user,
     _write_jsonl,
@@ -147,6 +150,66 @@ class TestMarkAutomatic:
         assert entries[0]["auto"] == "compact-summary"
 
 
+# ------------------------------------------------------ the hook hold
+
+HOLDS = (
+    "SLOTS_IDLE=3 reason=no-eligible-rows: worker slots are free while plan rows wait.",
+    "COMPACT_DUE percent=81. Refresh the handover log and the plan.",
+)
+
+
+def _hold(reason: str) -> List[Dict[str, Any]]:
+    """What Copilot CLI 1.0.114 records when an ``agentStop`` hook holds a turn
+    end: the hook's block, the prompt hooks, then the reason as a user message."""
+    return [
+        _event("hook.start", {"hookType": "agentStop", "input": {}}),
+        _event("hook.end", {"hookType": "agentStop", "success": True,
+                            "output": {"decision": "block", "reason": reason}}),
+        _event("hook.start", {"hookType": "userPromptSubmitted", "input": {"prompt": reason}}),
+        _event("hook.end", {"hookType": "userPromptSubmitted", "success": True}),
+        _event("user.message", {"content": reason, "delivery": "queued"}),
+    ]
+
+
+def _marks(path: Path, entries: List[Dict[str, Any]]) -> List[Any]:
+    at.mark_automatic(SID, entries, directory=path.parent, transcript=path)
+    return [(e["text"], e.get("auto")) for e in entries if e["kind"] == "user"]
+
+
+class TestHookHold:
+    @pytest.mark.parametrize("reason", HOLDS)
+    def test_a_recorded_hold_is_automatic_and_the_same_text_typed_is_not(
+        self, tmp_path: Path, reason: str
+    ):
+        path = _write_jsonl(tmp_path / "events.jsonl", [
+            _user("a real question"), _assistant("An answer."),
+            *_hold(reason), _assistant("Dispatched."),
+            _event("hook.end", {"hookType": "agentStop", "success": True}),
+            _user(reason),
+        ])
+        # A page of 3 turns opens at the hold, so its block record is off the page.
+        for limit in (3, 20):
+            marked = _marks(path, st.transcript_page(path, limit=limit, flavor="copilot")["entries"])
+            assert [m for m in marked if m[0] == reason] == [(reason, "hook-hold"), (reason, None)]
+
+    def test_a_live_read_that_starts_after_the_block_still_marks_the_hold(self, tmp_path: Path):
+        rows = _hold(HOLDS[0])
+        path = _write_jsonl(tmp_path / "events.jsonl", rows[:-1])
+        after = path.stat().st_size
+        _write_jsonl(path, rows)
+        tail = st.transcript_tail(path, after=after, flavor="copilot")
+        assert _marks(path, tail["entries"] + tail["pending"]) == [(HOLDS[0], "hook-hold")]
+
+    def test_the_board_exchange_never_shows_a_hold_as_the_users_message(self, tmp_path: Path):
+        path = _write_jsonl(tmp_path / "events.jsonl", [
+            _user("a real question"), _assistant("An answer."),
+            *_hold(HOLDS[0]), _assistant("Dispatched."),
+        ])
+        exchange = copilot_last_exchange(path)
+        assert exchange["assistant"]["text"] == "Dispatched."
+        assert exchange["user"] is None
+
+
 # ------------------------------------------------------ the endpoint
 
 
@@ -173,6 +236,15 @@ class TestEndpoint:
         body = client.get("/api/claude-code/sessions/s1/transcript").json()
         users = [(e["text"], e.get("auto")) for e in body["entries"] if e["kind"] == "user"]
         assert users == [("a real question", None), (at.DOORBELL_LINE, "doorbell")]
+
+    def test_a_page_marks_a_hook_hold(
+        self, webapp_client, _bypass_gate, monkeypatch, tmp_path: Path
+    ):
+        client = self._serve(webapp_client, monkeypatch, tmp_path, [
+            *_hold(HOLDS[0]), _assistant("Dispatched."),
+        ])
+        body = client.get("/api/claude-code/sessions/s1/transcript").json()
+        assert [e.get("auto") for e in body["entries"] if e["kind"] == "user"] == ["hook-hold"]
 
     def test_a_page_marks_a_turn_from_the_ledger(
         self, webapp_client, _bypass_gate, monkeypatch, tmp_path: Path

@@ -1658,7 +1658,7 @@ flowchart LR
 - **Root:** none — the drawer is the open row's own list item, kept across the poll re-render, so it has no element of its own.
 - **Reach:** a live session row in Bot's turn or Your turn
 - **Holds:**
-  - the last exchange between the user and the agent
+  - the last exchange between the user and the agent, with no user message when a hook's hold started it
   - the shared composer
   - Chat and Terminal
   - a kebab with Rename and Stop

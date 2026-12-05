@@ -55,7 +55,7 @@ def check_snapshot_download(page: Page, sid: str, newest: dict, older: dict) -> 
     _stub(page, sid, newest, older)
     app_look = page.locator("#transcriptList .tr-bubble:not(summary)").first.evaluate(_LOOK_JS)
 
-    _menu(page, "Hide automatic: doorbell and compact-summary turns")
+    _menu(page, "Hide automatic: doorbell, hook-hold and compact-summary turns")
     _menu(page, "Download snapshot")
     sheet = page.locator("#confirmDialog")
     expect(sheet).to_be_visible()
@@ -63,7 +63,7 @@ def check_snapshot_download(page: Page, sid: str, newest: dict, older: dict) -> 
     with page.expect_download() as caught:
         sheet.get_by_role("button", name="Save file").click()
     expect(sheet).to_be_hidden()
-    _menu(page, "Show automatic: doorbell and compact-summary turns")
+    _menu(page, "Show automatic: doorbell, hook-hold and compact-summary turns")
     name = caught.value.suggested_filename
     assert re.fullmatch(r"transcriptproj-Transcript-demo-\d{8}-\d{4}\.html", name), name
 
