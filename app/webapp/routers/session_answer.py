@@ -54,9 +54,9 @@ _BUSY = "This question is already being answered"
 # looked at: a repaint caught half-way must not be taken for the result.
 _SETTLE_S = 2.5
 _POLL_S = 0.25
-# Writes one field may take: a row per option to toggle, plus a few for the
-# text box. Past this the form is not behaving as read.
-_MAX_WRITES = 30
+# Writes one field may take besides two per option (one to scroll it into view,
+# one to toggle it): the text box's. Past this the form is not behaving as read.
+_MAX_WRITES = 10
 
 # Sessions with an answer being typed: two cards typing into one form at once
 # would answer it with a mix of both.
@@ -94,10 +94,16 @@ class _Typist:
         loop = asyncio.get_running_loop()
         end = loop.time() + _SETTLE_S
         while True:
-            screen = ask_form.read_form(await self._lines(), self.form, index)
+            lines = await self._lines()
+            screen = ask_form.read_form(lines, self.form, index)
             if screen is not None:
                 return screen
             if loop.time() >= end:
+                logger.info(
+                    "ℹ️ answer %s: field %d not readable on a %sx%s screen (%s)", self.sid[:8],
+                    index + 1, self.session.get("rows"), self.session.get("cols"),
+                    ask_form.glimpse(lines),
+                )
                 raise _Stopped()
             await asyncio.sleep(_POLL_S)
 
@@ -117,15 +123,16 @@ class _Typist:
 
     async def _set_field(self, index: int, target: Target) -> None:
         field = self.form.fields[index]
-        screen = await self._field(index)
+        screen = known = await self._field(index)
         settled = False
-        for _ in range(_MAX_WRITES):
+        for _ in range(_MAX_WRITES + 2 * len(field.labels)):
             settled = settled or ask_form.box_settled(field, target, screen)
-            data = ask_form.next_write(field, target, screen, settled)
+            data = ask_form.next_write(field, target, known, settled)
             if data is None:
                 return
             await self._write(data)
             screen = await self._changed(index, screen)
+            known = ask_form.remember(known, screen)
         raise _Stopped()
 
     async def answer(self, wanted: List[Target]) -> None:
