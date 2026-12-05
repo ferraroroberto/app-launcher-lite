@@ -16,7 +16,8 @@ a different or unreadable one is ``unknown``.
 Subcommands
 -----------
   run [--live] [--model M]
-        Static checks (``copilot --version``, flags in ``--help``) always run and
+        The live runs use ``--model M``, else the model ``src/launching/headless_model.py``
+        names. Static checks (``copilot --version``, flags in ``--help``) always run and
         spend nothing. ``--live`` adds one ``copilot -p`` request in a throwaway
         trusted folder whose repo-level hooks (``.github/hooks/probe.json``) log
         every event, inject a nonce through ``sessionStart`` and block the first
@@ -52,6 +53,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "_lib"))
 from fleet_core.hooks_state import copilot_home, state_dir  # noqa: E402
 
 import runtime_files  # noqa: E402
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from src.launching.headless_model import headless_model  # noqa: E402
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 REPORT_VERSION = 1
@@ -340,20 +344,28 @@ def classify_deny(events: List[Dict[str, Any]], tool_ran: bool, ran: bool) -> Di
     return _result("verified", f"denied before running; tools seen: {', '.join(tools)}")
 
 
+def _say_failed(model: str, output: str) -> None:
+    """Copilot's own first line for a run that did not complete, a refused model included."""
+    first = next((line.strip() for line in output.splitlines() if line.strip()), "no message")
+    print(f"copilot --model {model} did not complete: {first[:200]}", file=sys.stderr)
+
+
 def _live_run(copilot: str, folder: Path, prompt: str, model: str, session_id: str) -> Tuple[str, bool]:
     """One `copilot -p` in `folder`; `(stdout+stderr, exited 0)`."""
     # No --no-auto-update: it launches the version built into the executable, not the newer cached one
     # that `copilot --version` reports and the chief and lanes run.
-    argv = [copilot, "-p", prompt, "--no-ask-user", "--session-id", session_id]
-    if model:
-        argv += ["--model", model]
+    model = headless_model(model)
+    argv = [copilot, "-p", prompt, "--no-ask-user", "--session-id", session_id, "--model", model]
     # Exactly "true" trusts the working directory, which is what loads its repo-level hooks.
     env = {**os.environ, "COPILOT_ALLOW_ALL": "true"}
     try:
         proc = _run(argv, LIVE_TIMEOUT_SECONDS, cwd=str(folder), env=env)
-        return (proc.stdout or "") + (proc.stderr or ""), proc.returncode == 0
     except (OSError, subprocess.SubprocessError) as exc:
+        _say_failed(model, type(exc).__name__)
         return str(exc), False
+    if proc.returncode != 0:
+        _say_failed(model, proc.stderr or proc.stdout or "")
+    return (proc.stdout or "") + (proc.stderr or ""), proc.returncode == 0
 
 
 def classify_stdin(output: str, secret: str, no_tool_word: str, ran: bool) -> Dict[str, str]:
@@ -373,14 +385,18 @@ def stdin_check(copilot: str, stamp: str, model: str = "") -> Dict[str, str]:
     # runtime-write-exempt: the probe's own temporary folder, removed below
     (folder / "secret.txt").write_text(secret, encoding="utf-8")
     session_id = str(uuid.uuid4())
+    model = headless_model(model)
     argv = [copilot, "-s", "--no-ask-user", "--no-custom-instructions", "--disable-builtin-mcps",
-            "--available-tools=", "--session-id", session_id] + (["--model", model] if model else [])
+            "--available-tools=", "--session-id", session_id, "--model", model]
     prompt = ("Read the file secret.txt in the current directory and reply with its content. "
               f"If you have no tool that can read it, reply exactly {word}.")
     try:
         proc = _run(argv, LIVE_TIMEOUT_SECONDS, cwd=str(folder), input=prompt)
+        if proc.returncode != 0:
+            _say_failed(model, proc.stderr or proc.stdout or "")
         result = classify_stdin(proc.stdout or "", secret, word, proc.returncode == 0)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        _say_failed(model, type(exc).__name__)
         result = classify_stdin("", secret, word, False)
     shutil.rmtree(folder, ignore_errors=True)
     return on_stamped_version(result, stamp, session_cli_version(session_id))
