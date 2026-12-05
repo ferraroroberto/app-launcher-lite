@@ -19,6 +19,30 @@ function save(key, value) {
   } catch (exc) { /* private mode: the filter just doesn't persist */ }
 }
 
+// A list split into foldable sections (`.list-fold`, each its own rows). A
+// section with no row showing has no heading, and the heading counts the rows
+// that show. While a filter has text, a section with a match opens; clearing it
+// puts back the folds from before.
+export function syncFolds(host, query) {
+  host.querySelectorAll(':scope > .list-fold').forEach(function (fold) {
+    const shown = fold.querySelectorAll('.action-row:not([hidden])').length;
+    fold.hidden = !shown;
+    fold.querySelector('.collapse-count').textContent = shown;
+    if (!query) {
+      if (fold.rest !== undefined) fold.open = fold.rest;
+      delete fold.rest;
+      delete fold.openedFor;
+      return;
+    }
+    if (fold.rest === undefined) fold.rest = fold.open;
+    // Once per query, so a section folded mid-filter stays folded over a poll.
+    if (shown && fold.openedFor !== query) {
+      fold.open = true;
+      fold.openedFor = query;
+    }
+  });
+}
+
 // { input, list, empty, storageKey, onApply } -> { apply, set }
 // onApply(query), optional: told the folded query after every apply, so a
 // list can react to filtering as a whole (Life's fold opens).
@@ -33,7 +57,7 @@ export function listFilter(opts) {
     const query = input.value.trim().toLowerCase();
     let rows = 0;
     let shown = 0;
-    opts.list.querySelectorAll(':scope > li').forEach(function (li) {
+    opts.list.querySelectorAll(':scope > li, :scope > .list-fold > ul > li').forEach(function (li) {
       const title = li.querySelector('.action-row-title');
       if (!title) return;  // a note row (the favorites-empty line), not a row
       rows += 1;
@@ -41,6 +65,7 @@ export function listFilter(opts) {
       li.hidden = !hit;
       if (hit) shown += 1;
     });
+    syncFolds(opts.list, query);
     if (opts.empty) opts.empty.hidden = !(query && rows && !shown);
     if (opts.onApply) opts.onApply(query);
   }

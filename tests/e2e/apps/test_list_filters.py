@@ -34,7 +34,7 @@ def _json_route(page: Page, pattern, body: dict) -> None:
 
 def _mock(page: Page) -> None:
     apps = [
-        {"id": p, "name": p, "kind": "claude-code", "project_dir": "", "added_at": "",
+        {"id": p, "name": p, "kind": "claude-code", "forge": "gitlab", "project_dir": "", "added_at": "",
          "is_favorite": False, "repo_url": None}
         for p in _PROJECTS
     ] + [
@@ -83,7 +83,7 @@ def test_projects_and_apps_filters_narrow_restore_and_empty(
     assert not offenders, f"<summary> elements still holding a control: {offenders}"
     _open_all(page)
 
-    rows = "#claudeList > li"
+    rows = "#claudeList li.action-row"
     expect(page.locator(rows)).to_have_count(len(_PROJECTS), timeout=5_000)
     box = page.locator("#claudeFilterInput")
     box.fill("po-a")

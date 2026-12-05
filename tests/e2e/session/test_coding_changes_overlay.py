@@ -59,7 +59,7 @@ DIFF = (
 
 def _app(app_id: str) -> dict:
     return {
-        "id": app_id, "name": app_id, "kind": "claude-code",
+        "id": app_id, "name": app_id, "kind": "claude-code", "forge": "gitlab",
         "project_dir": f"E:/stubfolder/{app_id}", "added_at": "",
         "is_favorite": False, "repo_url": None,
     }

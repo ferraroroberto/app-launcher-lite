@@ -57,8 +57,16 @@ const projectsFilter = listFilter({
 // CLI isn't installed. Coding rows are disk-scanned, so they carry no
 // rename/remove controls.
 export function renderCodingList(host, items) {
-  host.innerHTML = '';
-  // Favorites pinned to the top. `items` arrives alphabetical
+  // Rows go into the section of their origin's forge. Only the rows are
+  // rebuilt: the sections stay, so a poll never resets a fold.
+  const lists = {};
+  host.querySelectorAll('.list-fold').forEach(function (fold) {
+    lists[fold.dataset.fold] = fold.querySelector('ul');
+    lists[fold.dataset.fold].replaceChildren();
+  });
+  const oldNote = host.querySelector('.coding-fav-empty');
+  if (oldNote) oldNote.remove();
+  // Favorites pinned to the top of each section. `items` arrives alphabetical
   // from the scanner, so a stable partition keeps both groups A–Z. The
   // "Favorites" header toggle (state.codingFavFilter) narrows the list to
   // just the starred ones.
@@ -69,7 +77,7 @@ export function renderCodingList(host, items) {
   renderGitSummary(items);
 
   if (state.codingFavFilter && favs.length === 0) {
-    const note = document.createElement('li');
+    const note = document.createElement('p');
     note.className = 'coding-fav-empty muted small';
     note.innerHTML = 'No favorites yet — tap a project’s ' + icon('star') + ' to star it.';
     host.appendChild(note);
@@ -110,7 +118,7 @@ export function renderCodingList(host, items) {
 
     const menuEl = projectMenu.attach(a.id, row.kebab, projectMenuItems(a, gs));
     if (menuEl) menuEl.dataset.surface = 'code.project-menu';
-    host.appendChild(row.li);
+    (lists[a.forge] || lists.other).appendChild(row.li);
   });
   // An open menu whose row is gone drops its state; a reopened one keeps it.
   projectMenu.endRender();

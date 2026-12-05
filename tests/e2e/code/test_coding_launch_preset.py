@@ -23,7 +23,7 @@ _PRESETS = [
     # Its model is not on the list below, so the server would refuse it: not offered.
     {"id": "p-gone", "name": "Unlisted", "agent": "copilot", "model": "not-listed", "effort": "high"},
 ]
-_ROW = {"id": "alpha", "name": "alpha", "kind": "claude-code", "project_dir": "E:/stubfolder/alpha",
+_ROW = {"id": "alpha", "name": "alpha", "kind": "claude-code", "forge": "gitlab", "project_dir": "E:/stubfolder/alpha",
         "added_at": "", "is_favorite": False, "repo_url": None, "issues_url": None}
 
 

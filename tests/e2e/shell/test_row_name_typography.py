@@ -79,7 +79,7 @@ def _mock(page: Page) -> None:
     _json_route(page, re.compile(r".*/api/version$"), {"git_sha": "e2e"})
     _json_route(page, re.compile(r".*/api/webauthn/status$"), {"configured": False})
     _json_route(page, "**/api/apps", {"scan_root": "", "apps": [
-        {"id": "longproj", "name": _PROJECT, "kind": "claude-code",
+        {"id": "longproj", "name": _PROJECT, "kind": "claude-code", "forge": "gitlab",
          "project_dir": "", "added_at": "", "is_favorite": False, "repo_url": None},
         {"id": "longapp", "name": _APP, "kind": "streamlit", "bat_path": "",
          "added_at": "2026-01-01T00:00:00", "autostart": False},

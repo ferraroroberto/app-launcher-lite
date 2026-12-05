@@ -69,6 +69,7 @@ from src.registry import (
     set_autostart_by_id,
 )
 from src.scanner import KIND_CLAUDE_CODE, KIND_TRAY, KIND_TUNNEL, git_status
+from src.team_mirror import forge
 from src.webapp_config import (
     WebappConfig,
 )
@@ -148,6 +149,8 @@ async def get_apps(request: Request) -> Dict[str, Any]:
     for d in decorated:
         if d.get("kind") == KIND_CLAUDE_CODE:
             d["is_favorite"] = d.get("id") in favorites
+            # The Projects card's section: the rule Team mirrors groups by.
+            d["forge"] = forge.source_of(d.get("repo_url"), cfg.gitlab_host)
         else:
             # The row's Refresh control only shows where the route would not
             # refuse on sight: the launcher's own bat never offers it.

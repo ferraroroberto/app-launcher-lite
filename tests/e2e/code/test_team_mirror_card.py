@@ -148,11 +148,15 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
 
     # Every row shows its saved state and age at once, with gamma's check still
     # out; the failed one keeps its words, and the others are untouched.
-    expect(page.locator("#teamMirrorList > li")).to_have_text([
-        "Linked · GitLab", re.compile("^beta"), re.compile("^delta"),
-        "Linked · GitHub", re.compile("^gamma"),
-        "Not linked · Other", re.compile("^alpha"),
-    ])
+    linked, unlinked = (page.locator(f'#teamMirrorList [data-fold="{k}"]') for k in ("linked", "unlinked"))
+    expect(page.locator("#teamMirrorList summary")).to_have_text(["Linked 3", "Not linked 1"])
+    expect(linked.locator("li")).to_have_text(
+        ["GitLab", re.compile("^beta"), re.compile("^delta"), "GitHub", re.compile("^gamma")])
+    expect(unlinked.locator("li")).to_have_text(["Other", re.compile("^alpha")])
+    expect(linked).to_have_attribute("open", "")
+    expect(unlinked).not_to_have_attribute("open", "")
+    unlinked.locator("summary").press("Enter")
+    expect(unlinked).to_have_attribute("open", "")
     expect(_row_loc(page, "alpha")).to_contain_text("Not linked")
     expect(_row_loc(page, "beta")).to_contain_text("Team changed")
     expect(_row_loc(page, "beta")).to_contain_text(re.compile(r"\d+ d ago"))
@@ -463,9 +467,9 @@ def test_the_card_lists_states_previews_publishes_and_links(authed_page: Page, b
     expect(link).to_be_hidden()
     assert sent["link"] == [("PUT", {"team_url": "https://github.com/team-org/alpha.git", "branch": "main",
                                      "leave_out": ["private", "local.cfg"]})]
-    # The next read has alpha in a linked block, and an empty block has no heading.
-    expect(page.locator("#teamMirrorList .overline")).to_have_text(
-        ["Linked · GitLab", "Linked · GitHub", "Linked · Other"])
+    # The next read has alpha in the linked section, and an empty section has no heading.
+    expect(page.locator("#teamMirrorList .overline")).to_have_text(["GitLab", "GitHub", "Other"])
+    expect(page.locator('#teamMirrorList [data-fold="unlinked"]')).to_be_hidden()
     expect(page.locator("#teamMirrorList .team-mirror-item").last).to_have_attribute("data-id", "alpha")
 
     _publish_all_runs_every_app(page)

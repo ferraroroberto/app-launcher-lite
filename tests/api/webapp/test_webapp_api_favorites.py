@@ -95,3 +95,25 @@ class TestFavoritesEndpoint:
         )
         assert resp.status_code == 200
         assert app.state.webapp_config.coding_favorites == ["not-on-disk"]
+
+
+def test_coding_rows_say_which_forge_their_origin_is_on(webapp_client):
+    """The Projects card's GitLab / GitHub / Other sections read ``forge``."""
+    client, app, _ = webapp_client
+    app.state.webapp_config.gitlab_host = "git.example.test"
+    origins = {
+        "pub": "git@gitlab.com:g/pub.git",
+        "own": "https://git.example.test/g/own.git",
+        "hub": "https://github.com/o/hub.git",
+        "else": "https://code.example.org/o/else.git",
+        "bare": "",
+    }
+    for name, origin in origins.items():
+        project = Path(app.state.webapp_config.projects_dir) / _make_project(app, name)
+        if origin:
+            (project / ".git").mkdir()
+            (project / ".git" / "config").write_text(f'[remote "origin"]\n\turl = {origin}\n', encoding="utf-8")
+    rows = _coding_rows(client)
+    assert {n: rows[n]["forge"] for n in origins} == {
+        "pub": "gitlab", "own": "gitlab", "hub": "github", "else": "other", "bare": "unknown",
+    }

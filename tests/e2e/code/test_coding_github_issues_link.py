@@ -22,7 +22,7 @@ def _row(slug: str, issues_url: str | None) -> dict:
     return {
         "id": slug,
         "name": slug,
-        "kind": "claude-code",
+        "kind": "claude-code", "forge": "gitlab",
         "project_dir": f"E:/stubfolder/{slug}",
         "added_at": "",
         "is_favorite": False,

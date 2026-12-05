@@ -23,7 +23,7 @@ from tests.e2e import _fake_clock
 pytestmark = pytest.mark.smoke
 
 _APPS = [
-    {"id": p, "name": p, "kind": "claude-code", "project_dir": "", "added_at": "",
+    {"id": p, "name": p, "kind": "claude-code", "forge": "gitlab", "project_dir": "", "added_at": "",
      "is_favorite": False, "repo_url": None}
     for p in ("alpha-site", "beta-tools")
 ]
