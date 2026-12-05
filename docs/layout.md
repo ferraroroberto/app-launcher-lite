@@ -19,7 +19,7 @@ app-launcher-lite/
 │       ├── module_preload.py  # expands index.html's modulepreload markers into one link per module of an entry's import graph
 │       ├── demand_cache.py    # a slow read kept in memory and rebuilt in the background while it is polled
 │       ├── worktree_sweep.py  # when the worktree sweep runs: lane end, issue closed, webapp start, a viewed Board
-│       ├── usage_test_traffic.py # answers an automated browser's usage events without storing them
+│       ├── usage_mount.py     # mounts the usage log and answers an automated browser's events without storing them
 │       ├── hot_poll.py        # bounded builds for the polls that read live transcripts
 │       ├── perf_apply.py      # resizes the thread pools to the Settings > Performance limits after a save and at boot
 │       ├── session_host/      # loopback PTY host on :8466: owns every agent ConPTY; a second HTTP
