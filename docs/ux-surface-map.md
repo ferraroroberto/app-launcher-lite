@@ -1472,7 +1472,7 @@ flowchart LR
   - Refresh runs glab for GitLab issues, merge requests and what finished today
   - the project combo narrows every lane to one repository
 - **States:** a status strip and a fetch-state strip, each hidden until there is something to say
-- **Desktop:** the Board spans the whole width right of the rail; the cards sit in columns at least 340px wide, and the ones that do not fit wrap, Backlog keeping the first column
+- **Desktop:** the Board spans the whole width right of the rail; the cards sit in columns at least 340px wide, and the ones that do not fit wrap, Backlog keeping the first column; adjacent cards are one gap apart, across and down
 - **Leads to:**
   - [Overnight since 22:00](#boarddigest-overnight-since-2200) (the morning card)
   - [Project combo list](#boardrepo-menu-project-combo-list) (project combo)
