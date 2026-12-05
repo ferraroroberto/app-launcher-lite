@@ -27,9 +27,13 @@ import logging
 import re
 import subprocess
 import sys
+import tempfile
 import time
+from contextlib import contextmanager
+from pathlib import Path
 from threading import Lock
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from xml.sax.saxutils import escape
 
 from src.jobs.config import Job, Schedule
 from src.jobs.spawn import launcher_py, launcher_python
@@ -232,27 +236,55 @@ def task_names_for(job: Job) -> List[str]:
     return [base]
 
 
-def _once_schtasks_parts(at: str) -> List[str]:
-    """Split ``YYYY-MM-DDTHH:MM`` into the schtasks ``/SC ONCE /SD … /ST …``
-    pieces. Uses the ``YYYY/MM/DD`` slash form for ``/SD`` because it is
-    accepted across Windows locales (the dotted / dashed forms are
-    locale-dependent and silently fail on non-en-US systems).
+def _once_task_xml(job: Job) -> str:
+    """The ``schtasks /Create /XML`` definition of a ``once`` job's entry.
+
+    ``/SC ONCE /SD`` is read in the account's short date pattern. On a
+    ``dd/MM/yyyy`` PC, ``/SD 2035/03/25`` fails with
+    ``ERROR: Invalid Start Date (Date should be in "dd/mm/yyyy" format).``
+    ``StartBoundary`` is ISO by schema, so no PC setting reads it, and it
+    carries no UTC offset, so the trigger follows the wall clock. Principal and
+    settings are left out to get the defaults a ``/Create`` from switches
+    applies.
     """
-    date_part, _, time_part = at.partition("T")
-    yyyy, mm, dd = date_part.split("-", 2)
-    return [
-        "/SC", "ONCE",
-        "/SD", f"{yyyy}/{mm}/{dd}",
-        "/ST", time_part,
-    ]
+    interpreter, arguments = task_action(job.id, visible=job.visible)
+    return (
+        '<?xml version="1.0" encoding="UTF-16"?>'
+        '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
+        "<Triggers><TimeTrigger>"
+        f"<StartBoundary>{job.schedule.at}:00</StartBoundary>"
+        "</TimeTrigger></Triggers>"
+        "<Actions><Exec>"
+        f"<Command>{escape(interpreter)}</Command>"
+        f"<Arguments>{escape(arguments)}</Arguments>"
+        "</Exec></Actions>"
+        "</Task>"
+    )
+
+
+@contextmanager
+def _entry_definitions(job: Job) -> Iterator[List[List[str]]]:
+    """What follows ``/TN <name>`` in ``schtasks /Create``, one list per entry.
+
+    A ``once`` job's XML file exists only inside the ``with`` block.
+    """
+    if job.schedule.type == "once":
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "task.xml"
+            # runtime-write-exempt: a file in the system temp dir, removed with the block
+            path.write_text(_once_task_xml(job), encoding="utf-16")
+            yield [["/XML", str(path)]]
+        return
+    command = task_run_command(job.id, visible=job.visible)
+    yield [["/TR", command] + part for part in schedule_argv_parts(job.schedule)]
 
 
 def schedule_argv_parts(sched: Schedule) -> List[List[str]]:
     """The ``/SC …`` portion(s) of ``schtasks /Create`` — one per task.
 
-    Returns an empty list for ``none``; one inner list for everything but
-    ``daily_times``, which returns N (one per HH:MM). ``once`` returns a
-    single inner list with ``/SC ONCE /SD <YYYY/MM/DD> /ST <HH:MM>``.
+    One inner list for everything but ``daily_times``, which returns N (one
+    per HH:MM). Empty for ``none``, and for ``once``, which has no ``/SC``
+    form here (:func:`_once_task_xml`).
     """
     if sched.type == "none":
         return []
@@ -266,8 +298,6 @@ def schedule_argv_parts(sched: Schedule) -> List[List[str]]:
         return [["/SC", "DAILY", "/ST", str(t)] for t in sched.at]
     if sched.type == "weekly":
         return [["/SC", "WEEKLY", "/D", str(sched.day), "/ST", str(sched.at)]]
-    if sched.type == "once" and isinstance(sched.at, str):
-        return [_once_schtasks_parts(sched.at)]
     return []
 
 
@@ -580,34 +610,24 @@ def sync_schtasks(
     if job.schedule.type == "none":
         return []
     names = task_names_for(job)
-    parts = schedule_argv_parts(job.schedule)
-    if len(names) != len(parts):
-        # Defensive — task_names_for and schedule_argv_parts must agree.
-        logger.error(
-            f"❌ schedule fan-out mismatch for job {job.id}: "
-            f"names={names!r} parts={parts!r}"
-        )
-        return []
-    tr = task_run_command(job.id, visible=job.visible)
     created: List[str] = []
-    for name, schedule_part in zip(names, parts):
-        argv = [
-            "schtasks",
-            "/Create",
-            "/F",
-            "/TN",
-            name,
-            "/TR",
-            tr,
-        ] + schedule_part
-        proc = runner(argv)
-        if proc.returncode == 0:
-            created.append(name)
-        else:
-            logger.warning(
-                f"⚠️  schtasks create failed for {name}: "
-                f"rc={proc.returncode} stderr={proc.stderr!r}"
+    with _entry_definitions(job) as definitions:
+        if len(names) != len(definitions):
+            # Defensive — task_names_for and _entry_definitions must agree.
+            logger.error(
+                f"❌ schedule fan-out mismatch for job {job.id}: "
+                f"names={names!r} definitions={definitions!r}"
             )
+            return []
+        for name, definition in zip(names, definitions):
+            proc = runner(["schtasks", "/Create", "/F", "/TN", name] + definition)
+            if proc.returncode == 0:
+                created.append(name)
+            else:
+                logger.warning(
+                    f"⚠️  schtasks create failed for {name}: "
+                    f"rc={proc.returncode} stderr={proc.stderr!r}"
+                )
     _apply_power_policy(created, runner=runner)
     invalidate_next_run_cache()
     return created
