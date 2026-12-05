@@ -371,7 +371,8 @@ function renderScan(host, scan, behind) {
   // Every new result is a new review: the switch starts off.
   pub.anyway = false;
   setSwitch(pub.anywaySwitch, false);
-  host.dataset.state = scan.state;
+  // Not data-state: design.md keeps that for the five async lifecycle states.
+  host.dataset.verdict = scan.state;
   const head = document.createElement('p');
   head.className = 'team-mirror-scan-head';
   if (scan.state === 'clear') {
