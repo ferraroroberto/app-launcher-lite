@@ -153,3 +153,25 @@ def test_upload_in_another_shape_is_converted_with_ffmpeg(strict_backend):
     result = speech.transcribe_upload(base, "", "", "r.wav", stereo.getvalue(), "audio/wav")
     assert result["transcript"] == fake_speech_backend.TRANSCRIPT
     assert fake_speech_backend.is_strict_wav(uploads[-1])
+
+
+@pytest.mark.parametrize("reply, expected", [
+    (_Resp(payload={"status": "ok", "backends": []}), True),
+    (_Resp(payload={"status": "degraded"}), False),
+    (_Resp(status_code=503, payload={"status": "ok"}), False),
+    (_Resp(payload={"data": []}), False),
+    (requests.ConnectionError("refused"), False),
+])
+def test_streams_only_for_a_hub_reporting_its_transcription_backend_ok(monkeypatch, reply, expected):
+    calls = _stub(monkeypatch, reply)
+    assert speech.streams("http://h:1/v1/", "k") is expected
+    method, url, kw = calls[0]
+    assert (method, url) == ("GET", "http://h:1/v1/audio/health")
+    assert kw["headers"] == {"Authorization": "Bearer k"}
+
+
+def test_pcm_wav_wraps_samples_in_the_portable_shape():
+    wav = speech_audio.pcm_wav(b"\x01\x00" * 160)
+    assert speech_audio.is_portable_wav(speech_audio.describe(wav))
+    with wave.open(io.BytesIO(wav)) as w:
+        assert w.getnframes() == 160

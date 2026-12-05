@@ -2,13 +2,15 @@
  *
  * One module, many mics: the compose bar, the Board
  * dispatch bar and the shared composer (terminal, Chat, Board drawer) each mount a
- * `createDictation` instance on their own button + textarea. Lite takes the
- * single-shot path only (buffer the whole take, convert it to 16 kHz mono WAV,
- * POST once to /api/transcribe, which forwards it to the OpenAI-shaped
- * endpoint in Settings > Speech to text); the app's streamed-session branch below stays for upstream syncs but
- * is never entered, because no streamed session is ever opened. The transcript
- * always lands in the target textarea for review — never straight into a PTY
- * or a dispatch.
+ * `createDictation` instance on their own button + textarea. Each take first
+ * asks /api/transcribe/sessions for a streamed session, which the server grants
+ * only when the endpoint in Settings > Speech to text is a local hub. Streamed,
+ * the take goes up as 16 kHz mono PCM chunks while it records and partial text
+ * arrives over Server-Sent Events; the finish returns the text the textarea
+ * keeps. Otherwise, or when the page cannot capture PCM, the take is buffered,
+ * converted to 16 kHz mono WAV and POSTed once to /api/transcribe. The
+ * transcript always lands in the target textarea for review — never straight
+ * into a PTY or a dispatch.
  *
  * A tap while recording stops and transcribes; so does a pause in speech when
  * Settings > Voice turns the auto-stop on (voice-autostop.js). A tap while
@@ -19,9 +21,11 @@
  *
  * Beside the upload, a copy of each take goes to disk while it is recorded
  * (shared/voice-keep.js), so a crash or a failed transcription loses no audio.
+ * A streamed take whose chunks did not all arrive, or whose finish failed, is
+ * sent whole to /api/transcribe instead, so its text never misses words.
  */
 
-import { AuthRequiredError, apiFailToast, apiRaw, apiRawJson, readToken, toast } from './api.js';
+import { AuthRequiredError, apiFailToast, apiRawJson, toast } from './api.js';
 import { icon } from './_vendored/icons/icons.js';
 import { startWorkTimer } from './work-timer.js';
 import { state } from './state.js';
@@ -33,14 +37,11 @@ import { REMOTE_MIC_HINT, inRemoteDesktopSession } from './voice-remote.js';
 import { watchForPause } from './voice-autostop.js';
 import { keepTake } from './shared/voice-keep.js';
 import { abandonPcm, closeQuietly, openPcmContext, startPcmCapture } from './shared/voice-pcm.js';
+import {
+  closeVoiceEvents, drainChunks, flushPcm, leaveStreaming, newStreamState, openStreamSession,
+  queuePcm, renderDictation, startStreamedSpan,
+} from './shared/voice-stream.js';
 import { uploadForm } from './shared/voice-upload.js';
-
-const _CHUNK_MS = 1000;
-// A chunk upload that fails (network error or non-2xx) is retried this many
-// times in all, backing off _CHUNK_RETRY_MS x attempt, before it is counted
-// as lost. Chunks stay in order: the drain waits on each one.
-const _CHUNK_ATTEMPTS = 3;
-const _CHUNK_RETRY_MS = 500;
 
 // The mic-button availability gate shared by every dictation mount point
 // (compose bar, Board dispatch bar, Board drawer reply): Settings > Speech to
@@ -72,18 +73,6 @@ export function pickAudioMime() {
     if (MR.isTypeSupported(candidates[i])) return candidates[i];
   }
   return '';
-}
-
-// EventSource can't set headers, so the SSE stream carries auth in the
-// query string (the gates read query params).
-function voiceQuery() {
-  const params = new URLSearchParams();
-  const bt = readToken();
-  if (bt) params.set('token', bt);
-  const tt = readTerminalToken();
-  if (tt) params.set('tt', tt);
-  const q = params.toString();
-  return q ? '?' + q : '';
 }
 
 // One mic's mutable state, threaded through the module-level helpers below.
@@ -126,25 +115,8 @@ function newDictationState(opts) {
     // startRecording() call, so a disposed-while-idle instance can record
     // again normally.
     aborted: false,
-    // Streaming state. voiceSession is the upstream session id;
-    // streaming flips true only once a session is created. The chunk queue
-    // drains sequentially so chunks reach the session-host in order.
-    voiceSession: null,
-    streaming: false,
-    voiceEvents: null,
-    chunkQueue: [],
-    // The drain in flight: one promise, settled only once the queue is
-    // empty, so /finish can wait for the whole take. Must stay a promise,
-    // not a boolean — a boolean lets a second caller (finishStreaming)
-    // return at once while the first drain still has chunks queued, so
-    // /finish would close the session before the tail of the take is sent.
-    drain: null,
-    // Chunks that could not be delivered even after retries, this take.
-    chunksLost: 0,
-    // The dictated span inside the textarea: [dictStart, dictStart+dictLen].
-    // Each partial replaces exactly that span, preserving text typed before it.
-    dictStart: 0,
-    dictLen: 0,
+    // Streaming fields (shared/voice-stream.js).
+    ...newStreamState(),
     // True from the moment recording stops until the canonical transcript has
     // settled. A long dictation gives the finalize network round
     // trip a real window to still be in flight when the user taps Send; Send
@@ -324,83 +296,6 @@ function dictationLanded(d) {
   d.onTranscript();
 }
 
-// Replace the tracked dictation span with the latest transcript, leaving
-// any text the user typed before the span untouched, and keep the caret /
-// end in view.
-function renderDictation(d, text) {
-  const ta = d.getTextarea();
-  ta.setRangeText(text, d.dictStart, d.dictStart + d.dictLen, 'end');
-  d.dictLen = text.length;
-  d.onRender();
-}
-
-function closeVoiceEvents(d) {
-  if (d.voiceEvents) {
-    try { d.voiceEvents.close(); } catch (_) { /* best effort */ }
-    d.voiceEvents = null;
-  }
-}
-
-// POST one chunk, retrying a failure. A non-2xx answer must count as a
-// failure too: api() throws only on 401, so without this check a 502 from
-// a loaded proxy would count as delivered. Resolves true once the server
-// accepted the chunk.
-async function sendChunk(sid, blob, signal) {
-  for (let attempt = 1; attempt <= _CHUNK_ATTEMPTS; attempt++) {
-    if (signal.aborted) return false;
-    try {
-      const res = await apiRaw(
-        '/api/transcribe/sessions/' + encodeURIComponent(sid) + '/chunk',
-        { method: 'POST', terminalToken: readTerminalToken(), body: blob, signal: signal }
-      );
-      if (res.ok) return true;
-      console.warn('dictation: chunk upload answered HTTP ' + res.status +
-        ' (attempt ' + attempt + '/' + _CHUNK_ATTEMPTS + ')');
-    } catch (exc) {
-      if (exc instanceof AuthRequiredError || signal.aborted) return false;
-      console.warn('dictation: chunk upload failed (attempt ' + attempt +
-        '/' + _CHUNK_ATTEMPTS + ')', exc);
-    }
-    if (attempt < _CHUNK_ATTEMPTS) {
-      await new Promise(function (r) { setTimeout(r, _CHUNK_RETRY_MS * attempt); });
-    }
-  }
-  return false;
-}
-
-// Sequentially POST queued audio chunks so they reach the session-host in
-// order (overlapping POSTs could interleave on the raw file). Every caller
-// gets the same promise, which settles only when the queue is empty.
-//
-// Each POST carries everything queued so far, not one chunk: the
-// recorder's chunks are consecutive slices of one byte stream, so joined
-// they are still valid audio, in order. On 2026-09-25 a 1 s chunk took
-// 3-5 s to upload under load; one chunk per request then fell further
-// behind every second of speech, and at stop the rest of the take was
-// still queued. Batched, a slow request simply carries more audio.
-function drainChunks(d) {
-  if (!d.drain) {
-    const signal = d.takeCtrl.signal;
-    d.drain = (async function () {
-      try {
-        while (d.chunkQueue.length && d.voiceSession && !signal.aborted) {
-          const batch = d.chunkQueue.slice();
-          const blob = batch.length === 1
-            ? batch[0]
-            : new Blob(batch, { type: batch[0].type });
-          if (!(await sendChunk(d.voiceSession, blob, signal))) d.chunksLost += batch.length;
-          d.chunkQueue.splice(0, batch.length);
-        }
-      } finally {
-        // An aborted drain was already let go by dropFinishing(); clearing
-        // d.drain now could drop the next take's.
-        if (!signal.aborted) d.drain = null;
-      }
-    })();
-  }
-  return d.drain;
-}
-
 // The microphone stream, or null when the permission was refused or
 // dispose() ran while the prompt was up (nothing else was claimed yet).
 async function acquireStream(d) {
@@ -446,32 +341,6 @@ function createRecorder(d, stream, mime) {
     return false;
   }
   return true;
-}
-
-// Anchor the dictation span at the caret (after a separator space when
-// the textarea already has trailing content), then stream partials in.
-function startStreamedSpan(d) {
-  const ta = d.getTextarea();
-  const before = ta.value.slice(0, ta.selectionStart);
-  const sep = (before && !/\s$/.test(before)) ? ' ' : '';
-  ta.setRangeText(sep, ta.selectionStart, ta.selectionEnd, 'end');
-  d.dictStart = ta.selectionStart;
-  d.dictLen = 0;
-  try {
-    d.voiceEvents = new EventSource(
-      '/api/transcribe/sessions/' + encodeURIComponent(d.voiceSession) +
-        '/events' + voiceQuery()
-    );
-    d.voiceEvents.addEventListener('partial', function (ev) {
-      try {
-        const data = JSON.parse(ev.data);
-        if (typeof data.transcript === 'string') renderDictation(d, data.transcript);
-      } catch (_) { /* ignore a malformed frame */ }
-    });
-    // `final` also arrives via /finish's return value; closing here is
-    // harmless — finish() is the source of truth.
-    d.voiceEvents.addEventListener('final', function () { closeVoiceEvents(d); });
-  } catch (_) { d.voiceEvents = null; }
 }
 
 // The recorder's input line ("Mic: AirPods"), the live level strip and, when the
@@ -545,7 +414,7 @@ function handleRecorderStop(d, stream, mime) {
     return;
   }
   if (d.streaming) {
-    finishStreaming(d);
+    finishStreaming(d, keep, pcm, mime);
   } else {
     const type = d.recorder ? d.recorder.mimeType : (mime || 'audio/webm');
     const blob = new Blob(d.recordChunks, { type: type });
@@ -597,8 +466,14 @@ async function startRecording(d) {
   d.chunkQueue = [];
   d.drain = null;
   d.chunksLost = 0;
+  d.chunkSeq = 0;
+  d.pcmPending = [];
+  d.pcmPendingLen = 0;
   d.voiceSession = null;
   d.streaming = false;
+  // Streaming sends the PCM capture, so a page with no audio context stays
+  // single-shot without asking.
+  if (d.pcm.ctx) await openStreamSession(d, d.takeCtrl.signal);
 
   if (d.aborted) {
     // dispose() ran while the session POST was in flight — the recorder
@@ -618,22 +493,19 @@ async function startRecording(d) {
 
   if (d.streaming) startStreamedSpan(d);
 
+  // The recorder's own take is kept even when streaming: it is the upload of
+  // last resort if the PCM capture fails.
   d.recorder.addEventListener('dataavailable', function (ev) {
-    if (!ev.data || !ev.data.size) return;
-    if (d.streaming) {
-      d.chunkQueue.push(ev.data);
-      drainChunks(d);
-    } else {
-      d.recordChunks.push(ev.data);
-    }
+    if (ev.data && ev.data.size) d.recordChunks.push(ev.data);
   });
   d.recorder.addEventListener('stop', function () { handleRecorderStop(d, stream, mime); });
-  // Timeslice only matters when streaming — it forces periodic
-  // dataavailable so chunks flow during the take.
-  d.recorder.start(d.streaming ? _CHUNK_MS : undefined);
-  if (!d.streaming) d.keep = keepTake(stream, d.recorder.mimeType || mime);
-  if (d.streaming) dropPcm(d);
-  else d.pcm.start = startPcmCapture(d.pcm.ctx, stream);
+  d.recorder.start();
+  d.keep = keepTake(stream, d.recorder.mimeType || mime);
+  const streamed = d.streaming;
+  d.pcm.start = startPcmCapture(d.pcm.ctx, stream, streamed ? function (s) { queuePcm(d, s); } : null);
+  if (streamed) {
+    d.pcm.start.then(function (h) { if (!h && d.streaming) leaveStreaming(d); });
+  }
   d.pcm.ctx = null;
   setRecordingUI(d, true);
   watchTakePause(d, stream);
@@ -682,6 +554,8 @@ function dropFinishing(d) {
   if (!op) return false;
   if (d.takeCtrl) d.takeCtrl.abort();
   d.chunkQueue = [];
+  d.pcmPending = [];
+  d.pcmPendingLen = 0;
   d.drain = null;
   closeVoiceEvents(d);
   d.voiceSession = null;
@@ -690,48 +564,79 @@ function dropFinishing(d) {
   return true;
 }
 
-// Streamed stop: flush remaining chunks, ask the dictation service
-// for the canonical transcript, settle the dictated span, tear down.
-async function finishStreaming(d) {
+// Streamed stop: send the capture's last samples, ask the server for the
+// whole take's transcript, settle the dictated span, tear down. A take that
+// lost chunks, or whose finish failed, is sent whole to /api/transcribe
+// instead, so the text the textarea keeps covers all of it. `keep`, the take's
+// copy on disk, learns the outcome once the transcript landed.
+async function finishStreaming(d, keep, pcm, mime) {
   const sid = d.voiceSession;
   const signal = d.takeCtrl.signal;
+  const blob = new Blob(d.recordChunks, { type: (d.recorder && d.recorder.mimeType) || mime || 'audio/webm' });
+  d.recordChunks = [];
   d.recorder = null;
   const op = beginFinishing(d);
+  let outcome = 'stopped';
+  let failure = '';
   // A dispose() or a cancel that lands mid-finalize: the
   // caller has moved on (a torn-down compose bar, a collapsed drawer, a
   // retry), so a late transcript must not be written into whatever textarea
   // getTextarea() now resolves to.
   const gone = function () { return d.aborted || d.finishOp !== op; };
   try {
-    // The recorder's last dataavailable (the flush on stop) has just been
-    // queued; wait until it and every chunk before it reached the server.
+    // Stopping the capture hands its tail to queuePcm before it resolves.
+    let wav = null;
+    try {
+      const capture = await pcm;
+      wav = capture ? await capture.stop() : null;
+    } catch (exc) {
+      console.info('[dictation] PCM capture did not finish', (exc && exc.message) || exc);
+    }
+    flushPcm(d);
     await drainChunks(d);
     if (gone()) return;
-    const body = await apiRawJson(
-      '/api/transcribe/sessions/' + encodeURIComponent(sid) + '/finish',
-      { method: 'POST', terminalToken: readTerminalToken(), signal: signal }
-    );
-    if (gone()) {
-      // no-op
-    } else if (body && body.silent) {
-      // Nothing heard — drop the empty span we anchored.
+    let body = null;
+    if (d.chunksLost) {
+      console.info('[dictation] ' + d.chunksLost + ' chunk(s) never reached the server; sending the whole take instead');
+    } else {
+      try {
+        body = await apiRawJson(
+          '/api/transcribe/sessions/' + encodeURIComponent(sid) + '/finish',
+          { method: 'POST', terminalToken: readTerminalToken(), signal: signal }
+        );
+      } catch (exc) {
+        if (exc instanceof AuthRequiredError || gone()) throw exc;
+        console.warn('[dictation] the streamed finish failed; sending the whole take instead', exc);
+      }
+    }
+    if (gone()) return;
+    if (body) {
+      if (keep && wav) keep.wav(wav);
+    } else {
+      const upload = await uploadForm(blob, keep, Promise.resolve(wav ? { stop: function () { return wav; } } : null));
+      if (gone()) return;
+      body = await apiRawJson('/api/transcribe', {
+        method: 'POST', terminalToken: readTerminalToken(), body: upload.fd, signal: signal,
+      });
+      if (gone()) return;
+    }
+    outcome = 'transcribed';
+    if (body && body.silent) {
+      // Nothing heard — drop the partial text and the span we anchored.
       renderDictation(d, '');
       toast('Nothing heard — silent recording', undefined, { icon: 'mic' });
     } else if (body && typeof body.transcript === 'string') {
       renderDictation(d, body.transcript);
       if (body.transcript) dictationLanded(d);
-      if (d.chunksLost) {
-        // Distinct from a failed transcription: the text is there, but
-        // part of the take never reached the transcriber.
-        toast('Transcribed, but ' + d.chunksLost + ' s of audio could not be ' +
-          'uploaded — the text may be missing words.', 'error', { icon: 'mic' });
-      } else {
-        toast('Transcribed — review, then tap Send.', 'good', { icon: 'mic' });
-      }
+      toast('Transcribed — review, then tap Send.', 'good', { icon: 'mic' });
     }
     if (!gone()) d.getTextarea().focus();
   } catch (exc) {
-    if (!gone()) apiFailToast('Transcription failed', exc);
+    if (!gone()) {
+      outcome = 'failed';
+      failure = (exc && exc.message) || String(exc);
+      apiFailToast('Transcription failed', exc);
+    }
   } finally {
     // A cancelled phase was torn down by dropFinishing(); a new take may
     // own the session fields by now.
@@ -741,6 +646,7 @@ async function finishStreaming(d) {
       d.streaming = false;
       endFinishing(d, op);
     }
+    if (keep) keep.end(outcome, failure);
   }
 }
 

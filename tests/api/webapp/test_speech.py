@@ -92,3 +92,41 @@ def test_connection_test_uses_saved_settings_only(webapp_client, monkeypatch):
                         lambda base, model, key: {"state": "transcribes", "detail": f"{base} {key}"})
     resp = client.post("/api/speech/test", json={"base_url": "http://evil/v1"})
     assert resp.json() == {"state": "transcribes", "detail": "http://h:1/v1 k"}
+
+
+def _stream_on(client, monkeypatch, streams=True):
+    client.post("/api/config", json={"speech_enabled": True, "speech_base_url": "http://h:1/v1"})
+    monkeypatch.setattr(speech_client, "streams", lambda base, key: streams)
+    sent = []
+
+    def fake(base, model, key, name, content, ctype):
+        sent.append((name, ctype, len(content)))
+        return {"transcript": "streamed text", "silent": False}
+
+    monkeypatch.setattr(speech_client, "transcribe", fake)
+    return sent
+
+
+def test_a_non_streaming_endpoint_refuses_a_session_so_the_page_sends_one_upload(webapp_client, monkeypatch):
+    client, _, _ = webapp_client
+    assert client.post("/api/transcribe/sessions").status_code == 503  # dictation off
+    _stream_on(client, monkeypatch, streams=False)
+    resp = client.post("/api/transcribe/sessions")
+    assert resp.status_code == 409 and "does not stream" in resp.json()["detail"]
+
+
+def test_a_streamed_take_joins_its_chunks_and_finishes_with_the_whole_take(webapp_client, monkeypatch):
+    client, _, _ = webapp_client
+    sent = _stream_on(client, monkeypatch)
+    opened = client.post("/api/transcribe/sessions").json()
+    assert opened["format"] == "pcm_s16le" and opened["rate"] == 16000
+    chunk = f"/api/transcribe/sessions/{opened['session_id']}/chunk"
+    pcm = b"\x01\x00" * 100
+    assert client.post(chunk, params={"seq": 0}, content=pcm).json()["duplicate"] is False
+    assert client.post(chunk, params={"seq": 0}, content=pcm).json()["duplicate"] is True
+    assert client.post(chunk, params={"seq": 2}, content=pcm).json()["gaps"] == 1
+    assert client.post(chunk, params={"seq": 3}, content=b"\x01").status_code == 400
+    resp = client.post(f"/api/transcribe/sessions/{opened['session_id']}/finish")
+    assert resp.json() == {"transcript": "streamed text", "silent": False, "gaps": 1, "seconds": 0.01}
+    assert sent[-1] == ("take.wav", "audio/wav", 44 + 400)
+    assert client.post(chunk, params={"seq": 4}, content=pcm).status_code == 404

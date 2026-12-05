@@ -1,8 +1,9 @@
 """A fake OpenAI-shaped speech server that accepts only 16 kHz mono 16-bit WAV.
 
 It stands in for the strict backends some machines run: ``GET /models``
-answers 200, ``POST /audio/transcriptions`` transcribes a WAV of exactly that
-shape and answers an opaque HTTP 500 to anything else, as those servers do.
+answers 200 (``GET /audio/health`` reports ``ok`` when it serves as a hub),
+``POST /audio/transcriptions`` transcribes a WAV of exactly that shape and
+answers an opaque HTTP 500 to anything else, as those servers do.
 """
 
 from __future__ import annotations
@@ -46,6 +47,9 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        if self.server.streams and self.path.endswith("/audio/health"):  # type: ignore[attr-defined]
+            self._reply(200, b'{"status": "ok", "backends": []}')
+            return
         self._reply(200, b'{"data": []}')
 
     def do_POST(self) -> None:
@@ -58,11 +62,16 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(500, b"Internal Server Error", "text/plain")
 
 
-def serve() -> Iterator[tuple]:
-    """Yield ``(base_url, uploads)`` for a server on a free loopback port."""
+def serve(streams: bool = False) -> Iterator[tuple]:
+    """Yield ``(base_url, uploads)`` for a server on a free loopback port.
+
+    ``streams`` makes it answer ``GET /audio/health`` as a local hub does, so
+    the webapp streams dictation to it.
+    """
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     uploads: List[bytes] = []
     server.uploads = uploads  # type: ignore[attr-defined]
+    server.streams = streams  # type: ignore[attr-defined]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

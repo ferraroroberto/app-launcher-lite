@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 
-const { createResampler } = await import('../../app/webapp/static/shared/voice-pcm.js');
+const { createResampler, toPcm16 } = await import('../../app/webapp/static/shared/voice-pcm.js');
 
 function resample(inRate, input, batch) {
   const rs = createResampler(inRate, 16000);
@@ -33,3 +33,7 @@ assert.ok(peak < 0.5, `a 12 kHz tone survived the downsample at ${peak}`);
 // Nothing in, nothing out.
 assert.deepEqual(resample(48000, new Float32Array(0), 1024), []);
 console.log('voice-pcm resampler: ok');
+
+// A streamed chunk is 16-bit PCM: full scale maps to the end values, and a
+// sample past full scale is clipped, never wrapped round to the other sign.
+assert.deepEqual(Array.from(toPcm16(new Float32Array([0, 1, -1, 1.5, -2, 0.5]))), [0, 32767, -32768, 32767, -32768, 16383]);

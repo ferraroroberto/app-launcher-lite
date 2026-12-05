@@ -127,10 +127,16 @@ Settings > Connections > **Speech to text**; the request and recording behaviour
 | Key | Default | Effect |
 | --- | --- | --- |
 | `speech_enabled` | `false` | Shows the record button in every message box. |
-| `speech_base_url` | `""` | Base `http(s)` URL of an OpenAI-shaped speech server; audio goes to `<base>/audio/transcriptions`. |
+| `speech_base_url` | `""` | Base `http(s)` URL of an OpenAI-shaped speech server; audio goes to `<base>/audio/transcriptions`. A local hub here also streams dictation ([streamed dictation](#streamed-dictation)). |
 | `speech_model` | `""` | Model name sent with each upload; omitted when empty. |
 | `speech_api_key` | `""` | Bearer key sent when set. A secret, never returned by the API. |
 | `speech_keep_recordings_hours` | `24` | Hours each dictation take stays on disk, 0–720; `0` keeps none. While the config file cannot be read the window is unknown and nothing is deleted. |
+
+#### Streamed dictation
+
+When `GET <speech_base_url>/audio/health` answers 200 with `status` `ok`, as the local LLM hub does, a take is streamed and its text appears while the owner speaks. No setting turns it on, and any other answer (a hosted endpoint, a server with no such route, no answer within 2 s) keeps the single upload per take. A hub transcribes on this PC or the LAN at no cost per call, which is why it alone is streamed to.
+
+The endpoint itself only transcribes whole files, so streaming needs no streaming model: an offline recognizer such as Parakeet or whisper serves it, with or without `speech_model`. The page sends the take to `POST /api/transcribe/sessions` and its `/chunk?seq=N` route as one-second runs of 16 kHz mono 16-bit PCM, so no container is decoded and no ffmpeg is needed. Whenever 0.8 s of new audio has arrived and no other partial for the take is running, the webapp sends everything heard so far, as WAV, to `<base>/audio/transcriptions`, and the text reaches the page over Server-Sent Events (`GET .../events`). `POST .../finish` transcribes the whole take once more, and that text is the one the box keeps. A retried chunk that had already landed is ignored by its sequence number. If a chunk was lost after its retries, or the finish failed, the page sends the whole take to `/api/transcribe` instead, so the kept text misses nothing. A take is capped at ten minutes, and one with no activity for two minutes is dropped (`src/speech/stream.py`).
 
 ### Auth and terminal
 
