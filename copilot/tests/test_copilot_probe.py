@@ -116,6 +116,8 @@ class LiveVersionTests(unittest.TestCase):
         self.assertEqual(len(argvs), 3)
         # The switch makes a launch run the executable's own version, not the cached one stamped.
         self.assertFalse([a for a in argvs if "--no-auto-update" in a])
+        # No run leaves the model to what the CLI saved on this computer.
+        self.assertEqual([a for a in argvs if "--model" not in a], [])
 
     def test_a_run_on_another_version_is_unknown(self) -> None:
         results, _argvs = self._live("1.0.116")

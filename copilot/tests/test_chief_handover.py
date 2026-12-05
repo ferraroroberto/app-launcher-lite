@@ -339,6 +339,17 @@ class ModelCallTests(unittest.TestCase):
         self.assertNotIn("APP_LAUNCHER_SESSION_ID", kwargs["env"])
         self.assertNotIn("COPILOT_ALLOW_ALL", kwargs["env"])
 
+    def test_a_run_with_no_model_still_passes_one(self) -> None:
+        done = subprocess.CompletedProcess([], 0, stdout="ok", stderr="")
+        with tempfile.TemporaryDirectory() as td:
+            config = Path(td) / "webapp_config.json"
+            config.write_text(json.dumps({"copilot_model": "gpt-6-luna"}), encoding="utf-8")
+            with mock.patch.dict(os.environ, {"LAUNCHER_WEBAPP_CONFIG": str(config)}), \
+                    mock.patch.object(ch.shutil, "which", return_value="copilot"), \
+                    mock.patch.object(ch.subprocess, "run", return_value=done) as run:
+                ch.ask_copilot("p", "", Path("."))
+        self.assertEqual(run.call_args.args[0][-2:], ["--model", "gpt-6-luna"])
+
     def test_a_failed_or_absent_copilot_is_an_error_not_an_empty_state(self) -> None:
         with mock.patch.object(ch.shutil, "which", return_value=None):
             with self.assertRaises(ch.DistillError):

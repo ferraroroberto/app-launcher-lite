@@ -14,7 +14,7 @@ offset. The offset holds only while the log's first bytes still hash the same, s
 log that was rewritten falls back to its own tail, and the text says why.
 
 The model pass is one `copilot` run with the prompt on stdin and every tool off
-(`copilot_probe.py` item `prompt_stdin_no_tools`).
+(`copilot_probe.py` item `prompt_stdin_no_tools`), on the model `src/launching/headless_model.py` names.
 
 Stdlib only, and imports nothing of this tree at module level beyond the state
 folder: `hooks/chief_guard.py` loads it under any Python 3 inside a session start.
@@ -247,10 +247,14 @@ def ask_copilot(prompt: str, model: str, cwd: Path) -> str:
     exe = shutil.which("copilot")
     if not exe:
         raise DistillError("copilot is not on PATH")
+    # Imported here: a session start loads this module and needs nothing of the app.
+    if str(LITE_ROOT) not in sys.path:
+        sys.path.append(str(LITE_ROOT))
+    from src.launching.headless_model import headless_model
+
     # No --no-auto-update: it runs the version built into the executable, not the one the chief runs.
-    argv = [exe, "-s", "--no-ask-user", "--no-custom-instructions", "--disable-builtin-mcps", "--available-tools="]
-    if model and model != "default":
-        argv += ["--model", model]
+    argv = [exe, "-s", "--no-ask-user", "--no-custom-instructions", "--disable-builtin-mcps", "--available-tools=",
+            "--model", headless_model(model)]
     # Without the launcher's session id the run's hooks never take it for the chief or a lane.
     env = {key: value for key, value in os.environ.items()
            if key not in ("APP_LAUNCHER_SESSION_ID", "COPILOT_ALLOW_ALL")}
@@ -361,7 +365,7 @@ def cmd_distill(args: argparse.Namespace) -> int:
 def add_parser(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser("handover-distill",
                        help="rewrite the handover log into a current-state file plus a dated archive")
-    p.add_argument("--model", default="", help="Copilot model id; default: Copilot's own pick")
+    p.add_argument("--model", default="", help="Copilot model id; default: Lite's saved copilot_model")
     p.add_argument("--full", action="store_true",
                    help="re-read the whole log instead of only what was appended since the last distill")
     p.set_defaults(func=cmd_distill)
