@@ -325,31 +325,27 @@ class DeferredSubmit(InputProtocol):
     ) -> Optional["InputOutcome"]:
         """Press Enter once the agent can take it — or don't.
 
-        This is the API's version of what a human does with a stranded
-        ``[Pasted text #N]`` chip: check the message is still sitting there
-        unsent, and press Enter once. It never resends the text (see
-        ``_DEFER_QUIET_MS``'s note).
+        The API's version of what a human does with a stranded ``[Pasted text
+        #N]`` chip: check the message is still sitting there unsent, press
+        Enter once, never resend the text (see ``_DEFER_QUIET_MS``'s note).
 
         When to press, the first of:
 
-        - **The agent's turn is running and it takes type-ahead**: a
-          main-turn spinner painted within ``_TYPEAHEAD_LIVE_MS`` on an agent
-          whose ``type_ahead`` was probed. Enter goes in now and the agent
-          queues the message; the CR is confirmed afterwards by the queued
-          markers (:meth:`_confirm_typeahead_submit`).
-        - **The agent offers its enqueue key**: its status row reads "ctrl+q
-          enqueue" on the screen right now (``Agent.enqueue_key``). The key
-          goes in now and the agent queues the message; it is confirmed
-          afterwards by the queued block (:meth:`_confirm_typeahead_submit`).
+        - **The turn is running on a type-ahead agent**: a main-turn spinner
+          painted within ``_TYPEAHEAD_LIVE_MS`` on an agent whose
+          ``type_ahead`` was probed. Enter goes in now, confirmed by the
+          queued markers (:meth:`_confirm_typeahead_submit`).
+        - **The agent offers its enqueue key** (``Agent.enqueue_key``): its
+          status row reads "ctrl+q enqueue" now. The key goes in instead of
+          Enter, confirmed by the queued block as above.
         - **A real quiet window** (``_DEFER_QUIET_MS``), inside
-          ``_DEFER_CAP_MS``. A working agent repaints far more often than
-          that, so quiet means its turn is genuinely over.
+          ``_DEFER_CAP_MS``: a working agent repaints far more often, so
+          quiet means its turn is genuinely over.
         - **Idle at its prompt with background agents running**
-          (``_bg_waiting``), a state whose agent rows repaint every second
-          forever. Its CR is confirmed afterwards too: the main turn has to
-          start (:meth:`_confirm_bg_submit`).
+          (``_bg_waiting``), whose agent rows repaint every second forever;
+          confirmed by the main turn starting (:meth:`_confirm_bg_submit`).
 
-        An image still being converted holds all three. Then two things have
+        An image still being converted holds all of them. Then two things have
         to hold before the CR is written, and either failing means *nothing*
         is written — the steer stays stranded and honestly reported:
 
@@ -366,9 +362,8 @@ class DeferredSubmit(InputProtocol):
            a bare CR into a permission or AskUserQuestion modal picks an
            option instead of submitting.
 
-        Returns ``None`` when a newer write superseded this watcher; the
-        caller then leaves ``last_input`` alone, since it now describes that
-        newer write.
+        Returns ``None`` when a newer write superseded this watcher: the
+        caller leaves ``last_input``, which now describes that write.
         """
         started_at = time.time()
         # Seeded with the pre-write mark so an agent that settles almost
