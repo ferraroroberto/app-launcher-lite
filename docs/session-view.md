@@ -157,7 +157,7 @@ The same composer as the terminal — a tall predictive textarea plus a button g
 
 ### Queued messages
 
-A message sent while the agent works waits in the agent's input box until the session-host presses Enter. A **N queued** chip above the composer counts those messages. **Discard** is offered only for an agent whose queue was probed (`queue_edit` in `src/agents.py`); Copilot is not, so its queued messages are listed as *can't be removed from here*. Sending text identical to a message still pending asks first (*Already queued*).
+A message sent while the agent works waits in the agent's input box until the session-host presses Enter. Copilot has its own queue: the session-host presses its enqueue key (Ctrl+Q) within seconds, so the message leaves the input box for Copilot's *Queued* block and runs when the turn ends. A **N queued** chip above the composer counts those messages. **Discard** is offered only for an agent whose queue was probed (`queue_edit` in `src/agents.py`); Copilot is not, so its queued messages are listed as *can't be removed from here*. Sending text identical to a message still pending asks first (*Already queued*).
 
 ### Keyboard, attachments and keys
 
