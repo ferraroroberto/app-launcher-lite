@@ -9,7 +9,9 @@ the log's mtime is set against it, so nothing here waits or depends on load.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -366,6 +368,67 @@ class ModelCallTests(unittest.TestCase):
         args = parser.parse_args(["handover-distill", "--full"])
         self.assertIs(args.func, ch.cmd_distill)
         self.assertEqual((args.model, args.full), ("", True))
+
+
+class AppendTests(HandoverCase):
+    def append_text(self, text: str = "checkpoint: app#1 building"):
+        return ch.append(self.state, text, now=NOW)
+
+    def test_it_only_appends_and_earlier_bytes_are_unchanged(self) -> None:
+        earlier = "first checkpoint \u00e9\r\nno trailing newline".encode("utf-8")
+        self.write_log(earlier)
+        code, line = self.append_text("second")
+        self.assertEqual(code, 0, line)
+        data = self.log.read_bytes()
+        self.assertEqual(data[:len(earlier)], earlier)
+        self.assertIn(b"second", data[len(earlier):])
+        self.assertEqual(line, f"HANDOVER_APPENDED={len(data) - len(earlier)}")
+        before = data
+        self.append_text("third")
+        self.assertEqual(self.log.read_bytes()[:len(before)], before)
+
+    def test_each_block_is_timestamped_and_a_missing_log_is_started(self) -> None:
+        self.assertEqual(self.append_text("one")[0], 0)
+        text = self.log.read_text(encoding="utf-8")
+        self.assertIn("2027-01-15T08:00:00Z", text)
+        self.assertTrue(text.rstrip().endswith("one"))
+        self.assertEqual(self.written(), [ch.LOG_FILENAME])
+
+    def test_an_append_leaves_the_distilled_offset_valid(self) -> None:
+        self.write_log(b"one\n")
+        self.distill()
+        self.assertEqual(ch.append(self.state, "two")[0], 0)
+        self.assertIsNotNone(ch.read_current(self.state).offset)
+
+    def test_an_empty_text_or_a_state_folder_inside_the_checkout_is_refused(self) -> None:
+        self.write_log(b"one\n")
+        code, line = self.append_text("   \n")
+        self.assertEqual((code, line.startswith("HANDOVER_APPEND=failed reason=")), (1, True))
+        self.assertEqual(self.log.read_bytes(), b"one\n")
+        inside = ch.LITE_ROOT / "copilot" / "state-for-test"
+        code, line = ch.append(inside, "x", now=NOW)
+        self.assertEqual((code, "inside the checkout" in line), (1, True))
+        self.assertFalse(inside.exists())
+
+    def test_the_verb_takes_text_or_a_file_and_prints_its_own_error(self) -> None:
+        import chief_ops
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(chief_ops.main(["handover", "append", "from argv"]), 0)
+            note = self.state / "note.txt"
+            note.write_text("from file", encoding="utf-8")
+            self.assertEqual(chief_ops.main(["handover", "append", "--file", str(note)]), 0)
+            self.assertEqual(chief_ops.main(["handover", "append", "--file", str(self.state / "none.txt")]), 1)
+        text = self.log.read_text(encoding="utf-8")
+        self.assertTrue("from argv" in text and "from file" in text)
+        lines = out.getvalue().splitlines()
+        self.assertTrue(lines[0].startswith("HANDOVER_APPENDED=") and lines[1].startswith("HANDOVER_APPENDED="))
+        self.assertTrue(lines[2].startswith("HANDOVER_APPEND=failed reason="), lines)
+
+    def test_the_distill_says_it_does_not_refresh_the_log(self) -> None:
+        self.write_log(b"one\n")
+        code, line = self.distill()
+        self.assertIn("handover append", line)
 
 
 if __name__ == "__main__":

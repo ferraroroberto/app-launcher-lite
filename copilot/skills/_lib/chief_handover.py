@@ -4,7 +4,7 @@ The chief appends to `chief-handover.md` and only the end of it fits in a sessio
 start, so `chief_ops.py handover-distill` rewrites what it says into four sections.
 All files sit in the machine-local state folder:
 
-  chief-handover.md                    the live log. Read here, never written.
+  chief-handover.md                    the live log. The distill only reads it; `append` is the one writer here.
   chief-handover-archive/<date>.md     the log's bytes at each distill, never overwritten.
   chief-handover-current.md            the four sections, replaced atomically.
   chief-handover-current.json          the snapshot's byte length, hash and archive.
@@ -54,6 +54,8 @@ CHUNK_CHARS = 200_000
 QUIET_SECONDS = 300
 MODEL_TIMEOUT_SECONDS = 600
 SKIPPED_EXIT = 3
+# The distill never writes the log, and the self-compact refusal on a stale log is cleared only by `append`.
+NOT_A_REFRESH = "the distill does not refresh the log; `chief_ops.py handover append \"<text>\"` does"
 
 LITE_ROOT = Path(__file__).resolve().parents[3]
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
@@ -342,7 +344,7 @@ def _run_pass(state: Path, model: str, full: bool, now: float, ask: Ask) -> Tupl
     start = 0 if full or current.offset is None else current.offset
     added = _decode(data[start:]).strip()
     if not added:
-        return 0, "HANDOVER_DISTILL=nothing reason=nothing appended since the last distill"
+        return 0, f"HANDOVER_DISTILL=nothing reason=nothing appended since the last distill; {NOT_A_REFRESH}"
     moment = datetime.fromtimestamp(now, timezone.utc)
     archive = write_archive(state, data, moment.astimezone().strftime("%Y-%m-%d"))
     # A state whose offset no longer holds still carries open items, so the model gets it too.
@@ -353,7 +355,42 @@ def _run_pass(state: Path, model: str, full: bool, now: float, ask: Ask) -> Tupl
     if not publish(state, body, data, archive, before, moment.strftime("%Y-%m-%dT%H:%M:%SZ")):
         return SKIPPED_EXIT, "HANDOVER_DISTILL=skipped: another run published first"
     return 0, (f"HANDOVER_DISTILL=done archive={archive.name} snapshot_bytes={len(data)} calls={len(chunks)} "
-               f"current_chars={len(body)}")
+               f"current_chars={len(body)}; {NOT_A_REFRESH}")
+
+
+def append(state: Path, text: str, *, now: Optional[float] = None) -> Tuple[int, str]:
+    """`(exit code, HANDOVER_APPENDED line)`: `text` as one timestamped block at the end of the live log.
+
+    Append mode only, so earlier bytes are never touched and the distill's offset and hash still hold.
+    """
+    import runtime_files
+
+    if LITE_ROOT == state.resolve() or LITE_ROOT in state.resolve().parents:
+        return 1, "HANDOVER_APPEND=failed reason=the state folder is inside the checkout"
+    body = text.replace("\r\n", "\n").strip()
+    if not body:
+        return 1, "HANDOVER_APPEND=failed reason=the text is empty"
+    stamp = datetime.fromtimestamp(time.time() if now is None else now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    block = f"\n### {stamp}\n{body}\n".encode("utf-8")
+    try:
+        runtime_files.make_dirs(state)
+        with runtime_files.open_for_write(state / LOG_FILENAME, "ab") as handle:
+            handle.write(block)
+    except (OSError, ValueError) as exc:
+        reason = f"{type(exc).__name__}: {exc}".encode("ascii", "replace").decode("ascii")
+        return 1, f"HANDOVER_APPEND=failed reason={reason}"
+    return 0, f"HANDOVER_APPENDED={len(block)}"
+
+
+def cmd_append(args: argparse.Namespace) -> int:
+    try:
+        text = Path(args.file).read_text(encoding="utf-8") if args.file else args.text or ""
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"HANDOVER_APPEND=failed reason=cannot read {args.file} ({type(exc).__name__})")
+        return 1
+    code, line = append(state_dir(), text)
+    print(line)
+    return code
 
 
 def cmd_distill(args: argparse.Namespace) -> int:
@@ -369,3 +406,9 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--full", action="store_true",
                    help="re-read the whole log instead of only what was appended since the last distill")
     p.set_defaults(func=cmd_distill)
+    group = sub.add_parser("handover", help="write the handover log")
+    acts = group.add_subparsers(dest="handover_action", required=True)
+    a = acts.add_parser("append", help="append one timestamped block to the live log (never rewrites earlier text)")
+    a.add_argument("text", nargs="?", default=None, help="the block to append")
+    a.add_argument("--file", default="", help="read the block from this file instead of the argument")
+    a.set_defaults(func=cmd_append)

@@ -31,6 +31,7 @@ chief-ops say <sid> --file brief.md --verify
 chief-ops exchange <sid> | stop <sid> [--kill]
 chief-ops issues <repo>#<N> ...
 chief-ops verify <repo> --expect mr-open|merged [--branch B]
+chief-ops handover append "<text>" | --file F
 chief-ops handover-distill [--model M] [--full]
 chief-ops doctor [--checkout PATH] [--issue-ref <repo>#<N>]
 ```
@@ -137,11 +138,11 @@ A missed wake surfaces on its own. A ring counts only when the session host conf
 
 ## The handover
 
-The chief appends to one log, and a session start has room for only its end, so `chief_ops.py handover-distill` (`skills/_lib/chief_handover.py`) rewrites what the log says into a short current state. All files sit in the state directory, outside every checkout:
+The chief appends to one log with `chief_ops.py handover append "<text>"` (or `--file <path>`; it adds a `### <UTC time>` block in append mode and prints `HANDOVER_APPENDED=<bytes>`, or `HANDOVER_APPEND=failed reason=...` with exit 1 for an empty text, an unreadable file or a state directory inside the checkout). A session start has room for only the log's end, so `chief_ops.py handover-distill` (`skills/_lib/chief_handover.py`) rewrites what the log says into a short current state. All files sit in the state directory, outside every checkout:
 
 | File | What it is |
 |---|---|
-| `chief-handover.md` | The live log. The chief appends to it; the pass reads it and never writes it. |
+| `chief-handover.md` | The live log. `handover append` is its only writer; the pass reads it and never writes it, so a distill never clears `self-compact`'s stale-log refusal. |
 | `chief-handover-archive/<date>.md` | The log's bytes at each pass (`-2`, `-3` on the same day), read back and compared by size and hash. Never overwritten or deleted. |
 | `chief-handover-current.md` | Four sections: in-flight lanes, parked items with reasons, waiting on the owner, standing decisions with dates. Its top line says live data wins on facts. |
 | `chief-handover-current.json` | The snapshot's byte length and hash, the archive's name and the time. |
@@ -156,7 +157,7 @@ A pass archives the log, then asks Copilot to fold what was appended since the l
 
 `chief_ops.py context [<sid>]` reads a session's context-window use where Copilot records it: the newest `session.usage_record` in the session's `events.jsonl`, as `round(100 * inputTokens / maxPromptTokens)`. The launcher session id is joined to Copilot's session through the `sessions-state.json` row the hook writes (`launcher_session_id`, newest `updated_at`), and the log is that row's `transcript_path`, else `~/.copilot/session-state/<id>/events.jsonl`. app-launcher-lite's own `/context` endpoint is not used, because it reads a statusline Copilot does not print. If any step can't be read (no row, no log, no usage record, a missing field), the reading is `percent=unknown` with the reason, never 0.
 
-`compact-due` compares the chief's reading with the Settings threshold (`/api/board/chief-settings`, `auto_compact_threshold`; 0 means off) and prints `COMPACT_DUE`, `COMPACT_NOT_DUE`, `COMPACT_OFF` or `COMPACT_DUE=unknown`. `inbox` prints the same line when the caller is the live chief and the context is due or unknown. `self-compact` (the chief) and `lane-compact` (a dispatched lane) post `/compact <focus>` to the caller's own session behind `chief/compact.py`'s refusals. `self-compact` refuses on an unknown percentage, below the threshold, or when the handover log (`chief-handover.md`) or the plan is older than 10 minutes. `lane-compact` refuses without a fresh `lane-handoffs/<sid>.md`, or while a gate runs in the lane's tree. That gate state is the in-flight marker `gate_evidence.py run` writes, which is why the lite issue skills now run their gate through it. Copilot queues a slash command typed mid-turn and runs it at turn end; that is the probe's manual item `compact_queued_midturn`, unknown until recorded.
+`compact-due` compares the chief's reading with the Settings threshold (`/api/board/chief-settings`, `auto_compact_threshold`; 0 means off) and prints `COMPACT_DUE`, `COMPACT_NOT_DUE`, `COMPACT_OFF` or `COMPACT_DUE=unknown`. `inbox` prints the same line when the caller is the live chief and the context is due or unknown. `self-compact` (the chief) and `lane-compact` (a dispatched lane) post `/compact <focus>` to the caller's own session behind `chief/compact.py`'s refusals. `self-compact` refuses on an unknown percentage, below the threshold, or when the handover log (`chief-handover.md`) or the plan is older than 10 minutes; the log's refusal names `handover append` as the way to refresh it. `lane-compact` refuses without a fresh `lane-handoffs/<sid>.md`, or while a gate runs in the lane's tree. That gate state is the in-flight marker `gate_evidence.py run` writes, which is why the lite issue skills now run their gate through it. Copilot queues a slash command typed mid-turn and runs it at turn end; that is the probe's manual item `compact_queued_midturn`, unknown until recorded.
 
 ## Port provenance
 
