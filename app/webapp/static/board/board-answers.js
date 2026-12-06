@@ -380,9 +380,17 @@ function answerHead(item, index) {
   return head;
 }
 
-// Done is live with something to say and, when any of it is for the chief
-// (its questions, Anything else, a Problem), the chief running; the note
-// says why when it isn't, never a silent grey button.
+// True when every question has gone and the rows above only track delivery:
+// the button then closes the sheet instead of sending.
+function allSent() {
+  return !sheet.shown.length && !sheet.owner.length;
+}
+
+// The button sends when something is ready and, when any of it is for the
+// chief (its questions, Anything else, a Problem), the chief is running; the
+// note says why when it isn't, never a silent grey button. With everything
+// sent it reads Close and stays live: the webapp tracks delivery and the
+// Board keeps a not confirmed answer, so closing loses nothing.
 function syncDone() {
   const done = els.chiefAnswersDone;
   const note = els.chiefAnswersNote;
@@ -390,17 +398,19 @@ function syncDone() {
   const owner = ownerAnswers();
   const forChief = answeredCount() > 0 || !!alsoText().trim()
     || owner.some(function (x) { return ownerNeedsChief(x.ans, x.files); });
+  const sent = allSent();
+  done.textContent = sent ? 'Close' : 'Send answers';
   let why = '';
-  if (!sheet.shown.length && !sheet.owner.length) {
-    why = 'All sent. Each answer above ticks when it lands.';
-  } else if (!forChief && !owner.length) {
+  if (!sent && !forChief && !owner.length) {
     why = sheet.mode === 'owner'
       ? 'Pick an answer or type one in Other first.'
       : 'Pick or type an answer first. Unanswered questions are sent as skipped.';
-  } else if (forChief && chiefRun !== 'running') {
+  } else if (!sent && forChief && chiefRun !== 'running') {
     why = chiefRun === 'unknown' ? 'Chief status unknown — session-host unreachable.' : 'Chief not running.';
   }
   done.disabled = sending || !!why;
+  // Not a block: said beside a live Close.
+  if (sent) why = 'All sent. Closing keeps tracking each answer; one not confirmed stays on the Board.';
   // The toggle names the action that applies now.
   els.chiefAnswersPicks.textContent = anyPicked(sheet.drafts, sheet.shown) ? 'Clear all' : 'Pick all recommended';
   note.textContent = why;
@@ -661,7 +671,10 @@ export function wireChiefAnswers() {
     disposeOtherDictations();
     disposeAnswerFiles();
   });
-  els.chiefAnswersDone.addEventListener('click', submitAnswers);
+  els.chiefAnswersDone.addEventListener('click', function () {
+    if (sheet && allSent()) els.chiefAnswersDialog.close();
+    else submitAnswers();
+  });
   els.chiefAnswersPicks.addEventListener('click', function () {
     togglePicks(sheet.items, sheet.drafts, sheet.shown);
     // The chief sheet's blocks are its shown questions, in order.

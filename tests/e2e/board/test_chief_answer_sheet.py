@@ -440,6 +440,25 @@ def test_done_alone_sends_the_recommendations_and_a_long_answer_is_kept_whole(
         "submit": True,
     }], posts
 
+    # #1025: the button names what it does while something is unsent; the
+    # two skipped questions get answers, and with everything sent it reads
+    # Close and is live (the corner X is not the only way out), sends nothing
+    # more, and leaves the sent answers tracked on the Board.
+    done = dialog.locator("#chiefAnswersDone")
+    expect(done).to_have_text("Send answers")
+    dialog.locator(".chief-answer").nth(0).locator(".tr-ask-input").fill("later")
+    dialog.locator(".chief-answer").nth(1).locator(".tr-ask-input").fill("both")
+    done.click()
+    expect(dialog.locator(".chief-answer")).to_have_count(0)
+    expect(done).to_have_text("Close")
+    expect(done).to_be_enabled()
+    expect(dialog.locator("#chiefAnswersNote")).to_contain_text("Closing keeps tracking")
+    done.click()
+    expect(dialog).to_be_hidden()
+    assert len(posts) == 2, "Close must send nothing"
+    authed_page.locator("#boardRefresh").click()
+    expect(authed_page.locator("#boardChiefPlan .answer-job")).not_to_have_count(0)
+
     authed_page.reload()
     open_sheet_with_answer(authed_page, base_url, tmp_path, 5000)
     field = dialog.locator(".chief-answer").nth(0).locator(".tr-ask-input")
@@ -449,7 +468,7 @@ def test_done_alone_sends_the_recommendations_and_a_long_answer_is_kept_whole(
 
     dialog.locator("#chiefAnswersDone").click()
     expect(authed_page.locator("#toast")).to_contain_text("Received")
-    sent = posts[1]["data"]
+    sent = posts[2]["data"]
     assert ("word " * 1001)[:4999].strip() + "x" in sent, "the 5,000-character answer must arrive whole"
 
     authed_page.reload()
@@ -457,4 +476,4 @@ def test_done_alone_sends_the_recommendations_and_a_long_answer_is_kept_whole(
     expect(count).to_have_text("500 characters left")
     dialog.locator("#chiefAnswersDone").click()
     expect(authed_page.locator("#toast")).to_contain_text("Received")
-    assert len(posts) == 3, "an unconfirmed answer must never be resent by itself"
+    assert len(posts) == 4, "an unconfirmed answer must never be resent by itself"

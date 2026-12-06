@@ -1689,10 +1689,11 @@ flowchart LR
   - an owner check's command block with Copy and its expected result
   - an Other field on every item
   - an Anything else box
-  - Done
+  - Send answers, which reads Close once every answer is sent
   - a row per sent answer at the top, its state in words, a Retry on a failed one and a Dismiss on a not confirmed or failed one
 - **Does:**
-  - Done stores every answer at once and the sheet stays open on their rows, asking only what is unanswered
+  - Send answers stores every answer at once and the sheet stays open on their rows, asking only what is unanswered
+  - Close, once every answer is sent, closes the sheet; delivery stays tracked and a not confirmed answer stays on the Board
   - Retry on a failed row resends that answer alone, never a second time once it landed
   - Dismiss on a not confirmed or failed row drops it and sends nothing
   - Clear all empties the shown questions' picks, and an unpicked question is not sent; Pick all recommended puts them back; typed text and files stay
@@ -1701,7 +1702,7 @@ flowchart LR
 - **States:**
   - a sent answer is received, working, done, not confirmed or failed with its reason
   - a not confirmed message to the chief says to check the chief's Chat and turns done by itself once the chief's log shows it
-  - the card locks only while Done stores the answers
+  - the card locks only while Send answers stores the answers
 - **Why:** one sheet answers everything that waits, instead of one dialog per question
 
 ### `board.mrs-jobs` MRs and jobs
