@@ -190,7 +190,6 @@ export function renderSkills() {
       className: 'teamos-item',
       title: s.name,
       meta: s.description || '',
-      tail: launchedText(s),
       avatar: skillAvatar(s, live.length > 0),
       favorite: { on: !!s.is_favorite, onToggle: function () { togglePin(s); } },
       label: 'Launch ' + s.name,
@@ -204,6 +203,14 @@ export function renderSkills() {
       star.setAttribute('aria-label', star.title);
     }
     if (s.is_favorite) row.li.dataset.pinned = 'true';
+    // Its own line, so a phone never cuts the description to make room for it.
+    const launched = launchedText(s);
+    if (launched) {
+      const line = document.createElement('span');
+      line.className = 'action-row-meta teamos-launched';
+      line.textContent = launched;
+      row.main.querySelector('.action-row-text').appendChild(line);
+    }
     const menuEl = skillMenu.attach(s.id, row.kebab, skillMenuItems(s));
     if (menuEl) menuEl.dataset.surface = 'team.skill-menu';
     host.appendChild(row.li);
