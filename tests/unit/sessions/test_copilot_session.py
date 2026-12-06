@@ -95,6 +95,24 @@ def test_current_model_is_the_newest_record_and_reads_only_what_was_appended(tmp
     assert cs.current_model(None) is None
 
 
+def test_a_subagents_model_change_does_not_relabel_the_parent(tmp_path: Path):
+    log = tmp_path / "events.jsonl"
+    log.write_text(_event("session.start", selectedModel="mai-code-2-flash")
+                   + _event("session.model_change", newModel="gpt-6-luna", source="agent"),
+                   encoding="utf-8")
+    assert cs.current_model(log) == "mai-code-2-flash"
+    with log.open("a", encoding="utf-8") as fh:
+        # A missing source and a real switch keep counting, and one after an
+        # agent change still wins.
+        fh.write(_event("session.model_change", newModel="auto"))
+        fh.write(_event("session.model_change", newModel="gpt-6-luna", source="agent"))
+    assert cs.current_model(log) == "auto"
+    with log.open("a", encoding="utf-8") as fh:
+        fh.write(_event("session.model_change", newModel="mai-code-2-flash", source="model_command"))
+        fh.write(_event("session.model_change", newModel="gpt-6-luna", source="agent"))
+    assert cs.current_model(log) == "mai-code-2-flash"
+
+
 def test_event_log_lookups_are_cached(monkeypatch, tmp_path: Path):
     calls = []
     found = {"s-hit": tmp_path / "events.jsonl", "s-miss": None}
