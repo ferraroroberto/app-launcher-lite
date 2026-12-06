@@ -1,7 +1,8 @@
 /* The launch toolbar: the controls that shape the next agent launch. Code ›
  * Projects mounts it.
  *
- *   Detached (switch)   Resume (switch)           [trailing]
+ *   [preset picker ........]                     [trailing]
+ *   Detached (switch)   Resume (switch)
  *
  *   Detached  launch in a console window on the PC, listed and killable here
  *             but with no phone terminal ('remote' mode).
@@ -14,8 +15,11 @@
  * design.md), each with its word beside it. The word is the switch's
  * <label>, so a tap on either toggles it. They are client-side state read at
  * launch time, never saved: a launch mode that survives a reload would
- * surprise the next tap. An optional trailing control of the caller's is
- * pinned right on the same row (Code puts its git refresh there).
+ * surprise the next tap. A caller with a picker or a trailing control gets a
+ * top row for them (the picker fills it, the trailing control is pinned
+ * right) and the switches sit on their own row below, so a phone's width
+ * never reflows them: the same two rows whether or not a preset is offered.
+ * A caller with neither gets the switches alone (Team OS).
  */
 
 import { setSwitch, switchEl } from './_vendored/switch/switch.js';
@@ -48,7 +52,7 @@ function labelledSwitch(spec) {
 //   ids        { detached, resume } — element ids, so the surface keeps its
 //              own stable hooks
 //   detachedTitle / resumeTitle — each switch's hover hint
-//   trailing   optional element pinned right on the switches' row
+//   trailing   optional element pinned right on the top row (Code puts its git actions there)
 //   presetKey  optional surface key: draws the launch-preset dropdown first on the row
 // Returns { root, isDetached(), isResume(), preset() }; preset() is the
 // launch preset in force, or null for Default.
@@ -57,10 +61,11 @@ export function mountLaunchToolbar(host, opts) {
   const ids = opts.ids;
 
   const root = el('div', 'launch-toolbar');
+  const top = opts.presetKey || opts.trailing ? el('div', 'launch-toolbar-top') : null;
   const switches = el('div', 'launch-toolbar-switches');
   if (opts.presetKey) {
     const slot = el('span', 'launch-preset-slot');
-    switches.appendChild(slot);
+    top.appendChild(slot);
     mountLaunchPresets(opts.presetKey, slot);
   }
   const detached = labelledSwitch({
@@ -73,8 +78,9 @@ export function mountLaunchToolbar(host, opts) {
   switches.appendChild(resume.wrap);
   if (opts.trailing) {
     opts.trailing.classList.add('launch-toolbar-trailing');
-    switches.appendChild(opts.trailing);
+    top.appendChild(opts.trailing);
   }
+  if (top) root.appendChild(top);
   root.appendChild(switches);
   host.replaceChildren(root);
 

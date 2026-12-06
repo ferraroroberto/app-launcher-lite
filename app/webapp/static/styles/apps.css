@@ -161,11 +161,17 @@
 .action-row-main.is-inert:active { background: transparent; }
 .action-row > .action-row-trailing { flex: none; }
 
-/* The Projects toolbar is the launch toolbar alone; the git refresh rides
-   its switch row as the trailing control. */
+/* The Projects toolbar is the launch toolbar alone; the git actions ride its
+   top row as the trailing control. */
 .projects-toolbar .launch-toolbar-slot { flex: 1; min-width: 0; }
-.projects-toolbar .git-refresh-btn { --icon-btn-box: var(--control-h); }
 .git-toolbar-actions { display: inline-flex; gap: 8px; }
+/* Sync all is icon-only: the Refresh button's surface at a square, so the pair
+   reads as two buttons of one height rather than a bare glyph beside one. */
+.git-sync-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); padding: 0; }
+/* The vendored surface button grows its tap target 4px up and down; the square
+   one needs the same sideways to reach 44px. The 8px gaps beside it leave the
+   neighbours' targets clear. */
+.git-sync-btn::before { inset: -4px; }
 
 /* Sync all's report: one line per repo, its outcome as a chip. */
 .git-sync-body { list-style: none; margin: 0 0 12px; padding: 0; max-height: 45vh; overflow-y: auto; }
@@ -227,17 +233,36 @@
 .team-mirror-all-warn, .team-mirror-origin p { margin: 0 0 8px; font-size: var(--font-label); font-weight: 600; color: var(--attention-text); }
 .team-mirror-origin button { margin-bottom: 8px; }
 
-/* The launch toolbar (launch-toolbar.js): the switch pair, each switch with
-   its word, a trailing control pinned right. The word is the switch's
-   <label>, so word + track is one 44px tap target. */
-.launch-toolbar { display: flex; flex-direction: column; }
+/* The launch toolbar (launch-toolbar.js): a top row (the preset picker fills
+   it, a trailing control pinned right) over the switch pair, each switch with
+   its word. The word is the switch's <label>, so word + track is one 44px tap
+   target. */
+.launch-toolbar { display: flex; flex-direction: column; gap: 8px; }
+.launch-toolbar-top { display: flex; align-items: center; gap: 8px; }
 .launch-toolbar-switches {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 24px;
 }
-.launch-toolbar-trailing { margin-left: auto; }
+.launch-toolbar-trailing { flex: none; margin-left: auto; }
+/* The picker takes the room the trailing control leaves, up to a width a long
+   preset name still fits; a longer one is cut with an ellipsis (the menu and the
+   trigger's title carry it whole). Hidden until a preset is offered. */
+.launch-preset-slot { display: flex; flex: 1 1 auto; min-width: 0; max-width: 300px; }
+.launch-preset-slot[hidden] { display: none; }
+.launch-preset-slot .launch-preset-combo { flex: 1; min-width: 0; }
+.launch-preset-slot .model-combo-trigger {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-size: var(--font-label);
+  /* A block box has no flex centring: the line fills the 36px control inside its border. */
+  line-height: calc(var(--control-h) - 2px);
+}
 .launch-switch {
   display: inline-flex;
   align-items: center;
