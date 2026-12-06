@@ -166,6 +166,8 @@ export const els = {
   teamOsState: document.getElementById('teamOsState'),
   teamOsFilterInput: document.getElementById('teamOsFilterInput'),
   teamOsFilterEmpty: document.getElementById('teamOsFilterEmpty'),
+  teamOsRunning: document.getElementById('teamOsRunning'),
+  teamOsRunningList: document.getElementById('teamOsRunningList'),
   teamOsRecap: document.getElementById('teamOsRecap'),
   teamOsRecapList: document.getElementById('teamOsRecapList'),
   teamOsBrowser: document.getElementById('teamOsBrowser'),

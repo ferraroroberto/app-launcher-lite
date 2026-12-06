@@ -1,5 +1,6 @@
-"""The Team OS tab: skill rows, the launch model and switches, the weekly
-recap row, the read-only content browser and a ``.github/skills`` checkout.
+"""The Team OS tab: skill rows (pinned first, then last launched, a running badge and the
+Running card), the launch model and switches, the weekly recap row, the read-only content
+browser and a ``.github/skills`` checkout.
 
 Every Team OS route but the last check's is route-mocked with fictional data, so the test reads no
 real team-os checkout and launches no session: the launch POSTs are captured
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -20,16 +22,18 @@ from playwright.sync_api import Page, Route, expect
 from tests.e2e.fixtures.pages import lazy_module_url, loopback
 from tests.e2e.fixtures.sessions import auth_headers
 from tests.e2e.fixtures.ui import open_row_menu
-from tests.e2e.fixtures.waits import wait_until
+from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, wait_until
 from tests.e2e.team_os._github_skills import walk_github_skills
 
 pytestmark = pytest.mark.smoke
 
 _SKILLS = {"available": True, "team_os_dir": "C:/stub/team", "skills": [
     {"id": "weekly-plan", "name": "weekly-plan", "command": "weekly-plan",
-     "description": "Plan the week from the backlog.", "skill_md": "x"},
+     "description": "Plan the week from the backlog.", "skill_md": "x",
+     "is_favorite": False, "last_launched": time.time() - 2 * 3600},
     {"id": "standup", "name": "standup", "command": "standup",
-     "description": "Draft the daily standup.", "skill_md": "x"},
+     "description": "Draft the daily standup.", "skill_md": "x",
+     "is_favorite": True, "last_launched": None},
 ]}
 _RECAP = {"available": True, "ledger_exists": True, "age_days": 9.0, "staleness": "due",
           "proposal_pending": True, "proposal_name": "2026-01-14.md"}
@@ -63,13 +67,38 @@ def _mock(page: Page) -> list:
     return launches
 
 
+def _live_plan(team_os_dir: str) -> dict:
+    """One live weekly-plan session in the Team OS folder: it earns the running badge and the Running card."""
+    return {"session_id": "s-plan", "kind": "remote", "agent": "copilot", "label": "",
+            "project_dir": team_os_dir, "name": "weekly-plan", "flags": "",
+            "started_at": int(time.time()) - 60, "alive": True, "rows": 40, "cols": 120,
+            "live_title": "", "prompt_title": "plan Friday", "manual_title": "", "output_chars": 10,
+            "board_column": "claude_turn", "board_status": "working", "board_age_seconds": 90}
+
+
+def _expect_pins_and_running(page: Page, rows):
+    """Pinned first, the other by last launch; only the skill with a live session wears the running
+    badge, and the Running card names the skill and the first words of the request. Returns that card's row."""
+    expect(rows.locator(".action-row-title")).to_have_text(["standup", "weekly-plan"])
+    expect(rows.first.locator(".action-row-fav")).to_have_attribute("aria-pressed", "true")
+    expect(rows.last.locator(".action-row-fav")).to_have_attribute("aria-pressed", "false")
+    expect(rows.first).not_to_contain_text("launched")
+    expect(rows.last).to_contain_text("launched 2h ago")
+    expect(page.locator("#teamOsList .avatar-badge[data-badge=alive]")).to_have_count(1)
+    expect(rows.last.locator(".avatar-badge[data-badge=alive]")).to_have_count(1)
+    running = page.locator("#teamOsRunningList .teamos-session-item")
+    expect(running.locator(".action-row-title")).to_have_text("weekly-plan — plan Friday")
+    return running
+
+
 def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     authed_page: Page, base_url: str, auth_token: str, tmp_path: Path
 ) -> None:
     page = authed_page
     launches = _mock(page)
-    models = loopback("GET", base_url + "/api/config",
-                      headers=auth_headers(auth_token)).json()["copilot"]["models_available"]
+    config = loopback("GET", base_url + "/api/config", headers=auth_headers(auth_token)).json()
+    models = config["copilot"]["models_available"]
+    page.route(re.compile(r".*/api/claude-code/sessions$"), _json({"sessions": [_live_plan(config["team_os_dir"])]}))
     # The tab's code loads on its first visit: held here, the visit draws no
     # rows until it lands, then reads the skills itself.
     held: list = []
@@ -86,9 +115,8 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
         route.continue_()
     page.unroute(code)
     expect(rows).to_have_count(2)
-    # A to Z, each with its description as the context line.
-    expect(rows.locator(".action-row-title")).to_have_text(["standup", "weekly-plan"])
     expect(rows.first).to_contain_text("Draft the daily standup.")
+    running = _expect_pins_and_running(page, rows)
     expect(page.locator("#teamHeadStatus")).to_have_text("recap due")
 
     # The model combo: Default (Copilot picks) plus the config's models.
@@ -137,5 +165,9 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     page.locator("#teamOsDocDone").click()
     page.locator("#teamOsBrowserDone").click()
     expect(browser).to_be_hidden()
+
+    # A tap on the running session reopens it.
+    running.locator(".action-row-main").click()
+    expect(page.locator("#terminalOverlay")).to_be_visible(timeout=OVERLAY_OPEN_MS)
 
     walk_github_skills(page, base_url, auth_token, tmp_path)

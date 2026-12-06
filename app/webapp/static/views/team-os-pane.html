@@ -19,6 +19,12 @@
           <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-settings"></use></svg>
         </button>
       </div>
+      <!-- The live skill sessions, each one tap from reopening. Hidden while
+           none is up; team-os.js fills it from the sessions poll. -->
+      <section id="teamOsRunning" data-surface="team.running" class="card action-list teamos-running-card" aria-label="Running skill sessions" hidden>
+        <ul id="teamOsRunningList" class="card-list action-rows" aria-label="Running skill sessions"></ul>
+      </section>
+
       <!-- Skills leads the tab: it exists to start team-os skills as Copilot
            sessions. A row's tap launches the skill; its kebab also opens
            Copilot's session picker and the read-only content browser. -->

@@ -30,7 +30,7 @@ Lite has no other coding agent and no other forge. The launcher never signs in f
 | Coding | the folders directly under `projects_dir`, each repo's git state, the session host's live sessions | the project list is the directory listing, never a registry |
 | Apps | `config/apps.json` (rows of kind `streamlit`, `webapp`, `tunnel` or `tray`), listening ports | an app's start script and port come from its row |
 | Jobs | `config/jobs.json`, run history under `webapp/jobs/`, Task Scheduler tasks under `\AppLauncherLite\` | [Jobs tab](jobs-tab.md) |
-| Team OS | the skills of the checkout at `team_os_dir` | the list is read live from disk; the tab is disabled when the folder is missing |
+| Team OS | the skills of the engine checkout at `team_os_dir`, `team_os_favorites` (pins), the launch ledger in the runtime data folder (last launched) | the list is read live from disk; the tab is disabled when the folder is missing |
 | Board | GitLab through `glab`, the Copilot hooks' sessions state file, the chief's plan | [Board](board.md) |
 | Settings | `config/webapp_config.json` for every value; Documents reads the files it lists | [Documents](documents.md) |
 

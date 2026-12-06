@@ -26,7 +26,7 @@ import { renderHomeHead } from './home-head.js';
 // The session overlay's two modes. Circular with this module by
 // design (session-overlay.js → terminal.js / session-transcript.js → here
 // for sessionTitle and the send helpers); nothing runs at import time.
-import { closeSessionOverlay, openLinks, openSessionOverlay } from './lazy-views.js';
+import { closeSessionOverlay, openLinks, openSessionOverlay, renderTeamOsRunning } from './lazy-views.js';
 import { hasLinks, hasTranscriptReader, resolveSessionMode } from './session-modes.js';
 import { revealInCard } from './dom-utils.js';
 import { CHIEF_KILL_CONFIRM, CHIEF_RESTART_CONFIRM, isChiefSession, isOffBoard } from './shared/session-kinds.js';
@@ -112,9 +112,24 @@ export function sessionTitle(s) {
     live.toLowerCase().includes(base) && live.split(/\s+/).length <= 4;
   if (shared && !sharedDerived) return shared;
   if (live && !projectEcho) return live;
-  if (prompt) return prompt;
+  // A Team OS skill's session leads with the skill, so two skills' first requests never read alike.
+  if (prompt) return isTeamOsSession(s) ? teamOsSessionTitle(s) : prompt;
   if (shared) return shared;
   return live || (s && s.name) || (s && s.project) || 'session';
+}
+
+// A Team OS skill's session: started in the Team OS folder under the skill's name.
+const dirKey = function (p) { return String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); };
+export function isTeamOsSession(s) {
+  const dir = dirKey((state.config || {}).team_os_dir);
+  return !!dir && dirKey(s && s.project_dir) === dir;
+}
+
+// The skill, then the first words of the request typed into it; the bare skill until one is.
+export function teamOsSessionTitle(s) {
+  const name = String((s && s.name) || '').trim();
+  const prompt = String((s && s.prompt_title) || '').trim();
+  return !prompt || prompt.toLowerCase() === name.toLowerCase() ? name : name + ' — ' + prompt;
 }
 
 // ------------------------------------------------- row action menu
@@ -593,6 +608,7 @@ async function readSessions() {
     state.chiefQuestions = typeof body.chief_questions === 'number' ? body.chief_questions : null;
     state.ownerChecks = typeof body.owner_checks === 'number' ? body.owner_checks : null;
     renderSessions();
+    renderTeamOsRunning();
   } catch (exc) {
     // Sessions polling is best-effort — don't spam toasts.
     logPollFailure('sessions fetch failed', exc);

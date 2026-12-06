@@ -493,6 +493,13 @@ export function fetchSkills() {
   return use(teamOsTab, function (m) { return m.fetchSkills(); });
 }
 
+// The skills' running marks and the Running list follow each sessions poll; a
+// tab that has not loaded has none to redraw.
+export function renderTeamOsRunning() {
+  const team = teamOsTab.loaded();
+  if (team) team.renderRunning();
+}
+
 // The tab builds its model list when it loads; until then there is none.
 export function setTeamOsModelOptions() {
   const team = teamOsTab.loaded();
