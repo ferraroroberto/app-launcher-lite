@@ -50,7 +50,8 @@ The file may carry a byte-order mark, which some Windows editors write. A file t
 | `coding_favorite_agent` | `copilot` | The agent whose launch button stays on a project row. Only `copilot` exists here, and an unknown id is saved as the default. |
 | `apps_scan_root` | parent of this repo | Root the Apps-tab scan walks for launcher bats. Empty scans nothing; set it empty when another launcher install shares the PC. |
 | `mini_apps_root` | `""` | Optional folder of small helper bats; a scan lists each `.bat` directly inside it in the Apps tab's **Mini apps** group, autostart off. Empty hides the group. Read on the next webapp start. |
-| `team_os_dir` | sibling `../team-os` | Team OS checkout root (skills at `.github/skills`; `.claude/skills` is read too, and `.github` wins on a duplicate name). When neither directory exists the tab shows disabled. |
+| `team_os_dir` | sibling `../team-os` | The **engine root**: the folder every Team OS session starts in, and the one place the tab reads. Its skills sit at `.github/skills` (`.claude/skills` is read too, and `.github` wins on a duplicate name); a skill folder there, and `identity/`, may be a symlink or junction into a skill pack, and the tab lists and reads the pack's files through the link. A path that names anything else outside the engine is refused. When neither skills directory exists the tab shows disabled. |
+| `team_os_favorites` | `[]` | Skill ids pinned to the top of the Team OS list. Written by the pin star; not edited by hand. |
 | `fleet_config_dir` | this repo's `copilot/` | Folder with the Copilot hooks, chief helpers and chief skill. The chief runs in it; the Board, the active-issue claims and the owner checks load their helpers from it. Empty means the default, and a path wins, so a machine that still holds the old fleet-config-lite path must repoint it: `copilot/install.ps1 -Migrate` offers to ([migration](migrating-from-fleet-config-lite.md)). |
 
 ### Board and GitLab

@@ -1,9 +1,12 @@
-/* Team OS tab: skill rows + one-tap launch, the weekly recap glance row
- * and the read-only content browser (team-os/team-os-content.js).
+/* Team OS tab: skill rows + one-tap launch, the running skill sessions, the
+ * weekly recap glance row and the read-only content browser
+ * (team-os/team-os-content.js).
  *
  * The Life tab's shape in the full app, cut to what team-os offers. A row's
- * tap launches a GitHub Copilot CLI session in the team-os repo that
- * auto-invokes the bare /<skill> slash-command; the model, Detached and
+ * tap launches a GitHub Copilot CLI session in the engine folder that
+ * auto-invokes the bare /<skill> slash-command; pinned skills lead, then the
+ * most recently launched, and a skill with a live session shows a green
+ * badge; the Running card lists those sessions for a one-tap reopen. The model, Detached and
  * Resume controls are the shared launch toolbar Code › Projects mounts
  * (launch-toolbar.js), at the top of the Skills card. The model combo lists
  * Default ("" — Copilot picks) plus the config's Copilot models.
@@ -11,14 +14,17 @@
 
 import { els, state } from './state.js';
 import { renderHomeHead } from './home-head.js';
-import { logPollFailure, jsonApi } from './api.js';
+import { apiFailToast, logPollFailure, jsonApi } from './api.js';
 import { applyLaunchSizePayload } from './shared/launch-size.js';
 import { handleLaunchResponse } from './lazy-views.js';
 import { SensitiveOutcome, runSensitiveAction } from './shared/sensitive-action.js';
 import { icon } from './_vendored/icons/icons.js';
 import { wireModelCombo } from './shared/model-combo.js';
 import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
-import { avatar, chip } from './glance.js';
+import { avatar, chip, sessionStatusParts } from './glance.js';
+import { fmtDuration } from './shared/format.js';
+import { liveTeamOsSessions, teamOsSessionTitle } from './shared/team-os-session.js';
+import { openSession } from './sessions.js';
 import { failedFetchState, setAsyncState } from './async-state.js';
 import { mountLaunchToolbar } from './launch-toolbar.js';
 import { listFilter } from './list-filter.js';
@@ -94,13 +100,50 @@ export async function fetchSkills() {
   }
 }
 
-// The avatar's glyph: the name's first letter.
-function skillAvatar(s) {
+// The avatar's glyph: the name's first letter, with the green running badge
+// while the skill has a live session (the Running card lists them).
+function skillAvatar(s, running) {
   const glyph = document.createElement('span');
   glyph.className = 'teamos-monogram';
   glyph.setAttribute('aria-hidden', 'true');
   glyph.textContent = String(s.name || s.id || '?').charAt(0).toUpperCase();
-  return avatar(glyph, 'none', 'teamos-avatar');
+  return avatar(glyph, running ? 'alive' : 'none', 'teamos-avatar');
+}
+
+// "launched 3h ago", or nothing for a skill this app never started.
+function launchedText(s) {
+  const ago = fmtDuration(s.last_launched, { fromEpoch: true });
+  if (!ago) return '';
+  return ago === 'now' ? 'launched just now' : 'launched ' + ago + ' ago';
+}
+
+// Pinned skills first, then the most recently launched, then A to Z.
+function bySkillOrder(a, b) {
+  if (!!a.is_favorite !== !!b.is_favorite) return a.is_favorite ? -1 : 1;
+  const al = a.last_launched || 0;
+  const bl = b.last_launched || 0;
+  if (al !== bl) return bl - al;
+  return String(a.name).localeCompare(String(b.name));
+}
+
+// Pin or unpin: saved server-side, then the list is read again so the order
+// comes from the saved list, not a local guess.
+async function togglePin(s) {
+  try {
+    await jsonApi('/api/team-os/favorites', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: s.id, favorite: !s.is_favorite }),
+    });
+    await fetchSkills();
+  } catch (exc) {
+    apiFailToast('Could not update the pin', exc);
+  }
+}
+
+// The live Team OS sessions; every skill's mark and the Running card read this one list.
+function runningSessions() {
+  return liveTeamOsSessions(state.sessions, (state.config || {}).team_os_dir);
 }
 
 function skillMenuItems(s) {
@@ -118,6 +161,12 @@ function skillMenuItems(s) {
       onTap: function () { launchSkill(s, { picker: true }); },
     },
     {
+      dataset: { item: 'teamos-pin-btn' }, glyph: 'star',
+      label: s.is_favorite ? 'Unpin' : 'Pin to top',
+      ariaLabel: (s.is_favorite ? 'Unpin ' : 'Pin to the top: ') + s.name,
+      onTap: function () { togglePin(s); },
+    },
+    {
       dataset: { item: 'teamos-browse-btn' }, glyph: 'book-open',
       label: 'Read', ariaLabel: 'Browse ' + s.name,
       onTap: function () { openBrowser(s); },
@@ -130,24 +179,32 @@ export function renderSkills() {
   if (!host) return;
   renderHomeHead();
   host.innerHTML = '';
-  const skills = state.teamOsSkills.slice().sort(function (a, b) {
-    return String(a.name).localeCompare(String(b.name));
-  });
+  const skills = state.teamOsSkills.slice().sort(bySkillOrder);
+  const running = runningSessions();
   // "No skills found" only after a good read: before one, an empty list is
   // teamOsState's loading or error, not an empty folder.
   els.teamOsEmpty.hidden = skills.length !== 0 || !skillsReadAt;
   skills.forEach(function (s) {
+    const live = running.filter(function (x) { return x.name === s.name; });
     const row = actionRow({
       id: s.id,
       className: 'teamos-item',
       title: s.name,
       meta: s.description || '',
-      avatar: skillAvatar(s),
+      tail: launchedText(s),
+      avatar: skillAvatar(s, live.length > 0),
+      favorite: { on: !!s.is_favorite, onToggle: function () { togglePin(s); } },
       label: 'Launch ' + s.name,
       onMain: function () { launchSkill(s); },
       kebabClass: 'teamos-menu-anchor',
       kebabLabel: 'Skill actions',
     });
+    const star = row.li.querySelector('.action-row-fav');
+    if (star) {
+      star.title = s.is_favorite ? 'Unpin ' + s.name : 'Pin ' + s.name + ' to the top';
+      star.setAttribute('aria-label', star.title);
+    }
+    if (s.is_favorite) row.li.dataset.pinned = 'true';
     const menuEl = skillMenu.attach(s.id, row.kebab, skillMenuItems(s));
     if (menuEl) menuEl.dataset.surface = 'team.skill-menu';
     host.appendChild(row.li);
@@ -155,6 +212,48 @@ export function renderSkills() {
   // An open menu whose row is gone drops its state; a reopened one keeps it.
   skillMenu.endRender();
   skillsFilter.apply();
+  renderRunningCard(running);
+}
+
+// ------------------------------------------------- running sessions
+// One row per live Team OS session, titled with its skill and the first words
+// of the request, one tap to reopen it (the Coding tab's Running list opens
+// the same overlay). The card is hidden while none is up.
+function renderRunningCard(running) {
+  const host = els.teamOsRunning;
+  const list = els.teamOsRunningList;
+  if (!host || !list) return;
+  host.hidden = running.length === 0;
+  const rows = running.map(function (s) {
+    const title = teamOsSessionTitle(s);
+    const status = sessionStatusParts(s.board_status, s.board_age_seconds);
+    const row = actionRow({
+      id: s.session_id,
+      className: 'teamos-session-item',
+      title: title,
+      meta: status.status || 'running',
+      tail: status.age,
+      avatar: skillAvatar({ name: s.name }, true),
+      label: 'Open ' + title,
+      onMain: function () { openSession(s); },
+    });
+    return row.li;
+  });
+  list.replaceChildren.apply(list, rows);
+}
+
+// What a sessions poll redraws, kept so an unchanged poll touches no row.
+let runningSig = '';
+
+// Called after every sessions poll (lazy-views.js): only a changed set of
+// sessions, titles or statuses redraws the list.
+export function renderRunning() {
+  const sig = runningSessions().map(function (s) {
+    return [s.session_id, teamOsSessionTitle(s), s.board_status, s.board_column].join('|');
+  }).join('\n');
+  if (sig === runningSig) return;
+  runningSig = sig;
+  renderSkills();
 }
 
 // ------------------------------------------------- weekly recap
@@ -246,7 +345,11 @@ async function launch(spec) {
     failPrefix: spec.failPrefix,
     unconfirmed: spec.unconfirmed,
   });
-  if (verdict.outcome === SensitiveOutcome.DONE) handleLaunchResponse(verdict.result.session);
+  if (verdict.outcome === SensitiveOutcome.DONE) {
+    handleLaunchResponse(verdict.result.session);
+    // The launch stamped the skill: read the list again so it moves up.
+    fetchSkills().catch(function () {});
+  }
 }
 
 function launchRecap() {

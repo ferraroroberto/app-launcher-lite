@@ -175,10 +175,13 @@ class WebappConfig:
     # Folder of helper `.bat` files the Apps tab lists as its Mini apps group;
     # empty (the default) scans none and hides the group.
     mini_apps_root: str = ""
-    # Root of the team-os checkout the Team OS tab surfaces: skills at
-    # `.github/skills` (`.claude/skills` is read too). Without either folder
-    # the tab shows disabled, as Coding does without `projects_dir`.
+    # The engine root the Team OS tab surfaces: skills at `.github/skills`
+    # (`.claude/skills` is read too), each a folder or a link to a pack's folder.
+    # Without either folder the tab shows disabled, as Coding does without `projects_dir`.
     team_os_dir: str = field(default_factory=_default_team_os_dir)
+    # Skill ids pinned to the top of the Team OS list, a plain string list like
+    # `coding_favorites`.
+    team_os_favorites: list = field(default_factory=list)
     # Root of the Copilot hooks/chief tree: this repo's own ``copilot/`` unless set. It is
     # the chief's working folder, and the Board and owner checks load their helpers from it.
     fleet_config_dir: str = field(default_factory=_default_fleet_config_dir)

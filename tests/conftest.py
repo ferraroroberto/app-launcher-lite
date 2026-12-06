@@ -469,6 +469,9 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     from src.board import proof_judge as proof_judge_mod
     from src.board import proof_verdicts as proof_verdicts_mod
     monkeypatch.setattr(proof_verdicts_mod, "STORE_FILE", tmp_path / "proof-verdicts.json")
+    # The Team OS tab's last-launched stamps are a file every skill launch writes.
+    from src.team_os import ledger as team_os_ledger_mod
+    monkeypatch.setattr(team_os_ledger_mod, "STORE_FILE", tmp_path / "team-os-last-launched.json")
     monkeypatch.setattr(proof_judge_mod, "_worker", proof_judge_mod._Worker(spawn=lambda target: None))
     # The lid keep-awake switch: its saved values go to tmp, and powercfg is
     # a plan with no lid, so no test reads or changes a real power plan.

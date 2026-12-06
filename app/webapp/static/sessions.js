@@ -26,7 +26,8 @@ import { renderHomeHead } from './home-head.js';
 // The session overlay's two modes. Circular with this module by
 // design (session-overlay.js → terminal.js / session-transcript.js → here
 // for sessionTitle and the send helpers); nothing runs at import time.
-import { closeSessionOverlay, openLinks, openSessionOverlay } from './lazy-views.js';
+import { closeSessionOverlay, openLinks, openSessionOverlay, renderTeamOsRunning } from './lazy-views.js';
+import { isTeamOsSession, teamOsSessionTitle } from './shared/team-os-session.js';
 import { hasLinks, hasTranscriptReader, resolveSessionMode } from './session-modes.js';
 import { revealInCard } from './dom-utils.js';
 import { CHIEF_KILL_CONFIRM, CHIEF_RESTART_CONFIRM, isChiefSession, isOffBoard } from './shared/session-kinds.js';
@@ -112,7 +113,8 @@ export function sessionTitle(s) {
     live.toLowerCase().includes(base) && live.split(/\s+/).length <= 4;
   if (shared && !sharedDerived) return shared;
   if (live && !projectEcho) return live;
-  if (prompt) return prompt;
+  // A Team OS skill's session leads with the skill, so two skills' first requests never read alike.
+  if (prompt) return isTeamOsSession(s, (state.config || {}).team_os_dir) ? teamOsSessionTitle(s) : prompt;
   if (shared) return shared;
   return live || (s && s.name) || (s && s.project) || 'session';
 }
@@ -593,6 +595,7 @@ async function readSessions() {
     state.chiefQuestions = typeof body.chief_questions === 'number' ? body.chief_questions : null;
     state.ownerChecks = typeof body.owner_checks === 'number' ? body.owner_checks : null;
     renderSessions();
+    renderTeamOsRunning();
   } catch (exc) {
     // Sessions polling is best-effort — don't spam toasts.
     logPollFailure('sessions fetch failed', exc);

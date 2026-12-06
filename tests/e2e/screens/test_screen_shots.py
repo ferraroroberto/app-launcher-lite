@@ -49,8 +49,9 @@ def _app(app_id: str, name: str, kind: str, **extra) -> dict:
             "added_at": "2026-01-01T00:00:00", "autostart": False, **extra}
 
 
-def _skill(name: str) -> dict:
-    return {"id": name, "name": name, "command": name, "description": "A fictional skill.", "skill_md": "x"}
+def _skill(name: str, **extra) -> dict:
+    return {"id": name, "name": name, "command": name, "description": "A fictional skill.", "skill_md": "x",
+            "is_favorite": False, "last_launched": None, **extra}
 
 
 _SESSIONS = [
@@ -82,7 +83,10 @@ _BOARD = {
     "sessions_state": {"available": True, "stale": False, "updated_at": STAMP},
 }
 
-_SKILLS = {"available": True, "team_os_dir": "C:/stub/team", "skills": [_skill("garden-notes"), _skill("reading-list")]}
+_SKILLS = {"available": True, "team_os_dir": "C:/stub/team", "skills": [
+    _skill("reading-list", last_launched=NOW - 3 * 3600),
+    _skill("garden-notes", is_favorite=True, last_launched=NOW - 2 * 86400),
+    _skill("seed-planner")]}
 _APPS = {"scan_root": "C:\\stub", "apps": [
     _app("alpha-dash", "Alpha Dashboard", "streamlit"), _app("beta-web", "Beta Web", "webapp"),
     _app("gamma-tunnel", "Gamma Tunnel", "tunnel", tunnel_url="https://gamma.example.invalid/", health="up"),

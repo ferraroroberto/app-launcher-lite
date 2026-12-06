@@ -1364,13 +1364,31 @@ surfaces:
       - the Team tab
     holds:
       - the tab header
+      - the Running card while a skill session is up
       - the Skills card
       - the Weekly recap card
     links:
+      - to: team.running
+        via: Running
       - to: team.skills
         via: Skills
       - to: team.recap
         via: Weekly recap
+
+  - id: team.running
+    area: team
+    title: Running skill sessions
+    root: data-surface
+    reach:
+      - the Running card, shown only while a skill session is up
+    holds:
+      - one row per live skill session, titled with the skill and the first words of its request
+      - a needs-you chip on a session waiting for a reply
+    states:
+      - hidden while no skill session is up
+    links:
+      - to: terminal.overlay
+        via: a session row
 
   - id: team.skills
     area: team
@@ -1382,7 +1400,7 @@ surfaces:
       - a model picker for the launched skill
       - the launch toolbar
       - a filter box
-      - one row per skill found under the Team OS folder, each with a kebab
+      - one row per skill found under the Team OS folder, pinned skills first and then the most recently launched, each with a pin star, a last-launched line, a green badge and a running count while it has a live session, and a kebab
     states:
       - empty - No team-os skills found (names .github/skills), with an Open Settings action that opens the Folders sheet
       - filtered to nothing - No skills match the filter, with Clear filter
@@ -1411,7 +1429,7 @@ surfaces:
     reach:
       - a skill row's kebab
     holds:
-      - Start new session, Pick a session, Read
+      - Start new session, Pick a session, Pin to top or Unpin, Read
     links:
       - to: team.skill-sheet
         via: Read

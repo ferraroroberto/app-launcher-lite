@@ -1,9 +1,10 @@
 """Team OS tab — one-tap skill launch + read-only private-content browser.
 
 The Team OS tab is ~80% a clone of the Coding tab,
-specialised to the skills in the sibling ``team-os`` repo:
+specialised to the skills of the engine checkout at ``team_os_dir``:
 
     GET  /api/team-os/skills                  → list skills (public, token-gated)
+    POST /api/team-os/favorites               → pin / unpin a skill (public)
     POST /api/team-os/skills/{id}/launch      → spawn a GitHub Copilot CLI
                                                  session that auto-invokes
                                                  /<skill> (public)
@@ -26,7 +27,8 @@ The two content endpoints surface private, gitignored knowledge
 ``identity/``). They are gated like the live terminal — refused over the
 Cloudflare tunnel, private-network-only, passkey-required (see
 ``src/middleware/routes.py``) — and the file-content endpoint is
-**path-jailed** to ``team_os_dir`` (the jail is the whole security story
+**path-jailed** to ``team_os_dir`` and the targets of the links it keeps to
+a pack's skill and identity folders (the jail is the whole security story
 for an endpoint that reads arbitrary files under a root).
 """
 
@@ -34,10 +36,11 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
+from app.webapp.route_pools import MISC_FILES, run_on
 from app.webapp.routers._helpers import (
     audit_off_loop,
     audit_session_start_and_maybe_mirror,
@@ -64,8 +67,9 @@ from src.skill_repo.files import (
     walk_files,
 )
 from src.skill_repo.recap import recap_status as skill_repo_recap_status
-from src.skill_repo.roots import SkillRepo
-from src.webapp_config import WebappConfig
+from src.team_os import ledger
+from src.team_os.linked_repo import LinkedSkillRepo
+from src.webapp_config import WebappConfig, update_webapp_config
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -112,16 +116,23 @@ _RECAP_COMMAND = "weekly-recap"
 _SKILL_SUBDIRS = ((".github", "skills"), (".claude", "skills"))
 
 
-def _repo(cfg: WebappConfig) -> SkillRepo:
-    """The team-os checkout as the shared library's config record."""
-    return SkillRepo(engine=Path(cfg.team_os_dir), skill_subdirs=_SKILL_SUBDIRS)
+def _repo(cfg: WebappConfig) -> LinkedSkillRepo:
+    """The engine checkout as the shared library's config record, following its pack links."""
+    return LinkedSkillRepo(engine=Path(cfg.team_os_dir), skill_subdirs=_SKILL_SUBDIRS)
 
 
 # --------------------------------------------------------------- helpers
 
 
-def _skill_to_api(skill: Skill, repo: SkillRepo) -> Dict[str, Any]:
-    """API shape for one skill tile."""
+def _skill_to_api(
+    skill: Skill, repo: LinkedSkillRepo, favorites: frozenset = frozenset(),
+    last_launched: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
+    """API shape for one skill tile.
+
+    ``last_launched`` is the epoch second this app last started the skill, or
+    ``None`` when it never has (the ledger's meaning, not a conversation's).
+    """
     skill_md = skill.skill_dir / "SKILL.md"
     skill_md_rel = (repo.rel(skill_md) or None) if skill_md.is_file() else None
     return {
@@ -130,6 +141,8 @@ def _skill_to_api(skill: Skill, repo: SkillRepo) -> Dict[str, Any]:
         "command": skill.command,
         "description": skill.description,
         "skill_md": skill_md_rel,
+        "is_favorite": skill.id in favorites,
+        "last_launched": (last_launched or {}).get(skill.id),
     }
 
 
@@ -214,6 +227,14 @@ async def _spawn_skill_session(
 # ----------------------------------------------------------------- routes
 
 
+async def _record_launch(skill_id: str) -> None:
+    """Stamp the skill's launch; a ledger that cannot be written never fails the launch."""
+    try:
+        await run_on(MISC_FILES, ledger.record_launch, skill_id)
+    except OSError as exc:
+        logger.warning("⚠️ team os launch not recorded for %s: %s", skill_id, exc.__class__.__name__)
+
+
 @router.get("/api/team-os/skills")
 async def list_skills(request: Request) -> Dict[str, Any]:
     """List the team-os skills, live and alphabetical (public, token-gated).
@@ -226,14 +247,39 @@ async def list_skills(request: Request) -> Dict[str, Any]:
     team_os_dir = Path(cfg.team_os_dir)
     available = bool(skills_dirs_for(team_os_dir))
     repo = _repo(cfg)
+    favorites = frozenset(cfg.team_os_favorites)
+    last_launched = ledger.read_last_launched()
     skills = [
-        _skill_to_api(s, repo) for s in scan_skills(team_os_dir)
+        _skill_to_api(s, repo, favorites, last_launched) for s in scan_skills(team_os_dir)
     ] if available else []
     return {
         "skills": skills,
         "team_os_dir": cfg.team_os_dir,
         "available": available,
     }
+
+
+@router.post("/api/team-os/favorites")
+async def toggle_skill_favorite(request: Request) -> Dict[str, Any]:
+    """Pin or unpin a Team OS skill to the top of the list.
+
+    Body: ``{"id": "<skill-id>", "favorite": true|false}``. Idempotent like the
+    Coding tab's ``POST /api/claude-code/favorites``: pinning a pinned skill (or
+    unpinning an absent one) is a 200 no-op, so a double tap cannot corrupt the
+    list. The id is not checked against the scan: a stale id matches nothing
+    when the list is drawn.
+    """
+    body = await maybe_json(request)
+    skill_id = str(body.get("id") or "").strip()
+    if not skill_id:
+        raise HTTPException(status_code=400, detail="missing skill id")
+    cfg: WebappConfig = request.app.state.webapp_config
+    favorites = [f for f in cfg.team_os_favorites if f != skill_id]
+    if bool(body.get("favorite")):
+        favorites.append(skill_id)
+    new_cfg = update_webapp_config(team_os_favorites=favorites)
+    request.app.state.webapp_config = new_cfg
+    return {"ok": True, "team_os_favorites": new_cfg.team_os_favorites}
 
 
 @router.get("/api/team-os/recap-status")
@@ -351,6 +397,9 @@ async def launch_skill(skill_id: str, request: Request) -> Dict[str, Any]:
         flags=flags, name=name, kind=kind, model=model, resume=resume,
         audit_skill=skill.id, body=body,
     )
+    # A resume only opens Copilot's picker, so it does not count as launching the skill.
+    if not resume:
+        await _record_launch(skill.id)
     return {"launched": skill.id, **result}
 
 
@@ -365,13 +414,15 @@ async def list_skill_files(skill_id: str, request: Request) -> Dict[str, Any]:
     the only thing the file-content endpoint accepts.
     """
     cfg: WebappConfig = request.app.state.webapp_config
-    team_os_dir = Path(cfg.team_os_dir)
     repo = _repo(cfg)
     skill = _resolve_skill(cfg, skill_id)
 
     files: List[Dict[str, str]] = []
-    files.extend(walk_files(skill.skill_dir, repo, category=None))
-    files.extend(walk_files(team_os_dir / "identity", repo, category="identity"))
+    # Walked from the real folders: the skill's and the identity's may be links into a pack.
+    files.extend(walk_files(skill.skill_dir.resolve(), repo, category=None))
+    identity = repo.identity_root()
+    if identity is not None:
+        files.extend(walk_files(identity, repo, category="identity"))
     return {
         "skill": _skill_to_api(skill, repo),
         "files": files,

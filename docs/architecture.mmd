@@ -59,7 +59,7 @@ flowchart TB
       R_SCREEN["session_screen.py — reads the PTY screen, types keys\n+ session_folder_trust.py (answers Copilot's folder-trust prompt)\n+ session_answer.py (answers Copilot's ask_user form)"]
       R_DESKTOP["desktop_screen.py — /api/screen/*, the PC desktop, passkey-gated"]
       R_JOBS["jobs.py + jobs_run_store_routes.py\n+ jobs_webhook_routes.py + jobs_outbox_routes.py\n/api/jobs/* (Jobs tab)"]
-      R_TEAMOS["team_os.py — /api/team-os/* (Team OS tab)\nskills from team_os_dir launched as Copilot sessions"]
+      R_TEAMOS["team_os.py — /api/team-os/* (Team OS tab)\nskills of the engine at team_os_dir (links into a pack followed)\nlaunched as Copilot sessions, pins, last launched"]
       R_BOARD["board.py — /api/board (Board tab), issue start, file issue\n+ board_chief.py (chief ensure/settings)\n+ board_spawn.py (shared spawn-then-type, Copilot flags)\n+ board_owner.py (answer sheet: store at once, apply after; proof Looks fine and filed fix)"]
       R_WORKTREES["worktrees/ — /api/board/worktrees\nleftover worktrees: the list, changes, Keep, Remove (src/worktrees)"]
       R_PROGRESS["progress.py — /api/progress\nHistory sheet: lines from local git, MRs and issues from GitLab, cached"]
@@ -131,7 +131,7 @@ runs copilot's chief_ops.py leftovers and worktree_claim.py"]
     COPILOT["copilot CLI\n(the coding agent, spawned in a PTY)"]
     GLAB["glab CLI / GitLab REST v4"]
     SCHTASKS["Windows Task Scheduler"]
-    TEAMOSREPO["team-os repo (sibling)\n.claude/skills"]
+    TEAMOSREPO["engine checkout (team_os_dir)\n.github/skills, .claude/skills, links into a pack"]
   end
   COPILOTSIDE["copilot/ — the Copilot side, Lite-owned\nhooks, chief helpers, /issue-start and /issue-yolo skills,\nthe ui_proof writer of each repo's .proof/ reports,\ninstalled into ~/.copilot by copilot/install.py;\nthe chief's working folder, read by the Board"]
   COPILOT -.->|runs hooks and skills from| COPILOTSIDE
