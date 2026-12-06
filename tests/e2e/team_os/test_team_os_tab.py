@@ -67,6 +67,30 @@ def _mock(page: Page) -> list:
     return launches
 
 
+def _live_plan(team_os_dir: str) -> dict:
+    """One live weekly-plan session in the Team OS folder: it earns the running badge and the Running card."""
+    return {"session_id": "s-plan", "kind": "remote", "agent": "copilot", "label": "",
+            "project_dir": team_os_dir, "name": "weekly-plan", "flags": "",
+            "started_at": int(time.time()) - 60, "alive": True, "rows": 40, "cols": 120,
+            "live_title": "", "prompt_title": "plan Friday", "manual_title": "", "output_chars": 10,
+            "board_column": "claude_turn", "board_status": "working", "board_age_seconds": 90}
+
+
+def _expect_pins_and_running(page: Page, rows):
+    """Pinned first, the other by last launch; only the skill with a live session wears the running
+    badge, and the Running card names the skill and the first words of the request. Returns that card's row."""
+    expect(rows.locator(".action-row-title")).to_have_text(["standup", "weekly-plan"])
+    expect(rows.first.locator(".action-row-fav")).to_have_attribute("aria-pressed", "true")
+    expect(rows.last.locator(".action-row-fav")).to_have_attribute("aria-pressed", "false")
+    expect(rows.first).not_to_contain_text("launched")
+    expect(rows.last).to_contain_text("launched 2h ago")
+    expect(page.locator("#teamOsList .avatar-badge[data-badge=alive]")).to_have_count(1)
+    expect(rows.last.locator(".avatar-badge[data-badge=alive]")).to_have_count(1)
+    running = page.locator("#teamOsRunningList .teamos-session-item")
+    expect(running.locator(".action-row-title")).to_have_text("weekly-plan — plan Friday")
+    return running
+
+
 def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     authed_page: Page, base_url: str, auth_token: str, tmp_path: Path
 ) -> None:
@@ -74,13 +98,7 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     launches = _mock(page)
     config = loopback("GET", base_url + "/api/config", headers=auth_headers(auth_token)).json()
     models = config["copilot"]["models_available"]
-    # One live weekly-plan session in the Team OS folder: it gets the running badge and the Running card.
-    live = {"session_id": "s-plan", "kind": "remote", "agent": "copilot", "label": "",
-            "project_dir": config["team_os_dir"], "name": "weekly-plan", "flags": "",
-            "started_at": int(time.time()) - 60, "alive": True, "rows": 40, "cols": 120,
-            "live_title": "", "prompt_title": "plan Friday", "manual_title": "", "output_chars": 10,
-            "board_column": "claude_turn", "board_status": "working", "board_age_seconds": 90}
-    page.route(re.compile(r".*/api/claude-code/sessions$"), _json({"sessions": [live]}))
+    page.route(re.compile(r".*/api/claude-code/sessions$"), _json({"sessions": [_live_plan(config["team_os_dir"])]}))
     # The tab's code loads on its first visit: held here, the visit draws no
     # rows until it lands, then reads the skills itself.
     held: list = []
@@ -97,19 +115,8 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
         route.continue_()
     page.unroute(code)
     expect(rows).to_have_count(2)
-    # Pinned first (the other by last launch), each with its description as the context line.
-    expect(rows.locator(".action-row-title")).to_have_text(["standup", "weekly-plan"])
     expect(rows.first).to_contain_text("Draft the daily standup.")
-    expect(rows.first.locator(".action-row-fav")).to_have_attribute("aria-pressed", "true")
-    expect(rows.last.locator(".action-row-fav")).to_have_attribute("aria-pressed", "false")
-    expect(rows.first).not_to_contain_text("launched")
-    expect(rows.last).to_contain_text("launched 2h ago")
-    # Only the skill with a live session shows the running badge; the Running card names the
-    # skill and the first words of the request.
-    expect(page.locator("#teamOsList .avatar-badge[data-badge=alive]")).to_have_count(1)
-    expect(rows.last.locator(".avatar-badge[data-badge=alive]")).to_have_count(1)
-    running = page.locator("#teamOsRunningList .teamos-session-item")
-    expect(running.locator(".action-row-title")).to_have_text("weekly-plan — plan Friday")
+    running = _expect_pins_and_running(page, rows)
     expect(page.locator("#teamHeadStatus")).to_have_text("recap due")
 
     # The model combo: Default (Copilot picks) plus the config's models.
