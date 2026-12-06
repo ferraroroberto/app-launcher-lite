@@ -93,6 +93,8 @@ ITEMS: Dict[str, tuple] = {
     "resume_session_id_keeps_context": ("-p --session-id resumes with context kept", "manual"),
     "composer_keys_doorbell": ("composer keys Backspace, Ctrl-U, Enter clear and submit the doorbell line", "manual"),
     "compact_queued_midturn": ("/compact <focus> typed mid-turn runs at turn end", "manual"),
+    "composer_ctrl_q_enqueue": ("Ctrl+Q mid-turn moves the composer text into a Queued block that runs at turn end",
+                                "manual"),
     "remote_on_from_launcher": ("/remote on typed from the launcher enables remote control", "manual"),
     "background_shell_wakes_agent": ("a background shell finishing wakes an idle agent", "manual"),
     "ask_user_blocks_autopilot": ("ask_user blocks for an answer under --autopilot", "manual"),
