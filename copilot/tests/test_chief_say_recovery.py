@@ -85,9 +85,11 @@ class SayRecoveryCase(unittest.TestCase):
         self.steer_file = Path(td.name) / "steer.txt"
         self.steer_file.write_text(STEER, encoding="utf-8")
 
-    def say(self, sid: str = SID, verify: bool = True) -> tuple:
+    def say(self, sid: str = SID, verify: bool = True, defer_timeout: float = 0.0,
+            poll_interval: float = 0.0) -> tuple:
         args = SimpleNamespace(sid=sid, file=str(self.steer_file), verify=verify, timeout=0.0,
-                               poll_interval=0.0, base_url="http://127.0.0.1:1")
+                               defer_timeout=defer_timeout, poll_interval=poll_interval,
+                               base_url="http://127.0.0.1:1")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = lite_lanes.cmd_say(args)
@@ -217,6 +219,60 @@ class AuthoritativeNegativeTests(SayRecoveryCase):
         self.assertEqual(code, 1)
         self.assertEqual(self.fake.posts(), 1)
         self.assertTrue(out.startswith("UNKNOWN sid="), out)
+
+
+class DeferredSendTests(SayRecoveryCase):
+    """A deferred send leaves the steer unsent in the composer: `--verify` keeps reading the
+    watcher's `last_input` for a bounded time and prints that verdict, not a bare PENDING."""
+
+    SESSIONS = "/api/claude-code/sessions"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.clock = [0.0]
+
+        def _sleep(seconds: float) -> None:
+            self.clock[0] += seconds
+
+        # The fake clock advances only when the poll sleeps, so the bound is asserted, not waited.
+        for patcher in (
+            mock.patch.object(time, "monotonic", lambda: self.clock[0]),
+            mock.patch.object(time, "sleep", _sleep),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.fake.routes[TRANSCRIPT] = [_transcript()]
+        self.fake.routes[INPUT] = [{"ok": True, "delivered": False, "reason": "deferred"}]
+
+    def card(self, **last_input: Any) -> Dict[str, Any]:
+        return {"sessions": [{"session_id": SID, "last_input": last_input}]}
+
+    def test_a_watcher_that_queues_the_steer_ends_delivered_not_pending(self) -> None:
+        self.fake.routes[self.SESSIONS] = [
+            self.card(reason="deferred"), self.card(reason="deferred"),
+            self.card(reason="ok", submit_confirmed=True, deferred=True, queued=True),
+        ]
+        code, out = self.say(defer_timeout=120.0, poll_interval=2.0)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("DELIVERED sid="), out)
+
+    def test_a_watcher_that_gives_up_ends_stranded_with_its_reason(self) -> None:
+        self.fake.routes[self.SESSIONS] = [
+            self.card(reason="deferred"), self.card(reason="defer_timeout"),
+        ]
+        code, out = self.say(defer_timeout=120.0, poll_interval=2.0)
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("STRANDED sid="), out)
+        self.assertIn("defer_timeout", out)
+
+    def test_a_watcher_still_waiting_at_the_bound_is_pending_and_says_unsent(self) -> None:
+        self.fake.routes[self.SESSIONS] = [self.card(reason="deferred")]
+        code, out = self.say(defer_timeout=120.0, poll_interval=2.0)
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("PENDING sid="), out)
+        self.assertIn("not queued", out)
+        self.assertGreaterEqual(self.clock[0], 120.0)
+        self.assertEqual(self.fake.posts(), 1)
 
 
 class PlainSayTests(SayRecoveryCase):

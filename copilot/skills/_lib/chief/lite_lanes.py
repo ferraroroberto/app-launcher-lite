@@ -64,6 +64,12 @@ DEFAULT_TAIL = 2000
 
 DEFAULT_VERIFY_TIMEOUT = 20.0
 
+# A deferred send is unsent until the watcher presses Enter, which waits for the lane's turn
+# to end. Reading its `last_input` for this long catches the usual short turn and prints the
+# watcher's verdict; the watcher itself gives up only after 30 minutes, so a longer wait stays
+# the caller's re-read.
+DEFAULT_DEFER_VERIFY_TIMEOUT = 120.0
+
 # `POST /api/board/issues/start` spawns the PTY before answering, which takes tens
 # of seconds under load. A client that gives up early leaves the server spawning
 # anyway, and a blind retry then double-spawns.
@@ -592,6 +598,9 @@ def _report_verdict(
     last_input_reason = (last_input or {}).get("reason")
     reason = _verdict_reason(state, post_reason, target_status, output_age,
                              last_input_reason, posted.get("error"))
+    if state == DeliveryState.PENDING and post_reason == INPUT_DEFERRED:
+        # The shared reason says "no verdict"; a reader acts on "queued", so name what is true.
+        reason += "; the steer may still sit unsent in the composer: not queued, not delivered"
     print(format_verdict_line(
         state, args.sid, len(text), target_status,
         format_output_age(output_age),
@@ -624,7 +633,9 @@ def _poll_delivery(
     shows delivery, the deferred watcher reports, or `--timeout` passes:
     `(state, last marker, exact)`, where `exact` is the transcript proof, the only
     evidence that outranks every other signal."""
-    deadline = time.monotonic() + args.timeout
+    # A deferred send waits on the watcher, not on an exchange, so it gets its own, longer bound.
+    budget = max(args.timeout, args.defer_timeout) if post_reason == INPUT_DEFERRED else args.timeout
+    deadline = time.monotonic() + budget
     while True:
         if _steer_evidence(args.base_url, args.sid, text, baseline) == PRESENT:
             return DeliveryState.DELIVERED, {"available": False, "timestamp": None}, True
@@ -781,6 +792,9 @@ def add_lane_parsers(sub: argparse._SubParsersAction) -> None:
                             "resends only after a transient transport failure, and only while the "
                             "transcript holds no copy of the steer (at most 3 sends)")
     say_p.add_argument("--timeout", type=float, default=DEFAULT_VERIFY_TIMEOUT)
+    say_p.add_argument("--defer-timeout", type=float, default=DEFAULT_DEFER_VERIFY_TIMEOUT,
+                       help="seconds to keep reading last_input after a deferred send, so the "
+                            "watcher's verdict (queued or defer_timeout) is printed, not a bare PENDING")
     say_p.add_argument("--poll-interval", type=float, default=DEFAULT_VERIFY_POLL_INTERVAL)
     say_p.add_argument("--base-url", default=launcher.DEFAULT_BASE_URL)
     say_p.set_defaults(func=cmd_say)
