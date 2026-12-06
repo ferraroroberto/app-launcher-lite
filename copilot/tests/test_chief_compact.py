@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -134,6 +135,24 @@ class VerbTests(Fixture):
         self.assertEqual(path, "/api/claude-code/sessions/chief-sid/input")
         self.assertTrue(body["data"].startswith("/compact Keep the in-flight lanes"))
         self.assertTrue((self.state / "chief-compact-queued").exists())
+
+    def test_a_stale_log_is_refreshed_by_the_append_verb_then_self_compact_queues(self) -> None:
+        self.write_events(_usage(150, 300))
+        old = time.time() - 836 * 60
+        for name in ("chief-handover.md", "chief-plan.json"):
+            (self.state / name).write_text("old", encoding="utf-8")
+            os.utime(self.state / name, (old, old))
+        code, out = _ops("self-compact", "--base-url", self.stub.url)
+        self.assertEqual(code, 1)
+        self.assertIn("REFUSED=handover log is stale", out)
+        self.assertIn("chief_ops.py handover append", out)
+        self.assertEqual(_ops("handover", "append", "checkpoint before compact")[0], 0)
+        self.assertTrue((self.state / "chief-handover.md").read_text(encoding="utf-8").startswith("old"))
+        self.assertIn("REFUSED=plan is stale", _ops("self-compact", "--base-url", self.stub.url)[1])
+        (self.state / "chief-plan.json").write_text("{}", encoding="utf-8")  # a plan command's write
+        code, out = _ops("self-compact", "--base-url", self.stub.url)
+        self.assertEqual(code, 0, out)
+        self.assertIn("COMPACT_QUEUED", out)
 
     def test_self_compact_never_targets_another_session(self) -> None:
         with mock.patch.dict(os.environ, {"APP_LAUNCHER_SESSION_ID": "lane-sid"}):

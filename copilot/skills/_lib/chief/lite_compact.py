@@ -27,6 +27,8 @@ from fleet_core import hooks_state
 
 from . import compact, copilot_context, launcher, rails
 
+HANDOVER_REFRESH = 'use chief_ops.py handover append "<text>"'
+
 
 def _chief_sid(base_url: str) -> Optional[str]:
     return rails.find_chief_session((launcher._request(base_url, "/api/board").get("columns") or {}))
@@ -116,7 +118,9 @@ def cmd_self_compact(args: argparse.Namespace) -> int:
         args.fresh_within,
     )
     if reason is not None:
-        print(f"REFUSED={reason}")
+        # `handover-distill` never writes the log, so only `handover append` clears this refusal.
+        hint = f"; {HANDOVER_REFRESH}" if reason.startswith("handover log") else ""
+        print(f"REFUSED={reason}{hint}")
         return 1
     return _queue_compact(args.base_url, self_sid, args.focus, state / compact.COMPACT_QUEUED_MARKER)
 

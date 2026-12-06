@@ -49,9 +49,12 @@ Subcommands
       newest Copilot `session.usage_record` (inputTokens / maxPromptTokens).
   compact-due             `COMPACT_DUE` / `COMPACT_NOT_DUE` / `COMPACT_OFF` against the
       Settings threshold; `COMPACT_DUE=unknown` (exit 1) when unreadable.
+  handover append "<text>" | --file F   add one timestamped block to the end of the live log
+      (`HANDOVER_APPENDED=<bytes>`, or `HANDOVER_APPEND=failed reason=...` exit 1); append only.
+      This is what clears `self-compact`'s stale-log refusal.
   handover-distill [--model M] [--full]   rewrite the handover log into
       `chief-handover-current.md` plus a dated archive (`HANDOVER_DISTILL=done|nothing`;
-      `skipped: chief busy` exits 3); the log itself is never written.
+      `skipped: chief busy` exits 3); the log itself is never written, so it does not refresh it.
   self-compact | lane-compact   queue `/compact <focus>` on the caller's own
       session behind `chief/compact.py`'s refusals (`COMPACT_QUEUED`).
   mr-create <N> [--timeout S]   open the branch's merge request with `--yes` and a

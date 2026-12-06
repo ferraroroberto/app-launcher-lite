@@ -197,7 +197,7 @@ def compact_hold(now: float) -> Optional[str]:
     if _recent("chief-compact-nudge", now) or _recent("chief-compact-queued", now):
         return None
     _stamp("chief-compact-nudge")
-    return (f"{line}. Refresh the handover log and the plan, run `chief_ops.py self-compact`, "
+    return (f"{line}. Refresh the handover log (`chief_ops.py handover append`) and the plan, run `chief_ops.py self-compact`, "
             "and end the turn once it prints COMPACT_QUEUED.")
 
 
