@@ -33,10 +33,8 @@ for an endpoint that reads arbitrary files under a root).
 from __future__ import annotations
 
 import logging
-import re
-import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -57,23 +55,23 @@ from src.launching.flags import (
     unknown_model_detail,
 )
 from src.launching.launcher import open_local_terminal_window, spawn_claude_session
-from src.life_os.stat_cache import DirListingCache
 from src.scanner import Skill, scan_skills, skills_dirs_for
+from src.skill_repo.files import (
+    TEXT_SUFFIXES,
+    rel_to_root,
+    renamed,
+    sanitize_slug,
+    walk_files,
+)
+from src.skill_repo.recap import recap_status as skill_repo_recap_status
+from src.skill_repo.roots import SkillRepo
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Files surfaced by the content browser — text-ish only; everything else
-# (images, binaries) is skipped. No suffix is treated as text too (some
-# notes files carry none).
-_TEXT_SUFFIXES = frozenset(
-    {"", ".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".csv", ".log"}
-)
 # Cap a single file read so a stray huge file can't blow up the phone.
 _MAX_FILE_BYTES = 256 * 1024
-# Directory names never walked for the browser (VCS / caches).
-_BROWSE_SKIP_DIRS = frozenset({".git", "__pycache__", ".venv", "node_modules"})
 
 # --- weekly recap -----------------------------------------
 # The recap is the ``_recap`` infra skill; it is underscore-prefixed, so
@@ -109,77 +107,23 @@ def _resolve_launch_model(cfg: WebappConfig, body: Dict[str, Any]) -> str:
 
 
 _RECAP_COMMAND = "weekly-recap"
-# Both paths are inside the ``_recap`` skill folder. The ledger is (re)written
-# only when the user promotes a recap in review, so its mtime is "when the
-# memory was last curated" — exactly the staleness clock.
-_RECAP_LEDGER_REL = "memory/ledger.json"
-# Headless drafts awaiting review land here (gitignored on the team-os side).
-_RECAP_PROPOSALS_REL = "proposals"
-# The tile polls recap-status; the proposals folder changes once a week.
-_proposals_cache = DirListingCache()
-# Staleness thresholds in days: amber past DUE, red past OVERDUE.
-_RECAP_DUE_DAYS = 7
-_RECAP_OVERDUE_DAYS = 14
+# The two skill folders Copilot reads, highest precedence first (the order of
+# ``skills_dirs_for``).
+_SKILL_SUBDIRS = ((".github", "skills"), (".claude", "skills"))
 
 
-def _recap_staleness(age_days: Optional[float]) -> str:
-    """Map a ledger age in days to a badge state.
-
-    ``never`` (no ledger yet) → ``fresh`` (≤7d) → ``due`` (>7d, amber) →
-    ``overdue`` (>14d, red). The boundaries are inclusive of the lower band:
-    exactly 7.0 days is still ``fresh``, just over is ``due``.
-    """
-    if age_days is None:
-        return "never"
-    if age_days > _RECAP_OVERDUE_DAYS:
-        return "overdue"
-    if age_days > _RECAP_DUE_DAYS:
-        return "due"
-    return "fresh"
-
-
-def _recap_dir(team_os_dir: Path) -> Optional[Path]:
-    """The ``_recap`` skill folder, from the highest-precedence root that has one."""
-    candidates = (root / "_recap" for root in skills_dirs_for(team_os_dir))
-    return next((d for d in candidates if d.is_dir()), None)
-
-
-# ------------------------------------------------------------- path jail
-
-
-def resolve_within(root: Path, rel: str) -> Optional[Path]:
-    """Resolve ``rel`` under ``root``, or ``None`` if it escapes the root.
-
-    The whole security story for the file-content endpoint: reject any
-    absolute path, drive-letter, or ``..`` traversal that would resolve
-    outside ``root``. Returns the resolved, existing file path on success.
-    """
-    if not rel:
-        return None
-    try:
-        root_resolved = root.resolve()
-        candidate = (root_resolved / rel).resolve()
-    except (OSError, ValueError):
-        return None
-    try:
-        candidate.relative_to(root_resolved)
-    except ValueError:
-        return None
-    return candidate
+def _repo(cfg: WebappConfig) -> SkillRepo:
+    """The team-os checkout as the shared library's config record."""
+    return SkillRepo(engine=Path(cfg.team_os_dir), skill_subdirs=_SKILL_SUBDIRS)
 
 
 # --------------------------------------------------------------- helpers
 
 
-def _skill_to_api(skill: Skill, team_os_root: Path) -> Dict[str, Any]:
+def _skill_to_api(skill: Skill, repo: SkillRepo) -> Dict[str, Any]:
     """API shape for one skill tile."""
     skill_md = skill.skill_dir / "SKILL.md"
-    skill_md_rel = None
-    if skill_md.is_file():
-        try:
-            skill_md_rel = str(skill_md.resolve().relative_to(team_os_root))
-        except (OSError, ValueError):
-            skill_md_rel = None
+    skill_md_rel = (repo.rel(skill_md) or None) if skill_md.is_file() else None
     return {
         "id": skill.id,
         "name": skill.name,
@@ -281,12 +225,9 @@ async def list_skills(request: Request) -> Dict[str, Any]:
     cfg: WebappConfig = request.app.state.webapp_config
     team_os_dir = Path(cfg.team_os_dir)
     available = bool(skills_dirs_for(team_os_dir))
-    try:
-        team_os_root = team_os_dir.resolve()
-    except (OSError, ValueError):
-        team_os_root = team_os_dir
+    repo = _repo(cfg)
     skills = [
-        _skill_to_api(s, team_os_root) for s in scan_skills(team_os_dir)
+        _skill_to_api(s, repo) for s in scan_skills(team_os_dir)
     ] if available else []
     return {
         "skills": skills,
@@ -307,39 +248,7 @@ async def recap_status(request: Request) -> Dict[str, Any]:
     tile hides, exactly like the skills list.
     """
     cfg: WebappConfig = request.app.state.webapp_config
-    team_os_dir = Path(cfg.team_os_dir)
-    available = bool(skills_dirs_for(team_os_dir))
-    recap_dir = _recap_dir(team_os_dir)
-
-    age_days: Optional[float] = None
-    ledger_exists = False
-    try:
-        ledger = recap_dir / _RECAP_LEDGER_REL if recap_dir else None
-        if ledger and ledger.is_file():
-            ledger_exists = True
-            age_days = max(0.0, (time.time() - ledger.stat().st_mtime) / 86400.0)
-    except OSError:
-        pass
-
-    proposal_name: Optional[str] = None
-    try:
-        pdir = recap_dir / _RECAP_PROPOSALS_REL if recap_dir else None
-        if pdir and pdir.is_dir():
-            names = _proposals_cache.get(
-                pdir, "*.md", lambda: sorted((p.name for p in pdir.glob("*.md")), reverse=True)
-            )
-            proposal_name = names[0] if names else None
-    except OSError:
-        pass
-
-    return {
-        "available": available,
-        "ledger_exists": ledger_exists,
-        "age_days": None if age_days is None else round(age_days, 1),
-        "staleness": _recap_staleness(age_days),
-        "proposal_pending": proposal_name is not None,
-        "proposal_name": proposal_name,
-    }
+    return skill_repo_recap_status(_repo(cfg))
 
 
 @router.post("/api/team-os/recap/launch")
@@ -457,19 +366,14 @@ async def list_skill_files(skill_id: str, request: Request) -> Dict[str, Any]:
     """
     cfg: WebappConfig = request.app.state.webapp_config
     team_os_dir = Path(cfg.team_os_dir)
-    try:
-        team_os_root = team_os_dir.resolve()
-    except (OSError, ValueError):
-        raise HTTPException(status_code=400, detail="team_os_dir invalid")
+    repo = _repo(cfg)
     skill = _resolve_skill(cfg, skill_id)
 
     files: List[Dict[str, str]] = []
-    files.extend(walk_files(skill.skill_dir, team_os_root, category=None))
-    files.extend(
-        walk_files(team_os_dir / "identity", team_os_root, category="identity")
-    )
+    files.extend(walk_files(skill.skill_dir, repo, category=None))
+    files.extend(walk_files(team_os_dir / "identity", repo, category="identity"))
     return {
-        "skill": _skill_to_api(skill, team_os_root),
+        "skill": _skill_to_api(skill, repo),
         "files": files,
     }
 
@@ -484,12 +388,12 @@ async def get_file(request: Request) -> Dict[str, Any]:
     """
     cfg: WebappConfig = request.app.state.webapp_config
     rel = request.query_params.get("path", "")
-    resolved = resolve_within(Path(cfg.team_os_dir), rel)
+    resolved = _repo(cfg).resolve(rel)
     if resolved is None:
         raise HTTPException(status_code=400, detail="path escapes team_os_dir")
     if not resolved.is_file():
         raise HTTPException(status_code=404, detail="file not found")
-    if resolved.suffix.lower() not in _TEXT_SUFFIXES:
+    if resolved.suffix.lower() not in TEXT_SUFFIXES:
         raise HTTPException(status_code=415, detail="not a text file")
     try:
         raw = resolved.read_bytes()
@@ -517,12 +421,13 @@ async def delete_file(request: Request) -> Dict[str, Any]:
     """
     cfg: WebappConfig = request.app.state.webapp_config
     rel = request.query_params.get("path", "")
-    resolved = resolve_within(Path(cfg.team_os_dir), rel)
+    repo = _repo(cfg)
+    resolved = repo.resolve(rel)
     if resolved is None:
         raise HTTPException(status_code=400, detail="path escapes team_os_dir")
     if not resolved.is_file():
         raise HTTPException(status_code=404, detail="file not found")
-    if not _is_conversation_file(Path(cfg.team_os_dir), resolved):
+    if not repo.is_conversation_file(resolved):
         raise HTTPException(
             status_code=403,
             detail="only conversation logs can be deleted",
@@ -535,38 +440,6 @@ async def delete_file(request: Request) -> Dict[str, Any]:
         audit.audit_event, "teamos_delete", path=rel, client=client_ip(request)
     )
     return {"deleted": rel}
-
-
-# Date-stamped prefix (YYYY-MM-DD-HHMM-) a rename preserves — only the slug
-# after it changes (mirrors fleet-config's conversation_capture.py naming).
-_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}-\d{4}-)")
-
-
-def _sanitize_slug(raw: str) -> str:
-    """Lower-case, collapse non-alphanumeric runs to single dashes, trim.
-
-    Server-side mirror of the client slugify — the real guard: even a
-    crafted ``slug`` can only ever become ``[a-z0-9-]`` chars, so it can't
-    carry a path separator or ``..`` into the new filename.
-    """
-    return re.sub(r"[^a-z0-9]+", "-", str(raw).strip().lower()).strip("-")
-
-
-def _renamed(old_name: str, slug: str) -> str:
-    """New filename: keep the date prefix + extension, swap in ``slug``."""
-    stem = Path(old_name).stem
-    ext = Path(old_name).suffix
-    match = _DATE_PREFIX_RE.match(stem)
-    prefix = match.group(1) if match else ""
-    return f"{prefix}{slug}{ext}"
-
-
-def _rel_to_root(team_os_dir: Path, path: Path) -> str:
-    """Path relative to ``team_os_dir`` (the shape the file endpoints use)."""
-    try:
-        return str(path.resolve().relative_to(team_os_dir.resolve()))
-    except (OSError, ValueError):
-        return path.name
 
 
 @router.post("/api/team-os/file/rename")
@@ -583,22 +456,23 @@ async def rename_file(request: Request) -> Dict[str, Any]:
     cfg: WebappConfig = request.app.state.webapp_config
     body = await maybe_json(request)
     rel = str(body.get("path") or "")
-    slug = _sanitize_slug(body.get("slug") or "")
+    slug = sanitize_slug(body.get("slug") or "")
 
-    resolved = resolve_within(Path(cfg.team_os_dir), rel)
+    repo = _repo(cfg)
+    resolved = repo.resolve(rel)
     if resolved is None:
         raise HTTPException(status_code=400, detail="path escapes team_os_dir")
     if not resolved.is_file():
         raise HTTPException(status_code=404, detail="file not found")
-    if not _is_conversation_file(Path(cfg.team_os_dir), resolved):
+    if not repo.is_conversation_file(resolved):
         raise HTTPException(
             status_code=403, detail="only conversation logs can be renamed"
         )
     if not slug:
         raise HTTPException(status_code=400, detail="name cannot be empty")
 
-    target = resolved.with_name(_renamed(resolved.name, slug))
-    new_rel = _rel_to_root(Path(cfg.team_os_dir), target)
+    target = resolved.with_name(renamed(resolved.name, slug))
+    new_rel = rel_to_root(repo, target)
     if target == resolved:
         # Same slug — a no-op; report success without touching disk.
         return {"renamed": rel, "to": new_rel, "name": target.name}
@@ -615,98 +489,3 @@ async def rename_file(request: Request) -> Dict[str, Any]:
         "teamos_rename", path=rel, to=new_rel, client=client_ip(request)
     )
     return {"renamed": rel, "to": new_rel, "name": target.name}
-
-
-def _is_conversation_file(team_os_dir: Path, resolved: Path) -> bool:
-    """True only for a real log under ``<skills root>/<skill>/conversations/``.
-
-    The delete/rename guard — anything else (source files, other private
-    dirs, files outside any skill) is rejected. The ``.gitkeep`` placeholder
-    that keeps an empty ``conversations/`` tracked in git is explicitly
-    excluded: deleting or renaming it would untrack the directory.
-    """
-    if resolved.name == ".gitkeep":
-        return False
-    for skills_root in skills_dirs_for(team_os_dir):
-        try:
-            parts = resolved.relative_to(skills_root.resolve()).parts
-        except (OSError, ValueError):
-            continue
-        # parts == (<skill>, "conversations", <file…>)
-        if len(parts) >= 3 and parts[1] == "conversations":
-            return True
-    return False
-
-
-# --------------------------------------------------------------- walk
-
-
-_walk_cache = DirListingCache()
-
-
-def walk_files(
-    root: Path, team_os_root: Path, category: Optional[str]
-) -> List[Dict[str, str]]:
-    """The tree listing of :func:`_walk_files`, kept while no folder in it changed.
-
-    A listing only changes when an entry is added, removed or renamed, which
-    moves its folder's mtime, so an unchanged tree costs one ``stat`` per
-    folder instead of a walk. Each call gets its own copy of the rows.
-    """
-    rows = _walk_cache.get(
-        root,
-        (str(team_os_root), category),
-        lambda: _walk_files(root, team_os_root, category),
-        recursive=True,
-        skip=_BROWSE_SKIP_DIRS,
-    )
-    return [dict(row) for row in rows]
-
-
-def _walk_files(
-    root: Path, team_os_root: Path, category: Optional[str]
-) -> List[Dict[str, str]]:
-    """List text files under ``root`` as ``{path, name, category}`` dicts.
-
-    ``path`` is relative to ``team_os_root`` (what the file endpoint
-    accepts); ``name`` is a readable row label; ``category`` is the
-    caller's label, or — when ``None`` — the first path component under
-    ``root`` (so a skill's ``memory/observations.md`` lands under category
-    ``memory`` and a top-level ``SKILL.md`` under ``skill``). When the
-    category is derived from that leading directory, ``name`` drops it —
-    the section header already shows it, so repeating it in the row just
-    wastes horizontal space. Sorted by category then path.
-    """
-    if not root.is_dir():
-        return []
-    out: List[Dict[str, str]] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        if any(part in _BROWSE_SKIP_DIRS for part in path.parts):
-            continue
-        if path.suffix.lower() not in _TEXT_SUFFIXES:
-            continue
-        try:
-            rel_root = path.resolve().relative_to(team_os_root)
-            rel_name = path.relative_to(root)
-        except (OSError, ValueError):
-            continue
-        if category is not None:
-            cat = category
-            name = str(rel_name)
-        else:
-            parts = rel_name.parts
-            if len(parts) > 1:
-                # Leading dir becomes the category — drop it from the label
-                # so the row doesn't echo its own section header.
-                cat = parts[0]
-                name = str(Path(*parts[1:]))
-            else:
-                cat = "skill"
-                name = str(rel_name)
-        out.append(
-            {"path": str(rel_root), "name": name, "category": cat}
-        )
-    out.sort(key=lambda f: (f["category"], f["path"]))
-    return out
