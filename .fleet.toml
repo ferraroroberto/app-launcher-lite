@@ -523,7 +523,7 @@ builders = [
 [request_budget_ratchet]
 enabled      = true
 handler_dirs = ["app/webapp/routers"]
-stat_cache   = ["src.life_os.stat_cache"]
+stat_cache   = ["src.skill_repo.stat_cache"]
 
 # Read by tests/e2e/budget/test_main_page_request_budget.py: what the main page may send in
 # a visible minute on a frozen clock, hidden being zero. A measured minute is 39 on Chromium
@@ -1503,6 +1503,17 @@ derive = "usageState"
 [glossary_ratchet]
 enabled  = true
 baseline = ".ratchets/glossary.json"
+
+# consumes.skill_repo -- src/skill_repo is app-launcher's skill-repo library, held here byte
+# for byte (the Team OS tab reads a skills checkout through it). `digest` is
+# `python -m src.skill_repo.digest` over the folder and tests/unit/skill_repo/
+# test_shared_library.py fails when the folder hashes to another; `sha` is the app-launcher
+# commit the copy came from. Not [vendored]: that manifest is for scaffold copies.
+[consumes.skill_repo]
+url    = "https://github.com/ferraroroberto/app-launcher"
+path   = "src/skill_repo"
+sha    = "c996c44131f4825082c600e8bb7a2c71cacedea3"
+digest = "c5ff16a876ff2ef933c716fc4ef38b0b02d6042955dcf69e092bc8048b052c2d"
 
 # [upstream] -- the outside repo this one is built from (`url`, `branch`) and the
 # last commit of it whose work is in this tree (`synced_sha`); /upstream-sync and

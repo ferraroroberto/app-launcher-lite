@@ -8,7 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from app.webapp.routers.team_os import _recap_staleness, resolve_within
+from src.skill_repo.recap import staleness as _recap_staleness
+from src.skill_repo.roots import SkillRepo
+
+
+def resolve_within(root: Path, rel: str):
+    """The jail every file route resolves through, as the route builds it."""
+    return SkillRepo(engine=root, skill_subdirs=((".github", "skills"), (".claude", "skills"))).resolve(rel)
 
 
 # --------------------------------------------------------------- path jail
