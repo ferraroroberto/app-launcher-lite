@@ -49,6 +49,8 @@ _MODEL_EVENTS = {
     "session.resume": "selectedModel",
     "session.model_change": "newModel",
 }
+# ``data.source`` of a ``session.model_change`` that subagent routing wrote.
+_SUBAGENT_SOURCE = "agent"
 _PREFILTER = tuple(f'"{name}"' for name in _MODEL_EVENTS)
 
 # Copilot's own context-window percentage, ``(10%)`` closing a footer cell
@@ -110,6 +112,9 @@ def _model_in(line: bytes) -> Optional[str]:
     field = _MODEL_EVENTS.get(str(event.get("type")))
     data = event.get("data")
     if not field or not isinstance(data, dict):
+        return None
+    if event.get("type") == "session.model_change" and data.get("source") == _SUBAGENT_SOURCE:
+        # A subagent routed to another model; the parent session never moved.
         return None
     model = data.get(field)
     return model.strip() if isinstance(model, str) and model.strip() else None
