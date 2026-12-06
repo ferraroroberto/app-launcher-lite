@@ -26,6 +26,7 @@ _PRESETS = [
     # Its model is not on the list below, so the server would refuse it: not offered.
     {"id": "p-gone", "name": "Unlisted", "agent": "copilot", "model": "not-listed", "effort": "high"},
 ]
+_AGENTS = [{"id": "copilot", "label": "GitHub Copilot CLI", "available": True, "fullscreen": False}]
 _ROW = {"id": "alpha", "name": "alpha", "kind": "claude-code", "forge": "gitlab", "project_dir": "E:/stubfolder/alpha",
         "added_at": "", "is_favorite": False, "repo_url": None, "issues_url": None}
 
@@ -41,6 +42,11 @@ def _install_routes(page: Page, presets: list, launches: list) -> None:
         launches.append(json.loads(route.request.post_data or "{}"))
         route.fulfill(status=500, content_type="application/json", body=json.dumps({"detail": "stub"}))
 
+    # Availability comes from the host's PATH, so stub it: the launch button is
+    # disabled on a machine with no Copilot CLI (the Mac runner).
+    page.route("**/api/agents", lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"agents": _AGENTS, "vscode_available": False})))
     page.route("**/api/config", _config)
     page.route("**/api/apps", lambda route: route.fulfill(
         status=200, content_type="application/json",
