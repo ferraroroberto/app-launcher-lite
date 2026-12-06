@@ -23,8 +23,7 @@ import { wireModelCombo } from './shared/model-combo.js';
 import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
 import { avatar, chip, sessionStatusParts } from './glance.js';
 import { fmtDuration } from './shared/format.js';
-import { liveTeamOsSessions, teamOsSessionTitle } from './shared/team-os-session.js';
-import { openSession } from './sessions.js';
+import { isTeamOsSession, openSession, teamOsSessionTitle } from './sessions.js';
 import { failedFetchState, setAsyncState } from './async-state.js';
 import { mountLaunchToolbar } from './launch-toolbar.js';
 import { listFilter } from './list-filter.js';
@@ -143,7 +142,7 @@ async function togglePin(s) {
 
 // The live Team OS sessions; every skill's mark and the Running card read this one list.
 function runningSessions() {
-  return liveTeamOsSessions(state.sessions, (state.config || {}).team_os_dir);
+  return state.sessions.filter(function (s) { return s.alive !== false && isTeamOsSession(s); });
 }
 
 function skillMenuItems(s) {
