@@ -542,6 +542,28 @@ a.chief-answer-ref::before {
 .board-agent-icon { width: 16px; height: 16px; }
 .board-empty { margin: 0; }
 
+/* A worker row's summary: what it is doing or why it stopped, and what it
+   needs from the owner. One line each, ellipsized, the whole text on the
+   line's title; the "no summary" line is muted so it never reads as a claim. */
+.board-card-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: var(--font-body-sm);
+}
+.board-card-line,
+.board-card-needs {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-card-line { color: var(--fg); }
+.board-card-line.is-none { color: var(--muted); }
+.board-card-needs { color: var(--attention-text); }
+
 /* The Done lane's day headers ("Today", "Yesterday", "Tue 27 Oct") and its
    "Show earlier" control; the rows under a header are the lane's ordinary ones. */
 .board-day-head {

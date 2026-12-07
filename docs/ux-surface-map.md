@@ -1635,9 +1635,15 @@ flowchart LR
 
 - **Root:** `data-surface`
 - **Reach:** the lane under Chief's plan
-- **Holds:** live sessions that are working or about to be, one row each, counted in the lane's summary
-- **Does:** a row opens the drawer
-- **States:** empty line
+- **Holds:**
+  - live sessions that are working or about to be, one row each, counted in the lane's summary
+  - on a Copilot worker's row, its issue as the title, its state as a chip, one line on what it is doing and a merge request link when the lane has one
+- **Does:**
+  - a row opens the drawer
+  - the merge request link opens the merge request in a new tab
+- **States:**
+  - empty line
+  - a row whose line could not be established reads no summary, never an older turn's words
 - **Leads to:**
   - [Session drawer](#boarddrawer-session-drawer) (row tap)
   - [Finished sessions](#boardfinished-group-finished-sessions) (Finished fold)
@@ -1705,6 +1711,7 @@ flowchart LR
 - **Reach:** the lane under Bot's turn
 - **Holds:**
   - live sessions waiting on the owner
+  - on a Copilot worker's row, its issue as the title, its state as a chip, one line on why it stopped, a Needs you line when something is asked of the owner and a merge request link when the lane has one
   - a needs folder trust chip on a session sitting on Copilot's trust prompt
   - the chief's row with a mailbox unread chip, only while the doorbell is on and a mailbox event has waited 15 minutes
   - the owner-check groups Before you start, Validate to close and Try what shipped, one fold each
@@ -1715,7 +1722,9 @@ flowchart LR
   - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
   - Trust this folder on a needs-folder-trust row answers Copilot's prompt with remember this folder
   - a group's Answer (n) opens the answer sheet, counting what the sheet will ask
+  - the merge request link on a session row opens the merge request in a new tab
 - **States:**
+  - a row whose line could not be established reads no summary, never an older turn's words
   - answers being sent: a group with none left to ask shows a busy Sending (n), a row a busy Sending; neither takes a tap
   - answers not confirmed: the same buttons read Not confirmed and are disabled
 - **Leads to:**

@@ -115,6 +115,7 @@ def _norm_pr(row: Dict[str, Any]) -> Dict[str, Any]:
         "number": row.get("iid"),
         "title": row.get("title"),
         "url": row.get("web_url"),
+        "source_branch": row.get("source_branch"),
         "updated_at": row.get("updated_at"),
         "is_draft": bool(row.get("draft") or row.get("work_in_progress")),
         "labels": _labels(row),

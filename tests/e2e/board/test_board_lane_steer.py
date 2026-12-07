@@ -1,4 +1,4 @@
-"""Board drawer e2e: Pause, Continue, Refine and Restart on a lane."""
+"""Board drawer e2e: Pause, Continue, Refine and Restart on a lane, and the lane cards' summaries."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._surface import surface
+from tests.e2e.board._lane_summary import check_summaries, with_summaries
 from tests.e2e.board._support import (
     _board_payload,
     _mock_board,
@@ -25,7 +26,7 @@ CARD = '.board-list[data-col="your_turn"] li.board-item'
 
 
 def _payload(steer: dict) -> dict:
-    payload = _board_payload()
+    payload = with_summaries(_board_payload())
     payload["columns"]["your_turn"][0]["steer"] = steer
     return payload
 
@@ -74,6 +75,7 @@ def test_lane_steer_row(authed_page: Page, base_url: str) -> None:
     _mock_board(page, _payload(LANE))
     _mock_exchange(page)
     _open_board(page, base_url)
+    check_summaries(page)
     page.locator(CARD).first.locator("button.board-card").click()
 
     steer = page.locator(".board-drawer .board-steer")

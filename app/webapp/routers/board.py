@@ -97,6 +97,7 @@ from src.board import (
     active_issue_claims,
     answer_landed,
     backlog_buckets,
+    card_summary,
     lane_steer,
     morning_digest,
     owner_checks,
@@ -258,6 +259,17 @@ async def get_board_proof(request: Request, repo: str, pr: int) -> Response:
     )
 
 
+def _annotate_summaries(
+    cards: List[Dict[str, Any]], state: Dict[str, Any], active_issues: Dict[str, Any], github: Dict[str, Any],
+) -> None:
+    """Each worker card's summary; the standing chief shows "standing by", so it gets none.
+
+    Cached per change of each event log, so an idle poll reads no transcript.
+    """
+    workers = [c for c in cards if not board._is_chief_card(c)]
+    card_summary.annotate(workers, state["rows"], active_issues["rows"], github.get("prs") or [])
+
+
 async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str, Any]:
     active_issues_file = Path(cfg.sessions_state_file).with_name("active-issues.json")
     # No quota here: both tabs' usage meters read ``/api/rate-limits``,
@@ -306,6 +318,7 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
     # The drawer's steer row: what each card offers and where a sent Pause stands.
     managed = await steps.run("read_chief_managed", board_lane.managed_lanes, Path(cfg.chief_managed_file))
     await steps.run("annotate_lane_steer", lane_steer.annotate_board, session_cards, managed, state["rows"])
+    await steps.run("annotate_card_summary", _annotate_summaries, session_cards, state, active_issues, github)
     board.mark_chief_mailbox_unread(session_cards, await steps.run(
         "chief_mailbox_unread", chief_doorbell.unread_mailbox_age, cfg))
     columns = board.build_board(session_cards, github, job_cards)

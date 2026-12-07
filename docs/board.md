@@ -159,6 +159,21 @@ The hooks flip status only on a few events. Two resume paths fire no hook: answe
 
 `idle-finished` is downgraded to `awaiting-input` while the session's repo still has an open active-issue marker (a clean stop is an absence of evidence, not proof the work is done), and it requires positive evidence: "could not check" always falls back to `awaiting-input`. The `idle` raw status never goes through the split. Under autopilot Copilot declines `ask_user` by itself, so it never waits there.
 
+## The card summary
+
+Every live Copilot worker card carries a `summary` (`src/board/card_summary.py`), so the row says what it is doing without being opened. The chief and an external card (a state row with no live session) carry none.
+
+| Field | Source |
+| --- | --- |
+| `ref` | The lane's active-issue marker, the one whose `owner_session_id` is the card's session: `repo#number`. The row's title is this ref, else the session's name. |
+| `line`, `tone` | The newest assistant text of the newest turn in the session's `events.jsonl` (an autopilot `task_complete` summary counts), cut to its first sentence. A working card shows it as is, a stopped one as `Stopped: …`, a clean stop as `Last said: …`; a failed turn shows its recorded error. |
+| `needs` | The pending `ask_user` question of an `awaiting-decision` card, `Send the message again` on a failed turn, `Trust the folder <name>` on Copilot's folder-trust dialog. |
+| `mr` | The open merge request in the marker's repo whose source branch is the marker's branch. No branch, or no such request, is no link. |
+
+The state stays the closed `CardValue` set, drawn as a chip. A line that cannot be established is `null` and the row reads `no summary`: an unreadable or empty log, a turn with no assistant text yet, and text that a newer prompt follows (it answered an earlier turn) all land there, never an older turn's words and never a guess. There is no model call.
+
+The event log is read once per change of the file: `turn_facts` keys its answer on the file's size and modified time, so a 5 s poll over an unchanged log costs one `stat` and no read or parse, and the tail read itself goes through the shared tail cache.
+
 ## Owner checks
 
 Work that waits on the owner rather than on a session: shipped work to try as a user (`validate-after`) and a step owed before work can start (`before-start`). The items ride the plain GitLab labels `needs-validation` and `needs-owner`, read and cleared through `glab` by the `owner_check` package in `copilot/` ([gitlab.md](gitlab.md#owner-checks)). `src/board/owner_checks.py` holds the cache, the marks and the answer plumbing, and runs that package's command line rather than reading labels itself.
