@@ -118,11 +118,15 @@ export function sessionTitle(s) {
   return live || (s && s.name) || (s && s.project) || 'session';
 }
 
-// A Team OS skill's session: started in the Team OS folder under the skill's name.
-const dirKey = function (p) { return String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); };
+// A Team OS skill's session: started in a skill source's working folder under the skill's name.
+export const dirKey = function (p) { return String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); };
 export function isTeamOsSession(s) {
-  const dir = dirKey((state.config || {}).team_os_dir);
-  return !!dir && dirKey(s && s.project_dir) === dir;
+  const config = state.config || {};
+  // The sources Settings lists; a config that predates them has the Team OS folder alone.
+  const dirs = (config.skill_sources || []).map(function (source) { return dirKey(source.cwd); });
+  if (!dirs.length) dirs.push(dirKey(config.team_os_dir));
+  const dir = dirKey(s && s.project_dir);
+  return !!dir && dirs.indexOf(dir) !== -1;
 }
 
 // The skill, then the first words of the request typed into it; the bare skill until one is.

@@ -1,4 +1,4 @@
-"""The screenshot baseline's capture: the five tabs, Settings and its Coding agent sheet, plus a
+"""The screenshot baseline's capture: the five tabs (Team OS also with a second skill source), Settings and its Coding agent sheet, plus a
 sent HTML document's card and viewer, at phone and desktop, light and dark.
 
 `scripts/shot_baseline.py` compares what this writes under `tests/e2e/shots`
@@ -87,6 +87,13 @@ _SKILLS = {"available": True, "team_os_dir": "C:/stub/team", "skills": [
     _skill("reading-list", last_launched=NOW - 3 * 3600),
     _skill("garden-notes", is_favorite=True, last_launched=NOW - 2 * 86400),
     _skill("seed-planner")]}
+#: The Team OS tab with a second skill source: one fold each, the first source's skills as in _SKILLS.
+_TWO_SOURCES = {"available": True, "team_os_dir": "C:/stub/team", "skills": _SKILLS["skills"], "groups": [
+    {"source": "team-os", "label": "Team OS", "cwd": "C:/stub/team", "available": True,
+     "skills": [{**skill, "key": skill["id"]} for skill in _SKILLS["skills"]]},
+    {"source": "toolkit", "label": "Toolkit", "cwd": "C:/stub/knowledge", "available": True, "skills": [
+        {**_skill("model-check", last_launched=NOW - 5 * 3600), "key": "toolkit/model-check"},
+        {**_skill("rules-audit"), "key": "toolkit/rules-audit"}]}]}
 _APPS = {"scan_root": "C:\\stub", "apps": [
     _app("alpha-dash", "Alpha Dashboard", "streamlit"), _app("beta-web", "Beta Web", "webapp"),
     _app("gamma-tunnel", "Gamma Tunnel", "tunnel", tunnel_url="https://gamma.example.invalid/", health="up"),
@@ -161,6 +168,15 @@ def _goto(page: Page, base_url: str) -> None:
     page.add_style_tag(content=".page-foot-restart { text-decoration-style: solid; }")
 
 
+def _shoot_two_sources(page: Page, slug: str) -> None:
+    """The same tab once a second source is saved, read again as a tap on the tab does."""
+    page.route(re.compile(r".*/api/team-os/skills(\?.*)?$"), _json_route(_TWO_SOURCES))
+    page.locator("#tabTeamOS").click()
+    expect(page.locator("#teamOsList > details.list-fold")).to_have_count(2)
+    expect(page.locator("#teamOsList li.action-row")).to_have_count(5)
+    shot(page, SHOTS_DIR / f"team-os-two-sources-{slug}.png")
+
+
 @pytest.mark.parametrize("name", _TABS)
 def test_tab_shots(browser: Browser, base_url: str, name: str) -> None:
     tab, ready = _TABS[name]
@@ -172,6 +188,8 @@ def test_tab_shots(browser: Browser, base_url: str, name: str) -> None:
             page.locator(tab).click()
             expect(page.locator(ready).first).to_be_visible()
             shot(page, SHOTS_DIR / f"{name}-{variant.slug}.png")
+            if name == "team-os":
+                _shoot_two_sources(page, variant.slug)
 
 
 _REPORT_HTML = (

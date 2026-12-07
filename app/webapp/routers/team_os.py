@@ -1,13 +1,17 @@
 """Team OS tab — one-tap skill launch + read-only private-content browser.
 
 The Team OS tab is ~80% a clone of the Coding tab,
-specialised to the skills of the engine checkout at ``team_os_dir``:
+specialised to the skills of one or more skill sources (``src.team_os.sources``;
+without a saved list, the engine checkout at ``team_os_dir``):
 
-    GET  /api/team-os/skills                  → list skills (public, token-gated)
+    GET  /api/team-os/skills                  → list skills by source (public, token-gated)
     POST /api/team-os/favorites               → pin / unpin a skill (public)
-    POST /api/team-os/skills/{id}/launch      → spawn a GitHub Copilot CLI
+    POST /api/team-os/sources/{src}/skills/{id}/launch
+                                              → spawn a GitHub Copilot CLI
                                                  session that auto-invokes
-                                                 /<skill> (public)
+                                                 /<skill> [args] (public);
+                                                 /skills/{id}/launch is the
+                                                 first source's alias
     GET  /api/team-os/skills/{id}/files        → file tree   (private network + passkey)
     GET  /api/team-os/file?path=…              → file content (private network + passkey)
 
@@ -15,19 +19,19 @@ Launch reuses the Coding tab's session-host / ConPTY machinery wholesale
 (:func:`src.launching.launcher.spawn_claude_session`, agent ``copilot`` — Copilot
 reads ``.github/skills`` and ``.claude/skills`` and supports ``/skill``
 invocation); only three
-things differ: the cwd is always ``team_os_dir`` (so the project skills
+things differ: the cwd is the source's working folder (so the project skills
 resolve), the model comes from the tab's model combo (config-driven, from
-``copilot_models``), and a bare ``/<skill>`` slash-command is passed as
-the first prompt (``-i``). **No** free text is ever interpolated into the
-launch — the user types their input into the live terminal once the skill
-reports ready.
+``copilot_models``), and ``/<skill>`` is passed as the first prompt
+(``-i``), followed by one line of ``args`` that ``validate_args`` accepted.
+**No** other free text is interpolated into the launch — the user types the
+rest into the live terminal once the skill reports ready.
 
 The two content endpoints surface private, gitignored knowledge
 (``context/`` ``memory/`` ``examples/`` ``conversations/`` + the shared
 ``identity/``). They are gated like the live terminal — refused over the
 Cloudflare tunnel, private-network-only, passkey-required (see
 ``src/middleware/routes.py``) — and the file-content endpoint is
-**path-jailed** to ``team_os_dir`` and the targets of the links it keeps to
+**path-jailed** to the source's skills folder and the targets of the links it keeps to
 a pack's skill and identity folders (the jail is the whole security story
 for an endpoint that reads arbitrary files under a root).
 """
@@ -69,6 +73,14 @@ from src.skill_repo.files import (
 from src.skill_repo.recap import recap_status as skill_repo_recap_status
 from src.team_os import ledger
 from src.team_os.linked_repo import LinkedSkillRepo
+from src.team_os.sources import (
+    ArgsError,
+    SkillSource,
+    find_source,
+    resolve_sources,
+    skill_key,
+    validate_args,
+)
 from src.webapp_config import WebappConfig, update_webapp_config
 
 logger = logging.getLogger(__name__)
@@ -111,14 +123,19 @@ def _resolve_launch_model(cfg: WebappConfig, body: Dict[str, Any]) -> str:
 
 
 _RECAP_COMMAND = "weekly-recap"
-# The two skill folders Copilot reads, highest precedence first (the order of
-# ``skills_dirs_for``).
-_SKILL_SUBDIRS = ((".github", "skills"), (".claude", "skills"))
 
 
-def _repo(cfg: WebappConfig) -> LinkedSkillRepo:
-    """The engine checkout as the shared library's config record, following its pack links."""
-    return LinkedSkillRepo(engine=Path(cfg.team_os_dir), skill_subdirs=_SKILL_SUBDIRS)
+def _source(cfg: WebappConfig, source_id: Optional[str] = None) -> SkillSource:
+    """The skill source named ``source_id`` (the first one when empty), or 404."""
+    source = find_source(cfg, source_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail=f"unknown skill source: {source_id}")
+    return source
+
+
+def _repo(cfg: WebappConfig, source_id: Optional[str] = None) -> LinkedSkillRepo:
+    """A source's checkout as the shared library's config record, following its pack links."""
+    return _source(cfg, source_id).repo
 
 
 # --------------------------------------------------------------- helpers
@@ -126,46 +143,57 @@ def _repo(cfg: WebappConfig) -> LinkedSkillRepo:
 
 def _skill_to_api(
     skill: Skill, repo: LinkedSkillRepo, favorites: frozenset = frozenset(),
-    last_launched: Optional[Dict[str, float]] = None,
+    last_launched: Optional[Dict[str, float]] = None, key: Optional[str] = None,
 ) -> Dict[str, Any]:
     """API shape for one skill tile.
 
-    ``last_launched`` is the epoch second this app last started the skill, or
-    ``None`` when it never has (the ledger's meaning, not a conversation's).
+    ``key`` is what pins and the ledger call the skill (``skill_key``), its
+    folder id when not given. ``last_launched`` is the epoch second this app
+    last started the skill, or ``None`` when it never has (the ledger's
+    meaning, not a conversation's).
     """
+    key = key or skill.id
     skill_md = skill.skill_dir / "SKILL.md"
     skill_md_rel = (repo.rel(skill_md) or None) if skill_md.is_file() else None
     return {
         "id": skill.id,
+        "key": key,
         "name": skill.name,
         "command": skill.command,
         "description": skill.description,
         "skill_md": skill_md_rel,
-        "is_favorite": skill.id in favorites,
-        "last_launched": (last_launched or {}).get(skill.id),
+        "is_favorite": key in favorites,
+        "last_launched": (last_launched or {}).get(key),
     }
 
 
-def _resolve_skill(cfg: WebappConfig, skill_id: str) -> Skill:
-    """Find a skill by folder id from the live scan, or 404.
+def _resolve_skill(source: SkillSource, skill_id: str) -> Skill:
+    """Find a skill by folder id from the source's live scan, or 404.
 
     The launch slash-command is re-derived here from the validated scan
     (``skill.command``) — never taken from the URL — so a crafted path
     param can't reach the command line.
     """
-    team_os_dir = Path(cfg.team_os_dir)
     skill = next(
-        (s for s in scan_skills(team_os_dir) if s.id == skill_id), None
+        (s for s in scan_skills(Path(source.skills_dir)) if s.id == skill_id), None
     )
     if skill is None:
         raise HTTPException(status_code=404, detail=f"unknown skill: {skill_id}")
     return skill
 
 
+def _launch_args(body: Dict[str, Any]) -> str:
+    """The one line of arguments a launch carries, or a 400 saying why not."""
+    try:
+        return validate_args(body.get("args"))
+    except ArgsError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
 async def _spawn_skill_session(
     cfg: WebappConfig,
     request: Request,
-    team_os_dir: Path,
+    cwd: Path,
     *,
     flags: str,
     name: str,
@@ -175,7 +203,7 @@ async def _spawn_skill_session(
     audit_skill: str,
     body: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """Spawn a copilot session in team-os, audit it, mirror to PC, shape the reply.
+    """Spawn a copilot session in a source's working folder, audit it, mirror to PC, shape the reply.
 
     The shared tail of the skill-launch and recap-launch routes: each has
     already resolved the copilot ``flags`` (model + the bare ``/<command>``)
@@ -193,7 +221,7 @@ async def _spawn_skill_session(
     await ensure_copilot_remote(cfg, "copilot")
     session = await spawn_session_or_400(
         spawn_claude_session,
-        team_os_dir,
+        cwd,
         name,
         flags,
         cfg.session_host_port,
@@ -207,7 +235,7 @@ async def _spawn_skill_session(
     sid = str(session.get("session_id") or "")
     await audit_session_start_and_maybe_mirror(
         cfg, request, body,
-        sid=sid, agent="copilot", name=name, project=str(team_os_dir),
+        sid=sid, agent="copilot", name=name, project=str(cwd),
         resume=resume, skill=audit_skill, audit_mod=audit,
         mirror_fn=open_local_terminal_window,
         kind=kind,
@@ -237,25 +265,38 @@ async def _record_launch(skill_id: str) -> None:
 
 @router.get("/api/team-os/skills")
 async def list_skills(request: Request) -> Dict[str, Any]:
-    """List the team-os skills, live and alphabetical (public, token-gated).
+    """List the skills of every source, live and alphabetical (public, token-gated).
 
-    ``available`` is ``False`` when no skills dir exists (team-os
-    not checked out, or ``team_os_dir`` mis-set) — the tab then shows
+    ``groups`` has one entry per source, each with its own ``available`` (``False``
+    when no skills dir exists under it); ``skills`` and ``team_os_dir`` are the
+    first source's, for a client that predates sources. Top-level ``available`` is
+    ``False`` only when no source has a skills dir — the tab then shows
     disabled, the same way the Coding tab handles a missing projects_dir.
     """
     cfg: WebappConfig = request.app.state.webapp_config
-    team_os_dir = Path(cfg.team_os_dir)
-    available = bool(skills_dirs_for(team_os_dir))
-    repo = _repo(cfg)
+    sources = resolve_sources(cfg)
     favorites = frozenset(cfg.team_os_favorites)
     last_launched = ledger.read_last_launched()
-    skills = [
-        _skill_to_api(s, repo, favorites, last_launched) for s in scan_skills(team_os_dir)
-    ] if available else []
+    groups = []
+    for source in sources:
+        skills_root = Path(source.skills_dir)
+        available = bool(skills_dirs_for(skills_root))
+        repo = source.repo
+        groups.append({
+            "source": source.id,
+            "label": source.label,
+            "cwd": source.cwd,
+            "available": available,
+            "skills": [
+                _skill_to_api(s, repo, favorites, last_launched, skill_key(source, sources[0], s.id))
+                for s in scan_skills(skills_root)
+            ] if available else [],
+        })
     return {
-        "skills": skills,
+        "skills": groups[0]["skills"],
         "team_os_dir": cfg.team_os_dir,
-        "available": available,
+        "available": any(g["available"] for g in groups),
+        "groups": groups,
     }
 
 
@@ -289,9 +330,9 @@ async def recap_status(request: Request) -> Dict[str, Any]:
     Reports how long since the recap ledger was last written (the user's most
     recent promotion in review) as a badge ``staleness`` state, plus whether a
     headless draft is pending review. Read-only: one ``stat`` of the ledger + a
-    glob of the proposals dir, both inside ``team_os_dir`` — no new file-read
-    surface. ``available`` is ``False`` when team-os isn't checked out, so the
-    tile hides, exactly like the skills list.
+    glob of the proposals dir, both inside the first source's folder — no new
+    file-read surface. ``available`` is ``False`` when team-os isn't checked
+    out, so the tile hides, exactly like the skills list.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     return skill_repo_recap_status(_repo(cfg))
@@ -305,16 +346,11 @@ async def launch_recap(request: Request) -> Dict[str, Any]:
     Body: ``{"mode": "pty"|"remote", "model": str}``
     (``model`` ∈ "" (Default) + ``copilot_models``). The drafting half runs
     headless on a schedule (the recap-draft Job), so this tile is review-only:
-    no ``/weekly-recap draft`` and no resume. cwd is fixed to ``team_os_dir``;
-    the first prompt (``-i``) is a bare ``/weekly-recap``.
+    no ``/weekly-recap draft`` and no resume. cwd is the first source's working
+    folder; the first prompt (``-i``) is a bare ``/weekly-recap``.
     """
     cfg: WebappConfig = request.app.state.webapp_config
-    team_os_dir = Path(cfg.team_os_dir)
-    if not team_os_dir.is_dir():
-        raise HTTPException(
-            status_code=400,
-            detail=f"team_os_dir does not exist: {cfg.team_os_dir}",
-        )
+    cwd = _working_folder(_source(cfg))
 
     body = await maybe_json(request)
     mode = str(body.get("mode") or "pty").strip().lower()
@@ -330,77 +366,103 @@ async def launch_recap(request: Request) -> Dict[str, Any]:
     )
     kind = "remote" if mode == "remote" else "pty"
     result = await _spawn_skill_session(
-        cfg, request, team_os_dir,
+        cfg, request, cwd,
         flags=flags, name=_RECAP_COMMAND, kind=kind, model=model, resume=False,
         audit_skill="_recap", body=body,
     )
     return {"launched": _RECAP_COMMAND, **result}
 
 
+def _working_folder(source: SkillSource) -> Path:
+    """The folder a source's sessions start in, or a 400 when it is gone."""
+    cwd = Path(source.cwd)
+    if not cwd.is_dir():
+        raise HTTPException(
+            status_code=400,
+            detail=f"the working folder of {source.label} does not exist: {source.cwd}",
+        )
+    return cwd
+
+
 @router.post("/api/team-os/skills/{skill_id}/launch")
 async def launch_skill(skill_id: str, request: Request) -> Dict[str, Any]:
-    """Launch a copilot session that auto-invokes ``/<skill>`` in team-os.
+    """Launch a skill of the first source: the route older clients call.
 
-    Body: ``{"mode": "pty"|"remote", "model": str, "resume": bool}`` (``model``
-    ∈ "" (Default) + ``copilot_models``). The cwd is fixed to ``team_os_dir``;
-    the model comes from the tab's combo; the first prompt (``-i``) is a bare
-    ``/<skill>`` (no free text — Copilot supports ``/skill`` invocation).
-    Mirrors the Coding tab's coding launch (PTY streamed to the phone
-    vs. detached console window, + PC mirror window + audit).
+    The same launch as :func:`launch_source_skill`, for the first source.
+    """
+    return await _launch_skill(request, None, skill_id)
+
+
+@router.post("/api/team-os/sources/{source_id}/skills/{skill_id}/launch")
+async def launch_source_skill(source_id: str, skill_id: str, request: Request) -> Dict[str, Any]:
+    """Launch a copilot session that auto-invokes ``/<skill>`` from a skill source.
+
+    Body: ``{"mode": "pty"|"remote", "model": str, "resume": bool, "args": str}``
+    (``model`` ∈ "" (Default) + ``copilot_models``). The cwd is the source's working
+    folder; the model comes from the tab's combo; the first prompt (``-i``) is
+    ``/<skill>``, followed by ``args`` when given: one line, checked by
+    ``validate_args`` (a 400 says why not). Mirrors the Coding tab's coding launch
+    (PTY streamed to the phone vs. detached console window, + PC mirror window +
+    audit). An unknown source is a 404.
 
     Resume reopens Copilot's own native session picker instead
-    of invoking the skill: it **drops the ``/<skill>`` prompt** and launches
-    via the shared resume path (``build_resume_flags`` → ``--resume`` with no
-    id, the same shape the Coding tab's ``apps.py`` uses). Resume is
+    of invoking the skill: it **drops the ``/<skill>`` prompt** (and ``args``)
+    and launches via the shared resume path (``build_resume_flags`` → ``--resume``
+    with no id, the same shape the Coding tab's ``apps.py`` uses). Resume is
     orthogonal to Detached (matching the Coding tab): the
     requested ``mode`` still decides where the picker renders — a detached
     console window (``mode="remote"``) or a streamed PTY (``mode="pty"``).
     """
+    return await _launch_skill(request, source_id, skill_id)
+
+
+async def _launch_skill(request: Request, source_id: Optional[str], skill_id: str) -> Dict[str, Any]:
     cfg: WebappConfig = request.app.state.webapp_config
-    team_os_dir = Path(cfg.team_os_dir)
-    if not team_os_dir.is_dir():
-        raise HTTPException(
-            status_code=400,
-            detail=f"team_os_dir does not exist: {cfg.team_os_dir}",
-        )
-    skill = _resolve_skill(cfg, skill_id)
+    source = _source(cfg, source_id)
+    cwd = _working_folder(source)
+    skill = _resolve_skill(source, skill_id)
 
     body = await maybe_json(request)
     mode = str(body.get("mode") or "pty").strip().lower()
     model = _resolve_launch_model(cfg, body)
     resume = bool(body.get("resume", False))
+    args = _launch_args(body)
 
     # Model override is per-launch (the tab's model combo); the rest of the
     # flags (autopilot / context / effort / allow-all) come from the shared
-    # Coding options. The bare /<skill> is appended as copilot's ``-i``
-    # first prompt — skill.command is a validated slug, so no shell-quoting is
-    # needed. On Resume we drop the /<skill> prompt and launch through the
-    # agent's native resume path instead: `copilot --resume` with no session
-    # id opens Copilot's own session picker over the PTY.
+    # Coding options. /<skill> is appended as copilot's ``-i`` first prompt —
+    # skill.command is a validated slug and args passed validate_args, so
+    # nothing in the quoted prompt is free text. On Resume we drop the prompt
+    # and launch through the agent's native resume path instead: `copilot
+    # --resume` with no session id opens Copilot's own session picker over the PTY.
     if resume:
         flags = build_resume_flags(cfg, "copilot", model_override=model)
     else:
+        prompt = f"/{skill.command} {args}" if args else f"/{skill.command}"
         flags = " ".join(
             p for p in (
                 build_copilot_flags(cfg, model_override=model),
-                copilot_prompt_flag(f"/{skill.command}"),
+                copilot_prompt_flag(prompt),
             ) if p
         )
-    name = skill.name
 
     # Detached and Resume are orthogonal (matching the Coding
     # tab): the requested mode decides where the session renders — a detached
     # console (remote) or a streamed PTY — independent of resume.
     kind = "remote" if mode == "remote" else "pty"
     result = await _spawn_skill_session(
-        cfg, request, team_os_dir,
-        flags=flags, name=name, kind=kind, model=model, resume=resume,
+        cfg, request, cwd,
+        flags=flags, name=skill.name, kind=kind, model=model, resume=resume,
         audit_skill=skill.id, body=body,
     )
     # A resume only opens Copilot's picker, so it does not count as launching the skill.
     if not resume:
-        await _record_launch(skill.id)
-    return {"launched": skill.id, **result}
+        await _record_launch(skill_key(source, resolve_sources(cfg)[0], skill.id))
+    logger.info(
+        "ℹ️ team os launch: source=%s skill=%s args=%s resume=%s",
+        source.id, skill.id, "yes" if args else "no", resume,
+    )
+    return {"launched": skill.id, "source": source.id, **result}
 
 
 @router.get("/api/team-os/skills/{skill_id}/files")
@@ -410,12 +472,14 @@ async def list_skill_files(skill_id: str, request: Request) -> Dict[str, Any]:
     Returns the skill's own files (public ``SKILL.md`` / ``description.md``
     / ``maintenance.md`` and the private ``context`` / ``memory`` /
     ``examples`` / ``conversations`` subtrees) plus the shared
-    ``identity/``. Each entry's ``path`` is relative to ``team_os_dir`` —
-    the only thing the file-content endpoint accepts.
+    ``identity/``. Each entry's ``path`` is relative to the source's skills
+    folder (``?source=<id>``, the first source when absent) — the only thing
+    the file-content endpoint accepts.
     """
     cfg: WebappConfig = request.app.state.webapp_config
-    repo = _repo(cfg)
-    skill = _resolve_skill(cfg, skill_id)
+    source = _source(cfg, request.query_params.get("source"))
+    repo = source.repo
+    skill = _resolve_skill(source, skill_id)
 
     files: List[Dict[str, str]] = []
     # Walked from the real folders: the skill's and the identity's may be links into a pack.
@@ -433,15 +497,16 @@ async def list_skill_files(skill_id: str, request: Request) -> Dict[str, Any]:
 async def get_file(request: Request) -> Dict[str, Any]:
     """Return a single file's text content (private network + passkey, path-jailed).
 
-    ``path`` is relative to ``team_os_dir``; anything escaping that root
-    (absolute paths, ``..`` traversal) is rejected — the jail is the whole
-    security story here. Non-text / oversized files are refused.
+    ``path`` is relative to the skills folder of the source named by ``?source=``
+    (the first when absent); anything escaping that root (absolute paths, ``..``
+    traversal) is rejected — the jail is the whole security story here.
+    Non-text / oversized files are refused.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     rel = request.query_params.get("path", "")
-    resolved = _repo(cfg).resolve(rel)
+    resolved = _repo(cfg, request.query_params.get("source")).resolve(rel)
     if resolved is None:
-        raise HTTPException(status_code=400, detail="path escapes team_os_dir")
+        raise HTTPException(status_code=400, detail="path escapes the skills folder")
     if not resolved.is_file():
         raise HTTPException(status_code=404, detail="file not found")
     if resolved.suffix.lower() not in TEXT_SUFFIXES:
@@ -466,16 +531,16 @@ async def delete_file(request: Request) -> Dict[str, Any]:
     Deliberately narrow: only files under a skill's ``conversations/``
     directory can be deleted — never source files (``SKILL.md``,
     ``description.md``, …) or any other private dir. The path is jailed to
-    ``team_os_dir`` first, then required to live under
+    the source's skills folder (``?source=``) first, then required to live under
     ``<skills root>/<skill>/conversations/``. Used by the browser's
     edit-mode 🗑️ to declutter trial-run logs.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     rel = request.query_params.get("path", "")
-    repo = _repo(cfg)
+    repo = _repo(cfg, request.query_params.get("source"))
     resolved = repo.resolve(rel)
     if resolved is None:
-        raise HTTPException(status_code=400, detail="path escapes team_os_dir")
+        raise HTTPException(status_code=400, detail="path escapes the skills folder")
     if not resolved.is_file():
         raise HTTPException(status_code=404, detail="file not found")
     if not repo.is_conversation_file(resolved):
@@ -509,10 +574,10 @@ async def rename_file(request: Request) -> Dict[str, Any]:
     rel = str(body.get("path") or "")
     slug = sanitize_slug(body.get("slug") or "")
 
-    repo = _repo(cfg)
+    repo = _repo(cfg, str(body.get("source") or "") or request.query_params.get("source"))
     resolved = repo.resolve(rel)
     if resolved is None:
-        raise HTTPException(status_code=400, detail="path escapes team_os_dir")
+        raise HTTPException(status_code=400, detail="path escapes the skills folder")
     if not resolved.is_file():
         raise HTTPException(status_code=404, detail="file not found")
     if not repo.is_conversation_file(resolved):

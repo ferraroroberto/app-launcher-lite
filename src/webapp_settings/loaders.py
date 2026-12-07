@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List
 from src import request_timing
 from src.data_structure import default_rows
 from src.launching.presets import load_launch_presets
+from src.team_os.sources import load_skill_sources
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +112,7 @@ _CUSTOM_LOADERS: Dict[str, Callable[[dict], Any]] = {
     "documents": _load_documents,
     "team_mirrors": _load_team_mirrors,
     "launch_presets": load_launch_presets,
+    "skill_sources": load_skill_sources,
     "request_budgets": _load_request_budgets,
     "chief_lane_models": _load_chief_lane_models,
 }

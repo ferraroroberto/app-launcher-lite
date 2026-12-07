@@ -1,6 +1,6 @@
 """The Team OS tab: skill rows (pinned first, then last launched, a running badge and the
 Running card), the launch model and switches, the weekly recap row, the read-only content
-browser and a ``.github/skills`` checkout.
+browser, two skill sources and a ``.github/skills`` checkout.
 
 Every Team OS route but the last check's is route-mocked with fictional data, so the test reads no
 real team-os checkout and launches no session: the launch POSTs are captured
@@ -24,6 +24,7 @@ from tests.e2e.fixtures.sessions import auth_headers
 from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, wait_until
 from tests.e2e.team_os._github_skills import walk_github_skills
+from tests.e2e.team_os._two_sources import walk_two_sources
 
 pytestmark = pytest.mark.smoke
 
@@ -170,4 +171,5 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     running.locator(".action-row-main").click()
     expect(page.locator("#terminalOverlay")).to_be_visible(timeout=OVERLAY_OPEN_MS)
 
+    walk_two_sources(page, base_url)
     walk_github_skills(page, base_url, auth_token, tmp_path)

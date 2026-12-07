@@ -487,7 +487,28 @@
             <span>Team OS folder</span>
             <input id="teamOsDir" type="text" class="input-native" aria-describedby="teamOsDirHelp">
           </label>
-          <p id="teamOsDirHelp" class="field-help">Your team-os checkout, which the Team OS tab reads (skills live under <code>.github/skills</code>).</p>
+          <p id="teamOsDirHelp" class="field-help">Your team-os checkout, which the Team OS tab reads (skills live under <code>.github/skills</code>). Once you add a skill source below, each source carries its own folders and this one only names the first when no source is saved.</p>
+          <div class="stacked">
+            <span id="skillSourcesLabel">Skill sources</span>
+            <ul id="skillSourcesList" class="card-list outbox-roots" aria-labelledby="skillSourcesLabel"></ul>
+          </div>
+          <label class="stacked">
+            <span>Source name</span>
+            <input id="skillSourceLabel" type="text" class="input-native" maxlength="40" autocomplete="off" aria-describedby="skillSourcesHelp">
+          </label>
+          <label class="stacked">
+            <span>Skills folder</span>
+            <input id="skillSourceSkillsDir" type="text" class="input-native" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="skillSourcesHelp">
+          </label>
+          <label class="stacked">
+            <span>Working folder</span>
+            <input id="skillSourceCwd" type="text" class="input-native" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="skillSourcesHelp">
+          </label>
+          <div class="row outbox-root-add">
+            <button data-track="folders.skill-source-add" id="skillSourceAdd" type="button" class="button-tint">Add source</button>
+            <button data-track="folders.skill-source-cancel" id="skillSourceCancel" type="button" class="button-surface" hidden>Cancel</button>
+          </div>
+          <p id="skillSourcesHelp" class="field-help">Each source is a checkout whose <code>.github/skills</code> the Team OS tab lists as its own group; a skill from it starts in its working folder. Both folders must exist.</p>
           <label class="stacked">
             <span>Copilot folder</span>
             <input id="fleetConfigDir" type="text" class="input-native" aria-describedby="fleetConfigDirHelp">

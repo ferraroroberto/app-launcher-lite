@@ -21,7 +21,7 @@ Walked 2026-11-18 against build `52a7d40`, at widths 390, 1280, themes light, da
 | [Jobs](#jobs) | 10 |
 | [Team OS](#team-os) | 8 |
 | [Board](#board) | 19 |
-| [Settings](#settings) | 22 |
+| [Settings](#settings) | 23 |
 | [Keys and gestures](#keys-and-gestures) | 4 |
 
 ## Chrome
@@ -56,6 +56,7 @@ flowchart LR
   s54(["Running app menu · Apps"])
   s57(["Listener menu · Apps"])
   s70(["Job menu · Jobs"])
+  s78(["Skill menu · Team OS"])
   s80(["Skill file · Team OS"])
   s93(["Leftover worktrees card · Board"])
   s96(["Drawer menu · Board"])
@@ -76,6 +77,7 @@ flowchart LR
   s54 -->|"Stop"| s7
   s57 -->|"Stop process"| s7
   s70 -->|"Remove"| s7
+  s78 -->|"Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol"| s7
   s80 -->|"Delete log"| s7
   s93 -->|"Remove"| s7
   s96 -->|"Stop"| s7
@@ -676,7 +678,7 @@ flowchart LR
   s28(["Changes overlay · Code"])
   s75(["Running skill sessions · Team OS"])
   s95(["Session drawer · Board"])
-  s126(["Composer keys · Keys and gestures"])
+  s127(["Composer keys · Keys and gestures"])
   s16 -->|"row tap"| s32
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
@@ -695,7 +697,7 @@ flowchart LR
   s34 -->|"Stop and kill"| s7
   s75 -->|"a session row"| s32
   s95 -->|"Terminal"| s32
-  s126 -->|"keys button"| s39
+  s127 -->|"keys button"| s39
 ```
 
 ### `terminal.overlay` Session overlay
@@ -967,12 +969,12 @@ flowchart LR
   s50["Quality sheet"]
   s51["Readout"]
   s2(["PC load sheet · Chrome"])
-  s125(["Screen view keys · Keys and gestures"])
+  s126(["Screen view keys · Keys and gestures"])
   s2 -->|"Screen View live"| s48
   s48 -->|"Quality"| s50
   s48 -->|"Paste to PC"| s49
   s48 -->|"readout switch"| s51
-  s125 -->|"Screen view"| s48
+  s126 -->|"Screen view"| s48
 ```
 
 ### `screen.view` Screen view
@@ -1338,6 +1340,7 @@ flowchart LR
   s76 -->|"row kebab"| s78
   s76 -->|"Open Settings"| s115
   s78 -->|"Read"| s79
+  s78 -->|"Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol"| s7
   s79 -->|"a file"| s80
   s80 -->|"Delete log"| s7
 ```
@@ -1376,6 +1379,7 @@ flowchart LR
   - a filter box
   - one row per skill found under the Team OS folder, pinned skills first and then the most recently launched, each with a pin star, a last-launched line, a green badge and a running count while it has a live session, and a kebab
 - **States:**
+  - two-sources - with two or more skill sources, one fold per source named for it with its skill count, each holding that source's rows; a source with no skills says so in its fold
   - empty - No team-os skills found (names .github/skills), with an Open Settings action that opens the Folders sheet
   - filtered to nothing - No skills match the filter, with Clear filter
   - an error line in a status strip
@@ -1394,8 +1398,10 @@ flowchart LR
 
 - **Root:** `data-surface`
 - **Reach:** a skill row's kebab
-- **Holds:** Start new session, Pick a session, Pin to top or Unpin, Read
-- **Leads to:** [Skill sheet](#teamskill-sheet-skill-sheet) (Read)
+- **Holds:** Start new session, Start with arguments, Pick a session, Pin to top or Unpin, Read
+- **Leads to:**
+  - [Skill sheet](#teamskill-sheet-skill-sheet) (Read)
+  - [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol)
 
 ### `team.skill-sheet` Skill sheet
 
@@ -1788,13 +1794,14 @@ flowchart LR
   s113["Launch preset menu"]
   s114["API tokens sheet"]
   s115["Folders sheet"]
-  s116["Chat folder menu"]
-  s117["Passkeys sheet"]
-  s118["Terminal sheet"]
-  s119["Performance sheet"]
-  s120["Diagnostics sheet"]
-  s121["Update automatically row"]
-  s122["Notifications group"]
+  s116["Skill source menu"]
+  s117["Chat folder menu"]
+  s118["Passkeys sheet"]
+  s119["Terminal sheet"]
+  s120["Performance sheet"]
+  s121["Diagnostics sheet"]
+  s122["Update automatically row"]
+  s123["Notifications group"]
   s1(["Tab header · Chrome"])
   s17(["Session menu · Code"])
   s18(["Stopped chief menu · Code"])
@@ -1811,20 +1818,21 @@ flowchart LR
   s101 -->|"Coding agent"| s106
   s101 -->|"Chief"| s107
   s101 -->|"GitLab"| s109
-  s101 -->|"Speed limits"| s119
+  s101 -->|"Speed limits"| s120
   s101 -->|"Serve over"| s112
   s101 -->|"Speech to text"| s111
   s101 -->|"Local hub"| s110
   s101 -->|"API tokens"| s114
   s101 -->|"Folders"| s115
-  s101 -->|"Passkeys"| s117
-  s101 -->|"Terminal"| s118
-  s101 -->|"Diagnostics"| s120
+  s101 -->|"Passkeys"| s118
+  s101 -->|"Terminal"| s119
+  s101 -->|"Diagnostics"| s121
   s103 -->|"a database row"| s104
   s106 -->|"preset kebab"| s113
   s107 -->|"model"| s108
   s107 -->|"Chief prompt"| s105
-  s115 -->|"a folder's kebab"| s116
+  s115 -->|"a source's kebab"| s116
+  s115 -->|"a folder's kebab"| s117
 ```
 
 ### `settings.pane` Settings
@@ -2072,9 +2080,19 @@ flowchart LR
   - an empty state's Open Settings
 - **Holds:**
   - Projects folder, Hidden projects, Apps folder, Team OS folder, Copilot folder and Privacy term list
+  - Skill sources with one row per source showing its skills folder and working folder, and a form to add one or edit the row being edited
   - Chat file folders with an Add action and one row per folder
   - Done
-- **Leads to:** [Chat folder menu](#settingsoutbox-menu-chat-folder-menu) (a folder's kebab)
+- **States:** a refused source names the field it is about, a missing folder or a repeated name, beside that field
+- **Leads to:**
+  - [Skill source menu](#settingsskill-source-menu-skill-source-menu) (a source's kebab)
+  - [Chat folder menu](#settingsoutbox-menu-chat-folder-menu) (a folder's kebab)
+
+### `settings.skill-source-menu` Skill source menu
+
+- **Root:** `data-surface`
+- **Reach:** a skill source's kebab in the Folders sheet
+- **Holds:** Edit, which loads the source into the form, and Remove, which is off for the source made from the Team OS folder
 
 ### `settings.outbox-menu` Chat folder menu
 
@@ -2172,14 +2190,14 @@ Inputs that are not elements.
 
 ```mermaid
 flowchart LR
-  s123["Swipe a row"]
-  s124["Long-press hint"]
-  s125["Screen view keys"]
-  s126["Composer keys"]
+  s124["Swipe a row"]
+  s125["Long-press hint"]
+  s126["Screen view keys"]
+  s127["Composer keys"]
   s48(["Screen view · Screen"])
   s39(["On-screen keys · Terminal"])
-  s125 -->|"Screen view"| s48
-  s126 -->|"keys button"| s39
+  s126 -->|"Screen view"| s48
+  s127 -->|"keys button"| s39
 ```
 
 ### `keys.swipe-row` Swipe a row
@@ -2320,6 +2338,7 @@ flowchart LR
 | [Skills](#teamskills-skills) | row kebab | [Skill menu](#teamskill-menu-skill-menu) |
 | [Skills](#teamskills-skills) | Open Settings | [Folders sheet](#settingsfolders-folders-sheet) |
 | [Skill menu](#teamskill-menu-skill-menu) | Read | [Skill sheet](#teamskill-sheet-skill-sheet) |
+| [Skill menu](#teamskill-menu-skill-menu) | Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Skill sheet](#teamskill-sheet-skill-sheet) | a file | [Skill file](#teamdoc-sheet-skill-file) |
 | [Skill file](#teamdoc-sheet-skill-file) | Delete log | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Board tab](#boardtab-board-tab) | the morning card | [Overnight since 22:00](#boarddigest-overnight-since-2200) |
@@ -2371,6 +2390,7 @@ flowchart LR
 | [GitHub Copilot sheet](#settingscopilot-github-copilot-sheet) | preset kebab | [Launch preset menu](#settingspreset-menu-launch-preset-menu) |
 | [Chief sheet](#settingschief-chief-sheet) | model | [Chief model menu](#settingschief-model-menu-chief-model-menu) |
 | [Chief sheet](#settingschief-chief-sheet) | Chief prompt | [Document sheet](#settingsdocument-document-sheet) |
+| [Folders sheet](#settingsfolders-folders-sheet) | a source's kebab | [Skill source menu](#settingsskill-source-menu-skill-source-menu) |
 | [Folders sheet](#settingsfolders-folders-sheet) | a folder's kebab | [Chat folder menu](#settingsoutbox-menu-chat-folder-menu) |
 | [Screen view keys](#keysscreen-screen-view-keys) | Screen view | [Screen view](#screenview-screen-view) |
 | [Composer keys](#keyscomposer-composer-keys) | keys button | [On-screen keys](#terminalkeys-popover-on-screen-keys) |
