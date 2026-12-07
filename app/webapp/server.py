@@ -26,6 +26,7 @@ from app.webapp import (
     chief_doorbell,
     loop_lag,
     perf_apply,
+    supervisor,
     web_push_watch,
     worktree_sweep,
 )
@@ -566,6 +567,10 @@ async def _lifespan(app: FastAPI):
             lambda: getattr(app.state, "webapp_config", None)
         )))
         tasks.append(asyncio.create_task(worktree_sweep.tick_forever(app)))
+        # Each moving part of a session is probed; a flagged one shows on the
+        # Board and lands in the chief's mailbox. It never restarts the session
+        # host. Canonical only: it writes the real chief inbox.
+        tasks.append(asyncio.create_task(supervisor.tick_forever(app)))
         # The Projects tiles' ahead/behind fetch round, and the Board events for subscribed
         # phones (web push). Canonical only, so a gate webapp stays offline and silent.
         tasks.extend(asyncio.create_task(loop) for loop in (claude_code.fetch_tick_forever(app), web_push_watch.tick_forever(app)))

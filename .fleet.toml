@@ -113,6 +113,7 @@ copy = [
   "webapp/lid-keep-awake.json",
   "webapp/progress-totals.json",
   "webapp/web-push-state.json",
+  "webapp/supervisor-open.json",
 ]
 secrets = [
   "config/webapp_config.json",

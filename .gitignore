@@ -80,6 +80,8 @@ webapp/jobs-dismissed.json
 webapp/ci-failed-seen.json
 # Open machine-critical incidents the chief feed already published — machine-written state
 webapp/machine-critical-open.json
+# Open supervisor incidents already published to the chief mailbox — machine-written state
+webapp/supervisor-open.json
 # Red CI runs the owner dismissed from the Board — machine-written state
 webapp/ci-dismissed.json
 # The lid keep-awake switch's saved power plan values — machine-written state

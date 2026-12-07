@@ -176,6 +176,7 @@ class TestLifespanGate:
                     "src.process_auto_restart", "src.chief.machine_critical",
                     "src.chief.reconcile", "src.board.state_reconcile",
                     "src.desktop.prevent_lock", "app.webapp.worktree_sweep",
+                    "app.webapp.supervisor",
                     "app.webapp.web_push_watch"):
                 self.doorbell_ticks.append(task)
                 self.canonical_modules.append(module)

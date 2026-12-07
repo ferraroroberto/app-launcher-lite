@@ -66,7 +66,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
-from app.webapp import chief_doorbell
+from app.webapp import chief_doorbell, supervisor
 from app.webapp.hot_poll import BuildSteps, hot_poll, session_poll
 from app.webapp.route_pools import BOARD_FILES, OUTBOUND, SESSION_HOST, run_on
 from app.webapp.routers import board_chief, board_owner, board_playbooks, worktrees
@@ -184,8 +184,8 @@ async def get_board(request: Request) -> Dict[str, Any]:
         view_refresh.on_view(request.app.state, cfg)
     poll = hot_poll(request.app.state, "GET /api/board")
     payload = await poll.get(functools.partial(_build_board_payload, cfg))
-    # What Copy puts in place of an owner step's ``<root>``; null is unknown.
-    return {**payload, "fleet_root": owner_checks.fleet_root(cfg.projects_dir)}
+    # fleet_root: what Copy puts in place of an owner step's ``<root>``; null is unknown.
+    return supervisor.with_parts(payload, request.app.state, fleet_root=owner_checks.fleet_root(cfg.projects_dir))
 
 
 # How far back "Show earlier" reaches: a week of catching up, one ``gh`` search per day.

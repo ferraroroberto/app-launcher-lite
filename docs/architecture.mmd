@@ -88,6 +88,11 @@ runs copilot's chief_ops.py leftovers and worktree_claim.py"]
   WEBPUSHWATCH["web_push_watch.py
 pushes chief questions, merged lanes and sessions that need you to subscribed phones (src/web_push), and held pushes after quiet hours"]
   WSERVER -->|"lifespan 30 s watch, canonical only"| WEBPUSHWATCH
+  SUPERVISOR["supervisor.py
+probes the session host, flags it with its restart command, never restarts it
+(src/supervisor: restart-once-then-flag engine, chief mailbox incidents)"]
+  WSERVER -->|"lifespan 60 s tick, canonical only"| SUPERVISOR
+  R_BOARD -->|"flagged parts lead MRs and jobs"| SUPERVISOR
 
   subgraph static["app/webapp/static/ — vanilla JS PWA (Android first)"]
     STATICJS["index.html, tabs.js, state.js,\nsession-overlay.js over terminal.js + terminal/\n+ chat/ (Chat view), composer.js,\nsessions.js, jobs.js + jobs/, board.js + board/,\napps.js + apps/, team-os.js, settings/"]
