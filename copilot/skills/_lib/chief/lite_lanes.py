@@ -42,7 +42,12 @@ from chief.steer_delivery import (
 )
 
 from . import digest, launcher, lite_stop, mailbox, owner_hold, plan_gate, rails
-from .lite_rails import dispatch_rail, sessions_unread_refusal, worker_cap_inputs
+from .lite_rails import (
+    board_refusal,
+    dispatch_rail,
+    sessions_unread_refusal,
+    worker_cap_inputs,
+)
 
 # Slash commands that start lane work. Their end must reach the chief's mailbox, which only a
 # chief-managed session's hooks write, so a plain `open`, or a `say` into a session that is not
@@ -693,14 +698,14 @@ def cmd_stop(args: argparse.Namespace) -> int:
 
 def _stop_after_timeout(base_url: str, sid: str, mode: str) -> int:
     """The stop POST went unanswered: one board read says whether it landed.
-    The write alone is never taken as success, and an unreadable board or an
-    unread session list is left as `UNCONFIRMED`."""
+    The write alone is never taken as success, and an unreadable board, an unread session list
+    or a stale copy (which can predate the stop or the lane) is left as `UNCONFIRMED`."""
     try:
         board = launcher._request(base_url, "/api/board")
     except (TimeoutError, urllib.error.URLError, ValueError) as exc:
         unread = f"follow-up board read failed ({type(exc).__name__})"
     else:
-        unread = sessions_unread_refusal(board)
+        unread = board_refusal(board)
     if unread:
         print(f"UNCONFIRMED=timeout after {launcher.REQUEST_TIMEOUT:g}s; {unread} sid={sid} mode={mode}")
         return 1
