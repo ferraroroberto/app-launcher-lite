@@ -34,7 +34,15 @@ import chief_inbox  # noqa: E402
 import chief_ops  # noqa: E402
 import chief_plan  # noqa: E402
 
-from chief import drain, launcher, lite_lanes, lite_open, lite_stop, lite_verify  # noqa: E402
+from chief import (  # noqa: E402
+    drain,
+    launcher,
+    lite_lanes,
+    lite_open,
+    lite_stop,
+    lite_verify,
+    plan_gate,
+)
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -286,7 +294,55 @@ class DispatchTests(StubbedLauncherCase):
             self.assertIn(f"{skills}/issue-finish/SKILL.md", sent)
             self.assertIn("Keep going until the issue is merged or you are genuinely blocked.", sent)
             self.assertIn("exactly one adversarial review per yolo run", sent)
-            self.assertTrue(sent.rstrip().endswith(tail or "per yolo run."), sent)
+            self.assertIn(tail, sent)
+            self.assertTrue(sent.rstrip().endswith(plan_gate.NO_PLAN_GATE_RULE), sent)
+
+    def _dispatched_brief(self, *extra: str) -> str:
+        self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
+        self.stub.posts.clear()
+        code, out = _ops("dispatch", "demo", "7", "--base-url", self.stub.url, *extra)
+        self.assertEqual(code, 0, out)
+        return self.stub.posts[0][1]["brief"]
+
+    def test_a_dispatched_lane_builds_straight_through_by_default(self) -> None:
+        brief = self.state / "brief.md"
+        brief.write_text("Scope: only the docs.", encoding="utf-8")
+        for extra in ((), ("--brief-file", str(brief)), ("--mode", "yolo", "--yolo-confirmed")):
+            sent = self._dispatched_brief(*extra)
+            self.assertEqual(sent.count(plan_gate.NO_PLAN_GATE_RULE), 1, sent)
+            self.assertNotIn(plan_gate.KEEP_PLAN_GATE_RULE, sent)
+
+    def test_plan_gate_keeps_the_gate_for_one_lane(self) -> None:
+        brief = self.state / "brief.md"
+        brief.write_text("Scope: only the docs.", encoding="utf-8")
+        for extra in (("--plan-gate",), ("--plan-gate", "--brief-file", str(brief))):
+            sent = self._dispatched_brief(*extra)
+            self.assertEqual(sent.count(plan_gate.KEEP_PLAN_GATE_RULE), 1, sent)
+            self.assertNotIn(plan_gate.NO_PLAN_GATE_RULE, sent)
+
+    def test_a_brief_that_states_its_own_stance_is_not_given_a_second_one(self) -> None:
+        brief = self.state / "brief.md"
+        brief.write_text("There is no plan gate for this run: build straight away.", encoding="utf-8")
+        sent = self._dispatched_brief("--brief-file", str(brief))
+        self.assertNotIn(plan_gate.NO_PLAN_GATE_RULE, sent)
+        self.assertEqual(sent.lower().count("no plan gate"), 1, sent)
+
+    def test_plan_gate_overrides_a_stance_the_brief_already_waives(self) -> None:
+        text = plan_gate.with_plan_gate_stance("Scope.", False)
+        self.assertEqual(text, "Scope.\n\n" + plan_gate.NO_PLAN_GATE_RULE + "\n")
+        kept = plan_gate.with_plan_gate_stance(text, True)
+        self.assertEqual(kept, "Scope.\n\n" + plan_gate.KEEP_PLAN_GATE_RULE + "\n")
+        self.assertEqual(plan_gate.with_plan_gate_stance(kept, True), kept)
+
+    def test_a_drained_row_dispatches_without_the_plan_gate(self) -> None:
+        brief = self.state / "row-brief.md"
+        brief.write_text("Scope: one row.", encoding="utf-8")
+        self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
+        row = {"repo": "demo", "ref": "#7", "model": None}
+        sid, out = drain._dispatch_one(SimpleNamespace(base_url=self.stub.url), row, str(brief))
+        self.assertEqual(sid, "lane-1", out)
+        sent = self.stub.posts[0][1]["brief"]
+        self.assertTrue(sent.rstrip().endswith(plan_gate.NO_PLAN_GATE_RULE), sent)
 
     def test_a_configured_skills_folder_is_the_one_the_brief_names(self) -> None:
         self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})

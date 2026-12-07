@@ -41,7 +41,7 @@ from chief.steer_delivery import (
     recent_output_window,
 )
 
-from . import digest, launcher, lite_stop, mailbox, owner_hold, rails
+from . import digest, launcher, lite_stop, mailbox, owner_hold, plan_gate, rails
 from .lite_rails import dispatch_rail, sessions_unread_refusal, worker_cap_inputs
 
 # Slash commands that start lane work. Their end must reach the chief's mailbox, which only a
@@ -305,7 +305,8 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     if skills_refusal:
         print(f"REFUSED={skills_refusal}")
         return 1
-    brief = (lane_preamble(args.mode, skills_folder) + (brief or "")).rstrip() + "\n"
+    brief = plan_gate.with_plan_gate_stance(brief or "", args.plan_gate)
+    brief = (lane_preamble(args.mode, skills_folder) + brief).rstrip() + "\n"
 
     # Copilot is the only agent: a --model value is a Copilot model id, sent as typed.
     model = args.model or None
@@ -772,6 +773,8 @@ def add_lane_parsers(sub: argparse._SubParsersAction) -> None:
     d.add_argument("--effort", default=None, choices=("low", "medium", "high", "xhigh"),
                    help="reported applied only when the launcher echoes it")
     d.add_argument("--brief-file", default=None, help="lane brief, delivered in the launch command")
+    d.add_argument("--plan-gate", action="store_true",
+                   help="keep /issue-start's plan gate for this lane (default: the brief waives it)")
     d.add_argument("--yolo-confirmed", action="store_true")
     d.add_argument("--owner-asked", action="store_true",
                    help="the owner asked for this lane: at worker cap 0, start it if no chief lane is live")

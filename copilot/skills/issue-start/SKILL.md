@@ -86,6 +86,12 @@ git checkout -b <type>/<N>-<slug>
 - `bug` / `chore` / `documentation` label (or `now`): build straight away.
 - `enhancement` (or `plan`): present a short plan (files to touch, approach,
   risks) and wait for a go-ahead before editing.
+- A dispatch brief in the launch command that says "no plan gate" waives the
+  gate: post the plan as a short issue comment, then build, gate and ship (the
+  chief's default). A brief that says the plan gate applies keeps it. Stop
+  either way for a big call the brief does not settle: a new repo or
+  architecture, deleting or migrating data, a security or privacy change, a
+  public write beyond the normal merge request, or a real product choice.
 
 ### 5. Build
 
