@@ -179,6 +179,10 @@ class WebappConfig:
     # (`.claude/skills` is read too), each a folder or a link to a pack's folder.
     # Without either folder the tab shows disabled, as Coding does without `projects_dir`.
     team_os_dir: str = field(default_factory=_default_team_os_dir)
+    # The skill sources the Team OS tab lists, each {id, label, skills_dir, cwd}
+    # (`src.team_os.sources`). Empty reads as one source made from `team_os_dir`,
+    # in memory, so an install that never sets it is unchanged.
+    skill_sources: list = field(default_factory=list)
     # Skill ids pinned to the top of the Team OS list, a plain string list like
     # `coding_favorites`.
     team_os_favorites: list = field(default_factory=list)

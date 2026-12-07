@@ -85,7 +85,7 @@ Remote-fireable scripts backed by `config/jobs.json` (empty by default; sample c
 
 ### Team OS
 
-Surfaces the skills of the engine checkout at `team_os_dir` (links into a skill pack are followed). One tap spawns a Copilot session whose working directory is the engine and that auto-invokes `/<skill>`, with the same PTY/detached/resume options as the Coding tab and a per-launch model combo. A **weekly recap** tile shows the recap's freshness and launches the `/weekly-recap` review. The private-content browser (context, memory, examples, conversations) is private-network and passkey gated and path-jailed to `team_os_dir`.
+Surfaces the skills of the engine checkout at `team_os_dir`, or of several `skill_sources` (links into a skill pack are followed). One tap spawns a Copilot session in the source's working directory that auto-invokes `/<skill>` (the menu adds arguments), with the Coding tab's PTY/detached/resume options and a per-launch model combo. A **weekly recap** tile shows the recap's freshness and launches the `/weekly-recap` review. The private-content browser (context, memory, examples, conversations) is private-network and passkey gated and path-jailed to the source's skills folder.
 
 ### Board
 

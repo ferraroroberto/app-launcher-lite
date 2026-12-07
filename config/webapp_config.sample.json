@@ -33,6 +33,8 @@
   "skills_dir": "",
   "_comment_team_os_dir": "The engine root the Team OS tab surfaces, the folder every Team OS session starts in. Its skills live at <team_os_dir>/.github/skills; <team_os_dir>/.claude/skills is read too, and .github wins on a duplicate name. A skill folder there may be a symlink or junction to a skill pack, and so may identity/: the tab lists those skills and reads their files through the link. Defaults to the sibling ../team-os; when neither skills dir exists the tab shows disabled, the same way the Coding tab handles a missing projects_dir.",
   "team_os_dir": "",
+  "_comment_skill_sources": "The skill sources the Team OS tab lists, each {id, label, skills_dir, cwd}: skills_dir is a checkout whose .github/skills (and .claude/skills) hold the skills, cwd is the folder its sessions start in. Empty means one source made from team_os_dir, so an install without this key is unchanged. Managed by Settings > Folders > Skill sources.",
+  "skill_sources": [],
   "_comment_team_os_favorites": "Skill ids pinned to the top of the Team OS list. Managed by the pin item in a skill's menu, so you don't normally hand-edit this.",
   "team_os_favorites": [],
   "_comment_sessions_state_file": "The sessions-state.json written by the session_state Copilot hook in copilot/hooks/: the Board reads it for each session's status (working / needs-you / ...). Defaults to ~/.copilot/app-launcher-lite-state/sessions-state.json. Absent, corrupt or stale degrades to unknown status, never an error.",

@@ -22,10 +22,16 @@ let openDocFile = null;
 export async function openBrowser(s) {
   const d = els.teamOsBrowser;
   if (!d) return;
-  state.teamOsBrowser = { skillId: s.id, name: s.name, files: [] };
+  state.teamOsBrowser = { skillId: s.id, source: s.source || '', name: s.name, files: [] };
   els.teamOsBrowserTitle.textContent = s.name;
   if (!d.open) d.showModal();
   await loadFileList();
+}
+
+// The skill source the open browser reads from, as the query part the file routes take.
+function sourceQuery(lead) {
+  const b = state.teamOsBrowser;
+  return b && b.source ? lead + 'source=' + encodeURIComponent(b.source) : '';
 }
 
 // (Re)load the current skill's file list — runs every time the browser
@@ -36,7 +42,7 @@ async function loadFileList() {
   els.teamOsFileList.innerHTML = '<li class="muted small">Loading…</li>';
   try {
     const body = await jsonApi(
-      '/api/team-os/skills/' + encodeURIComponent(b.skillId) + '/files'
+      '/api/team-os/skills/' + encodeURIComponent(b.skillId) + '/files' + sourceQuery('?')
     );
     b.files = body.files || [];
     renderFileList(b.files);
@@ -173,7 +179,7 @@ async function deleteFile(f) {
   if (!ok) return;
   try {
     await jsonApi(
-      '/api/team-os/file?path=' + encodeURIComponent(f.path),
+      '/api/team-os/file?path=' + encodeURIComponent(f.path) + sourceQuery('&'),
       { method: 'DELETE' }
     );
   } catch (exc) {
@@ -216,7 +222,7 @@ async function renameFile(f) {
     body = await jsonApi('/api/team-os/file/rename', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: f.path, slug: slug }),
+      body: JSON.stringify({ path: f.path, slug: slug, source: (state.teamOsBrowser || {}).source || '' }),
     });
   } catch (exc) {
     apiFailToast('Rename failed', exc);
@@ -241,7 +247,7 @@ async function loadFile(f) {
   if (!d.open) d.showModal();
   try {
     const body = await jsonApi(
-      '/api/team-os/file?path=' + encodeURIComponent(f.path)
+      '/api/team-os/file?path=' + encodeURIComponent(f.path) + sourceQuery('&')
     );
     if (openDocFile !== f) return;          // closed or moved on meanwhile
     els.teamOsFileContent.innerHTML = renderMarkdown(body.content || '');

@@ -1402,6 +1402,7 @@ surfaces:
       - a filter box
       - one row per skill found under the Team OS folder, pinned skills first and then the most recently launched, each with a pin star, a last-launched line, a green badge and a running count while it has a live session, and a kebab
     states:
+      - two-sources - with two or more skill sources, one fold per source named for it with its skill count, each holding that source's rows; a source with no skills says so in its fold
       - empty - No team-os skills found (names .github/skills), with an Open Settings action that opens the Folders sheet
       - filtered to nothing - No skills match the filter, with Clear filter
       - an error line in a status strip
@@ -1429,10 +1430,12 @@ surfaces:
     reach:
       - a skill row's kebab
     holds:
-      - Start new session, Pick a session, Pin to top or Unpin, Read
+      - Start new session, Start with arguments, Pick a session, Pin to top or Unpin, Read
     links:
       - to: team.skill-sheet
         via: Read
+      - to: chrome.confirm-dialog
+        via: Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol
 
   - id: team.skill-sheet
     area: team
@@ -2143,11 +2146,25 @@ surfaces:
       - an empty state's Open Settings
     holds:
       - Projects folder, Hidden projects, Apps folder, Team OS folder, Copilot folder and Privacy term list
+      - Skill sources with one row per source showing its skills folder and working folder, and a form to add one or edit the row being edited
       - Chat file folders with an Add action and one row per folder
       - Done
+    states:
+      - a refused source names the field it is about, a missing folder or a repeated name, beside that field
     links:
+      - to: settings.skill-source-menu
+        via: a source's kebab
       - to: settings.outbox-menu
         via: a folder's kebab
+
+  - id: settings.skill-source-menu
+    area: settings
+    title: Skill source menu
+    root: data-surface
+    reach:
+      - a skill source's kebab in the Folders sheet
+    holds:
+      - Edit, which loads the source into the form, and Remove, which is off for the source made from the Team OS folder
 
   - id: settings.outbox-menu
     area: settings

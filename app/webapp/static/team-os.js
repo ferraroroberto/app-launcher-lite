@@ -23,7 +23,7 @@ import { wireModelCombo } from './shared/model-combo.js';
 import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
 import { avatar, chip, sessionStatusParts } from './glance.js';
 import { fmtDuration } from './shared/format.js';
-import { isTeamOsSession, openSession, teamOsSessionTitle } from './sessions.js';
+import { dirKey, isTeamOsSession, openSession, teamOsSessionTitle } from './sessions.js';
 import { failedFetchState, setAsyncState } from './async-state.js';
 import { mountLaunchToolbar } from './launch-toolbar.js';
 import { listFilter } from './list-filter.js';
@@ -31,6 +31,7 @@ import { openSettingsAt } from './tabs.js';
 import { createRowMenu } from './_vendored/row-menu/row-menu.js';
 import { terminalJsonApi } from './webauthn.js';
 import { openBrowser, wireContentBrowser } from './team-os/team-os-content.js';
+import { promptDialog } from './confirm-dialog.js';
 
 // The skill rows' kebab menu, on the vendored row-menu.
 const skillMenu = createRowMenu({ className: 'project-menu', placement: ACTION_ROW_MENU });
@@ -91,7 +92,17 @@ export async function fetchSkills() {
     const body = await jsonApi('/api/team-os/skills');
     skillsReadAt = Date.now();
     setAsyncState(els.teamOsState, 'ready');
-    state.teamOsSkills = body.skills || [];
+    // One group per skill source. A server that predates sources sends the
+    // flat list alone, which reads as the one group it always was.
+    state.teamOsGroups = (body.groups || [{ source: '', label: '', cwd: '', skills: body.skills || [] }])
+      .map(function (g) {
+        return Object.assign({}, g, {
+          skills: (g.skills || []).map(function (skill) {
+            return Object.assign({}, skill, { source: g.source || '', sourceLabel: g.label || '' });
+          }),
+        });
+      });
+    state.teamOsSkills = state.teamOsGroups.reduce(function (all, g) { return all.concat(g.skills); }, []);
     renderSkills();
   } catch (exc) {
     logPollFailure('team-os skills fetch failed', exc);
@@ -132,7 +143,7 @@ async function togglePin(s) {
     await jsonApi('/api/team-os/favorites', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: s.id, favorite: !s.is_favorite }),
+      body: JSON.stringify({ id: s.key || s.id, favorite: !s.is_favorite }),
     });
     await fetchSkills();
   } catch (exc) {
@@ -154,6 +165,12 @@ function skillMenuItems(s) {
       onTap: function () { launchSkill(s, { picker: false }); },
     },
     {
+      dataset: { item: 'teamos-start-args-btn' }, glyph: 'terminal',
+      label: 'Start with arguments…',
+      ariaLabel: 'Start ' + s.name + ' with arguments',
+      onTap: function () { askForArgs(s, function (args) { launchSkill(s, { picker: false, args: args }); }); },
+    },
+    {
       dataset: { item: 'teamos-pick-session-btn' }, glyph: 'clipboard-list',
       label: 'Pick a session…',
       ariaLabel: 'Open Copilot’s session picker for ' + s.name,
@@ -173,48 +190,101 @@ function skillMenuItems(s) {
   ];
 }
 
+// The fold of a source the owner closed, kept across the redraws a sessions poll causes.
+const closedSources = new Set();
+
+// One skill's row, with its pin, last-launched line and kebab. `running` is
+// every live Team OS session; a skill is marked live by its name in its own
+// source's working folder.
+function skillRow(s, group, running) {
+  const live = running.filter(function (x) {
+    return x.name === s.name && (!group.cwd || dirKey(x.project_dir) === dirKey(group.cwd));
+  });
+  const row = actionRow({
+    id: s.key || s.id,
+    className: 'teamos-item',
+    title: s.name,
+    meta: s.description || '',
+    avatar: skillAvatar(s, live.length > 0),
+    favorite: { on: !!s.is_favorite, onToggle: function () { togglePin(s); } },
+    label: 'Launch ' + s.name,
+    onMain: function () { launchSkill(s); },
+    kebabClass: 'teamos-menu-anchor',
+    kebabLabel: 'Skill actions',
+  });
+  const star = row.li.querySelector('.action-row-fav');
+  if (star) {
+    star.title = s.is_favorite ? 'Unpin ' + s.name : 'Pin ' + s.name + ' to the top';
+    star.setAttribute('aria-label', star.title);
+  }
+  if (s.is_favorite) row.li.dataset.pinned = 'true';
+  // Its own line, so a phone never cuts the description to make room for it.
+  const launched = launchedText(s);
+  if (launched) {
+    const line = document.createElement('span');
+    line.className = 'action-row-meta teamos-launched';
+    line.textContent = launched;
+    row.main.querySelector('.action-row-text').appendChild(line);
+  }
+  const menuEl = skillMenu.attach(s.key || s.id, row.kebab, skillMenuItems(s));
+  if (menuEl) menuEl.dataset.surface = 'team.skill-menu';
+  return row.li;
+}
+
+// A source's fold: its label and, once the filter has run, the rows that show.
+function sourceFold(group) {
+  const fold = document.createElement('details');
+  fold.className = 'list-fold';
+  fold.dataset.source = group.source;
+  fold.open = !closedSources.has(group.source);
+  fold.addEventListener('toggle', function () {
+    // A filter opens a fold with a match, which is not the owner choosing to open it.
+    if (!fold.open) closedSources.add(group.source);
+    else if (!els.teamOsFilterInput.value.trim()) closedSources.delete(group.source);
+  });
+  const summary = document.createElement('summary');
+  summary.dataset.track = 'team-os.fold-source';
+  summary.append(group.label + ' ');
+  const count = document.createElement('span');
+  count.className = 'collapse-count';
+  summary.appendChild(count);
+  const list = document.createElement('ul');
+  list.className = 'card-list action-rows';
+  list.setAttribute('aria-label', group.label + ' skills');
+  fold.append(summary, list);
+  return { fold: fold, list: list };
+}
+
 export function renderSkills() {
   const host = els.teamOsList;
   if (!host) return;
   renderHomeHead();
   host.innerHTML = '';
-  const skills = state.teamOsSkills.slice().sort(bySkillOrder);
   const running = runningSessions();
+  const groups = state.teamOsGroups || [];
+  // One source reads as the plain list it always was; two or more each get a fold.
+  const folded = groups.length > 1;
+  groups.forEach(function (group) {
+    const skills = group.skills.slice().sort(bySkillOrder);
+    let into = host;
+    if (folded) {
+      const section = sourceFold(group);
+      host.appendChild(section.fold);
+      into = section.list;
+      if (!skills.length) {
+        const none = document.createElement('li');
+        none.className = 'muted small teamos-source-empty';
+        none.textContent = group.available === false
+          ? 'No skills folder found for ' + group.label + '.'
+          : 'No skills found in ' + group.label + '.';
+        into.appendChild(none);
+      }
+    }
+    skills.forEach(function (s) { into.appendChild(skillRow(s, group, running)); });
+  });
   // "No skills found" only after a good read: before one, an empty list is
   // teamOsState's loading or error, not an empty folder.
-  els.teamOsEmpty.hidden = skills.length !== 0 || !skillsReadAt;
-  skills.forEach(function (s) {
-    const live = running.filter(function (x) { return x.name === s.name; });
-    const row = actionRow({
-      id: s.id,
-      className: 'teamos-item',
-      title: s.name,
-      meta: s.description || '',
-      avatar: skillAvatar(s, live.length > 0),
-      favorite: { on: !!s.is_favorite, onToggle: function () { togglePin(s); } },
-      label: 'Launch ' + s.name,
-      onMain: function () { launchSkill(s); },
-      kebabClass: 'teamos-menu-anchor',
-      kebabLabel: 'Skill actions',
-    });
-    const star = row.li.querySelector('.action-row-fav');
-    if (star) {
-      star.title = s.is_favorite ? 'Unpin ' + s.name : 'Pin ' + s.name + ' to the top';
-      star.setAttribute('aria-label', star.title);
-    }
-    if (s.is_favorite) row.li.dataset.pinned = 'true';
-    // Its own line, so a phone never cuts the description to make room for it.
-    const launched = launchedText(s);
-    if (launched) {
-      const line = document.createElement('span');
-      line.className = 'action-row-meta teamos-launched';
-      line.textContent = launched;
-      row.main.querySelector('.action-row-text').appendChild(line);
-    }
-    const menuEl = skillMenu.attach(s.id, row.kebab, skillMenuItems(s));
-    if (menuEl) menuEl.dataset.surface = 'team.skill-menu';
-    host.appendChild(row.li);
-  });
+  els.teamOsEmpty.hidden = state.teamOsSkills.length !== 0 || !skillsReadAt;
   // An open menu whose row is gone drops its state; a reopened one keeps it.
   skillMenu.endRender();
   skillsFilter.apply();
@@ -371,18 +441,58 @@ function launchRecap() {
   });
 }
 
+// The arguments a launch may carry after /<skill>: one line, up to 300
+// characters, none a shell would read as syntax. The server is the authority
+// (src/team_os/sources.py validate_args); this only saves a round trip.
+const ARGS_MAX = 300;
+const ARGS_BAD = /[&|;<>^%$`'"]/;
+
+function argsProblem(text) {
+  if (text.length > ARGS_MAX) return 'Arguments are at most ' + ARGS_MAX + ' characters.';
+  const bad = text.match(ARGS_BAD);
+  return bad ? 'Arguments cannot contain ' + bad[0] + ' (a shell would read it as syntax).' : '';
+}
+
+// The sheet that takes a skill's arguments, asked again with the same text
+// while it holds one the server would refuse; `onArgs` gets the accepted line.
+async function askForArgs(s, onArgs) {
+  let text = '';
+  let problem = '';
+  for (;;) {
+    const answer = await promptDialog({
+      title: 'Start ' + s.name,
+      message: problem || 'Added after /' + s.id + ', on one line. Leave empty to start it bare.',
+      label: 'Arguments',
+      placeholder: 'arguments',
+      action: 'Start',
+      tone: 'primary',
+      value: text,
+      typing: 'none',
+    });
+    if (answer === null) return;
+    problem = argsProblem(answer);
+    if (!problem) {
+      onArgs(answer);
+      return;
+    }
+    text = answer;
+  }
+}
+
 // A row's tap follows the toolbar's Resume switch; the kebab's two launch
 // items say which they want. Resume (the picker) drops the /<skill> prompt.
 export function launchSkill(s, opts) {
   const picker = opts && typeof opts.picker === 'boolean' ? opts.picker : launchResume();
+  const args = opts && opts.args ? opts.args : '';
+  const where = s.source ? '/api/team-os/sources/' + encodeURIComponent(s.source) + '/skills/' : '/api/team-os/skills/';
   return launch({
-    key: 'skill-launch:' + s.id,
-    path: '/api/team-os/skills/' + encodeURIComponent(s.id) + '/launch',
-    body: { resume: picker },
+    key: 'skill-launch:' + (s.key || s.id),
+    path: where + encodeURIComponent(s.id) + '/launch',
+    body: args ? { resume: picker, args: args } : { resume: picker },
     picker: picker,
     pending: (picker ? 'Opening the session picker for ' : 'Launching ') + s.name + '…',
     icon: picker ? 'clipboard-list' : 'sprout',
-    done: picker ? 'Opening Copilot’s session picker for ' + s.name : 'Launched ' + s.name,
+    done: picker ? 'Opening Copilot’s session picker for ' + s.name : 'Launched ' + s.name + (args ? ' with arguments' : ''),
     failPrefix: 'Launch failed',
     unconfirmed: 'Launch of ' + s.name + ' not confirmed — check the session list before trying again.',
   });

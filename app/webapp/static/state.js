@@ -123,6 +123,7 @@ export const state = {
   // Team OS tab: skills from /api/team-os/skills, plus the
   // read-only content browser's current skill + loaded files.
   teamOsSkills: [],
+  teamOsGroups: [],   // /api/team-os/skills' groups, one per skill source, each skill tagged with its source
   // The short git sha /api/version reports, for the Settings header.
   buildSha: null,
   teamOsRecap: null,   // /api/team-os/recap-status, once the tab has read it

@@ -38,6 +38,7 @@ import { renderHub, wireHub } from './hub-settings.js';
 import { performanceRowValue } from './performance.js';
 import { wireMirrorBrowser } from './mirror-browser.js';
 import { renderChiefExplainer } from './chief-explainer.js';
+import { renderSkillSources, wireSkillSources } from './skill-sources-settings.js';
 
 // ------------------------------------------------------------ navigation
 // The open sheets, the shown one last.
@@ -166,6 +167,7 @@ export function renderSettingsValues() {
     .filter(function (v) { return v && String(v).trim(); }).length;
   setValue('folders', folders + ' set');
   renderOutboxRoots(cfg.outbox_scratch_roots || []);
+  renderSkillSources();
   setValue('terminal', joined([
     cfg.terminal_history_lines ? cfg.terminal_history_lines + ' lines' : '',
     cfg.large_upload_max_mb ? cfg.large_upload_max_mb + ' MB' : '',
@@ -362,6 +364,7 @@ function wireFields() {
     });
   });
   wireOutboxRoots();
+  wireSkillSources();
 }
 
 // ------------------------------------------------------------------ chief

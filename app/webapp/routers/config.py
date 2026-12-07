@@ -42,6 +42,12 @@ from src.launching.presets import (
 )
 from src.middleware import private_network_switch_gate, terminal_reachability
 from src.session_view import outbox as session_outbox
+from src.team_os.sources import (
+    MAX_SOURCES,
+    SourceError,
+    checked_skill_sources,
+    resolve_sources,
+)
 from src.webapp_config import (
     MAX_CHIEF_AUTO_COMPACT_THRESHOLD,
     MAX_CHIEF_FALLBACK_MINUTES,
@@ -165,6 +171,12 @@ async def get_config(request: Request) -> Dict[str, Any]:
         "screen_allow_private_lan": cfg.screen_allow_private_lan,
         "apps_scan_root": cfg.apps_scan_root,
         "team_os_dir": cfg.team_os_dir,
+        # Settings > Skill sources and the Team OS tab's session match: the
+        # effective sources (the one made from team_os_dir when none is saved),
+        # whether any is saved, and how many the list may hold.
+        "skill_sources": [source.as_dict() for source in resolve_sources(cfg)],
+        "skill_sources_saved": bool(cfg.skill_sources),
+        "skill_sources_max": MAX_SOURCES,
         "fleet_config_dir": cfg.fleet_config_dir,
         "skills_dir": cfg.skills_dir,
         # Settings > Chief shows where each issue skill resolves and whether it is found.
@@ -312,6 +324,7 @@ _PATCH_KEYS = frozenset({
     *PRIVATE_NETWORK_KEYS,
     "apps_scan_root",
     "team_os_dir",
+    "skill_sources",
     "fleet_config_dir",
     "skills_dir",
     "gitlab_group",
@@ -410,6 +423,21 @@ async def gitlab_test(request: Request) -> Dict[str, str]:
     return await run_on(OUTBOUND, gitlab_check.check_connection, cfg.gitlab_group, cfg.gitlab_host)
 
 
+def _refused_list(patch: Dict[str, Any], key: str, check: Any, error: type) -> Optional[JSONResponse]:
+    """Replace ``patch[key]`` with its checked list, or answer a 400 for the refusal.
+
+    The field and row ride along so Settings can show the message beside the
+    control it is about.
+    """
+    try:
+        patch[key] = check(patch[key])
+    except error as exc:
+        return JSONResponse(
+            status_code=400, content={"detail": str(exc), "field": exc.field, "index": exc.index},
+        )
+    return None
+
+
 @router.post("/api/config", response_model=None)
 async def patch_config(request: Request) -> Any:
     cfg: WebappConfig = request.app.state.webapp_config
@@ -433,16 +461,13 @@ async def patch_config(request: Request) -> Any:
         patch["coding_hidden_agents"] = [
             str(p).strip() for p in (patch["coding_hidden_agents"] or []) if str(p).strip()
         ]
-    if "launch_presets" in patch:
-        try:
-            patch["launch_presets"] = checked_launch_presets(patch["launch_presets"])
-        except PresetError as exc:
-            # The field and row ride along so Settings can show the message
-            # beside the control it is about.
-            return JSONResponse(
-                status_code=400,
-                content={"detail": str(exc), "field": exc.field, "index": exc.index},
-            )
+    for key, check, error in (
+        ("launch_presets", checked_launch_presets, PresetError),
+        ("skill_sources", checked_skill_sources, SourceError),
+    ):
+        refusal = _refused_list(patch, key, check, error) if key in patch else None
+        if refusal is not None:
+            return refusal
     if "copilot_models" in patch:
         patch["copilot_models"] = _checked_model_list(patch["copilot_models"])
     for key in (
