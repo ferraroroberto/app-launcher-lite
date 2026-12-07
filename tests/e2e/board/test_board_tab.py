@@ -94,7 +94,7 @@ def _assert_board_structure(authed_page: Page) -> None:
     expect(
         authed_page.locator("#boardColumns details > summary .collapse-title")
     ).to_have_text(["Backlog", "Since you last looked", "Chief's plan", "Bot's turn",
-                    "Leftover worktrees", "Your turn", "MRs and jobs", "Done today"])
+                    "Playbooks", "Leftover worktrees", "Your turn", "MRs and jobs", "Done today"])
     expect(
         authed_page.locator("#boardColumns details.board-col > summary .board-count")
     ).to_have_count(5)

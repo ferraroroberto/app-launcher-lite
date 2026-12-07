@@ -85,6 +85,7 @@ import { renderCiCard } from './board/ci-card.js';
 import { ClaimState, claimState } from './board/claim-state.js';
 import { syncFoldAll, wireFoldAll } from './board/fold-all.js';
 import { pollWorktrees } from './board/worktrees-card.js';
+import { openPlaybookStart, playbookCount, pollPlaybooks, wirePlaybooks } from './board/playbooks/playbooks.js';
 import { renderDigest } from './board/morning-digest.js';
 import {
   bucketChipEls, bucketNodes, hasBuckets, notPlannedCount,
@@ -263,7 +264,7 @@ function repoInProjects(repo) {
   });
 }
 
-async function startIssue(card, mode, btn) {
+async function startIssue(card, mode, btn, extra) {
   btn.disabled = true;
   const cmd = mode === 'yolo' ? '/issue-yolo' : '/issue-start';
   try {
@@ -280,6 +281,8 @@ async function startIssue(card, mode, btn) {
     // Phone launches carry the real terminal size so the PTY's early
     // output is authored at the width the overlay will fit() to; the route already accepts rows/cols.
     applyLaunchSizePayload(payload);
+    // A playbook's pre-filled, edited brief rides the one start request.
+    Object.assign(payload, extra);
     const target = card.repo + ' #' + card.number;
     const verdict = await runSensitiveAction({
       key: 'issue-start:' + target,
@@ -389,6 +392,16 @@ function renderIssueCard(card) {
       disabled: isInProgress,
       hint: inProgressTitle,
       onTap: function () { startIssue(card, 'yolo', kebab); },
+    },
+    {
+      dataset: { item: 'board-issue-playbook' }, glyph: 'book-open',
+      label: 'Start with playbook…', ariaLabel: 'Start issue #' + card.number + ' with a playbook',
+      hidden: !startable || !playbookCount(),
+      disabled: isInProgress,
+      hint: inProgressTitle,
+      onTap: function () {
+        openPlaybookStart(card, function (extra) { startIssue(card, 'start', kebab, extra); });
+      },
     },
     {
       dataset: { item: 'board-issue-open' }, glyph: 'globe',
@@ -867,6 +880,7 @@ async function readBoard() {
   if (plan) state.chiefPlan = plan;
   renderBoard();
   pollJournal();
+  pollPlaybooks();
   pollWorktrees();
   if (plan) return;
   await planRead;
@@ -934,6 +948,7 @@ export function wireBoard() {
   if (!els.tabBoard) return;
   els.tabBoard.addEventListener('click', openBoardTab);
   wireDispatch();
+  wirePlaybooks();
   watchLaneGrid(els.boardColumns);
   wireFoldAll(els.boardFoldAll, els.boardColumns);
   els.boardRefresh.addEventListener('click', function () { refreshGithub(els.boardRefresh); });
