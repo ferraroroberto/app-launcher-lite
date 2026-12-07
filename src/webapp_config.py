@@ -392,7 +392,8 @@ class WebappConfig:
     # a save applies without a restart. Poll spacings are in seconds; the
     # pools are thread counts (pool_sends 0 = pick from the CPU count); the
     # transcript page cache is in pages, the tail cache in MB and the miss wait
-    # in seconds.
+    # in seconds. speech_streaming_enabled off sends each dictation take whole
+    # at Stop instead of streaming it with partial text.
     poll_board_s: int = performance.default("poll_board_s")
     poll_sessions_s: int = performance.default("poll_sessions_s")
     poll_transcript_s: int = performance.default("poll_transcript_s")
@@ -407,6 +408,7 @@ class WebappConfig:
     transcript_tail_cache_mb: int = performance.default("transcript_tail_cache_mb")
     transcript_resolve_miss_ttl_s: float = performance.default("transcript_resolve_miss_ttl_s")
     request_budget_scale: float = performance.default("request_budget_scale")
+    speech_streaming_enabled: bool = performance.default("speech_streaming_enabled")
     # Large-file attach limit in MB, Settings-tab configurable.
     # See DEFAULT_LARGE_UPLOAD_MAX_MB.
     large_upload_max_mb: int = DEFAULT_LARGE_UPLOAD_MAX_MB

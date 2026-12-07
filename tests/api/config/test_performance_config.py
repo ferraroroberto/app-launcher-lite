@@ -6,6 +6,7 @@ import pytest
 
 from app.webapp import hot_poll
 from app.webapp.routers import claude_code
+from src.webapp_config import load_webapp_config
 from src.webapp_settings import performance as perf
 
 
@@ -33,6 +34,18 @@ def test_a_preset_saves_every_limit_and_reads_back_as_that_preset(webapp_client)
     assert app.state.webapp_config.poll_board_s == perf.LIGHT["poll_board_s"]
     assert client.post("/api/config", json=perf.STANDARD).status_code == 200
     assert client.get("/api/config").json()["performance"]["preset"] == "standard"
+
+
+def test_live_dictation_streaming_is_on_in_standard_off_in_light_and_its_own_edit_is_custom(webapp_client):
+    client, app, _ = webapp_client
+    assert perf.STANDARD["speech_streaming_enabled"] is True
+    assert perf.LIGHT["speech_streaming_enabled"] is False
+    assert client.post("/api/config", json=perf.LIGHT).status_code == 200
+    assert app.state.webapp_config.speech_streaming_enabled is False
+    assert client.post("/api/config", json={"speech_streaming_enabled": True}).status_code == 200
+    perf_now = client.get("/api/config").json()["performance"]
+    assert perf_now["preset"] == "custom" and perf_now["values"]["speech_streaming_enabled"] is True
+    assert load_webapp_config().speech_streaming_enabled is True
 
 
 def test_one_edited_limit_makes_the_set_custom(webapp_client):

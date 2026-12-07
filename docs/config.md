@@ -185,13 +185,14 @@ The endpoint itself only transcribes whole files, so streaming needs no streamin
 | `pool_hot_poll`, `pool_session_reads`, `pool_input`, `pool_sends`, `pool_git_status` | `8`, `12`, `4`, `0`, `2` | Thread limits for the Board and session builds, transcript reads, message sends, every other route without its own pool (`0` picks from the CPU count), and the git scan (one thread runs one git process at a time, so this is also the most git processes alive during a scan). Settings > Performance; applied live. |
 | `git_status_ttl_s` | `10` | Seconds a git scan is served as it is before the next poll refreshes it behind the response. |
 | `request_budget_scale` | `1.0` | Multiplier on every request budget, so a slow PC logs fewer breaches. |
+| `speech_streaming_enabled` | `true` | Live dictation streaming: a take goes up while it records and shows partial text. `false` (the Light machine value) sends the take whole at Stop, which is faster on a slow PC. Read at the start of each take. |
 | `large_upload_max_mb` | `2048` | Limit for the composer's **Attach large file (not read)**, 1–10240 MB; the ordinary attach keeps its fixed 12 MB. |
 | `outbox_scratch_roots` | `["%TEMP%/claude"]` | Folders, besides a session's own, an agent may send a file to Chat from. A Chat file chip may open a file from them too ([session-view.md](session-view.md#file-chips)). `%VAR%` and `~` expand; Settings › Folders validates each on save. |
 | `data_structure` | the app's two databases | Settings › Data structure: the databases shown, each `{id, label, file}` with `file` a bare name in Lite's runtime-data folder. A row that does not fit is dropped with a warning in the log ([Features](features.md#settings)). |
 | `documents` | `[]` | Files the reading sheet may show, each `{id, title, repo, path}` ([Documents](documents.md)). |
 | `session_retention_days` | `365` | A daily sweep deletes per-session logs and transcripts older than this; live sessions are never touched. `0` keeps everything; a missing key means 365. Only a whole number, 0 or more, is a window: any other value (`null`, a negative or fractional number, a quoted number, any other type) is a config error naming the key, and a save from Settings keeps it as written. While the value is unusable or the config file cannot be read, the window is unknown and nothing is deleted until the file is fixed and the app restarted. Hand-edit only. |
 
-The poll, pool and cache rows above, from `transcript_page_cache_size` through `request_budget_scale`, are Settings > Performance limits, each with a hard range and a Light machine preset value: [performance](performance.md).
+The poll, pool and cache rows above, from `transcript_page_cache_size` through `speech_streaming_enabled`, are Settings > Performance limits, each with a hard range and a Light machine preset value: [performance](performance.md).
 
 ### Jobs notifications and coverage
 

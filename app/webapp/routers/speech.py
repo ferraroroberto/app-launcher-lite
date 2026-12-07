@@ -126,8 +126,14 @@ def _transcriber(target: _Target) -> speech_stream.Transcribe:
 @router.post("/api/transcribe/sessions")
 async def stream_open(request: Request) -> Dict[str, Any]:
     """Open a streamed take when the endpoint can transcribe it as it grows,
-    else 409 and the page sends the whole take to ``/api/transcribe``."""
-    target = await _target(_enabled(request))
+    else 409 and the page sends the whole take to ``/api/transcribe``.
+
+    Settings > Performance can turn streaming off for a slow PC; a page still
+    holding the older config then gets the same 409 and falls back too."""
+    cfg = _enabled(request)
+    if not cfg.speech_streaming_enabled:
+        raise HTTPException(status_code=409, detail="live dictation streaming is off in Settings")
+    target = await _target(cfg)
     if not await run_on(SERVICE_CALLS, speech_client.streams, target.base_url, target.api_key):
         raise HTTPException(status_code=409, detail="the speech endpoint does not stream")
     try:
