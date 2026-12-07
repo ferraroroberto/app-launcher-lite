@@ -25,6 +25,7 @@ _CONTROLS = [
     '.session-mode-btn[aria-disabled="true"]',
     ".key-btn:disabled",
     '.board-drawer-actions > [aria-disabled="true"]',
+    '.board-steer-actions > [aria-disabled="true"]',
 ]
 
 
@@ -34,7 +35,7 @@ def _css() -> str:
 
 def _background_of(selector: str) -> str:
     for sel_text, body in re.findall(r"([^{}]+)\{([^{}]*)\}", _css()):
-        if sel_text.strip() == selector:
+        if selector in (part.strip() for part in sel_text.split(",")):
             m = re.search(r"(?<![\w-])background:\s*([^;]+);", body)
             assert m, f"{selector} sets no background"
             return m.group(1).strip()

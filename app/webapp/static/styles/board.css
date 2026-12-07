@@ -663,7 +663,8 @@ a.chief-answer-ref::before {
    fill, border and type; this is only the glyph-beside-label layout and the
    44px floor. A surface is a fixed 36px, so its height gives way to the row's. */
 .board-drawer-actions > .board-open-chat,
-.board-drawer-actions > .board-open-terminal {
+.board-drawer-actions > .board-open-terminal,
+.board-steer-actions > button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -686,13 +687,33 @@ a.chief-answer-ref::before {
    with no transcript reader): design.md button-disabled — flat muted text on
    the subtle surface, never opacity. aria-disabled, not :disabled, so the
    tap still toasts the reason. */
-.board-drawer-actions > [aria-disabled="true"] {
+.board-drawer-actions > [aria-disabled="true"],
+.board-steer-actions > [aria-disabled="true"] {
   background: var(--input-bg);
   border-color: var(--line);
   color: var(--muted);
   cursor: default;
   transform: none;
 }
+
+/* The Board drawer's steer row (board/drawer.js buildSteerRow): Pause or
+   Continue, Refine and, on a chief lane, Restart, on one row above Chat and
+   Terminal, with the remembered Pause's line over them. The buttons share the
+   drawer actions' glyph-beside-label layout, 44px floor and disabled look
+   above; each starts at its own width and the row shares what is left,
+   so the longest label keeps its words on a phone, and a row too narrow for
+   all three wraps instead of clipping one. */
+.board-steer {
+  display: grid;
+  gap: 6px;
+}
+.board-steer-line { font-size: var(--font-body-sm); }
+.board-steer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.board-steer-actions > button { flex: 1 0 auto; }
 
 /* Desktop / wide: all five column sections side by side.
    Board (only) also breaks out of the phone-first `.app` 720px cap —

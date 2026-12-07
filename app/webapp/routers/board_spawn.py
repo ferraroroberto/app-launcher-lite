@@ -63,29 +63,35 @@ SESSION_HOST_UNREACHABLE = "session_host_unreachable"
 _session_host_down = False
 
 
-async def stop_session_and_wait(port: int, sid: str, wait_s: float, poll_s: float) -> None:
+async def stop_session_and_wait(
+    port: int, sid: str, wait_s: float, poll_s: float, kill_wait_s: float = 0.0,
+) -> bool:
     """Gracefully quit a session, escalating to kill after ``wait_s``.
 
     A respawn of the same conversation must never overlap the old process:
-    two Copilots on one conversation fight over its folder lock.
+    two Copilots on one conversation fight over its folder lock. Returns
+    whether the session is confirmed gone: after the kill it is watched for
+    ``kill_wait_s`` more (0 means one last look), so a caller that must not
+    start a second process on a session that would not die can refuse.
     """
-    try:
-        await run_on(SESSION_HOST, session_client.stop, port, sid, "quit")
-    except session_client.SessionHostError as exc:
-        logger.debug(f"respawn: quit of {sid[:8]} failed ({exc}); will kill")
-    deadline = time.monotonic() + wait_s
-    while time.monotonic() < deadline:
+    for mode, wait in (("quit", wait_s), ("kill", kill_wait_s)):
         try:
-            info = await run_on(SESSION_HOST, session_client.get_session, port, sid)
-        except session_client.SessionHostError:
-            return  # gone — the host dropped it
-        if not info.get("alive"):
-            return
-        await asyncio.sleep(poll_s)
-    try:
-        await run_on(SESSION_HOST, session_client.stop, port, sid, "kill")
-    except session_client.SessionHostError:
-        pass
+            await run_on(SESSION_HOST, session_client.stop, port, sid, mode)
+        except session_client.SessionHostError as exc:
+            logger.debug(f"respawn: {mode} of {sid[:8]} failed ({exc})")
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                info = await run_on(SESSION_HOST, session_client.get_session, port, sid)
+            except session_client.SessionHostError:
+                return True  # gone — the host dropped it
+            if not info.get("alive"):
+                return True
+            if time.monotonic() >= deadline:
+                break
+            await asyncio.sleep(poll_s)
+    logger.warning("⚠️ respawn: %s is still alive after quit and kill", sid[:8])
+    return False
 
 
 def read_live_sessions(port: int) -> Tuple[List[Dict[str, Any]], Optional[str]]:

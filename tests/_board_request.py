@@ -14,6 +14,7 @@ def board_request(tmp_path: Path) -> SimpleNamespace:
         fleet_config_dir=str(tmp_path / "fleet-config"),
         projects_dir="",
         chief_plan_file=str(tmp_path / "chief-plan.json"),
+        chief_managed_file=str(tmp_path / "chief-managed.json"),
         copilot_web_url_prefix="",
         gitlab_group="",
         gitlab_host="",

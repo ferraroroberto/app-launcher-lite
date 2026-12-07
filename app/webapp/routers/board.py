@@ -69,7 +69,13 @@ from fastapi.responses import Response
 from app.webapp import chief_doorbell, supervisor
 from app.webapp.hot_poll import BuildSteps, hot_poll, session_poll
 from app.webapp.route_pools import BOARD_FILES, OUTBOUND, SESSION_HOST, run_on
-from app.webapp.routers import board_chief, board_owner, board_playbooks, worktrees
+from app.webapp.routers import (
+    board_chief,
+    board_lane,
+    board_owner,
+    board_playbooks,
+    worktrees,
+)
 from app.webapp.routers._helpers import (
     attach_provider_web_urls,
     audit_session_start_and_maybe_mirror,
@@ -91,6 +97,7 @@ from src.board import (
     active_issue_claims,
     answer_landed,
     backlog_buckets,
+    lane_steer,
     morning_digest,
     owner_checks,
     proof_judge,
@@ -117,6 +124,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 router.include_router(board_chief.router)
 router.include_router(board_owner.router)
+router.include_router(board_lane.router)
 router.include_router(board_playbooks.router)
 router.include_router(worktrees.router)
 
@@ -295,6 +303,9 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
     # the loop and cached, so the Board poll re-uses whatever the
     # (identically-paced) sessions poll found.
     await steps.run("attach_provider_web_urls", attach_provider_web_urls, session_cards, cfg)
+    # The drawer's steer row: what each card offers and where a sent Pause stands.
+    managed = await steps.run("read_chief_managed", board_lane.managed_lanes, Path(cfg.chief_managed_file))
+    await steps.run("annotate_lane_steer", lane_steer.annotate_board, session_cards, managed, state["rows"])
     board.mark_chief_mailbox_unread(session_cards, await steps.run(
         "chief_mailbox_unread", chief_doorbell.unread_mailbox_age, cfg))
     columns = board.build_board(session_cards, github, job_cards)

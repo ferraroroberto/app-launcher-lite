@@ -474,6 +474,7 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     monkeypatch.setattr(
         answer_jobs_mod, "ANSWER_JOBS_FILE", tmp_path / "board-answer-jobs.json"
     )
+    monkeypatch.setattr("src.board.lane_steer.LANE_PAUSES_FILE", tmp_path / "isolated-lane-pauses.json")
     # The proof judge's verdicts go to tmp, and no test starts a real judge.
     from src.board import proof_judge as proof_judge_mod
     from src.board import proof_verdicts as proof_verdicts_mod
@@ -671,6 +672,7 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
     from app.webapp.routers import apps as apps_router
     from app.webapp.routers import board as board_router
     from app.webapp.routers import board_chief as board_chief_router
+    from app.webapp.routers import board_lane as board_lane_router
     from app.webapp.routers import board_spawn as board_spawn_router
     from app.webapp.routers import misc as misc_router
     from app.webapp.routers import session_restart as session_restart_router
@@ -688,7 +690,7 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
     from app.webapp.routers import team_os as team_os_router
     session_mock = _mock_session_client(monkeypatch, [
         sessions_router, board_router, board_chief_router, board_spawn_router,
-        misc_router, session_screen_router, session_restart_router,
+        misc_router, session_screen_router, session_restart_router, board_lane_router,
     ])
 
     # Every router holding its own module-level `audit` reference.
@@ -696,7 +698,7 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
     from app.webapp.routers import webauthn as webauthn_router
     audit_mock = _stub_audit(monkeypatch, [
         apps_router, sessions_router, webauthn_router, team_os_router,
-        board_router, board_chief_router, desktop_screen_router, session_restart_router,
+        board_router, board_chief_router, desktop_screen_router, session_restart_router, board_lane_router,
     ])
 
     # WebAuthnGate doesn't touch disk until configured (rp_id + origin set)

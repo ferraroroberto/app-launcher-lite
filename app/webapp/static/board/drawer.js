@@ -1,6 +1,7 @@
 /* The Board's drill-down drawer: tapping a live session row opens it on the
- * card, with the last user↔assistant exchange, the shared composer, Chat and
- * Terminal, and Rename and Stop in its kebab.
+ * card, with the last user↔assistant exchange, the shared composer, the steer
+ * row (Pause or Continue, Refine, Restart), Chat and Terminal, and Rename and
+ * Stop in its kebab.
  *
  * board.js draws the rows and owns the render loop; renderBoard() keeps the
  * open drawer's own <li> across a re-render (openDrawerItem) and tells this
@@ -30,6 +31,8 @@ import { isChiefCard } from './board-dispatch.js';
 import { markLooked } from './journal-look.js';
 import { fetchBoard, noteBoardEdit, renderBoard, sessionLabel } from '../board.js';
 import { drawerId } from './drawer-loading.js';
+import { applyLaunchSizePayload } from '../shared/launch-size.js';
+import { PauseState, offersContinue, steerLine } from './steer-words.js';
 
 // Chief-only exchange refresh: loadExchange is one-shot, fine for a
 // worker drawer you glance at — but a chat conversation needs the chief's
@@ -177,6 +180,8 @@ export function buildDrawer(card) {
   // The shared composer for both kinds: a detached session is typed
   // into its PC console through the same /input route.
   drawer.appendChild(buildDrawerComposer(card));
+  const steer = buildSteerRow(card);
+  if (steer) drawer.appendChild(steer);
 
   // Chat, the one tint primary, with Terminal beside it,
   // then a kebab holding Rename and Stop.
@@ -247,6 +252,95 @@ export function buildDrawer(card) {
   drawer.appendChild(actions);
   return drawer;
 }
+
+// Pause (or Continue), Refine and Restart, with the remembered Pause's line
+// above them; null for a session that takes no structured steer. Restart
+// is there only on a chief lane. A detached session keeps every button,
+// each off with the reason.
+function buildSteerRow(card) {
+  const steer = card.steer;
+  if (!steer) return null;
+  const box = document.createElement('div');
+  box.className = 'board-steer';
+  box.dataset.surface = 'board.drawer-steer';
+  const line = document.createElement('div');
+  line.className = 'board-steer-line';
+  line.setAttribute('role', 'status');
+  line.textContent = steerLine(card);
+  line.hidden = !line.textContent;
+  box.appendChild(line);
+  const row = document.createElement('div');
+  row.className = 'board-steer-actions';
+  const off = steer.disabled || null;
+  const resolve = function (btn, action) {
+    btn.disabled = true;
+    sendSteer(card, action).then(function () {
+      noteBoardEdit();
+      const current = boardCard(card.session_id);
+      if (current && current !== card) current.steer = card.steer;
+      renderBoard();
+      fetchBoard.fresh().catch(function () {});
+    });
+  };
+  if (offersContinue(card)) {
+    row.appendChild(drawerAction(
+      'button-surface board-steer-continue', 'play', 'Continue', 'Tell the lane to carry on', off,
+      function (btn) { resolve(btn, 'continue'); },
+      { track: 'board.drawer-continue' }
+    ));
+  } else {
+    row.appendChild(drawerAction(
+      'button-surface board-steer-pause', 'pause', 'Pause', 'Stop the lane at its next safe point', off,
+      function (btn) { resolve(btn, 'pause'); },
+      { track: 'board.drawer-pause' }
+    ));
+  }
+  row.appendChild(drawerAction(
+    'button-surface board-steer-refine', 'pencil', 'Refine', 'Write the lane a note', off,
+    function () {
+      if (!drawerComposer) return;
+      drawerComposer.setPlaceholder('Refine: tell the lane what to change…');
+      drawerComposer.textarea.focus();
+    },
+    { track: 'board.drawer-refine' }
+  ));
+  if (steer.lane) {
+    row.appendChild(drawerAction(
+      'button-surface board-steer-restart', 'rotate-ccw', 'Restart',
+      'Quit and resume this conversation in a new session', off || steer.restart,
+      async function (btn) {
+        if (!(await confirmDialog(restartConfirm(sessionLabel(card))))) return;
+        btn.disabled = true;
+        const started = await restartLane(card);
+        btn.disabled = false;
+        if (started) {
+          state.boardExpanded = null;
+          renderBoard();
+        }
+        fetchBoard.fresh().catch(function () {});
+      },
+      { track: 'board.drawer-restart' }
+    ));
+  }
+  box.appendChild(row);
+  return box;
+}
+
+// A kept drawer keeps its composer and draft, so a fresh payload swaps only
+// the steer row: a Pause turns into Paused without closing anything.
+export function refreshSteerRow(item, card) {
+  const drawer = item.querySelector(':scope > .board-drawer');
+  if (!drawer) return;
+  const old = drawer.querySelector(':scope > .board-steer');
+  const fresh = card.alive ? buildSteerRow(card) : null;
+  if (old && fresh) old.replaceWith(fresh);
+  else if (old) old.remove();
+  else if (fresh) {
+    const actions = drawer.querySelector(':scope > .board-drawer-actions');
+    if (actions) actions.before(fresh);
+  }
+}
+
 
 // Stop asks every time: the chief keeps its own words, any other session
 // gets a plain one.
@@ -403,4 +497,90 @@ export function syncDrawerLifecycle(openItem) {
 // After the lanes are drawn: with no drawer kept, the kebab menu ends too.
 export function endDrawerRender(openItem) {
   if (!openItem) drawerMenu.endRender();
+}
+
+// ------------------------------------------------- Pause, Continue, Restart
+//
+// The server owns the words a lane receives (src/board/lane_steer.py) and
+// remembers a sent Pause, so each card's `steer` block says what to offer:
+// `disabled` (why every button is off), `restart` (why Restart is off),
+// `lane` and `pause` ({state, reason}). Nothing here ever resends: a failed
+// or unconfirmed send stays on the card until the owner taps again.
+
+// The toast for one steer answer; `delivery` is the server's word.
+function steerToast(action, body) {
+  const verb = action === 'pause' ? 'Pause' : 'Continue';
+  const reason = body.reason ? ': ' + body.reason : '';
+  switch (body.delivery) {
+    case 'delivered':
+      return { text: verb + ' sent', kind: 'good' };
+    case 'pending':
+      return { text: verb + ' queued: the lane is busy, Enter goes in once it settles', kind: '' };
+    case 'unconfirmed':
+      return { text: verb + ' sent, not confirmed' + reason, kind: '' };
+    default:
+      return { text: verb + ' not delivered' + reason, kind: 'error' };
+  }
+}
+
+// Send Pause or Continue; resolves the answer body, or null when the call threw.
+async function sendSteer(card, action) {
+  let body;
+  try {
+    body = await terminalJsonApi(
+      '/api/board/sessions/' + encodeURIComponent(card.session_id) + '/steer',
+      { method: 'POST', body: { action: action } }
+    );
+  } catch (exc) {
+    apiFailToast(action === 'pause' ? 'Pause failed' : 'Continue failed', exc);
+    return null;
+  }
+  const outcome = steerToast(action, body);
+  toast(outcome.text, outcome.kind, { icon: action === 'pause' ? 'pause' : 'play' });
+  // Shown at once, ahead of the poll that confirms it.
+  const steer = card.steer || {};
+  if (action === 'pause') {
+    const state = body.delivery === PauseState.FAILED || body.delivery === PauseState.UNCONFIRMED
+      ? body.delivery : PauseState.SENT;
+    steer.pause = { state: state, reason: body.reason || '' };
+  } else if (body.delivery !== PauseState.FAILED) {
+    steer.pause = null;
+  }
+  return body;
+}
+
+function restartConfirm(name) {
+  return {
+    title: 'Restart ' + name + '?',
+    message: 'The session quits and a new one resumes the same conversation in the same folder. ' +
+      'The worktree, branch and uncommitted files stay as they are.',
+    action: 'Restart',
+  };
+}
+
+// Quit the lane and resume its conversation; whether the new session started.
+async function restartLane(card) {
+  const payload = {};
+  applyLaunchSizePayload(payload);
+  toast('Restarting…', '', { icon: 'rotate-ccw' });
+  let body;
+  try {
+    body = await terminalJsonApi(
+      '/api/board/sessions/' + encodeURIComponent(card.session_id) + '/restart',
+      { method: 'POST', body: payload }
+    );
+  } catch (exc) {
+    apiFailToast('Restart failed', exc);
+    return false;
+  }
+  // The carry-on note is typed once the resumed session is up; a note that
+  // never went in leaves the lane resumed but idle, so the toast says so.
+  const note = (body && body.note) || {};
+  if (note.submit_state === 'not_submitted' || (!note.submit_state && note.delivered === false)) {
+    toast('Restarted, but the carry-on note was not delivered' + (note.reason ? ': ' + note.reason : ''),
+      'error', { icon: 'rotate-ccw' });
+    return true;
+  }
+  toast('Restarted: the same conversation resumed in a new session', 'good', { icon: 'rotate-ccw' });
+  return true;
 }
