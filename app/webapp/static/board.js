@@ -82,6 +82,7 @@ import { withVerdict } from './board/proof-verdict.js';
 import { folderTrustControls } from './board/folder-trust.js';
 import { isDismissible, isFailing } from './board/attention-state.js';
 import { renderCiCard } from './board/ci-card.js';
+import { renderPartCard } from './board/parts/part-card.js';
 import { ClaimState, claimState } from './board/claim-state.js';
 import { syncFoldAll, wireFoldAll } from './board/fold-all.js';
 import { pollWorktrees } from './board/worktrees-card.js';
@@ -512,6 +513,7 @@ function renderCard(colKey, card, openItem) {
   if (card.kind === 'pr') return renderPrCard(card);
   if (card.kind === 'job') return renderJobCard(card);
   if (card.kind === 'ci') return renderCiCard(card);
+  if (card.kind === 'part') return renderPartCard(card);
   return renderSessionCard(card, openItem);
 }
 

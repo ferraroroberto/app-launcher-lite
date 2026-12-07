@@ -19,6 +19,7 @@ app-launcher-lite/
 │       ├── module_preload.py  # expands index.html's modulepreload markers into one link per module of an entry's import graph
 │       ├── demand_cache.py    # a slow read kept in memory and rebuilt in the background while it is polled
 │       ├── worktree_sweep.py  # when the worktree sweep runs: lane end, issue closed, webapp start, a viewed Board
+│       ├── supervisor.py      # the lifespan loop that probes each moving part of a session and flags it (src/supervisor/)
 │       ├── web_push_watch.py  # the Board events pushed to subscribed phones while nobody has the app open
 │       ├── usage_mount.py     # mounts the usage log and answers an automated browser's events without storing them
 │       ├── hot_poll.py        # bounded builds for the polls that read live transcripts
@@ -46,6 +47,7 @@ app-launcher-lite/
 │   ├── session_host.py         # PtySession + SessionManager (ConPTY via pywinpty)
 │   ├── session_host_*.py       # PTY-protocol scanning, composer state, input delivery, declared-path parsing
 │   ├── session_hosting/        # session kinds + stop modes, child env, detached console sessions, deferred submit, request-body field reads
+│   ├── supervisor/             # each moving part of a session: ok | down | unknown probes, the restart-once-then-flag engine, chief mailbox incidents
 │   ├── vt_snapshot.py          # headless VT mirror per fullscreen session (reconnect snapshot)
 │   ├── audit.py                # terminal audit + per-session logs; session_retention.py is its daily sweep
 │   ├── diagnostics.py          # log ring buffer + port-owner introspection

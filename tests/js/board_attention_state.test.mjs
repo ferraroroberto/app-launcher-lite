@@ -27,6 +27,9 @@ assert.equal(isFailing({ kind: 'issue', state: AttentionState.FAILED }), false);
 assert.equal(isFailing({ kind: 'ci', state: AttentionState.FAILED }), true);
 assert.equal(isFailing({ kind: 'ci', state: AttentionState.UNKNOWN }), false);
 assert.equal(isDismissible({ kind: 'ci', state: AttentionState.FAILED, pipeline_id: 7 }), false);
+// A flagged supervised part counts as failing; one still in its grace does not.
+assert.equal(isFailing({ kind: 'part', state: AttentionState.FAILED }), true);
+assert.equal(isFailing({ kind: 'part', state: AttentionState.UNKNOWN }), false);
 
 for (const unknown of ['', 'Failed', 'running', 'dead', null, undefined, 42]) {
   assert.equal(attentionState(unknown), null, String(unknown));
