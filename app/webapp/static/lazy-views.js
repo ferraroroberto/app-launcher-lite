@@ -51,7 +51,8 @@ function group(load, adoptWire) {
 }
 
 // The overlay holds the terminal and the chat pane, and both reach the
-// changes overlay and the links sheet, so the six load as one. They wire in
+// changes overlay and the links sheet, and a Chat folder chip opens the folder
+// view, so the seven load as one. They wire in
 // the order main.js wired them when they were part of the first load.
 const sessionViews = group(function () {
   return Promise.all([
@@ -61,12 +62,14 @@ const sessionViews = group(function () {
     import('./changes/changes-overlay.js'),
     import('./links/links-sheet.js'),
     import('./terminal/terminal-mirror.js'),
+    import('./chat/folder-view.js'),
   ]).then(function (m) {
-    const views = { terminal: m[0], overlay: m[1], chat: m[2], changes: m[3], links: m[4], mirror: m[5] };
+    const views = { terminal: m[0], overlay: m[1], chat: m[2], changes: m[3], links: m[4], mirror: m[5], folder: m[6] };
     views.terminal.wireTerminal();
     views.chat.wireChatPane();
     views.changes.wireChanges();
     views.links.wireLinks();
+    views.folder.wireFolderView();
     return views;
   });
 });
