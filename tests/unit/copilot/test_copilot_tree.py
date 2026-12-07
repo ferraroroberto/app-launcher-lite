@@ -19,9 +19,11 @@ from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _COPILOT = _REPO_ROOT / "copilot"
-# The suite runs in about 40 s on this host; the cap leaves room for a
-# loaded box without letting a hung child hold the gate.
-_SUITE_TIMEOUT_S = 300
+# The suite is about 440 tests, many of which spawn a child process: it runs in
+# about 160 s alone on this host and slower beside other lanes' gates. The cap
+# is a few times the solo time so a loaded box passes, and a hung child still
+# fails the gate within it.
+_SUITE_TIMEOUT_S = 900
 
 
 @pytest.mark.windows_only
