@@ -100,11 +100,11 @@ def test_chief_plan_reader_is_tolerant(tmp_path: Path):
         # missing value reads as blank.
         "queue": [
             {"repo": "app-launcher", "ref": "#1273", "title": "Chat by default", "status": "gate", "note": "",
-             "model": "sonnet", "ref_url": ""},
+             "model": "sonnet", "trigger": "", "ref_url": ""},
             {"repo": "automation", "ref": "#135", "title": "parking burst trial", "status": "someday",
-             "note": "", "model": "", "ref_url": ""},
+             "note": "", "model": "", "trigger": "", "ref_url": ""},
             {"repo": "automation", "ref": "#136", "title": "no model", "status": "queued",
-             "note": "", "model": "", "ref_url": ""},
+             "note": "", "model": "", "trigger": "", "ref_url": ""},
         ],
         # An old text-only item reads as a free-text question (#1295).
         "waiting_on_owner": [{
@@ -121,6 +121,18 @@ def test_chief_plan_reader_is_tolerant(tmp_path: Path):
         assert chief_plan.read_chief_plan(f) == {"state": "unreadable"}, bad
     f.write_bytes(b"\xff\xfe not utf-8")
     assert chief_plan.read_chief_plan(f) == {"state": "unreadable"}
+
+
+def test_chief_plan_reader_passes_a_row_trigger_through_as_a_string(tmp_path: Path):
+    """A queue row's `trigger` (the drain's label | ci | schedule) reads through for the card's "by ..."
+    text; a wrong type reads as blank, like `model`."""
+    f = tmp_path / "chief-plan.json"
+    f.write_text(json.dumps({"version": 1, "lanes": [], "waiting_on_owner": [], "queue": [
+        {"repo": "r", "ref": "#1", "title": "a", "status": "queued", "trigger": "label"},
+        {"repo": "r", "ref": "#2", "title": "b", "status": "queued", "trigger": 5},
+        {"repo": "r", "ref": "#3", "title": "c", "status": "queued"},
+    ]}), encoding="utf-8")
+    assert [row["trigger"] for row in chief_plan.read_chief_plan(f)["queue"]] == ["label", "", ""]
 
 
 def test_chief_plan_questions_read_the_additive_fields_field_by_field(tmp_path: Path):

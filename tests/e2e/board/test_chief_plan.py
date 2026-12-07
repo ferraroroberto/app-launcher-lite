@@ -56,7 +56,7 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
         ],
         "queue": [
             {"repo": "app-launcher", "ref": "#1199", "title": "pin the model", "status": "queued",
-             "model": "sonnet"},
+             "model": "sonnet", "trigger": "ci"},
             {"repo": "app-launcher", "ref": "#1354", "title": "photo batch", "status": "queued",
              "model": 5},
         ],
@@ -83,6 +83,8 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
     expect(queue.nth(0).locator(".board-plan-model")).to_have_text("Sonnet")
     expect(queue.nth(0).locator(".board-plan-model")).to_be_visible()
     expect(queue.nth(0).locator(".board-plan-chip")).to_have_text("queued")
+    # A row a trigger queued names it; a hand-queued row does not.
+    expect(queue.nth(0).locator(".action-row-meta-text")).to_contain_text("by red CI")
 
     # No model (missing, or the wrong type): today's row, no extra text.
     expect(lanes.nth(1).locator(".board-plan-model")).to_have_count(0)
@@ -94,6 +96,7 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
     expect(plan_body.locator(".board-plan-group-why")).to_have_count(0)
     expect(queue.nth(1).locator(".board-plan-model")).to_have_count(0)
     expect(queue.nth(1)).to_contain_text("photo batch")
+    expect(queue.nth(1)).not_to_contain_text("by ")
     expect(queue.nth(1).locator(".board-plan-chip")).to_have_text("queued")
 
     reason = "Group unknown: the GitLab project list could not be read."

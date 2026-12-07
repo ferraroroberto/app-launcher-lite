@@ -38,6 +38,7 @@ from src.agents import DEFAULT_AGENT
 from src.app_config import resolve_session_host_port, resolve_webapp_port
 from src.chief import copilot_state
 from src.chief import timings as chief_timings
+from src.chief.triggers import DEFAULT_LABEL_NAME, check_chief_triggers
 from src.data_structure import default_rows
 from src.webapp_settings import performance
 from src.webapp_settings.config_file import read_json, refuse_unreadable
@@ -301,6 +302,14 @@ class WebappConfig:
     # One chief-mailbox event per failed Job run; on by default, written only
     # while a chief is live.
     chief_job_failures: bool = True
+    # The chief's queue triggers (src.chief.triggers): events the drain may turn
+    # into a queued plan row. Each is off by default, because each queues work
+    # nobody asked for.
+    chief_trigger_label: bool = False
+    chief_trigger_label_name: str = DEFAULT_LABEL_NAME
+    chief_trigger_ci: bool = False
+    chief_trigger_schedule: bool = False
+    chief_trigger_schedules: list = field(default_factory=list)
     # Bearer token enforced when the request did NOT come from a
     # loopback IP. Empty string disables enforcement entirely.
     auth_token: str = ""
@@ -766,6 +775,7 @@ def _validate(cfg: WebappConfig) -> None:
         )
         cfg.copilot_model = ""
     _validate_chief_timers(cfg)
+    check_chief_triggers(cfg)
 
 
 def _validate_chief_timers(cfg: WebappConfig) -> None:
