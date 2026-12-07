@@ -92,6 +92,25 @@ def _expect_pins_and_running(page: Page, rows):
     return running
 
 
+def _expect_resume_last(page: Page, rows, launches: list, model: str) -> None:
+    """A skill whose last conversation is on this PC reopens it by the server's own record (the
+    request names no id); one whose conversation is gone says so on its row and the item stays
+    greyed, so nothing launches."""
+    rows.first.locator(".action-row-kebab").click()
+    open_row_menu(page).locator("[data-item=teamos-resume-last-btn]").click()
+    expect(page.locator("#toast")).to_contain_text("Reopened the last conversation of standup")
+    assert launches[-1][1] == {"mode": "remote", "model": model, "resume_last": True}, launches[-1][1]
+    expect(rows.last).to_contain_text("last conversation gone from this PC")
+    expect(rows.first).not_to_contain_text("last conversation gone")
+    sent = len(launches)
+    rows.last.locator(".action-row-kebab").click()
+    gone = open_row_menu(page).locator("[data-item=teamos-resume-last-btn]")
+    expect(gone).to_have_attribute("aria-disabled", "true")
+    gone.click()
+    assert len(launches) == sent
+    page.keyboard.press("Escape")
+
+
 def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     authed_page: Page, base_url: str, auth_token: str, tmp_path: Path
 ) -> None:
@@ -142,22 +161,7 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     expect(page.locator("#toast")).to_contain_text("Opening Copilot’s session picker for standup")
     assert launches[-1][1]["resume"] is True
 
-    # Resume last: a skill whose last conversation is on this PC reopens it by the server's own
-    # record (the request names no id); one whose conversation is gone says so on its row and the
-    # item stays greyed, so nothing launches.
-    rows.first.locator(".action-row-kebab").click()
-    open_row_menu(page).locator("[data-item=teamos-resume-last-btn]").click()
-    expect(page.locator("#toast")).to_contain_text("Reopened the last conversation of standup")
-    assert launches[-1][1] == {"mode": "remote", "model": models[0], "resume_last": True}, launches[-1][1]
-    expect(rows.last).to_contain_text("last conversation gone from this PC")
-    expect(rows.first).not_to_contain_text("last conversation gone")
-    sent = len(launches)
-    rows.last.locator(".action-row-kebab").click()
-    gone = open_row_menu(page).locator("[data-item=teamos-resume-last-btn]")
-    expect(gone).to_have_attribute("aria-disabled", "true")
-    gone.click()
-    assert len(launches) == sent
-    page.keyboard.press("Escape")
+    _expect_resume_last(page, rows, launches, models[0])
 
     # The recap row: its chips name the exceptions, ▶ launches /weekly-recap.
     recap = page.locator("#teamOsRecapList .teamos-recap-item")
