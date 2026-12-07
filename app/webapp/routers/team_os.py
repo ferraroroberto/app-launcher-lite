@@ -71,6 +71,7 @@ from src.skill_repo.files import (
     walk_files,
 )
 from src.skill_repo.recap import recap_status as skill_repo_recap_status
+from src.team_os import last_session as last_session_mod
 from src.team_os import ledger
 from src.team_os.linked_repo import LinkedSkillRepo
 from src.team_os.sources import (
@@ -144,15 +145,22 @@ def _repo(cfg: WebappConfig, source_id: Optional[str] = None) -> LinkedSkillRepo
 def _skill_to_api(
     skill: Skill, repo: LinkedSkillRepo, favorites: frozenset = frozenset(),
     last_launched: Optional[Dict[str, float]] = None, key: Optional[str] = None,
+    last_sessions: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """API shape for one skill tile.
 
     ``key`` is what pins and the ledger call the skill (``skill_key``), its
     folder id when not given. ``last_launched`` is the epoch second this app
     last started the skill, or ``None`` when it never has (the ledger's
-    meaning, not a conversation's).
+    meaning, not a conversation's). ``last_session`` is whether the
+    conversation of that launch can be resumed (``src.team_os.last_session``):
+    ``resumable``, ``gone``, ``unknown`` or ``none``; the id itself never leaves
+    the server.
     """
     key = key or skill.id
+    last_session = last_session_mod.NONE
+    if last_sessions is not None:
+        last_session = last_session_mod.resolve(key, last_sessions)[0]
     skill_md = skill.skill_dir / "SKILL.md"
     skill_md_rel = (repo.rel(skill_md) or None) if skill_md.is_file() else None
     return {
@@ -164,6 +172,7 @@ def _skill_to_api(
         "skill_md": skill_md_rel,
         "is_favorite": key in favorites,
         "last_launched": (last_launched or {}).get(key),
+        "last_session": last_session,
     }
 
 
@@ -255,12 +264,27 @@ async def _spawn_skill_session(
 # ----------------------------------------------------------------- routes
 
 
-async def _record_launch(skill_id: str) -> None:
-    """Stamp the skill's launch; a ledger that cannot be written never fails the launch."""
+async def _record_launch(skill_id: str, session_id: str) -> None:
+    """Stamp the skill's launch and its conversation; a ledger that cannot be written never fails the launch."""
     try:
         await run_on(MISC_FILES, ledger.record_launch, skill_id)
+        await run_on(MISC_FILES, last_session_mod.record, skill_id, session_id)
     except OSError as exc:
         logger.warning("⚠️ team os launch not recorded for %s: %s", skill_id, exc.__class__.__name__)
+
+
+async def _last_session_or_409(key: str, name: str) -> str:
+    """The recorded conversation of a skill's last launch, or a 409 saying why it cannot be resumed."""
+    state, session_id = await run_on(MISC_FILES, last_session_mod.resolve, key)
+    if state == last_session_mod.RESUMABLE:
+        return session_id
+    reasons = {
+        last_session_mod.NONE: f"no conversation of {name} was started from this app yet",
+        last_session_mod.GONE: f"the last conversation of {name} is no longer on this PC",
+        last_session_mod.UNKNOWN: f"could not check whether the last conversation of {name} is still on this PC",
+    }
+    logger.info("ℹ️ team os resume last refused: skill=%s state=%s", key, state)
+    raise HTTPException(status_code=409, detail=reasons[state])
 
 
 @router.get("/api/team-os/skills")
@@ -277,6 +301,7 @@ async def list_skills(request: Request) -> Dict[str, Any]:
     sources = resolve_sources(cfg)
     favorites = frozenset(cfg.team_os_favorites)
     last_launched = ledger.read_last_launched()
+    last_sessions = last_session_mod.read_all()
     groups = []
     for source in sources:
         skills_root = Path(source.skills_dir)
@@ -288,7 +313,9 @@ async def list_skills(request: Request) -> Dict[str, Any]:
             "cwd": source.cwd,
             "available": available,
             "skills": [
-                _skill_to_api(s, repo, favorites, last_launched, skill_key(source, sources[0], s.id))
+                _skill_to_api(
+                    s, repo, favorites, last_launched, skill_key(source, sources[0], s.id), last_sessions,
+                )
                 for s in scan_skills(skills_root)
             ] if available else [],
         })
@@ -412,6 +439,11 @@ async def launch_source_skill(source_id: str, skill_id: str, request: Request) -
     orthogonal to Detached (matching the Coding tab): the
     requested ``mode`` still decides where the picker renders — a detached
     console window (``mode="remote"``) or a streamed PTY (``mode="pty"``).
+
+    ``resume_last: true`` reopens the conversation this app's last launch of the
+    skill created (``--resume <id>``, no prompt), the id read from the server's
+    own record. When that conversation is gone from this PC, or none was
+    recorded, the answer is a 409 saying so and nothing is spawned.
     """
     return await _launch_skill(request, source_id, skill_id)
 
@@ -425,8 +457,10 @@ async def _launch_skill(request: Request, source_id: Optional[str], skill_id: st
     body = await maybe_json(request)
     mode = str(body.get("mode") or "pty").strip().lower()
     model = _resolve_launch_model(cfg, body)
-    resume = bool(body.get("resume", False))
+    resume_last = bool(body.get("resume_last", False))
+    resume = bool(body.get("resume", False)) or resume_last
     args = _launch_args(body)
+    key = skill_key(source, resolve_sources(cfg)[0], skill.id)
 
     # Model override is per-launch (the tab's model combo); the rest of the
     # flags (autopilot / context / effort / allow-all) come from the shared
@@ -435,13 +469,23 @@ async def _launch_skill(request: Request, source_id: Optional[str], skill_id: st
     # nothing in the quoted prompt is free text. On Resume we drop the prompt
     # and launch through the agent's native resume path instead: `copilot
     # --resume` with no session id opens Copilot's own session picker over the PTY.
-    if resume:
+    # Resume last names the conversation this app's last launch of the skill
+    # created, so the id comes from the server's own record, never the request.
+    # A launch picks its Copilot session id up front (``--session-id``) so that
+    # record needs no guessing afterwards.
+    session_id = ""
+    if resume_last:
+        session_id = await _last_session_or_409(key, skill.name)
+        flags = build_resume_flags(cfg, "copilot", model_override=model, session_id=session_id)
+    elif resume:
         flags = build_resume_flags(cfg, "copilot", model_override=model)
     else:
+        session_id = last_session_mod.new_session_id()
         prompt = f"/{skill.command} {args}" if args else f"/{skill.command}"
         flags = " ".join(
             p for p in (
                 build_copilot_flags(cfg, model_override=model),
+                f"--session-id {session_id}",
                 copilot_prompt_flag(prompt),
             ) if p
         )
@@ -455,14 +499,14 @@ async def _launch_skill(request: Request, source_id: Optional[str], skill_id: st
         flags=flags, name=skill.name, kind=kind, model=model, resume=resume,
         audit_skill=skill.id, body=body,
     )
-    # A resume only opens Copilot's picker, so it does not count as launching the skill.
+    # A resume only opens Copilot's picker or an older conversation, so it does not count as launching the skill.
     if not resume:
-        await _record_launch(skill_key(source, resolve_sources(cfg)[0], skill.id))
+        await _record_launch(key, session_id)
     logger.info(
-        "ℹ️ team os launch: source=%s skill=%s args=%s resume=%s",
-        source.id, skill.id, "yes" if args else "no", resume,
+        "ℹ️ team os launch: source=%s skill=%s args=%s resume=%s resume_last=%s",
+        source.id, skill.id, "yes" if args else "no", resume, resume_last,
     )
-    return {"launched": skill.id, "source": source.id, **result}
+    return {"launched": skill.id, "source": source.id, "resume_last": resume_last, **result}
 
 
 @router.get("/api/team-os/skills/{skill_id}/files")
