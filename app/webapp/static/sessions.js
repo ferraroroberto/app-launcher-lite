@@ -27,9 +27,11 @@ import { renderHomeHead } from './home-head.js';
 // design (session-overlay.js → terminal.js / session-transcript.js → here
 // for sessionTitle and the send helpers); nothing runs at import time.
 import { closeSessionOverlay, openLinks, openSessionOverlay, renderTeamOsRunning } from './lazy-views.js';
-import { hasLinks, hasTranscriptReader, resolveSessionMode } from './session-modes.js';
+import { canRestart, hasLinks, hasTranscriptReader, resolveSessionMode } from './session-modes.js';
 import { revealInCard } from './dom-utils.js';
-import { CHIEF_KILL_CONFIRM, CHIEF_RESTART_CONFIRM, isChiefSession, isOffBoard } from './shared/session-kinds.js';
+import {
+  CHIEF_KILL_CONFIRM, CHIEF_RESTART_CONFIRM, SESSION_RESTART_CONFIRM, isChiefSession, isOffBoard,
+} from './shared/session-kinds.js';
 import { fmtCredits, fmtDuration } from './shared/format.js';
 import { SubmitState, submitState } from './chat/submit-state.js';
 import { SensitiveOutcome, runSensitiveAction } from './shared/sensitive-action.js';
@@ -486,6 +488,12 @@ function sessionMenuItems(s, kebab, isChief, remote) {
       onTap: function () { copySessionLink(s); },
     },
   ];
+  items.push({
+    dataset: { item: 'session-restart-btn', track: 'sessions.restart' }, glyph: 'rotate-ccw',
+    label: 'Restart', ariaLabel: 'Restart session on the same conversation',
+    hidden: !canRestart(s),
+    onTap: function () { restartSession(s); },
+  });
   // The chief's own controls sit before Stop, which stays last.
   if (isChief) Array.prototype.push.apply(items, chiefMenuItems(kebab, s.alive !== false));
   items.push({
@@ -599,6 +607,32 @@ export async function stopSession(s) {
     closeSessionOverlay();
   }
   setTimeout(fetchSessions.fresh, 1500);
+}
+
+// Restart: stop the agent, then start it again on the conversation it holds.
+// The server answers with the new session's id (the old process is gone), so
+// an overlay showing the old one closes rather than hanging on a dead id. A
+// cold spawn after a graceful stop outlasts the default timeout.
+export async function restartSession(s) {
+  if (!(await confirmDialog(SESSION_RESTART_CONFIRM))) return;
+  const verdict = await runSensitiveAction({
+    key: 'restart:' + s.session_id,
+    pending: 'Restarting ' + s.name + '…',
+    icon: 'rotate-ccw',
+    timeoutMs: 60000,
+    run: function () {
+      return terminalJsonApi(sessionRoute(s.session_id, '/restart'), { method: 'POST', body: {} });
+    },
+    done: function () { return s.name + ' restarted on the same conversation'; },
+    failPrefix: 'Restart failed',
+    unconfirmed: 'Restart of ' + s.name + ' not confirmed — check the session list before trying again.',
+  });
+  if (verdict.outcome === SensitiveOutcome.DROPPED) return;
+  if (verdict.outcome === SensitiveOutcome.DONE &&
+      state.sessionView && state.sessionView.session.session_id === s.session_id) {
+    closeSessionOverlay();
+  }
+  fetchSessions.fresh();
 }
 
 // One session-list read in flight per page: the poll, a visit and an open share it.

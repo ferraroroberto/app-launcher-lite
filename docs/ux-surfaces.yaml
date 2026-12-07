@@ -383,11 +383,13 @@ surfaces:
       - Copy path
       - Rename
       - Copy link
+      - Restart, for a live full-control session of an agent that can resume
       - Stop, in the danger tone
       - for the running chief, Restart and Chief settings
     does:
       - Terminal and Chat open the overlay in that mode
       - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
+      - Restart asks for confirmation, then stops the session and starts it again on the same conversation, folder and name; a refusal toasts its reason and leaves the session running
       - Stop asks for confirmation, then kills the session
     links:
       - to: terminal.links-sheet
@@ -395,7 +397,7 @@ surfaces:
       - to: terminal.rename-dialog
         via: Rename
       - to: chrome.confirm-dialog
-        via: Stop
+        via: Stop and Restart
       - to: settings.chief
         via: Chief settings
 

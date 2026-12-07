@@ -683,11 +683,12 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
     # per-test fakes replace.
     # The screen routes type into a session through the same client.
     from app.webapp.routers import session_screen as session_screen_router
+    from app.webapp.routers import session_restart as session_restart_router
     from app.webapp.routers import sessions as sessions_router
     from app.webapp.routers import team_os as team_os_router
     session_mock = _mock_session_client(monkeypatch, [
         sessions_router, board_router, board_chief_router, board_spawn_router,
-        misc_router, session_screen_router,
+        misc_router, session_screen_router, session_restart_router,
     ])
 
     # Every router holding its own module-level `audit` reference.
@@ -695,7 +696,7 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
     from app.webapp.routers import webauthn as webauthn_router
     audit_mock = _stub_audit(monkeypatch, [
         apps_router, sessions_router, webauthn_router, team_os_router,
-        board_router, board_chief_router, desktop_screen_router,
+        board_router, board_chief_router, desktop_screen_router, session_restart_router,
     ])
 
     # WebAuthnGate doesn't touch disk until configured (rp_id + origin set)

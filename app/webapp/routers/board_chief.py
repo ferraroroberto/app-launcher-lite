@@ -53,7 +53,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import subprocess
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -80,6 +79,7 @@ from app.webapp.routers.board_spawn import (
     _await_pty_quiescent,
     _type_into_session,
     read_live_sessions,
+    stop_session_and_wait,
 )
 from src import audit, board
 from src._fleet_contract import fleet_python
@@ -651,23 +651,7 @@ async def put_chief_settings(request: Request) -> Dict[str, Any]:
 async def _stop_chief_for_respawn(port: int, sid: str) -> None:
     """Gracefully quit the old chief, escalating to kill after the bounded
     wait — a fresh respawn must never end up with two chiefs."""
-    try:
-        await run_on(SESSION_HOST, session_client.stop, port, sid, "quit")
-    except session_client.SessionHostError as exc:
-        logger.debug(f"chief respawn: quit failed ({exc}); will kill")
-    deadline = time.monotonic() + CHIEF_STOP_WAIT_S
-    while time.monotonic() < deadline:
-        try:
-            info = await run_on(SESSION_HOST, session_client.get_session, port, sid)
-        except session_client.SessionHostError:
-            return  # gone — the host dropped it
-        if not info.get("alive"):
-            return
-        await asyncio.sleep(CHIEF_STOP_POLL_S)
-    try:
-        await run_on(SESSION_HOST, session_client.stop, port, sid, "kill")
-    except session_client.SessionHostError:
-        pass
+    await stop_session_and_wait(port, sid, CHIEF_STOP_WAIT_S, CHIEF_STOP_POLL_S)
 
 
 @router.post("/api/board/chief/ensure")
