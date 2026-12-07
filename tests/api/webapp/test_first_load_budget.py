@@ -27,10 +27,11 @@ from typing import Dict, List
 MAX_RESPONSE_BYTES = 100 * 1024
 # The page and its one stylesheet block the first paint (55 KB together, gzipped).
 RENDER_BLOCKING_BYTES = 70 * 1024
-# Page, stylesheet, main.js's static graph and the Code tab's code (just over 145 KB
-# now: the page carries every Settings sheet's markup, each new sheet adds some, and
-# the vendored components grow with the scaffold).
-FIRST_LOAD_BYTES = 146 * 1024
+# Page, stylesheet, main.js's static graph and the Code tab's code (just under 147 KB
+# now: the page carries every Settings sheet's markup, each new sheet or group adds
+# some (the Notifications group is about 250 bytes), and the vendored components
+# grow with the scaffold).
+FIRST_LOAD_BYTES = 147 * 1024
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal.js",
@@ -54,6 +55,7 @@ LAZY_VIEWS = (
     "/static/settings/performance.js",
     "/static/settings/documents.js",
     "/static/settings/data-structure.js",
+    "/static/settings/web-push.js",
     "/static/_vendored/data-structure/data-structure.js",
     "/static/settings/tokens.js",
     "/static/settings/diagnostics.js",

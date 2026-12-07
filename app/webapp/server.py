@@ -22,7 +22,13 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import JSONResponse, Response
 from starlette.types import Scope
 
-from app.webapp import chief_doorbell, loop_lag, perf_apply, worktree_sweep
+from app.webapp import (
+    chief_doorbell,
+    loop_lag,
+    perf_apply,
+    web_push_watch,
+    worktree_sweep,
+)
 from app.webapp.observability import (
     RequestTimingMiddleware,
     ensure_autostart_log_handler,
@@ -65,6 +71,7 @@ from app.webapp.routers import (
     team_mirror,
     team_os,
     tokens,
+    web_push,
     webauthn,
 )
 from app.webapp.routers._helpers import PROJECT_ROOT, STATIC_DIR
@@ -558,9 +565,9 @@ async def _lifespan(app: FastAPI):
             lambda: getattr(app.state, "webapp_config", None)
         )))
         tasks.append(asyncio.create_task(worktree_sweep.tick_forever(app)))
-        # The Projects tiles' ahead/behind: a slow fetch round while a page
-        # polls git status. Canonical only, so a gate webapp stays offline.
-        tasks.append(asyncio.create_task(claude_code.fetch_tick_forever(app)))
+        # The Projects tiles' ahead/behind fetch round, and the Board events for subscribed
+        # phones (web push). Canonical only, so a gate webapp stays offline and silent.
+        tasks.extend(asyncio.create_task(loop) for loop in (claude_code.fetch_tick_forever(app), web_push_watch.tick_forever(app)))
         # One update check per process start (never on a timer); with the
         # Update automatically setting on it also pulls a checkout that is only
         # behind. It never restarts anything.
@@ -690,6 +697,7 @@ def create_app() -> FastAPI:
     app.include_router(team_os.router)
     app.include_router(speech.router)
     app.include_router(webauthn.router)
+    app.include_router(web_push.router)
     app.include_router(build_restart_router(app))
     # Local-only view/tap log. Behind the bearer-token middleware like
     # every /api route; static/usage.js hands the vendored client the bearer

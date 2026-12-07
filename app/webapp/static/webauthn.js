@@ -202,16 +202,24 @@ async function unlockTerminal() {
   return body.terminal_token;
 }
 
+// Whether a terminal-grade request needs a passkey token from this device.
+// On the PC itself (loopback) the server bypasses the passkey gate, and the
+// iPhone's passkey isn't on this device anyway.
+function passkeyGated() {
+  if (!state.webauthn || !state.webauthn.configured) return false;
+  return !(state.status && state.status.terminal && state.status.terminal.reason === 'loopback');
+}
+
+// Whether a terminal-grade request can go now with no passkey ceremony, so
+// a background read never raises the passkey prompt on its own.
+export function terminalTokenAtHand() {
+  return !passkeyGated() || !!readTerminalToken();
+}
+
 // The terminal token and where it came from: `none` (no gate applies here),
 // `cached` (still valid in localStorage) or `passkey` (a fresh ceremony).
 export async function acquireTerminalToken() {
-  if (!state.webauthn || !state.webauthn.configured) return { token: '', source: 'none' };
-  // On the PC itself (loopback) the server bypasses the passkey gate —
-  // and the iPhone's passkey isn't on this device anyway. Skip it.
-  if (state.status && state.status.terminal &&
-      state.status.terminal.reason === 'loopback') {
-    return { token: '', source: 'none' };
-  }
+  if (!passkeyGated()) return { token: '', source: 'none' };
   const existing = readTerminalToken();
   if (existing) return { token: existing, source: 'cached' };
   return { token: await unlockTerminal(), source: 'passkey' };

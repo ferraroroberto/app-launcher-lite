@@ -230,6 +230,7 @@ app-launcher keeps growing. This repo tracks it through the `[upstream]` waterma
 | [docs/lid-keep-awake.md](docs/lid-keep-awake.md) | Keeping the PC awake with the lid closed. |
 | [docs/prevent-lock.md](docs/prevent-lock.md) | Settings › Prevent lock: a 1 px pointer nudge and a keep-awake request. |
 | [docs/iphone-debugging.md](docs/iphone-debugging.md) | Debugging the PWA on an iPhone. |
+| [docs/web-push.md](docs/web-push.md) | Settings › Notifications: Board events as phone notifications, one switch per kind, quiet hours. |
 | [docs/cache-hygiene-asset-hashing.md](docs/cache-hygiene-asset-hashing.md) | Content-hash asset stamping and `/api/version` build identity. |
 | [docs/restart-and-liveness.md](docs/restart-and-liveness.md) | Restart recipes and how to tell a change is live. |
 | [docs/run-troubleshooting.md](docs/run-troubleshooting.md) | Run-time troubleshooting. |
