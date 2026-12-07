@@ -596,10 +596,10 @@ interval_s = 0.4
 why        = "bounded wait for the webapp the tray just started to answer; ends at the startup budget"
 
 [[request_budget.loops]]
-path       = "app/webapp/routers/board_chief.py"
-function   = "_stop_chief_for_respawn"
+path       = "app/webapp/routers/board_spawn.py"
+function   = "stop_session_and_wait"
 interval_s = 0.25
-why        = "bounded wait inside the owner's respawn request for the old chief to exit, so two chiefs never run; ends after 8 s"
+why        = "bounded wait inside the owner's chief or session restart request for the old process to exit, so two never run on one conversation; ends after 8 s"
 
 [[request_budget.loops]]
 path       = "app/webapp/routers/board_spawn.py"
