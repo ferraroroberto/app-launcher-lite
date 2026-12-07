@@ -135,7 +135,7 @@ _FLAG_TOKEN = re.compile(r'"[^"]*"|\S+')
 _RESTART_DROPPED_FLAGS = ("--resume", "-i", "--interactive")
 
 
-def build_restart_flags(agent_id: str, old_flags: str, session_id: str) -> str:
+def build_flags_for_restart(agent_id: str, old_flags: str, session_id: str) -> str:
     """The flags of a *Restart*: the session's own launch flags, pinned to its conversation.
 
     Keeps what the session was launched with (model, effort, context,

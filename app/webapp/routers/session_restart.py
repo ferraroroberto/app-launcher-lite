@@ -44,7 +44,7 @@ from src.chief import identity as chief_identity
 from src.chief.conversation import live_conversation
 from src.clients import session as session_client
 from src.launching import launcher
-from src.launching.flags import build_restart_flags
+from src.launching.flags import build_flags_for_restart
 from src.launching.launcher import open_local_terminal_window, spawn_claude_session
 from src.session_view.transcript_locate import copilot_events_for_id
 from src.webapp_config import WebappConfig
@@ -116,7 +116,7 @@ async def _restart(cfg: WebappConfig, request: Request, body: Dict[str, Any], si
         raise HTTPException(status_code=409, detail=reason)
 
     agent = agent_of(session)
-    flags = build_restart_flags(agent, str(session.get("flags") or ""), conversation)
+    flags = build_flags_for_restart(agent, str(session.get("flags") or ""), conversation)
     # The old window goes with the old process, as in a Stop.
     try:
         await run_on(OUTBOUND, launcher.close_mirror_window, sid)
