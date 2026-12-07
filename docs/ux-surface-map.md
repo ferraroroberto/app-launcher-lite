@@ -1377,7 +1377,7 @@ flowchart LR
   - a model picker for the launched skill
   - the launch toolbar
   - a filter box
-  - one row per skill found under the Team OS folder, pinned skills first and then the most recently launched, each with a pin star, a last-launched line, a green badge and a running count while it has a live session, and a kebab
+  - one row per skill found under the Team OS folder, pinned skills first and then the most recently launched, each with a pin star, a last-launched line (which also says when the last conversation is gone from this PC), a green badge and a running count while it has a live session, and a kebab
 - **States:**
   - two-sources - with two or more skill sources, one fold per source named for it with its skill count, each holding that source's rows; a source with no skills says so in its fold
   - empty - No team-os skills found (names .github/skills), with an Open Settings action that opens the Folders sheet
@@ -1398,7 +1398,7 @@ flowchart LR
 
 - **Root:** `data-surface`
 - **Reach:** a skill row's kebab
-- **Holds:** Start new session, Start with arguments, Pick a session, Pin to top or Unpin, Read
+- **Holds:** Resume last conversation (shown once the skill has been launched from the app; greyed with the reason when that conversation is gone from this PC or could not be checked), Start new session, Start with arguments, Pick a session, Pin to top or Unpin, Read
 - **Leads to:**
   - [Skill sheet](#teamskill-sheet-skill-sheet) (Read)
   - [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol)

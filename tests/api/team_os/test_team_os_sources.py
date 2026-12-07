@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.team_os import ledger
+from src.team_os import last_session, ledger
 from src.webapp_config import update_webapp_config
 
 
@@ -273,3 +273,84 @@ class TestSettingsWrites:
 
         assert load_webapp_config(apply_env_override=False).skill_sources[0]["id"] == "toolkit"
         assert update_webapp_config().team_os_dir == before
+
+
+class TestResumeLast:
+    """Resume last: the conversation a launch created, reopened by the id the server recorded."""
+
+    URL = "/api/team-os/skills/journal-daily/launch"
+
+    @pytest.fixture(autouse=True)
+    def _copilot_home(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "copilot-home"))
+
+    @staticmethod
+    def _keep_log(tmp_path, session_id):
+        log = tmp_path / "copilot-home" / "session-state" / session_id / "events.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text("{}\n", encoding="utf-8")
+
+    @staticmethod
+    def _state(client):
+        return client.get("/api/team-os/skills").json()["skills"][0]["last_session"]
+
+    def test_a_launch_picks_the_session_id_and_records_it(self, team_os_client, captured):
+        client, _, _ = team_os_client
+        assert client.post(self.URL, json={"args": "today"}).status_code == 200
+        recorded = last_session.read_all()["journal-daily"]["session_id"]
+        assert f"--session-id {recorded} -i " in captured["flags"]
+        assert captured["flags"].endswith(' -i "/journal-daily today"')
+
+    def test_resume_last_reopens_that_conversation_with_no_prompt(self, team_os_client, captured, tmp_path):
+        client, _, _ = team_os_client
+        client.post(self.URL, json={})
+        recorded = last_session.read_all()["journal-daily"]["session_id"]
+        self._keep_log(tmp_path, recorded)
+        stamped = ledger.read_last_launched()
+
+        resp = client.post(self.URL, json={"resume_last": True, "args": "ignored", "session_id": "someone-elses"})
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["resume_last"] is True
+        assert captured["flags"].startswith(f"--resume {recorded}")
+        assert "-i" not in captured["flags"].split() and "--session-id" not in captured["flags"]
+        assert "someone-elses" not in captured["flags"] and "ignored" not in captured["flags"]
+        # Reopening an old conversation is not a new launch: neither record moves.
+        assert ledger.read_last_launched() == stamped
+        assert last_session.read_all()["journal-daily"]["session_id"] == recorded
+
+    def test_the_picker_resume_records_nothing(self, team_os_client, captured):
+        client, _, _ = team_os_client
+        client.post(self.URL, json={"resume": True})
+        assert last_session.read_all() == {}
+
+    def test_a_conversation_that_is_gone_is_refused_and_nothing_is_spawned(self, team_os_client, captured):
+        client, _, _ = team_os_client
+        client.post(self.URL, json={})
+        captured.clear()
+        resp = client.post(self.URL, json={"resume_last": True})
+        assert resp.status_code == 409
+        assert "no longer on this PC" in resp.json()["detail"]
+        assert captured == {}
+
+    def test_a_skill_never_launched_here_is_refused(self, team_os_client, captured):
+        client, _, _ = team_os_client
+        resp = client.post(self.URL, json={"resume_last": True})
+        assert resp.status_code == 409
+        assert "was started from this app yet" in resp.json()["detail"]
+        assert captured == {}
+
+    def test_the_list_says_none_resumable_or_gone_and_never_the_id(self, team_os_client, captured, tmp_path):
+        client, _, _ = team_os_client
+        assert self._state(client) == "none"
+        client.post(self.URL, json={})
+        assert self._state(client) == "gone"
+        recorded = last_session.read_all()["journal-daily"]["session_id"]
+        self._keep_log(tmp_path, recorded)
+        assert self._state(client) == "resumable"
+        assert recorded not in client.get("/api/team-os/skills").text
+
+    def test_a_second_source_keeps_its_own_conversation(self, two_sources, captured):
+        client, _, _ = two_sources
+        client.post("/api/team-os/sources/toolkit/skills/journal-daily/launch", json={})
+        assert set(last_session.read_all()) == {"toolkit/journal-daily"}

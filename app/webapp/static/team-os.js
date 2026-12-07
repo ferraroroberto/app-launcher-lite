@@ -156,8 +156,25 @@ function runningSessions() {
   return state.sessions.filter(function (s) { return s.alive !== false && isTeamOsSession(s); });
 }
 
+// Resume last is offered once this app has launched the skill; a conversation
+// Copilot no longer keeps (or one that could not be checked) leaves it greyed
+// with the reason, never a blank session.
+const RESUME_LAST_WHY = {
+  gone: 'The last conversation is no longer on this PC',
+  unknown: 'Could not check whether the last conversation is still on this PC',
+};
+
 function skillMenuItems(s) {
   return [
+    {
+      dataset: { item: 'teamos-resume-last-btn' }, glyph: 'rotate-ccw',
+      label: 'Resume last conversation',
+      ariaLabel: 'Resume the last conversation of ' + s.name,
+      hidden: !s.last_session || s.last_session === 'none',
+      disabled: s.last_session !== 'resumable',
+      hint: RESUME_LAST_WHY[s.last_session] || '',
+      onTap: function () { launchSkill(s, { last: true }); },
+    },
     {
       dataset: { item: 'teamos-start-new-btn' }, glyph: 'circle-plus',
       label: 'Start new session',
@@ -219,7 +236,9 @@ function skillRow(s, group, running) {
   }
   if (s.is_favorite) row.li.dataset.pinned = 'true';
   // Its own line, so a phone never cuts the description to make room for it.
-  const launched = launchedText(s);
+  // A conversation known to be gone is said on the row; one that could not be checked is only the menu's hint.
+  const launched = [launchedText(s), s.last_session === 'gone' ? 'last conversation gone from this PC' : '']
+    .filter(Boolean).join(' · ');
   if (launched) {
     const line = document.createElement('span');
     line.className = 'action-row-meta teamos-launched';
@@ -425,6 +444,9 @@ async function launch(spec) {
     handleLaunchResponse(verdict.result.session);
     // The launch stamped the skill: read the list again so it moves up.
     fetchSkills().catch(function () {});
+  } else if (spec.rereadOnFail) {
+    // A refused resume means the row's state was stale: read it again so the row says so.
+    fetchSkills().catch(function () {});
   }
 }
 
@@ -480,11 +502,26 @@ async function askForArgs(s, onArgs) {
 }
 
 // A row's tap follows the toolbar's Resume switch; the kebab's two launch
-// items say which they want. Resume (the picker) drops the /<skill> prompt.
+// items say which they want. Resume (the picker) drops the /<skill> prompt;
+// `last` reopens the conversation of the skill's last launch.
 export function launchSkill(s, opts) {
+  const where = s.source ? '/api/team-os/sources/' + encodeURIComponent(s.source) + '/skills/' : '/api/team-os/skills/';
+  if (opts && opts.last) {
+    return launch({
+      key: 'skill-launch:' + (s.key || s.id),
+      path: where + encodeURIComponent(s.id) + '/launch',
+      body: { resume_last: true },
+      picker: true,
+      pending: 'Reopening the last conversation of ' + s.name + '…',
+      icon: 'rotate-ccw',
+      done: 'Reopened the last conversation of ' + s.name,
+      failPrefix: 'Could not resume',
+      rereadOnFail: true,
+      unconfirmed: 'Resume of ' + s.name + ' not confirmed — check the session list before trying again.',
+    });
+  }
   const picker = opts && typeof opts.picker === 'boolean' ? opts.picker : launchResume();
   const args = opts && opts.args ? opts.args : '';
-  const where = s.source ? '/api/team-os/sources/' + encodeURIComponent(s.source) + '/skills/' : '/api/team-os/skills/';
   return launch({
     key: 'skill-launch:' + (s.key || s.id),
     path: where + encodeURIComponent(s.id) + '/launch',

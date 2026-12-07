@@ -31,10 +31,10 @@ pytestmark = pytest.mark.smoke
 _SKILLS = {"available": True, "team_os_dir": "C:/stub/team", "skills": [
     {"id": "weekly-plan", "name": "weekly-plan", "command": "weekly-plan",
      "description": "Plan the week from the backlog.", "skill_md": "x",
-     "is_favorite": False, "last_launched": time.time() - 2 * 3600},
+     "is_favorite": False, "last_launched": time.time() - 2 * 3600, "last_session": "gone"},
     {"id": "standup", "name": "standup", "command": "standup",
      "description": "Draft the daily standup.", "skill_md": "x",
-     "is_favorite": True, "last_launched": None},
+     "is_favorite": True, "last_launched": None, "last_session": "resumable"},
 ]}
 _RECAP = {"available": True, "ledger_exists": True, "age_days": 9.0, "staleness": "due",
           "proposal_pending": True, "proposal_name": "2026-01-14.md"}
@@ -141,6 +141,23 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     open_row_menu(page).locator("[data-item=teamos-pick-session-btn]").click()
     expect(page.locator("#toast")).to_contain_text("Opening Copilot’s session picker for standup")
     assert launches[-1][1]["resume"] is True
+
+    # Resume last: a skill whose last conversation is on this PC reopens it by the server's own
+    # record (the request names no id); one whose conversation is gone says so on its row and the
+    # item stays greyed, so nothing launches.
+    rows.first.locator(".action-row-kebab").click()
+    open_row_menu(page).locator("[data-item=teamos-resume-last-btn]").click()
+    expect(page.locator("#toast")).to_contain_text("Reopened the last conversation of standup")
+    assert launches[-1][1] == {"mode": "remote", "model": models[0], "resume_last": True}, launches[-1][1]
+    expect(rows.last).to_contain_text("last conversation gone from this PC")
+    expect(rows.first).not_to_contain_text("last conversation gone")
+    sent = len(launches)
+    rows.last.locator(".action-row-kebab").click()
+    gone = open_row_menu(page).locator("[data-item=teamos-resume-last-btn]")
+    expect(gone).to_have_attribute("aria-disabled", "true")
+    gone.click()
+    assert len(launches) == sent
+    page.keyboard.press("Escape")
 
     # The recap row: its chips name the exceptions, ▶ launches /weekly-recap.
     recap = page.locator("#teamOsRecapList .teamos-recap-item")

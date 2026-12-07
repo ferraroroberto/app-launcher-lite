@@ -481,6 +481,8 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     # The Team OS tab's last-launched stamps are a file every skill launch writes.
     from src.team_os import ledger as team_os_ledger_mod
     monkeypatch.setattr(team_os_ledger_mod, "STORE_FILE", tmp_path / "team-os-last-launched.json")
+    from src.team_os import last_session as team_os_last_session_mod
+    monkeypatch.setattr(team_os_last_session_mod, "STORE_FILE", tmp_path / "team-os-last-session.json")
     monkeypatch.setattr(proof_judge_mod, "_worker", proof_judge_mod._Worker(spawn=lambda target: None))
     # The lid keep-awake switch: its saved values go to tmp, and powercfg is
     # a plan with no lid, so no test reads or changes a real power plan.
