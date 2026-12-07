@@ -106,7 +106,7 @@ def _expect_resume_last(page: Page, rows, launches: list, model: str) -> None:
     rows.last.locator(".action-row-kebab").click()
     gone = open_row_menu(page).locator("[data-item=teamos-resume-last-btn]")
     expect(gone).to_have_attribute("aria-disabled", "true")
-    gone.click()
+    gone.click(force=True)  # Playwright skips an aria-disabled item; the tap must still launch nothing
     assert len(launches) == sent
     page.keyboard.press("Escape")
 
