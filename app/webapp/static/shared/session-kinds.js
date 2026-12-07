@@ -35,6 +35,12 @@ export function isOffBoard(item) {
   if (isChiefSession(item) && item.mailbox_unread_seconds != null) return false;
   return isManagedSession(item);
 }
+export const SESSION_RESTART_CONFIRM = {
+  title: 'Restart this session?',
+  message: 'It will stop the agent and start it again on the same conversation, in the same folder. ' +
+    'Anything it is doing right now is interrupted.',
+  action: 'Restart',
+};
 export const CHIEF_RESTART_CONFIRM = {
   title: 'Restart the chief?',
   message: 'It will stop the current one gracefully and resume the same ' +

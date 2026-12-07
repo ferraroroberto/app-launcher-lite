@@ -69,7 +69,7 @@ flowchart LR
   s1 -->|"gear"| s101
   s2 -->|"Screen View live"| s48
   s12 -->|"header"| s1
-  s17 -->|"Stop"| s7
+  s17 -->|"Stop and Restart"| s7
   s30 -->|"Discard changes or Delete file"| s7
   s31 -->|"a Discard all choice"| s7
   s34 -->|"Download snapshot (Save file)"| s7
@@ -300,7 +300,7 @@ flowchart LR
   s16 -->|"stopped chief kebab"| s18
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
-  s17 -->|"Stop"| s7
+  s17 -->|"Stop and Restart"| s7
   s17 -->|"Chief settings"| s107
   s18 -->|"Chief settings"| s107
   s19 -->|"row kebab"| s21
@@ -410,16 +410,18 @@ flowchart LR
   - Copy path
   - Rename
   - Copy link
+  - Restart, for a live full-control session of an agent that can resume
   - Stop, in the danger tone
   - for the running chief, Restart and Chief settings
 - **Does:**
   - Terminal and Chat open the overlay in that mode
   - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
+  - Restart asks for confirmation, then stops the session and starts it again on the same conversation, folder and name; a refusal toasts its reason and leaves the session running
   - Stop asks for confirmation, then kills the session
 - **Leads to:**
   - [Links sheet](#terminallinks-sheet-links-sheet) (Links)
   - [Rename session](#terminalrename-dialog-rename-session) (Rename)
-  - [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (Stop)
+  - [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (Stop and Restart)
   - [Chief sheet](#settingschief-chief-sheet) (Chief settings)
 
 ### `code.chief-menu` Stopped chief menu
@@ -2262,7 +2264,7 @@ flowchart LR
 | [Sessions](#codesessions-sessions) | stopped chief kebab | [Stopped chief menu](#codechief-menu-stopped-chief-menu) |
 | [Session menu](#codesession-menu-session-menu) | Links | [Links sheet](#terminallinks-sheet-links-sheet) |
 | [Session menu](#codesession-menu-session-menu) | Rename | [Rename session](#terminalrename-dialog-rename-session) |
-| [Session menu](#codesession-menu-session-menu) | Stop | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
+| [Session menu](#codesession-menu-session-menu) | Stop and Restart | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Session menu](#codesession-menu-session-menu) | Chief settings | [Chief sheet](#settingschief-chief-sheet) |
 | [Stopped chief menu](#codechief-menu-stopped-chief-menu) | Chief settings | [Chief sheet](#settingschief-chief-sheet) |
 | [Projects](#codeprojects-projects) | row kebab | [Project menu](#codeproject-menu-project-menu) |

@@ -4,13 +4,13 @@ The session view is the launcher's main interaction surface for a running Copilo
 
 Session routes keep the full app's `/api/claude-code/...` path prefix; the name is historical and every route serves Copilot sessions here.
 
-Contents: [Opening a session](#opening-a-session) · [The shared bar and menu](#the-shared-bar-and-menu) · [Stop and kill](#stop-and-kill) · [Terminal ⇄ Chat](#terminal--chat) · [Chat mode: reading](#chat-mode-reading) · [Changed files](#changed-files) · [Links](#links) · [Live refresh](#live-refresh) · [Loading older and newer turns](#loading-older-and-newer-turns) · [Answering a question the agent asks](#answering-a-question-the-agent-asks) · [Resuming a session](#resuming-a-session) · [Sending from Chat](#sending-from-chat) · [Detached sessions](#detached-sessions) · [Rename](#rename) · [Reader and its limits](#reader-and-its-limits) · [Not ported yet](#not-ported-yet)
+Contents: [Opening a session](#opening-a-session) · [The shared bar and menu](#the-shared-bar-and-menu) · [Stop and kill](#stop-and-kill) · [Restarting a session](#restarting-a-session) · [Terminal ⇄ Chat](#terminal--chat) · [Chat mode: reading](#chat-mode-reading) · [Changed files](#changed-files) · [Links](#links) · [Live refresh](#live-refresh) · [Loading older and newer turns](#loading-older-and-newer-turns) · [Answering a question the agent asks](#answering-a-question-the-agent-asks) · [Resuming a session](#resuming-a-session) · [Sending from Chat](#sending-from-chat) · [Detached sessions](#detached-sessions) · [Rename](#rename) · [Reader and its limits](#reader-and-its-limits) · [Not ported yet](#not-ported-yet)
 
 ## Opening a session
 
 The Coding tab's Sessions card lists running sessions on the shared two-line row: an avatar holding the agent's icon with its alive badge, the title, and `folder · model · status · age · up uptime`. The model is the short name the session runs now (absent when unknown); the status word and last-activity age are the Board's own. Chips appear only for exceptions: the Board's `needs you` or `stalled`.
 
-The row's ⋮ menu offers **⌨ Terminal** (full-control rows only), **💬 Chat**, **✏️ Rename**, **🔗 Copy link** ([which link](#copy-link)) and **✕ Stop and kill**. Tapping the menu never opens the session. **Tapping the row** opens the view in the mode it was last viewed in:
+The row's ⋮ menu offers **⌨ Terminal** (full-control rows only), **💬 Chat**, **✏️ Rename**, **🔗 Copy link** ([which link](#copy-link)), **↺ Restart** ([what it does](#restarting-a-session)) and **✕ Stop and kill**. Tapping the menu never opens the session. **Tapping the row** opens the view in the mode it was last viewed in:
 
 - A session never opened before starts in Chat, or in Terminal when **Settings › Sessions › Open in Chat** is off (`open_sessions_in_chat`, on by default). On a desktop browser, Terminal is in the page, or in the PC window with **Open in a new window** on (`open_sessions_in_window`, off by default); the row's ⋮ menu has **Open in new window** on demand, desktop browser only.
 - A detached row opens in Chat.
@@ -54,6 +54,12 @@ A page that cannot be read fails the whole snapshot with a toast, so a file neve
 Stop asks Copilot to quit with its own command (`/exit`) so its shutdown hooks run, waits briefly for a clean exit, then force-terminates. The window always closes; there is no confirm (the chief, once active, is the exception). The command is typed as three separate keystrokes with a beat between them — Esc, the command, then Enter — because a burst lets a TUI that binds Alt-keys read Esc plus `/` as one meta key and swallow the slash, or race the harness's slash-command popup.
 
 Every stop, resume and hand-off answers the tap at once: a pending toast shows before the request is sent, and a repeat tap on the same target sends nothing while the first is in flight. The toast is replaced by the outcome — *done*, *failed* with the server's reason, or *not confirmed* when the request outlives 20 seconds or the connection dies with no answer. A timeout never reads as success.
+
+## Restarting a session
+
+The row menu's **Restart** (after a confirm) stops a live Copilot session and starts it again on the conversation it holds, in the same folder, under the same name, label and manual title. It is for a session that is stuck or needs a fresh process without losing its history. `POST /api/claude-code/sessions/{sid}/restart` reads the conversation id from the live session before the stop (an ended Copilot drops the lock and hook row that name it), quits the process gracefully with a kill after 8 seconds, then spawns `copilot --resume <id>` with the session's own launch flags: model, effort, context and permissions stay; its first prompt and any earlier resume token are dropped, so a resumed conversation never replays its opening request. The new process has a new session id, and an overlay showing the old one closes.
+
+The route refuses with a 409 that names the reason and leaves the session running when the session is detached, has already ended, is the chief (which has its own Restart), belongs to an agent with no resume path, has no recorded conversation yet, or its conversation folder is not on this PC. A spawn that fails after the stop says the session was stopped and its conversation is saved. Like every route that spawns a session it needs the PC itself or the tailnet plus a passkey, and a second restart of the same session while one runs is refused.
 
 ## Terminal ⇄ Chat
 

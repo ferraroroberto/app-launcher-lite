@@ -15,6 +15,7 @@ never imports this one, so there is no cycle to work around.
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from src.agents import resume_command_for
@@ -125,3 +126,31 @@ def build_resume_flags(
             context_override=context_override,
         )
     return f"{token} {base}".strip()
+
+
+# A launch line's tokens: a quoted prompt stays one piece.
+_FLAG_TOKEN = re.compile(r'"[^"]*"|\S+')
+# The flags that carry a first turn or name a conversation: a restart brings the
+# conversation back itself, so a first prompt would replay into it.
+_RESTART_DROPPED_FLAGS = ("--resume", "-i", "--interactive")
+
+
+def build_flags_for_restart(agent_id: str, old_flags: str, session_id: str) -> str:
+    """The flags of a *Restart*: the session's own launch flags, pinned to its conversation.
+
+    Keeps what the session was launched with (model, effort, context,
+    autopilot, permissions) and drops its first prompt and any earlier resume
+    token, then puts the agent's resume token and ``session_id`` in front.
+    ``session_id`` must already be a verified conversation id.
+    """
+    tokens = _FLAG_TOKEN.findall(old_flags or "")
+    kept: list[str] = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        i += 1
+        if token.split("=", 1)[0] not in _RESTART_DROPPED_FLAGS:
+            kept.append(token)
+        elif "=" not in token and i < len(tokens) and not tokens[i].startswith("-"):
+            i += 1  # the dropped flag's value
+    return " ".join([resume_command_for(agent_id), session_id, *kept]).strip()

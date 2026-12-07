@@ -26,6 +26,20 @@ export function hasLinks(s) {
   return !!s && hasTranscriptReader(s);
 }
 
+// Agents that can be stopped and brought back on the conversation they hold
+// (a native resume by id). Mirrors the server's own refusal for any other
+// agent, which stays the authority: this only keeps the menu item off a row
+// that could never use it.
+export const RESTARTABLE_AGENTS = ['copilot'];
+
+// Whether the row menu offers Restart: a live full-control session of such an
+// agent. The chief keeps its own Restart, which also picks a conversation.
+export function canRestart(s) {
+  const agent = String((s && s.agent) || 'copilot').toLowerCase();
+  return !!s && s.kind !== 'remote' && s.alive !== false && s.label !== 'chief' &&
+    RESTARTABLE_AGENTS.indexOf(agent) !== -1;
+}
+
 export function terminalAvailable(s) {
   return !!s && s.kind !== 'remote';
 }

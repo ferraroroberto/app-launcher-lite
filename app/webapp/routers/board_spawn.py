@@ -63,6 +63,31 @@ SESSION_HOST_UNREACHABLE = "session_host_unreachable"
 _session_host_down = False
 
 
+async def stop_session_and_wait(port: int, sid: str, wait_s: float, poll_s: float) -> None:
+    """Gracefully quit a session, escalating to kill after ``wait_s``.
+
+    A respawn of the same conversation must never overlap the old process:
+    two Copilots on one conversation fight over its folder lock.
+    """
+    try:
+        await run_on(SESSION_HOST, session_client.stop, port, sid, "quit")
+    except session_client.SessionHostError as exc:
+        logger.debug(f"respawn: quit of {sid[:8]} failed ({exc}); will kill")
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() < deadline:
+        try:
+            info = await run_on(SESSION_HOST, session_client.get_session, port, sid)
+        except session_client.SessionHostError:
+            return  # gone — the host dropped it
+        if not info.get("alive"):
+            return
+        await asyncio.sleep(poll_s)
+    try:
+        await run_on(SESSION_HOST, session_client.stop, port, sid, "kill")
+    except session_client.SessionHostError:
+        pass
+
+
 def read_live_sessions(port: int) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     """``(sessions, error)`` — ``error`` set means the list is *unknown*.
 

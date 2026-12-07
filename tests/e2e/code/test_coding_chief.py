@@ -94,6 +94,36 @@ def _restart_chief(page: Page, captured: dict, toast: str) -> None:
     expect(page.locator("#toast")).to_contain_text(toast)
 
 
+def _restart_worker(page: Page) -> None:
+    """A worker's kebab offers Restart (the chief's has only its own): the themed
+    confirm, a dismiss sends nothing, the action sends one POST to the session's
+    restart route and the toast says it came back on the same conversation."""
+    posts: list[str] = []
+
+    def _restart(route):
+        posts.append(route.request.method)
+        route.fulfill(status=200, content_type="application/json", body=_json.dumps(
+            {"session_id": "s-new", "resumed": True, "conversation": "c-1"}))
+
+    page.route(re.compile(r".*/api/claude-code/sessions/s-work/restart$"), _restart)
+    page.locator('#sessionsList li[data-session-id="s-chief"] .session-kebab').click()
+    expect(open_row_menu(page).locator("[data-item=session-restart-btn]")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.locator('#sessionsList li[data-session-id="s-work"] .session-kebab').click()
+    restart = open_row_menu(page).locator("[data-item=session-restart-btn]")
+    expect(restart).to_be_visible()
+    restart.click()
+    expect(page.locator("#confirmDialogTitle")).to_have_text("Restart this session?")
+    page.locator("#confirmDialogClose").click()
+    flush_requests(page)
+    assert posts == [], "dismissing the confirm must not restart the session"
+    page.locator('#sessionsList li[data-session-id="s-work"] .session-kebab').click()
+    open_row_menu(page).locator("[data-item=session-restart-btn]").click()
+    page.locator("#confirmDialogOk").click()
+    wait_until(page, lambda: posts == ["POST"], "the session's restart POST")
+    expect(page.locator("#toast")).to_contain_text("restarted on the same conversation")
+
+
 def test_a_running_chief_is_crowned_its_kebab_restarts_it_and_a_worker_has_neither(
     authed_page: Page, base_url: str
 ) -> None:
@@ -138,6 +168,7 @@ def test_a_running_chief_is_crowned_its_kebab_restarts_it_and_a_worker_has_neith
     expect(open_row_menu(authed_page).locator("[data-item=chief-restart-btn]")).to_have_count(0)
     expect(open_row_menu(authed_page).locator("[data-item=chief-settings-btn]")).to_have_count(0)
     authed_page.keyboard.press("Escape")
+    _restart_worker(authed_page)
 
     _restart_chief(authed_page, captured, "Chief resumed")
     outcome.update(resumed=False,

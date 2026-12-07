@@ -49,6 +49,12 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "large_upload_max_mb into a session's project, the same reach as /image.",
     ),
     (
+        lambda p: p.startswith("/api/claude-code/sessions/") and p.endswith("/restart"),
+        "passkey",
+        "Session Restart: stops a session and spawns a coding session on its "
+        "conversation, so it is gated like every route that spawns one.",
+    ),
+    (
         lambda p: p.startswith("/api/claude-code/sessions/") and p.endswith("/input"),
         "passkey",
         "Board drill-down (#301): reply proxy writes into a live PTY.",
