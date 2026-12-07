@@ -675,8 +675,7 @@ a.chief-answer-ref::before {
   min-height: var(--row-sm);
   padding: 0 10px;
 }
-.board-drawer-actions .icon,
-.board-steer-actions .icon { flex: none; }
+.board-drawer-actions .icon { flex: none; }
 .board-drawer-label {
   min-width: 0;
   overflow: hidden;
@@ -708,11 +707,7 @@ a.chief-answer-ref::before {
   display: grid;
   gap: 6px;
 }
-/* fg, not muted: the drawer's card-2 fill fails muted's contrast on dark. */
-.board-steer-line {
-  color: var(--fg);
-  font-size: var(--font-body-sm);
-}
+.board-steer-line { font-size: var(--font-body-sm); }
 .board-steer-actions {
   display: flex;
   flex-wrap: wrap;
