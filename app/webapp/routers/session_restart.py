@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Dict, Set
+from typing import Any, Callable, Dict, Optional, Set
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -52,9 +52,15 @@ from src.webapp_config import WebappConfig
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# How long the old process gets to quit on its own before it is killed.
+# How long the old process gets to quit on its own before it is killed, and
+# how long after the kill before the restart gives up without starting one.
 RESTART_STOP_WAIT_S = 8.0
+RESTART_KILL_WAIT_S = 5.0
 RESTART_STOP_POLL_S = 0.25
+
+# A caller's own refusal, asked with the session row and its conversation id
+# before anything is stopped; ``""`` lets the restart go ahead.
+ExtraRefusal = Callable[[Dict[str, Any], str], str]
 
 # Sessions being restarted now: a second tap or a stale page must not stop the
 # new process the first one is about to start.
@@ -90,16 +96,34 @@ async def restart_claude_session(sid: str, request: Request) -> Dict[str, Any]:
     """
     cfg: WebappConfig = request.app.state.webapp_config
     body = await maybe_json(request)
+    return await restart_session(cfg, request, body, sid)
+
+
+async def restart_session(
+    cfg: WebappConfig, request: Request, body: Dict[str, Any], sid: str, *,
+    extra_refusal: Optional[ExtraRefusal] = None, note: str = "",
+) -> Dict[str, Any]:
+    """The Restart both the session menu and a Board lane use.
+
+    ``extra_refusal`` adds a caller's own reason to refuse, asked before the
+    stop. ``note`` is typed into the new session once it is up, and the
+    answer's ``note`` says how its delivery went (``None`` with no note).
+    A session that is still alive after its quit and kill starts nothing:
+    a 502 that says so.
+    """
     if sid in _restarting:
         raise HTTPException(status_code=409, detail="this session is already restarting")
     _restarting.add(sid)
     try:
-        return await _restart(cfg, request, body, sid)
+        return await _restart(cfg, request, body, sid, extra_refusal, note)
     finally:
         _restarting.discard(sid)
 
 
-async def _restart(cfg: WebappConfig, request: Request, body: Dict[str, Any], sid: str) -> Dict[str, Any]:
+async def _restart(
+    cfg: WebappConfig, request: Request, body: Dict[str, Any], sid: str,
+    extra_refusal: Optional[ExtraRefusal], note: str,
+) -> Dict[str, Any]:
     live, host_error = await run_on(SESSION_HOST, read_live_sessions, cfg.session_host_port)
     if host_error:
         logger.warning("⚠️ session restart refused: %s: %s", SESSION_HOST_UNREACHABLE, host_error)
@@ -111,6 +135,8 @@ async def _restart(cfg: WebappConfig, request: Request, body: Dict[str, Any], si
         raise HTTPException(status_code=404, detail="no such session")
     conversation = await run_on(SESSION_FILES, live_conversation, live, state["rows"], session)
     reason = _refusal(session, conversation, chief_identity.CHIEF_LABEL)
+    if not reason and extra_refusal is not None:
+        reason = extra_refusal(session, conversation)
     if reason:
         logger.info("ℹ️ session restart refused for %s: %s", sid[:8], reason)
         raise HTTPException(status_code=409, detail=reason)
@@ -122,7 +148,11 @@ async def _restart(cfg: WebappConfig, request: Request, body: Dict[str, Any], si
         await run_on(OUTBOUND, launcher.close_mirror_window, sid)
     except Exception as exc:  # noqa: BLE001
         logger.warning("🛑 mirror window close raised for %s: %s", sid[:8], exc)
-    await stop_session_and_wait(cfg.session_host_port, sid, RESTART_STOP_WAIT_S, RESTART_STOP_POLL_S)
+    stopped = await stop_session_and_wait(
+        cfg.session_host_port, sid, RESTART_STOP_WAIT_S, RESTART_STOP_POLL_S, RESTART_KILL_WAIT_S)
+    if not stopped:
+        raise HTTPException(
+            status_code=502, detail="The session did not stop, so no new session was started")
     await audit_off_loop(
         audit.audit_event, "session_stop", session=sid, mode="restart", client=client_ip(request),
     )
@@ -156,5 +186,25 @@ async def _restart(cfg: WebappConfig, request: Request, body: Dict[str, Any], si
         resume=True, resume_sid=conversation,
         audit_mod=audit, mirror_fn=open_local_terminal_window,
     )
+    note_delivery = await _type_note(cfg, new_sid, note) if note else None
     logger.info("ℹ️ session restart: %s -> %s on conversation %s", sid[:8], new_sid[:8], conversation[:8])
-    return {"session_id": new_sid, "session": new, "resumed": True, "conversation": conversation}
+    return {
+        "session_id": new_sid, "session": new, "resumed": True, "conversation": conversation,
+        "project_dir": str(session.get("project_dir") or ""), "note": note_delivery,
+    }
+
+
+async def _type_note(cfg: WebappConfig, sid: str, note: str) -> Dict[str, Any]:
+    """Type ``note`` into the restarted session as its next prompt; the input verdict.
+
+    Typed after the resume rather than passed with ``-i`` on the launch line:
+    the input path already waits for a just-spawned Copilot to draw its
+    prompt. A failure is logged and answered, never retried: the session is
+    up on its conversation either way.
+    """
+    try:
+        verdict = await run_on(SESSION_HOST, session_client.send_input, cfg.session_host_port, sid, note, True)
+    except session_client.SessionHostError as exc:
+        logger.warning("⚠️ session restart: the note to %s was not sent: %s", sid[:8], exc)
+        return {"delivered": False, "reason": str(exc)}
+    return verdict if isinstance(verdict, dict) else {}

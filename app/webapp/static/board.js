@@ -65,6 +65,7 @@ import { isOffBoard } from './shared/session-kinds.js';
 import { singleFlight } from './shared/poll.js';
 import { agoText, fmtCardStamp, fmtDuration, plural } from './shared/format.js';
 import { avatar, chip, sessionStatusMeta, sessionStatusParts } from './glance.js';
+import { steerChip } from './board/steer-words.js';
 import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
 import { failedFetchState, setAsyncState } from './async-state.js';
 import { renderBoardBadge, renderFittedHeadStatus } from './home-head.js';
@@ -186,6 +187,8 @@ function renderSessionCard(card, openItem) {
   const stalled = card.status === 'stalled';
   const chips = [];
   if (stalled) chips.push(chip('stalled', 'danger', 'board-stalled-chip'));
+  const pause = steerChip(card);
+  if (pause) chips.push(pause);
   if (card.kind === 'remote') chips.push(chip('detached', 'neutral', 'session-detached'));
   if (card.mailbox_unread_seconds != null) {
     chips.push(chip('mailbox unread ' + fmtDuration(card.mailbox_unread_seconds), 'attention', 'board-mailbox-unread-chip'));
@@ -243,6 +246,8 @@ function renderSessionCard(card, openItem) {
     // drawer after it, with its draft, focus and mic, stays.
     openItem.className = li.className + ' expanded';
     openItem.replaceChild(row.main, openItem.querySelector(':scope > .action-row-main'));
+    const kept = boardDrawerLoaded();
+    if (kept) kept.refreshSteerRow(openItem, card);
     return openItem;
   }
   li.classList.add('expanded');

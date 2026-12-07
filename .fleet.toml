@@ -108,6 +108,7 @@ copy = [
   "webapp/owner-check-marks.json",
   "webapp/worktree-keeps.json",
   "webapp/board-answer-jobs.json",
+  "webapp/lane-pauses.json",
   "webapp/jobs-dismissed.json",
   "webapp/spawned-apps.json",
   "webapp/lid-keep-awake.json",
@@ -877,7 +878,11 @@ time_budget_s         = 1200
 # answering and a Done and a Backlog card on one board, which no existing Board node
 # serves; one walk saves a Done row's brief, lists it, starts a backlog issue from it
 # and renames and deletes it. It measures no layout.
-test_budget = 304
+# 305: tests/e2e/board/test_board_lane_steer.py (chromium only): the drawer's steer row walks
+# pause sent, pause failed, the Restart confirm and a detached session in one test; every state
+# needs its own steer block on the card and a steer route answering, which no existing drawer
+# test serves. It measures no layout.
+test_budget = 305
 
 # --- static assets under the webapp's static dir -> Chromium smoke ----------
 [[e2e.rule]]
