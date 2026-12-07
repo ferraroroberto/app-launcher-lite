@@ -8,7 +8,8 @@ dataclass defaults, the validation, the presets and the Settings sheet all
 read it, so a limit added here shows up everywhere at once.
 
 The two presets are whole value sets. ``standard`` is every default; ``light``
-spaces polls out, shrinks the pools and stretches the caches. A stored set that
+spaces polls out, shrinks the pools, stretches the caches and turns live
+dictation streaming off. A stored set that
 matches neither is ``custom``.
 """
 
@@ -31,6 +32,7 @@ KIND_BOOL = "bool"
 GROUP_POLLS = "polls"
 GROUP_POOLS = "pools"
 GROUP_CACHES = "caches"
+GROUP_SPEECH = "speech"
 
 
 @dataclass(frozen=True)
@@ -121,6 +123,13 @@ KNOBS: Tuple[Knob, ...] = (
         "request_budget_scale", "Request budgets", GROUP_CACHES, KIND_FLOAT, 1.0, 2.0, 0.5, 10, "x",
         help="Multiplies every request class's soft and hard time budget, so a slower machine does "
              "not log a breach for every ordinary request. Per-class values stay in request_budgets.",
+    ),
+    # Each streamed partial re-decodes the whole take so far, so on a slow PC
+    # streaming makes Stop wait longer than one whole-file decode would.
+    Knob(
+        "speech_streaming_enabled", "Live dictation streaming", GROUP_SPEECH, KIND_BOOL, True, False,
+        help="Send cumulative audio and show partial text while recording. "
+             "Turn off on slow or heavily loaded PCs.",
     ),
 )
 

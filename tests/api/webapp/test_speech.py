@@ -119,6 +119,20 @@ def test_a_non_streaming_endpoint_refuses_a_session_so_the_page_sends_one_upload
     assert resp.status_code == 409 and "does not stream" in resp.json()["detail"]
 
 
+def test_streaming_switched_off_refuses_a_session_and_the_whole_take_still_transcribes(webapp_client, monkeypatch):
+    client, app, _ = webapp_client
+    _stream_on(client, monkeypatch)
+    assert client.post("/api/config", json={"speech_streaming_enabled": False}).status_code == 200
+    assert app.state.webapp_config.speech_streaming_enabled is False
+    resp = client.post("/api/transcribe/sessions")
+    assert resp.status_code == 409 and "streaming is off" in resp.json()["detail"]
+    monkeypatch.setattr(speech_client, "transcribe_upload",
+                        lambda *a: {"transcript": "whole take", "silent": False})
+    assert _upload(client).json() == {"transcript": "whole take", "silent": False}
+    assert client.post("/api/config", json={"speech_streaming_enabled": True}).status_code == 200
+    assert client.post("/api/transcribe/sessions").status_code == 200
+
+
 def test_a_streamed_take_joins_its_chunks_and_finishes_with_the_whole_take(webapp_client, monkeypatch):
     client, _, _ = webapp_client
     sent = _stream_on(client, monkeypatch)

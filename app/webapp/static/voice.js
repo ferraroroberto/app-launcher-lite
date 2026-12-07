@@ -4,7 +4,8 @@
  * dispatch bar and the shared composer (terminal, Chat, Board drawer) each mount a
  * `createDictation` instance on their own button + textarea. Each take first
  * asks /api/transcribe/sessions for a streamed session, which the server grants
- * only when the endpoint in Settings > Speech to text is a local hub. Streamed,
+ * only when the endpoint in Settings > Speech to text is a local hub and
+ * Settings > Performance leaves live dictation streaming on. Streamed,
  * the take goes up as 16 kHz mono PCM chunks while it records and partial text
  * arrives over Server-Sent Events; the finish returns the text the textarea
  * keeps. Otherwise, or when the page cannot capture PCM, the take is buffered,
@@ -42,6 +43,12 @@ import {
   queuePcm, renderDictation, startStreamedSpan,
 } from './shared/voice-stream.js';
 import { uploadForm } from './shared/voice-upload.js';
+import { perfValue } from './shared/perf-config.js';
+
+// Settings > Performance > Live dictation streaming; on until the config says off.
+function streamingAllowed() {
+  return perfValue('speech_streaming_enabled', true) !== false;
+}
 
 // The mic-button availability gate shared by every dictation mount point
 // (compose bar, Board dispatch bar, Board drawer reply): Settings > Speech to
@@ -473,8 +480,14 @@ async function startRecording(d) {
   d.voiceSession = null;
   d.streaming = false;
   // Streaming sends the PCM capture, so a page with no audio context stays
-  // single-shot without asking.
-  if (d.pcm.ctx) await openStreamSession(d, d.takeCtrl.signal);
+  // single-shot without asking; so does a take started with Settings >
+  // Performance > Live dictation streaming off. The switch is read once here,
+  // so changing it mid-take applies from the next take.
+  if (!streamingAllowed()) {
+    console.info('[dictation] single-shot take: live dictation streaming is off in Settings');
+  } else if (d.pcm.ctx) {
+    await openStreamSession(d, d.takeCtrl.signal);
+  }
 
   if (d.aborted) {
     // dispose() ran while the session POST was in flight — the recorder

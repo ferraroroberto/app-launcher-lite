@@ -28,6 +28,7 @@ const GROUP_TITLES = {
   polls: 'Refresh',
   pools: 'Worker threads',
   caches: 'Caches and budgets',
+  speech: 'Dictation',
 };
 // How often the health line refreshes while the sheet is open.
 const HEALTH_POLL_MS = 5000;
@@ -195,7 +196,7 @@ function paintPreset(perf) {
     els.performancePresetHelp.textContent = perf.preset === 'custom'
       ? 'Your own values: they match neither preset. Choosing a preset replaces them all.'
       : perf.preset === 'light'
-        ? 'Light machine spaces refreshes out, shrinks the worker pools and stretches the caches, for a slower PC.'
+        ? 'Light machine spaces refreshes out, shrinks the worker pools, stretches the caches and turns live dictation streaming off, for a slower PC.'
         : 'Standard is the shipped defaults, right for an ordinary PC. Light machine suits a slow one.';
   }
 }
