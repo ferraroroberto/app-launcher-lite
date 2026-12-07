@@ -71,7 +71,7 @@ When the owner asks you to file an issue on a project (alone, or "file it and st
 
 ## Starting a lane
 
-`dispatch <repo> <N> [--mode start|yolo] [--model M] [--brief-file <path>] [--owner-asked]`
+`dispatch <repo> <N> [--mode start|yolo] [--model M] [--brief-file <path>] [--plan-gate] [--owner-asked]`
 
 1. Run `sessions` first. The repo must be free.
 2. Write the brief to a scratch file and pass it with `--brief-file`. Never dispatch bare and send the brief afterwards. One issue per lane; the queue lives in your plan, never in a brief.
@@ -82,6 +82,7 @@ When the owner asks you to file an issue on a project (alone, or "file it and st
    - Sub-agents are read-only unless the brief says otherwise.
    - `ask_user` is blocked in a chief-managed lane: put questions and their options in your output and end the turn.
    - Ship only on a passing gate. No AI attribution, no session links, nothing private in a merge request.
+   - The plan gate: a lane builds straight through by default (the owner's decision of 2026-12-07). `dispatch` appends the no-plan-gate rule to a brief that states no stance, so you need not type it. Add `--plan-gate` for one lane only when the owner asked for a plan first, or the goal is big or ambitious: a new repo or architecture, deleting or migrating data, a security or privacy change, a public write beyond the normal merge request, or a real product choice. The judgment is yours; the default is no gate.
 4. Read the result:
    - `DISPATCHED session=<sid>` plus `DISPATCH_ID=`: confirm to the owner with repo, issue and sid.
    - `DISPATCH=unconfirmed`: the launcher may still be spawning. Run `sessions` for up to a minute and **never dispatch again blind**, because a retry double-spawns. If the lane appears, mark it with `chief_managed.py mark <sid> <repo> <N>` (same interpreter, same folder).
