@@ -715,6 +715,29 @@ class StopTests(StubbedLauncherCase):
             self.assertFalse(self.mark.exists())
         self.assertIn("session list not read", self._timed_out_stop(unread)[1])
 
+    def test_a_stale_board_copy_never_confirms_a_timed_out_stop(self) -> None:
+        """A copy built before the stop landed shows the lane alive, one built before the lane
+        started shows it absent: neither is a verdict, and neither writes a mark."""
+        alive = _card("lane-1", "demo")
+        no_flag = _board(alive)[1]
+        del no_flag["stale"]
+        for board in (_board(alive, stale=True, age_seconds=4.2)[1], _board(stale=True)[1], no_flag):
+            code, out = self._timed_out_stop(board)
+            self.assertEqual(code, 1, out)
+            self.assertIn("UNCONFIRMED=timeout after", out)
+            self.assertIn("sid=lane-1 mode=quit", out)
+            self.assertIn("stale", out)
+            self.assertNotIn("STOPPED", out)
+            self.assertNotIn("STILL_LIVE", out)
+            self.assertNotIn("STOP_MARK", out)
+            self.assertFalse(self.mark.exists())
+
+    def test_a_fresh_board_copy_still_reports_the_verdict(self) -> None:
+        code, out = self._timed_out_stop(_board(_card("lane-1", "demo"), stale=False)[1])
+        self.assertEqual((code, "STILL_LIVE" in out), (1, True), out)
+        code, out = self._timed_out_stop(_board(stale=False)[1])
+        self.assertEqual((code, "STOPPED sid=lane-1" in out), (0, True), out)
+
     def test_a_timed_out_stop_is_confirmed_by_a_read_list_without_the_lane(self) -> None:
         code, out = self._timed_out_stop(_board()[1])
         self.assertEqual(code, 0, out)
