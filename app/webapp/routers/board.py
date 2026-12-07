@@ -97,6 +97,7 @@ from src.board import (
     active_issue_claims,
     answer_landed,
     backlog_buckets,
+    card_summary,
     lane_steer,
     morning_digest,
     owner_checks,
@@ -306,6 +307,13 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
     # The drawer's steer row: what each card offers and where a sent Pause stands.
     managed = await steps.run("read_chief_managed", board_lane.managed_lanes, Path(cfg.chief_managed_file))
     await steps.run("annotate_lane_steer", lane_steer.annotate_board, session_cards, managed, state["rows"])
+    # The standing chief shows "standing by", so only workers get a summary. It is
+    # cached per change of each event log, so an idle poll reads no transcript.
+    await steps.run(
+        "annotate_card_summary", card_summary.annotate,
+        [c for c in session_cards if not board._is_chief_card(c)],
+        state["rows"], active_issues["rows"], github.get("prs") or [],
+    )
     board.mark_chief_mailbox_unread(session_cards, await steps.run(
         "chief_mailbox_unread", chief_doorbell.unread_mailbox_age, cfg))
     columns = board.build_board(session_cards, github, job_cards)

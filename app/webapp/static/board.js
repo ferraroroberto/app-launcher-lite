@@ -66,6 +66,7 @@ import { singleFlight } from './shared/poll.js';
 import { agoText, fmtCardStamp, fmtDuration, plural } from './shared/format.js';
 import { avatar, chip, sessionStatusMeta, sessionStatusParts } from './glance.js';
 import { steerChip } from './board/steer-words.js';
+import { mergeRequestLink, stateChip, summaryLines, summaryTitle } from './board/card-summary.js';
 import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
 import { failedFetchState, setAsyncState } from './async-state.js';
 import { renderBoardBadge, renderFittedHeadStatus } from './home-head.js';
@@ -186,8 +187,12 @@ function renderSessionCard(card, openItem) {
   // launcher-owned agent, resolved against the same registry.
   const stalled = card.status === 'stalled';
   const chips = [];
-  if (stalled) chips.push(chip('stalled', 'danger', 'board-stalled-chip'));
   const pause = steerChip(card);
+  // A summarised row names its state as a chip (the stalled one included); a
+  // remembered Pause's chip says the lane's state instead.
+  const stateEl = pause ? null : stateChip(card, meta.text);
+  if (stateEl) chips.push(stateEl);
+  else if (stalled) chips.push(chip('stalled', 'danger', 'board-stalled-chip'));
   if (pause) chips.push(pause);
   if (card.kind === 'remote') chips.push(chip('detached', 'neutral', 'session-detached'));
   if (card.mailbox_unread_seconds != null) {
@@ -196,11 +201,11 @@ function renderSessionCard(card, openItem) {
   const trust = folderTrustControls(card, function () { fetchBoard().catch(function () {}); });
   if (trust) chips.push(trust.chip);
   // A remembered Pause's chip says the lane's state, so the meta drops its status word.
-  const parts = sessionStatusParts(card.status, card.age_seconds, { chief: chief, hideStatus: stalled || !!pause });
+  const parts = sessionStatusParts(card.status, card.age_seconds, { chief: chief, hideStatus: stalled || !!pause || !!stateEl });
   const bits = [card.project || '', parts.status].filter(Boolean);
   const known = state.agents.find(function (a) { return a.id === card.agent; });
   const agentId = String(card.agent || 'copilot');
-  const title = sessionLabel(card);
+  const title = summaryTitle(card, sessionLabel(card));
 
   // On the shared action-row: the row's main button is the drawer's
   // disclosure. Tap toggles the drill-down drawer; Chat and Terminal
@@ -224,8 +229,10 @@ function renderSessionCard(card, openItem) {
       if (!state.boardExpanded) fetchBoard().catch(function () {});
     },
     disabled: !card.session_id,
-    trailing: trust ? trust.button : null,
+    trailing: trust ? trust.button : mergeRequestLink(card),
   });
+  const lines = summaryLines(card);
+  if (lines) row.main.querySelector('.action-row-text').appendChild(lines);
   // `board-card*` stay as the hooks the poll's tests have always used.
   row.main.classList.add('board-card', 'board-card-session');
   row.title.classList.add('board-card-title');
