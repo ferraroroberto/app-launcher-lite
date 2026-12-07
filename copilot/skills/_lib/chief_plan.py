@@ -69,7 +69,10 @@ MAX_OPTIONS = 4
 
 TOP_FIELDS = {"version", "updated_at", "lanes", "queue", "waiting_on_owner"}
 LANE_FIELDS = {"repo", "session", "item", "status", "model"}
-QUEUE_FIELDS = {"repo", "ref", "title", "status", "note", "model", "kind", "blocked_by", "brief", "after"}
+QUEUE_FIELDS = {"repo", "ref", "title", "status", "note", "model", "kind", "blocked_by", "brief", "after",
+                "trigger"}
+# The drain trigger that queued a row; the Board's plan card shows it ("by label", ...).
+TRIGGERS = ("label", "ci", "schedule")
 WAITING_FIELDS = {"text", "ref", "id", "repo", "question", "detail", "recommendation",
                   "options", "multi", "asked_at"}
 OPTION_FIELDS = {"label", "description", "recommended"}
@@ -225,7 +228,9 @@ def _check_kind(errors: List[str], where: str, row: Dict[str, Any]) -> None:
 
 
 def _check_dispatch_fields(errors: List[str], where: str, row: Dict[str, Any]) -> None:
-    """A row's optional `brief` path and `after` conditions, which `chief_ops.py drain` reads."""
+    """A row's optional `brief` path, `after` conditions and `trigger`, which `chief_ops.py drain` reads or writes."""
+    if "trigger" in row and row["trigger"] not in TRIGGERS:
+        errors.append(f"{where}.trigger: must be one of {', '.join(TRIGGERS)}")
     if "brief" in row:
         _check_text(errors, f"{where}.brief", row["brief"], required=True)
     if "after" in row:
@@ -570,8 +575,9 @@ def add_item(doc: Dict[str, Any], ref: str, title: str, status: str = QueueStatu
              note: Optional[str] = None, at: Optional[int] = None,
              model: Optional[str] = None, kind: Optional[str] = None,
              brief: Optional[str] = None, after: Optional[str] = None,
-             children: Optional[str] = None) -> None:
-    """Queue `ref`; `at` is a 1-based position (default: the end).
+             children: Optional[str] = None, trigger: Optional[str] = None) -> None:
+    """Queue `ref`; `at` is a 1-based position (default: the end). `trigger` names the drain
+    trigger that queued it (`TRIGGERS`).
 
     `children` (`<repo>#<N>,...`) is an umbrella or wave expansion: each child is also queued, in
     order straight after `ref`, as `queued` with `after no-lane:<its repo>` and the parent's brief
@@ -585,6 +591,10 @@ def add_item(doc: Dict[str, Any], ref: str, title: str, status: str = QueueStatu
     _apply_kind(row, status, kind)
     if note:
         row["note"] = note
+    if trigger:
+        if trigger not in TRIGGERS:
+            raise ValueError(f"trigger must be one of {', '.join(TRIGGERS)}, got {trigger!r}")
+        row["trigger"] = trigger
     _set_model(row, model)
     _set_dispatch_fields(row, brief, after)
     position = len(doc["queue"]) if at is None else _position(at, len(doc["queue"]) + 1)

@@ -63,6 +63,7 @@ export async function fetchConfig(shouldApply) {
     setFieldValue(els.chiefFallbackMinutes, String(Number(body.chief_fallback_minutes) || 0));
   }
   renderChiefTimings(body);
+  renderChiefTriggers(body);
   if (els.chiefAutoDrainToggle) {
     setSwitch(els.chiefAutoDrainToggle, body.chief_auto_drain !== false);
   }
@@ -106,6 +107,19 @@ function renderChiefAutoCompact(body) {
   setSwitch(els.chiefAutoCompactToggle, value > 0);
   setFieldValue(field, String(value > 0 ? value : _DEFAULT_CHIEF_AUTO_COMPACT));
   field.disabled = value === 0;
+}
+
+// The queue triggers: each switch is on only when the server says so.
+function renderChiefTriggers(body) {
+  if (els.chiefTriggerLabelToggle) setSwitch(els.chiefTriggerLabelToggle, body.chief_trigger_label === true);
+  if (els.chiefTriggerCiToggle) setSwitch(els.chiefTriggerCiToggle, body.chief_trigger_ci === true);
+  if (els.chiefTriggerScheduleToggle) setSwitch(els.chiefTriggerScheduleToggle, body.chief_trigger_schedule === true);
+  if (els.chiefTriggerLabelName && body.chief_trigger_label_name != null) {
+    setFieldValue(els.chiefTriggerLabelName, String(body.chief_trigger_label_name));
+  }
+  if (els.chiefTriggerSchedules) {
+    setFieldValue(els.chiefTriggerSchedules, (body.chief_trigger_schedules || []).join('\n'));
+  }
 }
 
 // Settings › Chief › Timings: each field names its config key in

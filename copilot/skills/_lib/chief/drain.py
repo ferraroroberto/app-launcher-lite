@@ -23,6 +23,9 @@ judgment (verifying each merge, closing each lane) with the chief:
    unchecked `- [ ]` finding, it is not already in
    the plan, drain never added it before, and its repo is not
    `auto_ship = false` in `hooks/projects.toml`.
+   Then the queue triggers (`triggers.py`: a label, a red default-branch pipeline, a
+   schedule), each behind its own switch. They only add rows, which carry `trigger`, and
+   they record each event in the ledger's `events` mapping.
 3. **Dispatch.** Queued rows are dispatched top-down through `cmd_dispatch`, with
    every one of its refusals, skipping a busy repo. A row that carries its own
    `brief` file is briefed with it, whoever queued the row; a row drain added
@@ -41,7 +44,7 @@ ever queued. That is how it tells its own rows from hand-queued ones (which
 only get the extra checks above), and how a row the chief removed stays
 removed: the ref is in the ledger but no longer in the plan.
 
-Every action prints one line (`DRAIN_ADDED=`, `DRAIN_DISPATCHED=`,
+Every action prints one line (`DRAIN_ADDED=`, `DRAIN_OPENED=`, `DRAIN_DISPATCHED=`,
 `DRAIN_BRIEF=`, `DRAIN_SKIPPED=<ref> reason=`, `DRAIN_STOPPED=<ref> reason=`), then the
 summary `DRAIN=done added=N dispatched=M`. `--dry-run` prints `DRAIN_WOULD_*`
 lines and writes nothing: no plan, no ledger, no brief, no dispatch.
@@ -84,7 +87,7 @@ from fleet_core.hooks_state import state_dir
 from issue_host import _MARKER_RE
 from owner_check import github as forge
 
-from . import launcher, lite_lanes, lite_rails, rails
+from . import launcher, lite_lanes, lite_rails, rails, triggers
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +99,12 @@ LAST_FRESH_SECONDS = 120
 IDLE_ASK_ID = "slots-idle"
 BRIEF_DIRNAME = "chief-drain-briefs"
 BRIEF_TEMPLATE = Path(__file__).with_name("drain_brief.md")
+# Where the audit run section starts in the template; a trigger kind swaps everything after it.
+RUN_MARKER = "## This run\n"
+RUN_TEMPLATES = {
+    triggers.CI_RUN_KIND: Path(__file__).with_name("drain_run_ci_run.md"),
+    triggers.ISSUE_KIND: Path(__file__).with_name("drain_run_issue.md"),
+}
 
 # Lane tier per audit kind, by docs/model-tiers.md difficulty; unlisted kinds are easy.
 # `chief_lane_models` maps a tier to one of the install's Copilot models.
@@ -119,17 +128,7 @@ _OPEN_FINDING = re.compile(r"^[ \t]*[-*][ \t]+\[ \][ \t]", re.MULTILINE)
 
 def drain_switch(reply: Any) -> Optional[str]:
     """None when `auto_drain` is on, else the `DRAIN=off` line. Unknown is never on."""
-    settings = reply.get("settings") if isinstance(reply, dict) else None
-    if not isinstance(settings, dict):
-        return "DRAIN=off reason=settings-unreadable"
-    if "auto_drain" not in settings:
-        return "DRAIN=off reason=setting-missing"
-    value = settings["auto_drain"]
-    if value is True:
-        return None
-    if value is False:
-        return "DRAIN=off reason=switch-off"
-    return f"DRAIN=off reason=setting-not-boolean value={json.dumps(value)}"
+    return triggers.settings_switch(reply, "auto_drain", "DRAIN")
 
 
 def cap_is_zero(reply: Any) -> bool:
@@ -159,11 +158,6 @@ def plan_refs(doc: Dict[str, Any]) -> Set[str]:
     refs = {f"{row['repo']}{row['ref']}" for row in doc["queue"]}
     refs.update(f"{lane['repo']}{lane['item']}" for lane in doc["lanes"] if lane.get("item"))
     return {ref.lower() for ref in refs}
-
-
-def _clean_title(title: str, fallback: str) -> str:
-    text = re.sub(r"\s+", " ", title or "").strip()
-    return (text or fallback)[: chief_plan.MAX_TEXT]
 
 
 def marker_kind(body: str) -> Optional[str]:
@@ -209,15 +203,19 @@ def select_intake(
         else:
             model = lane_model(KIND_TIERS.get(kind, DEFAULT_TIER), settings or {})
             adds.append({"ref": ref, "kind": kind, "model": model,
-                         "title": _clean_title(issue.get("title") or "", kind)})
+                         "title": triggers.clean_title(issue.get("title") or "", kind)})
             continue
         skips.append((ref, reason))
     return adds, skips
 
 
-def apply_adds(doc: Dict[str, Any], adds: List[Dict[str, str]]) -> None:
+def apply_adds(doc: Dict[str, Any], adds: List[Dict[str, Any]]) -> None:
+    """Queue each add. A ref already in the plan is skipped: the plan may have changed since intake read it."""
     for add in adds:
-        chief_plan.add_item(doc, add["ref"], add["title"], model=add["model"], note=f"auto-drain {add['kind']}")
+        if add["ref"].lower() in plan_refs(doc):
+            continue
+        chief_plan.add_item(doc, add["ref"], add["title"], model=add["model"], note=f"auto-drain {add['kind']}",
+                            brief=add.get("brief"), trigger=add.get("trigger"))
 
 
 def queued_rows(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -360,18 +358,28 @@ def ledger_file() -> Path:
     return state_dir() / LEDGER_FILENAME
 
 
-def load_ledger(path: Path) -> Dict[str, Any]:
-    """`{ref: {kind, added_at}}`; a missing file is empty, an unparseable one raises ValueError."""
+def load_ledger_doc(path: Path) -> Dict[str, Any]:
+    """The whole ledger: `refs` (`{ref: {kind, added_at}}`), plus the triggers' `events`
+    (`{event id: {ref, at}}`) and `marks` (`{name: iso time}`). A missing file is empty; an
+    unparseable one, or one whose mappings are not mappings, raises ValueError."""
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return {}
+        return {"version": 1, "refs": {}, "events": {}, "marks": {}}
     except (OSError, ValueError) as exc:
         raise ValueError(f"{path.name} unreadable: {exc}") from exc
     refs = doc.get("refs") if isinstance(doc, dict) else None
     if not isinstance(refs, dict):
         raise ValueError(f"{path.name} has no refs mapping")
-    return refs
+    for key in ("events", "marks"):
+        if not isinstance(doc.setdefault(key, {}), dict):
+            raise ValueError(f"{path.name} has a {key} entry that is not a mapping")
+    return doc
+
+
+def load_ledger(path: Path) -> Dict[str, Any]:
+    """`{ref: {kind, added_at}}`; a missing file is empty, an unparseable one raises ValueError."""
+    return load_ledger_doc(path)["refs"]
 
 
 def last_file() -> Path:
@@ -399,17 +407,28 @@ def read_last(now: float) -> Optional[str]:
     return line if isinstance(line, str) and line.startswith("SLOTS_IDLE=") and 0 <= age < LAST_FRESH_SECONDS else None
 
 
-def remember(path: Path, adds: List[Dict[str, str]]) -> None:
+def remember(path: Path, adds: List[Dict[str, Any]], events: Optional[Dict[str, Dict[str, str]]] = None,
+             marks: Optional[Dict[str, str]] = None) -> None:
+    """Record the refs drain queued, the trigger events it consumed and the triggers' pass times."""
+    now = _now()
     with state_lock(path):
-        refs = load_ledger(path)
-        stamp = _iso_z(_now())
+        doc = load_ledger_doc(path)
+        stamp = _iso_z(now)
         for add in adds:
-            refs[add["ref"]] = {"kind": add["kind"], "added_at": stamp}
-        write_rows(path, {"version": 1, "refs": refs})
+            doc["refs"][add["ref"]] = {"kind": add["kind"], "added_at": stamp}
+        write_rows(path, {"version": 1, "refs": doc["refs"],
+                          "events": triggers.merge_events(doc["events"], events or {}, now),
+                          "marks": {**doc["marks"], **(marks or {})}})
 
 
 def write_brief(ref: str, kind: str) -> Path:
-    text = BRIEF_TEMPLATE.read_text(encoding="utf-8").replace("__REF__", ref).replace("__KIND__", kind)
+    """The generic lane brief: the shared preamble, then what this kind of row asks of the lane."""
+    text = BRIEF_TEMPLATE.read_text(encoding="utf-8")
+    run_file = RUN_TEMPLATES.get(kind)
+    if run_file is not None:
+        preamble, marker, _audit_run = text.partition(RUN_MARKER)
+        text = preamble + marker + "\n" + run_file.read_text(encoding="utf-8")
+    text = text.replace("__REF__", ref).replace("__KIND__", kind)
     path = state_dir() / BRIEF_DIRNAME / (ref.replace("#", "-") + ".md")
     runtime_files.make_dirs(path.parent)
     runtime_files.save_text(path, text)
@@ -420,6 +439,7 @@ def _repo_issues(repo: str) -> List[Dict[str, Any]]:
     rows = forge._json(["issue", "list", "--repo", forge._slug(repo), "--per-page", "100", "--output", "json"])
     return [{"number": r.get("iid"), "title": r.get("title") or "", "body": r.get("description") or "",
              "labels": [{"name": forge.plain_label(str(name))} for name in r.get("labels") or []],
+             "author": {"login": (r.get("author") or {}).get("username") or ""},
              "repository": {"name": repo}}
             for r in rows or [] if isinstance(r, dict)]
 
@@ -467,29 +487,47 @@ def _free_slots(args: argparse.Namespace, columns: Dict[str, Any], reply: Dict[s
     return max(cap - alive, 0)
 
 
+def _taken_kinds(doc: Dict[str, Any], ledger: Dict[str, Any], adds: List[Dict[str, Any]]) -> Dict[str, str]:
+    """Each lowercased ref in the plan or added this pass, mapped to the kind drain queued it as ('' if hand-queued)."""
+    kinds = {ref.lower(): str(row.get("kind") or "") for ref, row in ledger.items() if isinstance(row, dict)}
+    taken = {ref: kinds.get(ref, "") for ref in plan_refs(doc)}
+    taken.update({add["ref"].lower(): add["kind"] for add in adds})
+    return taken
+
+
 def _intake(args: argparse.Namespace, plan_path: Path, ledger_path: Path,
             fetch: Callable[[], Tuple[List[Dict[str, Any]], List[Tuple[str, str]]]],
             settings: Dict[str, Any],
             ) -> Tuple[Dict[str, Any], Dict[str, Any], List[Dict[str, str]]]:
-    """Queue the eligible audit issues; returns `(plan, ledger, adds)` as they now stand."""
+    """Queue the eligible audit issues, then whatever the switched-on triggers pick; returns
+    `(plan, ledger, adds)` as they now stand."""
     no_ship = no_ship_repos({})
     issues, errors = fetch()
     for repo, reason in errors:
         print(f"DRAIN_SKIPPED={repo} reason=fetch-error ({reason.splitlines()[0] if reason else '?'})")
     doc = chief_plan.load(plan_path)
-    ledger = load_ledger(ledger_path)
+    ledger_doc = load_ledger_doc(ledger_path)
+    ledger = ledger_doc["refs"]
     adds, skips = select_intake(issues, doc, set(ledger), no_ship, settings)
-    for ref, reason in skips:
+    # Slow work (the CI read, opening a red-CI issue) runs here, before any lock is taken.
+    picked = triggers.collect(settings, issues, {repo.lower() for repo, _ in errors},
+                              _taken_kinds(doc, ledger, adds), ledger_doc, _now(), args.dry_run)
+    adds += picked.adds
+    for line in picked.lines:
+        print(line)
+    for ref, reason in skips + picked.skips:
         print(f"DRAIN_SKIPPED={ref} reason={reason}")
     verb = "DRAIN_WOULD_ADD" if args.dry_run else "DRAIN_ADDED"
     for add in adds:
-        print(f"{verb}={add['ref']} kind={add['kind']} model={add['model']}")
+        trigger = f" trigger={add['trigger']}" if add.get("trigger") else ""
+        print(f"{verb}={add['ref']} kind={add['kind']} model={add['model'] or 'default'}{trigger}")
     if args.dry_run:
         apply_adds(doc, adds)  # in memory only, so the dispatch preview sees the new rows
-    elif adds:
+    elif adds or picked.events or picked.marks:
         # Plan first: a ledger entry without its plan row would read as "removed" forever.
-        doc = chief_plan.update(plan_path, lambda d: apply_adds(d, adds))
-        remember(ledger_path, adds)
+        if adds:
+            doc = chief_plan.update(plan_path, lambda d: apply_adds(d, adds))
+        remember(ledger_path, adds, picked.events, picked.marks)
     ledger = {**ledger, **{add["ref"]: {"kind": add["kind"]} for add in adds}}
     return doc, ledger, adds
 

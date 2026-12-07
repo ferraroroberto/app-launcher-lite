@@ -58,6 +58,13 @@ class TestChiefAutoCompactThreshold:
         assert ok.status_code == 200 and ok.json() == {"auto_compact_threshold": 30}
 
 
+# The queue triggers as a fresh config serves them: every one off.
+TRIGGERS_OFF = {
+    "trigger_label": False, "trigger_label_name": "chief-queue", "trigger_ci": False,
+    "trigger_schedule": False, "trigger_schedules": [],
+}
+
+
 class TestChiefSettings:
 
     def test_get_returns_defaults(self, webapp_client, _bypass_gate):
@@ -79,6 +86,24 @@ class TestChiefSettings:
             "chief_unread_alert_minutes": 15,
             "chief_reoffer_minutes": 15,
             "chief_hold_minutes": 10,
+            **TRIGGERS_OFF,
+        }
+
+    def test_triggers_reach_the_chief_parsed(self, webapp_client, _bypass_gate):
+        """The drain reads the triggers here: switches as saved, schedule lines parsed so it never
+        parses the text itself."""
+        client, _, _ = webapp_client
+        assert client.post("/api/config", json={
+            "chief_trigger_label": True, "chief_trigger_label_name": " agent-ok ",
+            "chief_trigger_schedules": ["MON 08:30 app-launcher-lite#40  brief.md", "daily 09:00 team-os#7"],
+        }).status_code == 200
+        got = client.get("/api/board/chief/settings").json()["settings"]
+        assert {k: got[k] for k in TRIGGERS_OFF} == {
+            **TRIGGERS_OFF, "trigger_label": True, "trigger_label_name": "agent-ok",
+            "trigger_schedules": [
+                {"every": "mon", "at": "08:30", "ref": "app-launcher-lite#40", "brief": "brief.md"},
+                {"every": "daily", "at": "09:00", "ref": "team-os#7", "brief": ""},
+            ],
         }
 
     def test_a_saved_timing_reaches_the_chief(self, webapp_client, _bypass_gate):

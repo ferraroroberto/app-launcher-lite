@@ -29,6 +29,7 @@ from src.app_config import AppConfig
 from src.auth import tls_certificate
 from src.chief import skills_preflight
 from src.chief import timings as chief_timings
+from src.chief import triggers as chief_triggers
 from src.chief.launch_settings import chief_model_problem
 from src.clients import gitlab_check, hub_endpoint, hub_health
 from src.desktop import lid_keep_awake, prevent_lock
@@ -114,6 +115,8 @@ def _chief_config_payload(cfg: WebappConfig) -> Dict[str, Any]:
         "chief_explainer": explainer_payload(cfg),
         "chief_auto_drain": cfg.chief_auto_drain,
         "chief_job_failures": cfg.chief_job_failures,
+        # The queue triggers, all off by default; schedules as the lines typed.
+        **chief_triggers.config_payload(cfg),
         # The chief's model, context, effort and worker cap, read-only here so
         # the Settings > Chief row can show them without a passkey prompt.
         # Writes stay on the passkey-gated PUT /api/board/chief/settings.
@@ -300,6 +303,9 @@ _SWITCH_KEYS = (
     "chief_doorbell",
     "chief_auto_drain",
     "chief_job_failures",
+    "chief_trigger_label",
+    "chief_trigger_ci",
+    "chief_trigger_schedule",
     "copilot_skip_permissions",
     "copilot_autopilot",
     "copilot_remote_session",
@@ -347,6 +353,11 @@ _PATCH_KEYS = frozenset({
     "chief_doorbell",
     "chief_auto_drain",
     "chief_job_failures",
+    "chief_trigger_label",
+    "chief_trigger_label_name",
+    "chief_trigger_ci",
+    "chief_trigger_schedule",
+    "chief_trigger_schedules",
     "copilot_skip_permissions",
     "copilot_models",
     "copilot_model",
@@ -423,6 +434,18 @@ async def gitlab_test(request: Request) -> Dict[str, str]:
     return await run_on(OUTBOUND, gitlab_check.check_connection, cfg.gitlab_group, cfg.gitlab_host)
 
 
+def _checked_trigger_inputs(patch: Dict[str, Any]) -> None:
+    """Normalise the queue triggers' label name and schedule lines, or answer a 400 that names the
+    line the chief's drain could not act on."""
+    if "chief_trigger_label_name" in patch:
+        patch["chief_trigger_label_name"] = str(patch["chief_trigger_label_name"] or "").strip()
+    if "chief_trigger_schedules" in patch:
+        try:
+            patch["chief_trigger_schedules"] = chief_triggers.checked_schedules(patch["chief_trigger_schedules"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 def _refused_list(patch: Dict[str, Any], key: str, check: Any, error: type) -> Optional[JSONResponse]:
     """Replace ``patch[key]`` with its checked list, or answer a 400 for the refusal.
 
@@ -491,6 +514,7 @@ async def patch_config(request: Request) -> Any:
     _checked_whole_number(patch, "speech_keep_recordings_hours", "a whole number of hours")
     _checked_whole_number(patch, "copilot_monthly_credits", "a whole number of AI credits")
     _checked_whole_number(patch, "serve_http_port", "a whole port number")
+    _checked_trigger_inputs(patch)
     for key in performance.KEYS:
         problem = performance.type_problem(key, patch[key]) if key in patch else None
         if problem:

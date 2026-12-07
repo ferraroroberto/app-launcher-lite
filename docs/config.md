@@ -118,6 +118,11 @@ Settings > Chief, plus the chief's state files. The behaviour behind each switch
 | `chief_reoffer_minutes` | `15` | Claimed but unacknowledged mail is offered again after this long, 10–120. |
 | `chief_hold_minutes` | `10` | The turn-end hook holds the chief at most once per this window, 5–60. |
 | `chief_auto_drain` | `true` | Let the chief queue unattended audit fixes and start them when a worker slot frees. |
+| `chief_trigger_label` | `false` | Queue trigger: lets the chief's drain queue an open, owner-authored issue that carries the label in `chief_trigger_label_name`. Served as `settings.trigger_label`. A trigger only adds a plan row, which names the trigger; auto-drain, the worker cap and the dispatch rails still decide when it starts. |
+| `chief_trigger_label_name` | `"chief-queue"` | The label the label trigger looks for, 1 to 50 characters. Served as `settings.trigger_label_name`. |
+| `chief_trigger_ci` | `false` | Queue trigger: one fix row per red streak of a project's default-branch pipeline that no red-main issue covers. Served as `settings.trigger_ci`. |
+| `chief_trigger_schedule` | `false` | Queue trigger: each entry in `chief_trigger_schedules` queues its issue at its time. Served as `settings.trigger_schedule`. |
+| `chief_trigger_schedules` | `[]` | Schedule entries, one line each: `daily` or a weekday (`mon` to `sun`), a 24-hour `HH:MM`, a `repo#N` issue and an optional brief path. A line that does not parse is refused on save. Stored as the lines; served parsed as `settings.trigger_schedules`, a list of `{every, at, ref, brief}`. All five save from Settings › Chief › Queue triggers through `POST /api/config`. |
 | `chief_auto_compact_threshold` | `30` | Context-use percent at which the chief compacts itself, 10–90; `0` off. |
 | `chief_job_failures` | `true` | Leave the chief a mailbox event when a Job run fails or its script is missing, while a chief is live. |
 | `chief_plan_file`, `chief_managed_file`, `chief_inbox_dir` | `chief-plan.json`, `chief-managed.json`, `chief-inbox` under `~/.copilot/app-launcher-lite-state/` | The chief's plan, the register of sessions it started and its mailbox folder. |
