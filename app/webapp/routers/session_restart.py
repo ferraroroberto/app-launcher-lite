@@ -18,7 +18,13 @@ from typing import Any, Dict, Set
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.webapp.route_pools import BOARD_FILES, OUTBOUND, SESSION_FILES, SESSION_HOST, run_on
+from app.webapp.route_pools import (
+    BOARD_FILES,
+    OUTBOUND,
+    SESSION_FILES,
+    SESSION_HOST,
+    run_on,
+)
 from app.webapp.routers._helpers import (
     audit_off_loop,
     audit_session_start_and_maybe_mirror,
@@ -27,7 +33,11 @@ from app.webapp.routers._helpers import (
     safe_int,
     spawn_launcher_session,
 )
-from app.webapp.routers.board_spawn import SESSION_HOST_UNREACHABLE, read_live_sessions, stop_session_and_wait
+from app.webapp.routers.board_spawn import (
+    SESSION_HOST_UNREACHABLE,
+    read_live_sessions,
+    stop_session_and_wait,
+)
 from src import audit, board
 from src.agents import agent_of, resume_command_for
 from src.chief import identity as chief_identity
