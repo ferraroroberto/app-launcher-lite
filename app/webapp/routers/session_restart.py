@@ -165,13 +165,15 @@ async def _restart(
             cols=safe_int(body, "cols", int(session.get("cols") or 120)),
             label=str(session.get("label") or ""),
         )
-    except HTTPException as exc:
+    except Exception as exc:  # noqa: BLE001 -- any spawn failure is reported the same way
         # The old process is gone and its conversation is intact on disk: say
         # so, so the owner resumes it from the picker instead of retrying blind.
-        logger.warning("⚠️ session restart: %s stopped but did not come back: %s", sid[:8], exc.detail)
+        status = exc.status_code if isinstance(exc, HTTPException) else 502
+        detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        logger.warning("⚠️ session restart: %s stopped but did not come back: %s", sid[:8], detail)
         raise HTTPException(
-            status_code=exc.status_code,
-            detail=f"The session was stopped but did not restart ({exc.detail}); its conversation is saved",
+            status_code=status,
+            detail=f"The session was stopped but did not restart ({detail}); its conversation is saved",
         ) from exc
     manual = str(session.get("manual_title") or "")
     if manual:

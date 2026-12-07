@@ -244,6 +244,19 @@ def test_restart_refuses_a_session_that_is_not_a_lane_and_stops_nothing(restart_
     assert spawned == []
 
 
+def test_a_failed_start_says_the_old_session_was_stopped(restart_env, monkeypatch):
+    client, session, _spawned, carried = restart_env
+
+    def broken_spawn(*_a, **_kw):
+        raise RuntimeError("no copilot on PATH")
+
+    monkeypatch.setattr(restart_router, "spawn_claude_session", broken_spawn)
+    resp = client.post("/api/board/sessions/s1/restart", json={})
+    assert resp.status_code == 502
+    assert resp.json()["detail"].startswith("The session was stopped but did not restart (no copilot on PATH)")
+    assert carried == []
+
+
 def test_a_lane_that_will_not_stop_starts_nothing(restart_env):
     client, session, spawned, _carried = restart_env
     session.get_session.return_value = {"alive": True}
