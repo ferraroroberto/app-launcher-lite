@@ -448,6 +448,15 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
         chief_answers_mod, "CHIEF_ANSWERED_FILE", tmp_path / "chief-answered.json"
     )
     # The journal card's last-look and the morning digest's read stamps are files the webapp writes.
+    # Web push never reads the live key pair or devices, and never sends.
+    from src import web_push as web_push_mod
+    monkeypatch.setattr(web_push_mod, "CONFIG_FILE", tmp_path / "web_push.json")
+    monkeypatch.setattr(web_push_mod, "STATE_FILE", tmp_path / "web-push-state.json")
+
+    def _no_real_push(*_args, **_kwargs):
+        raise RuntimeError("tests never send a real web push")
+
+    monkeypatch.setattr(web_push_mod, "_post", _no_real_push)
     from src.board import morning_digest as morning_digest_mod
     from src.chief import journal as chief_journal_mod
     monkeypatch.setattr(morning_digest_mod, "READ_FILE", tmp_path / "board-digest-read.json")

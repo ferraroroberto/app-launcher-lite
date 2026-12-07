@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import Callable, Optional, Tuple
 
 AUTH_EXEMPT_PREFIXES = ("/static/", "/healthz")
-AUTH_EXEMPT_EXACT = frozenset({"/", "/healthz", "/api/login"})
+# /push-sw.js is the push service worker: public code with no secret in it,
+# fetched by the browser on its own, where no bearer header rides along.
+AUTH_EXEMPT_EXACT = frozenset({"/", "/healthz", "/api/login", "/push-sw.js"})
 
 
 def is_webhook_hook_path(path: str) -> bool:
@@ -282,6 +284,13 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "as the rows above, so it carries the same reachability requirement. "
         "No passkey — /api/ports/probe stays token-only so the Apps tab can "
         "still render the listeners panel off-tailnet.",
+    ),
+    (
+        lambda p: p.startswith("/api/web-push/"),
+        "passkey",
+        "Settings › Notifications: subscribing a device decides where Board events "
+        "go, so it carries the passkey of the other private routes. "
+        "GET /api/web-push (the public key) stays token-only.",
     ),
 )
 

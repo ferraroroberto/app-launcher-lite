@@ -21,7 +21,7 @@ Walked 2026-11-18 against build `52a7d40`, at widths 390, 1280, themes light, da
 | [Jobs](#jobs) | 10 |
 | [Team OS](#team-os) | 8 |
 | [Board](#board) | 19 |
-| [Settings](#settings) | 21 |
+| [Settings](#settings) | 22 |
 | [Keys and gestures](#keys-and-gestures) | 4 |
 
 ## Chrome
@@ -676,7 +676,7 @@ flowchart LR
   s28(["Changes overlay · Code"])
   s75(["Running skill sessions · Team OS"])
   s95(["Session drawer · Board"])
-  s125(["Composer keys · Keys and gestures"])
+  s126(["Composer keys · Keys and gestures"])
   s16 -->|"row tap"| s32
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
@@ -695,7 +695,7 @@ flowchart LR
   s34 -->|"Stop and kill"| s7
   s75 -->|"a session row"| s32
   s95 -->|"Terminal"| s32
-  s125 -->|"keys button"| s39
+  s126 -->|"keys button"| s39
 ```
 
 ### `terminal.overlay` Session overlay
@@ -967,12 +967,12 @@ flowchart LR
   s50["Quality sheet"]
   s51["Readout"]
   s2(["PC load sheet · Chrome"])
-  s124(["Screen view keys · Keys and gestures"])
+  s125(["Screen view keys · Keys and gestures"])
   s2 -->|"Screen View live"| s48
   s48 -->|"Quality"| s50
   s48 -->|"Paste to PC"| s49
   s48 -->|"readout switch"| s51
-  s124 -->|"Screen view"| s48
+  s125 -->|"Screen view"| s48
 ```
 
 ### `screen.view` Screen view
@@ -1794,6 +1794,7 @@ flowchart LR
   s119["Performance sheet"]
   s120["Diagnostics sheet"]
   s121["Update automatically row"]
+  s122["Notifications group"]
   s1(["Tab header · Chrome"])
   s17(["Session menu · Code"])
   s18(["Stopped chief menu · Code"])
@@ -2144,20 +2145,41 @@ flowchart LR
   - hidden until the app answers the setting
   - a refused or failed save leaves the switch where it was and says why
 
+### `settings.notifications` Notifications group
+
+- **Root:** `data-surface`
+- **Reach:** Settings › Notifications
+- **Holds:**
+  - a This device switch that subscribes this device to Board notifications
+  - once subscribed, a switch each for Chief questions, Your session needs you and Job failed (on by default) and Lane merged (off by default)
+  - a Quiet hours switch named with its window, on by default from 23:00 to 06:30
+  - a status line and a footnote
+- **Does:**
+  - This device asks the browser for permission, subscribes and saves the device; off unsubscribes it
+  - each kind switch and the quiet switch save at once for this device, and the server honours them
+  - a notification tap opens the matching Board card (a session's card, the Chief's plan card, or the MRs and Jobs lane)
+  - saving takes the passkey; with none at hand the first tap unlocks and shows the saved switches
+- **States:**
+  - a device that cannot receive push (no HTTPS, an iPhone outside the Home Screen app, a browser without push, notifications blocked) shows only the reason, never a switch
+  - a browser that refuses the notification worker or the subscription (a self-signed certificate it will not trust for notifications) shows the browser's own reason under the group after This device is tapped
+  - a worktree or test copy of the launcher shows that it sends no notifications, never a switch
+  - Unknown on the kind and quiet switches until the saved switches are read
+  - read when Settings opens, never polled
+
 ## Keys and gestures
 
 Inputs that are not elements.
 
 ```mermaid
 flowchart LR
-  s122["Swipe a row"]
-  s123["Long-press hint"]
-  s124["Screen view keys"]
-  s125["Composer keys"]
+  s123["Swipe a row"]
+  s124["Long-press hint"]
+  s125["Screen view keys"]
+  s126["Composer keys"]
   s48(["Screen view · Screen"])
   s39(["On-screen keys · Terminal"])
-  s124 -->|"Screen view"| s48
-  s125 -->|"keys button"| s39
+  s125 -->|"Screen view"| s48
+  s126 -->|"keys button"| s39
 ```
 
 ### `keys.swipe-row` Swipe a row

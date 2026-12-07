@@ -204,6 +204,7 @@ const settingsPane = group(function () {
     import('./settings/launch-presets-settings.js'),
     import('./settings/serving.js'),
     import('./settings/data-structure.js'),
+    import('./settings/web-push.js'),
   ]).then(function (m) {
     const s = { sheets: m[0], performance: m[1], lid: m[2], speech: m[10], network: m[11], mirror: m[12], presets: m[13], serving: m[14] };
     const fetchConfig = m[9].fetchConfig;
@@ -220,6 +221,7 @@ const settingsPane = group(function () {
     m[5].wireTokens();
     m[6].wireDocuments();
     m[15].wireDataStructure();
+    m[16].wireWebPush();
     // Settings > Text size: the pre-paint boot script reads the same key.
     const textSize = document.getElementById('textSizeControl');
     if (textSize) m[8].bindTextSize(textSize, 'app-launcher');
@@ -236,6 +238,7 @@ const settingsPane = group(function () {
       m[5].ensureLoaded();
       m[6].fetchList(true);
       s.lid.loadLidKeepAwake();
+      m[16].refreshWebPush();
     }
     return s;
   });

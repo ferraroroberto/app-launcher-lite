@@ -69,11 +69,11 @@ Moves this PC's install onto a fresh clone. What moves is declared in `[install.
 | Kind | Copied |
 |---|---|
 | Settings and registries | `config/config.json`, `config/webapp_config.json`, `config/apps.json`, `config/jobs.json` |
-| Sign-in | `config/app_password.json` (password hash), `config/webauthn_devices.json` (enrolled passkeys), `.env` (the optional `GITLAB_TOKEN`) |
+| Sign-in | `config/app_password.json` (password hash), `config/webauthn_devices.json` (enrolled passkeys), `config/web_push.json` (the web push key pair and subscribed phones), `.env` (the optional `GITLAB_TOKEN`) |
 | Certificates, tunnel, themes | `webapp/certificates/`, `webapp/cloudflared.yml`, `webapp/terminal-themes.json` |
 | History | `webapp/jobs/` (Job runs), `webapp/sessions/` (session logs and transcripts) |
 | Chat and dictation files | `webapp/outbox/`, `webapp/briefs/`, `webapp/recordings/` |
-| Chief, Board and other state | `webapp/chief-pointer.json`, `webapp/chief-answered.json`, `webapp/chief-journal-look.json`, `webapp/board-digest-read.json`, `webapp/owner-check-marks.json`, `webapp/worktree-keeps.json`, `webapp/board-answer-jobs.json`, `webapp/jobs-dismissed.json`, `webapp/spawned-apps.json`, `webapp/lid-keep-awake.json`, `webapp/progress-totals.json` |
+| Chief, Board and other state | `webapp/chief-pointer.json`, `webapp/chief-answered.json`, `webapp/chief-journal-look.json`, `webapp/board-digest-read.json`, `webapp/owner-check-marks.json`, `webapp/worktree-keeps.json`, `webapp/board-answer-jobs.json`, `webapp/jobs-dismissed.json`, `webapp/spawned-apps.json`, `webapp/lid-keep-awake.json`, `webapp/progress-totals.json`, `webapp/web-push-state.json` (its sidecar `web-push-state.json.lock` stays behind) |
 
 A verified migration then repoints app cards left on a trial copy: a card in `config/apps.json` whose `bat_path` lies in a `-new` or `-e2e` sibling of the app folder (`<root>\app-launcher-lite-new\tray.bat`) moves to the same file in the app folder, and each one is named. Every other card stays as it is. A card is left, and said so, when the app folder has no such file or another card already starts it. `-MigrateFrom -WhatIf` lists these; `-Replace -WhatIf` and `-InPlace -WhatIf` do not.
 

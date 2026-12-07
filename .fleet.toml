@@ -88,6 +88,7 @@ copy = [
   "config/jobs.json",
   "config/app_password.json",
   "config/webauthn_devices.json",
+  "config/web_push.json",
   ".env",
   # certificates, tunnel and theme overrides
   "webapp/certificates",
@@ -111,12 +112,14 @@ copy = [
   "webapp/spawned-apps.json",
   "webapp/lid-keep-awake.json",
   "webapp/progress-totals.json",
+  "webapp/web-push-state.json",
 ]
 secrets = [
   "config/webapp_config.json",
   ".env",
   "config/app_password.json",
   "config/webauthn_devices.json",
+  "config/web_push.json",
   "webapp/certificates/key.pem",
 ]
 shared = ["app-launcher-lite"]
@@ -555,6 +558,12 @@ path       = "app/webapp/chief_doorbell.py"
 function   = "tick_forever"
 interval_s = 3
 why        = "wakes the idle fleet chief when its mailbox fills, which must happen while nobody watches; off by default, and an empty mailbox stops each tick at two directory listings; the fallback wake on the same loop reads the session-host at most once a minute, and nothing at 0"
+
+[[request_budget.loops]]
+path       = "app/webapp/web_push_watch.py"
+function   = "tick_forever"
+interval_s = 30
+why        = "sends the Board's web push while nobody has the app open, which is the point; with no device subscribed a beat reads one small file"
 
 [[request_budget.loops]]
 path       = "app/webapp/demand_cache.py"

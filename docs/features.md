@@ -46,6 +46,7 @@ A kanban over four computed columns: **Backlog** (open GitLab issues across `git
 - **Sessions** — open sessions in Chat, open in a new PC window, mirror window, terminal scrollback lines.
 - **Access** — bearer token, sign-in password, passkey device list (enrolment starts from the PC tray menu, not the phone), job-scoped API tokens (safe to bake into a Stream Deck URL; the raw token shows once).
 - **Appearance and startup** — a Small / Default / Large text size, a **Full screen on Edge** switch (Edge only) for a phone browser that will not install Lite (see [android.md](android.md#a-managed-phone-full-screen-without-installing)), an **Install as app** row that says whether the browser can and why not, the light/dark toggle in the header, and **Start App Launcher Lite at log on** (a Startup-folder wrapper, no admin).
+- **Notifications** — a This device switch subscribes the phone to web push; one switch per kind and quiet hours ([Notifications](web-push.md)).
 - **Documents** — the reading sheet renders listed Markdown files with Mermaid diagrams ([Documents](documents.md)).
 - **Data structure** — one row each for the jobs index and the usage log: their tables as a list or a diagram of links, and **Copy Mermaid**. Read live and read-only when Settings opens, structure only and never a row of data; the list is `data_structure` in the [config](config.md). Copilot CLI's own session store is not shown.
 

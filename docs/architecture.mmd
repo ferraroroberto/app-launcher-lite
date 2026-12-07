@@ -65,6 +65,8 @@ flowchart TB
       R_PROGRESS["progress.py — /api/progress\nHistory sheet: lines from local git, MRs and issues from GitLab, cached"]
       R_SPEECH["speech.py — /api/transcribe, /api/speech/test\ndictation proxy to an OpenAI-shaped endpoint"]
       R_WEBAUTHN["webauthn.py — passkey ceremonies"]
+      R_WEBPUSH["web_push/ — /api/web-push, /push-sw.js
+Settings > Notifications: subscribe a device, its switches (src/web_push)"]
       R_USAGE["src/usage_log.py (vendored) — /api/usage\nlocal view/tap log"]
       R_RESTART["restart_targets.py + src/self_restart.py (vendored) — /api/restart\nthe build readout's restart sheet: the app, or the session-host\n(its warning counts the live sessions; POST is passkey or loopback)"]
     end
@@ -82,6 +84,9 @@ publishes a managed lane's missed turn end or exit"]
 sweeps finished lane worktrees on lane end or a closed issue, lists the rest (src/worktrees)
 runs copilot's chief_ops.py leftovers and worktree_claim.py"]
   WSERVER -->|"lifespan 30 s lane-end watch, canonical only"| WTSWEEP
+  WEBPUSHWATCH["web_push_watch.py
+pushes chief questions, merged lanes and sessions that need you to subscribed phones (src/web_push), and held pushes after quiet hours"]
+  WSERVER -->|"lifespan 30 s watch, canonical only"| WEBPUSHWATCH
 
   subgraph static["app/webapp/static/ — vanilla JS PWA (Android first)"]
     STATICJS["index.html, tabs.js, state.js,\nsession-overlay.js over terminal.js + terminal/\n+ chat/ (Chat view), composer.js,\nsessions.js, jobs.js + jobs/, board.js + board/,\napps.js + apps/, team-os.js, settings/"]
