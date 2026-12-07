@@ -29,11 +29,16 @@ export function summaryTitle(card, fallback) {
   return sum && sum.ref ? sum.ref : fallback;
 }
 
-// The state as a chip, `null` for a card without a summary or a status with no word.
-export function stateChip(card, text) {
-  if (!card.summary || !text) return null;
+// The row's state chip. A summarised row names its state as a chip; a remembered
+// Pause's chip says the lane's state instead, and any other row keeps the word in
+// its meta and chips only a stall.
+export function statusChip(card, text, paused) {
+  if (paused) return null;
+  const stalled = card.status === 'stalled';
+  if (!card.summary) return stalled ? chip('stalled', 'danger', 'board-stalled-chip') : null;
+  if (!text) return null;
   const el = chip(text, STATE_TONE[card.status] || 'neutral', 'board-state-chip');
-  if (card.status === 'stalled') el.classList.add('board-stalled-chip');
+  if (stalled) el.classList.add('board-stalled-chip');
   return el;
 }
 
@@ -45,10 +50,10 @@ function lineEl(cls, text) {
   return el;
 }
 
-// The lines under the row's meta, `null` for a card without a summary.
-export function summaryLines(card) {
+// Adds the lines under the row's meta; a card without a summary gets none.
+export function appendSummary(row, card) {
   const sum = card.summary;
-  if (!sum) return null;
+  if (!sum) return;
   const box = document.createElement('span');
   box.className = 'board-card-summary';
   if (sum.line) {
@@ -59,7 +64,7 @@ export function summaryLines(card) {
     box.appendChild(lineEl('board-card-line is-none', 'no summary'));
   }
   if (sum.needs) box.appendChild(lineEl('board-card-needs', 'Needs you: ' + sum.needs));
-  return box;
+  row.main.querySelector('.action-row-text').appendChild(box);
 }
 
 // The merge request's link, `null` when the lane has none. A sibling of the

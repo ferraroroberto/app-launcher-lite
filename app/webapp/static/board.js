@@ -66,7 +66,7 @@ import { singleFlight } from './shared/poll.js';
 import { agoText, fmtCardStamp, fmtDuration, plural } from './shared/format.js';
 import { avatar, chip, sessionStatusMeta, sessionStatusParts } from './glance.js';
 import { steerChip } from './board/steer-words.js';
-import { mergeRequestLink, stateChip, summaryLines, summaryTitle } from './board/card-summary.js';
+import { appendSummary, mergeRequestLink, statusChip, summaryTitle } from './board/card-summary.js';
 import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
 import { failedFetchState, setAsyncState } from './async-state.js';
 import { renderBoardBadge, renderFittedHeadStatus } from './home-head.js';
@@ -188,11 +188,8 @@ function renderSessionCard(card, openItem) {
   const stalled = card.status === 'stalled';
   const chips = [];
   const pause = steerChip(card);
-  // A summarised row names its state as a chip (the stalled one included); a
-  // remembered Pause's chip says the lane's state instead.
-  const stateEl = pause ? null : stateChip(card, meta.text);
+  const stateEl = statusChip(card, meta.text, !!pause);
   if (stateEl) chips.push(stateEl);
-  else if (stalled) chips.push(chip('stalled', 'danger', 'board-stalled-chip'));
   if (pause) chips.push(pause);
   if (card.kind === 'remote') chips.push(chip('detached', 'neutral', 'session-detached'));
   if (card.mailbox_unread_seconds != null) {
@@ -231,8 +228,7 @@ function renderSessionCard(card, openItem) {
     disabled: !card.session_id,
     trailing: trust ? trust.button : mergeRequestLink(card),
   });
-  const lines = summaryLines(card);
-  if (lines) row.main.querySelector('.action-row-text').appendChild(lines);
+  appendSummary(row, card);
   // `board-card*` stay as the hooks the poll's tests have always used.
   row.main.classList.add('board-card', 'board-card-session');
   row.title.classList.add('board-card-title');
