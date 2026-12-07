@@ -195,7 +195,8 @@ function renderSessionCard(card, openItem) {
   }
   const trust = folderTrustControls(card, function () { fetchBoard().catch(function () {}); });
   if (trust) chips.push(trust.chip);
-  const parts = sessionStatusParts(card.status, card.age_seconds, { chief: chief, hideStatus: stalled });
+  // A remembered Pause's chip says the lane's state, so the meta drops its status word.
+  const parts = sessionStatusParts(card.status, card.age_seconds, { chief: chief, hideStatus: stalled || !!pause });
   const bits = [card.project || '', parts.status].filter(Boolean);
   const known = state.agents.find(function (a) { return a.id === card.agent; });
   const agentId = String(card.agent || 'copilot');
