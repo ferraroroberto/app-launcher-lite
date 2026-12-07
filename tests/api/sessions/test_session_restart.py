@@ -15,7 +15,7 @@ CONVERSATION = "11111111-2222-3333-4444-555555555555"
 def _row(**extra):
     row = {
         "session_id": "old-sid", "kind": "pty", "agent": "copilot", "alive": True,
-        "name": "lane work", "label": "lane", "project_dir": "C:/work/repo",
+        "name": "lane work", "label": "lane", "project_dir": "work/repo",
         "flags": '--resume older -i "start the task" --model m1 --autopilot',
         "rows": 30, "cols": 100, "manual_title": "",
     }
@@ -70,7 +70,7 @@ def test_restart_stops_then_resumes_the_same_conversation(restart):
     # The conversation is pinned; the first prompt and the old resume token are gone; the rest stays.
     assert spawned["flags"] == f"--resume {CONVERSATION} --model m1 --autopilot"
     assert (spawned["name"], spawned["label"], spawned["agent"]) == ("lane work", "lane", "copilot")
-    assert str(spawned["project_dir"]).replace("\\", "/") == "C:/work/repo"
+    assert str(spawned["project_dir"]).replace("\\", "/") == "work/repo"
     assert (spawned["rows"], spawned["cols"]) == (30, 100)
 
 
