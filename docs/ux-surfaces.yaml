@@ -833,7 +833,7 @@ surfaces:
     reach:
       - the keys button in the composer
     holds:
-      - arrow keys, Esc, Tab and Enter
+      - arrow keys, Esc, Tab, Enter and Space
       - sticky Shift and Ctrl, only one engaged at a time
     does:
       - each key writes its escape sequence down the PTY input channel

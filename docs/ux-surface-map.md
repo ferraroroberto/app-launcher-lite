@@ -825,7 +825,7 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** the keys button in the composer
 - **Holds:**
-  - arrow keys, Esc, Tab and Enter
+  - arrow keys, Esc, Tab, Enter and Space
   - sticky Shift and Ctrl, only one engaged at a time
 - **Does:**
   - each key writes its escape sequence down the PTY input channel
