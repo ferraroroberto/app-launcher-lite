@@ -84,6 +84,7 @@ A reply that names a file, in a code span or as a bare path in its text, shows a
 
 - **Open** shows the file in the app: an image in the lightbox, a PDF in a new tab, Markdown and HTML in the viewer (HTML without scripts, as a sent file is), and any other text file as one listing (cut at 200,000 characters; Download has the whole file).
 - **Download** saves it under its own name.
+- In the viewer, a text file also has copy buttons above Download: **Copy raw** and **Copy rendered** for Markdown, one **Copy** for HTML or plain text. A copy puts the file's exact source (the rendered Markdown as rich text where the clipboard allows it) on the clipboard and says *Copied*, or says why it could not.
 - **Show changes**, only for a file this session edited, opens its diff in [Changed files](#changed-files): on **This turn** when the chip's own turn edited the file, as its Edited card row does, otherwise on the whole session.
 - **Copy path** copies the full path.
 

@@ -158,6 +158,16 @@ def check_folder_view(page: Page, sid: str, chip: Locator, off: Locator) -> None
     view.get_by_role("button", name="Open folder raw").click()
     expect(titles).to_have_text(["run.log"])
     expect(view.locator("#folderViewPath")).to_have_text(FOLDER + "/raw")
+    # A plain text file's Copy gives the file itself, with no rendered variant.
+    view.get_by_role("button", name="Open run.log", exact=True).click()
+    viewer = page.locator("#htmlViewer")
+    expect(viewer).to_contain_text("Shot notes")
+    expect(viewer.locator("#htmlViewerCopyRendered")).to_be_hidden()
+    viewer.locator("#htmlViewerCopy").click()
+    expect(viewer.locator("#htmlViewerToast")).to_have_text("Copied")
+    assert page.evaluate("window.__copied") == "# Shot notes\n"
+    page.locator("#htmlViewerClose").click()
+    expect(viewer).to_be_hidden()
     up.click()
     expect(titles).to_have_count(5)
     expect(up).to_be_disabled()
