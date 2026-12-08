@@ -41,7 +41,16 @@ from chief.steer_delivery import (
     recent_output_window,
 )
 
-from . import digest, launcher, lite_stop, mailbox, owner_hold, plan_gate, rails
+from . import (
+    digest,
+    launcher,
+    lite_stop,
+    lite_trust,
+    mailbox,
+    owner_hold,
+    plan_gate,
+    rails,
+)
 from .lite_rails import (
     board_refusal,
     dispatch_rail,
@@ -319,7 +328,8 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     board = launcher._request(args.base_url, "/api/board")
     settings = launcher._request(args.base_url, "/api/board/chief/settings").get("settings") or {}
     reason = (dispatch_rail(args, board, settings)
-              or _owner_check_refusal(args.repo, args.number))
+              or _owner_check_refusal(args.repo, args.number)
+              or lite_trust.trust_refusal(launcher.REPOS_ROOT / args.repo))
     if reason is not None:
         print(f"REFUSED={reason}")
         return 1
