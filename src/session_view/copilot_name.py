@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-from src import board
+from src import board, runtime_files
 from src.session_view import transcript_locate
 
 logger = logging.getLogger(__name__)
@@ -99,16 +99,18 @@ def write_name(path: Path, name: str) -> bool:
     else:
         updated = _USER_NAMED_RE.sub(lambda m: f"{name_line}{newline}{m.group(0)}", updated, count=1)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp.write_bytes(updated.encode("utf-8"))
-    for attempt in range(_REPLACE_ATTEMPTS):
-        try:
-            os.replace(tmp, path)
-            break
-        except PermissionError:
-            if attempt == _REPLACE_ATTEMPTS - 1:
-                tmp.unlink(missing_ok=True)
-                raise
-            time.sleep(_REPLACE_RETRY_S)
+    try:
+        runtime_files.save_bytes(tmp, updated.encode("utf-8"))
+        for attempt in range(_REPLACE_ATTEMPTS):
+            try:
+                runtime_files.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == _REPLACE_ATTEMPTS - 1:
+                    raise
+                time.sleep(_REPLACE_RETRY_S)
+    finally:
+        tmp.unlink(missing_ok=True)
     with path.open("rb") as fh:
         reread = fh.read(_YAML_CAP_BYTES).decode("utf-8")
     match = _NAME_RE.search(reread)
