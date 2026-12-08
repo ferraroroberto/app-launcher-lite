@@ -9,12 +9,15 @@ Each beat (:data:`TICK_SECONDS`) does, cheapest first:
   turns ``merged`` pushes once;
 * when a device has Your session needs you on, joins the live sessions the
   way the Board does and pushes once for each card that newly lands in Your
-  turn.
+  turn;
+* when a device has Job failed on, compares the forge cache's red default-branch
+  pipelines (:func:`src.clients.gitlab.snapshot`, filled by the Board's own
+  refresh) and pushes once for each newly red pipeline id.
 
 With no device subscribed to a kind, its part costs one small file read. The
-first beat of a process only records the merged rows and the Your turn cards
-it finds, so a restart never replays them. A Job failure is sent where it is
-detected (:mod:`src.notifications`).
+first beat of a process only records the merged rows, the Your turn cards and
+the red pipelines it finds, so a restart never replays them. A Job failure is
+sent where it is detected (:mod:`src.notifications`).
 Armed by the canonical checkout's lifespan alone; :func:`src.web_push.notify`
 checks the instance again before any send.
 """
@@ -34,6 +37,7 @@ from app.webapp.routers.board_spawn import read_live_sessions
 from src import board, web_push
 from src.chief import answers as chief_answers
 from src.chief.queue_status import QueueStatus
+from src.clients import gitlab as forge
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +65,32 @@ class Watch:
         self._plan_stamp: Optional[Tuple[int, int]] = None
         self._merged: Optional[Set[str]] = None
         self._your_turn: Optional[Set[str]] = None
+        self._ci_stamp: Optional[str] = None
+        self._ci_seen: Optional[Set[str]] = None
+
+    def ci_events(self, ci: Dict[str, Any]) -> List[Tuple[str, str, str]]:
+        """``(key, title, body)`` for each default-branch pipeline newly red in the forge snapshot.
+
+        ``ci`` is the snapshot's ``ci`` block. A snapshot never filled, or the
+        one already compared, yields nothing. The first filled snapshot only
+        records the pipelines red in it, so a pipeline that was red before the
+        watch looked (a restart, a device switching the kind on) is never
+        pushed. An unreadable project is not red, and a pipeline already seen
+        red stays seen when a later read fails and recovers.
+        """
+        stamp = ci.get("fetched_at")
+        if stamp is None or stamp == self._ci_stamp:
+            return []
+        self._ci_stamp = stamp
+        red = {
+            str(state["pipeline_id"]): str(state.get("repo") or key)
+            for key, state in (ci.get("projects") or {}).items()
+            if state.get("state") == forge.CI_RED and state.get("pipeline_id") is not None
+        }
+        first = self._ci_seen is None
+        fresh = [] if first else sorted(set(red) - (self._ci_seen or set()))
+        self._ci_seen = (self._ci_seen or set()) | set(red)
+        return [(f"pipeline:{pid}", "Board: pipeline failed", f"{red[pid]}: pipeline failed") for pid in fresh]
 
     def plan_changed(self, plan_file: Path) -> bool:
         try:
@@ -148,6 +178,10 @@ async def tick_once(cfg: Any, watch: Watch) -> None:
         plan = await run_on(BOARD_FILES, chief_answers.read_plan_with_answers, plan_file, cfg.github_owner)
         for kind, key, title, body in watch.plan_events(plan):
             await run_on(BOARD_FILES, web_push.notify, kind, key, title, body, "/?board=chief")
+    if web_push.subscribers_for(web_push.KIND_FAILED):
+        # A memory read of the Board's own forge refresh: no pipeline call is made here.
+        for key, title, body in watch.ci_events(forge.snapshot()["ci"]):
+            await run_on(BOARD_FILES, web_push.notify, web_push.KIND_FAILED, key, title, body, "/?board=other")
     if web_push.subscribers_for(web_push.KIND_NEEDS_YOU):
         cards = await run_on(SESSION_HOST, _your_turn_cards, cfg)
         if cards is not None:

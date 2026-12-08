@@ -113,6 +113,48 @@ def test_the_watch_pushes_an_unanswered_question_and_a_newly_merged_row():
     assert (web_push.KIND_LANE_MERGED, "app#8") in [(kind, key) for kind, key, _, _ in second]
 
 
+def _ci(stamp, **projects):
+    """A forge snapshot's ``ci`` block: each project is ``(state, pipeline_id)``."""
+    return {"fetched_at": stamp, "projects": {
+        f"grp/{name}": {"repo": name, "state": state, "pipeline_id": pid}
+        for name, (state, pid) in projects.items()
+    }}
+
+
+def test_the_watch_pushes_a_pipeline_turning_red_once_and_not_one_red_at_start():
+    watch = Watch()
+    assert watch.ci_events(_ci(None)) == []  # nothing read yet: no baseline either
+    assert watch.ci_events(_ci("t1", api=("red", 10), web=("green", None))) == []  # already red at start
+    assert watch.ci_events(_ci("t1", api=("red", 10), web=("red", 11))) == []  # same read: not compared twice
+    fresh = watch.ci_events(_ci("t2", api=("red", 10), web=("red", 11)))
+    assert [(key, body) for key, _, body in fresh] == [("pipeline:11", "web: pipeline failed")]
+    assert watch.ci_events(_ci("t3", api=("red", 10), web=("red", 11))) == []  # once per pipeline
+    again = watch.ci_events(_ci("t4", api=("red", 12), web=("red", 11)))
+    assert [key for key, _, _ in again] == ["pipeline:12"]
+
+
+def test_an_unreadable_project_is_not_red_and_a_recovered_read_does_not_repeat():
+    watch = Watch()
+    watch.ci_events(_ci("t1", api=("green", None)))
+    assert watch.ci_events(_ci("t2", api=("unknown", None))) == []
+    assert [k for k, _, _ in watch.ci_events(_ci("t3", api=("red", 5)))] == ["pipeline:5"]
+    assert watch.ci_events(_ci("t4", api=("unknown", None))) == []
+    assert watch.ci_events(_ci("t5", api=("red", 5))) == []
+
+
+def test_the_pipeline_key_sends_once_to_devices_with_job_failed_on_and_honours_the_switch():
+    on, off = _subscription("on"), _subscription("off")
+    web_push.subscribe(on)
+    web_push.subscribe(off)
+    web_push.update_prefs(off["endpoint"], {"kinds": {web_push.KIND_FAILED: False}})
+    wire = _Wire()
+    args = (web_push.KIND_FAILED, "pipeline:11", "Board: pipeline failed", "web: pipeline failed", "/?board=other")
+    assert web_push.notify(*args, local_now=NOON, transport=wire) == 1
+    assert web_push.notify(*args, local_now=NOON, transport=wire) == 0
+    assert wire.sent == [on["endpoint"]]
+    assert web_push.notify(web_push.KIND_FAILED, "pipeline:12", "t", "b", local_now=MIDNIGHT, transport=wire) == 0  # held
+
+
 def test_a_failed_job_run_reaches_the_devices_with_job_failed_on(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(web_push, "notify", lambda *args, **kwargs: seen.append(args))
@@ -120,3 +162,24 @@ def test_a_failed_job_run_reaches_the_devices_with_job_failed_on(monkeypatch, tm
     wording = SimpleNamespace(verdict="failed", detail="run=r1 exit=2")
     notifications._push_to_devices(job, tmp_path / "r1", wording)
     assert seen == [(web_push.KIND_FAILED, "job:nightly:r1", "Board: Nightly sync failed", "run=r1 exit=2", "/?board=other")]
+
+
+async def test_a_beat_reads_the_forge_snapshot_only_while_a_device_has_job_failed_on(monkeypatch):
+    from app.webapp import web_push_watch
+    from src.clients import gitlab
+
+    sent = []
+    wanted = {web_push.KIND_FAILED: False}
+    monkeypatch.setattr(web_push, "subscribers_for", lambda kind: wanted.get(kind, False))
+    monkeypatch.setattr(web_push, "flush_held", lambda: 0)
+    monkeypatch.setattr(web_push, "notify", lambda *args, **kwargs: sent.append(args))
+    snapshots = iter([_ci("t1", api=("green", None)), _ci("t2", api=("red", 7)), _ci("t3", api=("red", 7))])
+    monkeypatch.setattr(gitlab, "snapshot", lambda: {"ci": next(snapshots)})
+    watch = Watch()
+    cfg = SimpleNamespace(chief_plan_file="none.json")
+    await web_push_watch.tick_once(cfg, watch)  # no device on: the snapshot is not read
+    wanted[web_push.KIND_FAILED] = True
+    await web_push_watch.tick_once(cfg, watch)  # baseline
+    await web_push_watch.tick_once(cfg, watch)
+    await web_push_watch.tick_once(cfg, watch)
+    assert sent == [(web_push.KIND_FAILED, "pipeline:7", "Board: pipeline failed", "api: pipeline failed", "/?board=other")]
