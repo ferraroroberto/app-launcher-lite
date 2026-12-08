@@ -24,7 +24,7 @@ REM  path via CIM, then kills BY PID with /T. We never blanket-kill pythonw, so
 REM  other apps' trays and any unrelated python processes are untouched.
 REM
 REM  The full detect -> kill -> reclaim -> start -> verify lifecycle lives in
-REM  the repo-local vendored scripts\tray_lifecycle.ps1 (lite fork: zero
+REM  the repo-local forked scripts\tray_lifecycle.ps1 (a declared fork: zero
 REM  external dependencies), shelled to as a script file, NOT in
 REM  cmd-side `for /f` output capture or inline `powershell -Command "..."`.
 REM  Both cmd shapes have failed under non-interactive nested callers (Git Bash
@@ -93,7 +93,7 @@ REM === ADAPT (3/4): in the -TrayMatch below, replace with a regex matching
 REM     THIS app's tray invocation, e.g. (scripts[\\/]+)?launcher\.py\s+tray  or  -m\s+tray
 set "PS=C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 set "TRAY_VENV=%SCRIPT_DIR%.venv"
-REM  Repo-local vendored copy (lite fork) -- see its provenance header.
+REM  Repo-local forked copy, the only lookup (no fleet-config dependency).
 set "TRAY_PS=%~dp0scripts\tray_lifecycle.ps1"
 if not exist "%TRAY_PS%" (
     echo ERROR: missing tray helper "%TRAY_PS%"

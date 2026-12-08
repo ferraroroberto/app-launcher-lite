@@ -16,6 +16,7 @@ scaffold and declared (project-scaffolding#390, #391).
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -64,3 +65,23 @@ def test_excluded_components_are_not_declared():
         "component(s) declared in [vendored] despite being locally modified: "
         + ", ".join(f"{n} ({_EXCLUDED[n]})" for n in wrongly)
     )
+
+
+def test_tray_lifecycle_is_a_declared_fork_with_a_reason():
+    """The tray helper carries code the scaffold copy lacks, so it is a declared fork.
+
+    A `[vendored]` entry would let a byte re-vendor overwrite that code.
+    """
+    fleet = tomllib.loads((_REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))
+    fork = fleet["vendored_forks"]["tray_lifecycle"]
+    assert fork["src"] == "scripts/tray_lifecycle.ps1"
+    assert fork["reason"].strip()
+    assert (_REPO_ROOT / fork["src"]).is_file()
+    assert "tray_lifecycle" not in fleet["vendored"]
+
+
+def test_tray_bat_runs_only_the_repo_local_helper():
+    """A restart needs no fleet-config install, so `tray.bat` never looks in `~/.claude`."""
+    text = (_REPO_ROOT / "tray.bat").read_text(encoding="utf-8")
+    assert 'set "TRAY_PS=%~dp0scripts\\tray_lifecycle.ps1"' in text
+    assert ".claude" not in text
