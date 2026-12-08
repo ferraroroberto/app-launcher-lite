@@ -13,7 +13,7 @@ Settings › Notifications › **This device**. The browser asks for permission,
 | Job failed | on | a Job run fails or is not confirmed | the MRs and Jobs lane |
 | Lane merged | off | a chief queue row turns `merged` | the Chief's plan card |
 
-**Quiet hours** (on, 23:00 to 06:30 on the PC's clock) hold every push for this device and deliver it when the window ends. A kind listed in the device's `urgent` set rings through; there is no Settings control for that yet, so it is set through `POST /api/web-push/prefs`.
+**Quiet hours** (on, 23:00 to 06:30 on the PC's clock) hold every push for this device and deliver it when the window ends. A kind listed in the device's `urgent` set rings through at once. Under the Quiet hours switch, while it is on, each kind has a **Urgent** switch that adds it to or removes it from that set; it is saved for this device alone and read back when Settings opens.
 
 Changing a switch takes the passkey, like the other private routes. A device that cannot receive push sees why instead of switches: the page not opened over HTTPS, an iPhone outside the Home Screen app, a browser without push, or notifications blocked.
 

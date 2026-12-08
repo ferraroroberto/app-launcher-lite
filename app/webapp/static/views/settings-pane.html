@@ -160,7 +160,7 @@
 
       <!-- Notifications: web push for this device (settings/web-push.js). The
            kind switches and the quiet hours show only once the device is
-           subscribed; a device that cannot receive push shows why instead. -->
+           subscribed, and an Urgent switch per kind only while quiet hours are on; a device that cannot receive push shows why instead. -->
       <h2 class="settings-overline">Notifications</h2>
       <div class="card settings-group" id="webPushGroup" data-surface="settings.notifications" hidden>
         <div class="settings-row settings-row--inline" id="webPushDeviceRow" hidden>
@@ -193,9 +193,29 @@
           <span class="settings-row-label" id="webPushQuietLabel">Quiet 23:00 to 06:30</span>
           <button type="button" id="webPushQuietToggle" data-track="settings.web-push.quiet" class="toggle" role="switch" aria-checked="false" aria-labelledby="webPushQuietLabel"><span class="knob"></span><span class="toggle-label">OFF</span></button>
         </div>
+        <div class="settings-row settings-row--inline" data-web-push-urgent="chief_question" hidden>
+          <svg class="icon settings-row-icon" aria-hidden="true" focusable="false"><use href="#i-messages-square"></use></svg>
+          <span class="settings-row-label">Urgent: Chief questions</span>
+          <button type="button" data-track="settings.web-push.urgent-chief-question" class="toggle" role="switch" aria-checked="false" aria-label="Let chief questions ring through quiet hours"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+        </div>
+        <div class="settings-row settings-row--inline" data-web-push-urgent="session_needs_you" hidden>
+          <svg class="icon settings-row-icon" aria-hidden="true" focusable="false"><use href="#i-terminal"></use></svg>
+          <span class="settings-row-label">Urgent: Session needs you</span>
+          <button type="button" data-track="settings.web-push.urgent-session-needs-you" class="toggle" role="switch" aria-checked="false" aria-label="Let a session that needs you ring through quiet hours"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+        </div>
+        <div class="settings-row settings-row--inline" data-web-push-urgent="job_failed" hidden>
+          <svg class="icon settings-row-icon" aria-hidden="true" focusable="false"><use href="#i-triangle-alert"></use></svg>
+          <span class="settings-row-label">Urgent: Job failed</span>
+          <button type="button" data-track="settings.web-push.urgent-job-failed" class="toggle" role="switch" aria-checked="false" aria-label="Let a failed Job ring through quiet hours"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+        </div>
+        <div class="settings-row settings-row--inline" data-web-push-urgent="lane_merged" hidden>
+          <svg class="icon settings-row-icon" aria-hidden="true" focusable="false"><use href="#i-git-pull-request"></use></svg>
+          <span class="settings-row-label">Urgent: Lane merged</span>
+          <button type="button" data-track="settings.web-push.urgent-lane-merged" class="toggle" role="switch" aria-checked="false" aria-label="Let a merged lane ring through quiet hours"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+        </div>
       </div>
       <p id="webPushStatus" class="field-help settings-footnote" role="status" aria-live="polite" hidden></p>
-      <p id="webPushHelp" class="field-help settings-footnote">Board events reach this device as notifications even with the app closed; a tap opens the card. Quiet hours hold them until the morning. On iPhone this works only for the app added to the Home Screen. A browser may refuse notifications for a page served with a self-signed certificate; if so, tapping This device shows the browser's reason.</p>
+      <p id="webPushHelp" class="field-help settings-footnote">Board events reach this device as notifications even with the app closed; a tap opens the card. Quiet hours hold them until the morning, except a kind you mark Urgent. On iPhone this works only for the app added to the Home Screen. A browser may refuse notifications for a page served with a self-signed certificate; if so, tapping This device shows the browser's reason.</p>
 
       <h2 class="settings-overline">Connections</h2>
       <div class="card settings-group">

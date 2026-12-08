@@ -4,8 +4,8 @@
  * device can receive push at all; the server decides whether this instance
  * sends (a worktree or the gate's webapp does not). Either "no" hides every
  * switch and shows the reason, so no switch looks on and does nothing. The
- * device switch subscribes through the service worker at /push-sw.js; the kind
- * and quiet switches are this device's own, saved server-side and honoured
+ * device switch subscribes through the service worker at /push-sw.js; the kind,
+ * quiet and urgent switches are this device's own, saved server-side and honoured
  * there. A switch paints the server's answer, never an optimistic flip, and one
  * the server has not answered for reads UNKNOWN.
  *
@@ -25,6 +25,10 @@ function el(id) { return document.getElementById(id); }
 
 function kindRows() {
   return Array.prototype.slice.call(document.querySelectorAll('[data-web-push-kind]'));
+}
+
+function urgentRows() {
+  return Array.prototype.slice.call(document.querySelectorAll('[data-web-push-urgent]'));
 }
 
 function showStatus(text) {
@@ -106,6 +110,11 @@ function render() {
     el('webPushQuietLabel').textContent = 'Quiet ' + q.start + ' to ' + q.end;
   }
   paintSwitch(el('webPushQuietToggle'), known ? !!view.prefs.quiet.on : null);
+  // An urgent switch means nothing while quiet hours are off, so it shows only while they are on.
+  urgentRows().forEach(function (row) {
+    row.hidden = !(known && view.prefs.quiet.on);
+    paintSwitch(row.querySelector('.toggle'), known ? view.prefs.urgent.indexOf(row.dataset.webPushUrgent) >= 0 : null);
+  });
   showStatus(view.error ? view.error : subscribed && !known ? 'Tap a switch to unlock with your passkey and see this device\'s choices.' : '');
 }
 
@@ -116,6 +125,7 @@ function hideAll(reason) {
   el('webPushDeviceRow').hidden = true;
   kindRows().forEach(function (row) { row.hidden = true; });
   el('webPushQuietRow').hidden = true;
+  urgentRows().forEach(function (row) { row.hidden = true; });
   showStatus(reason);
 }
 
@@ -246,6 +256,14 @@ export function wireWebPush() {
   });
   el('webPushQuietToggle').addEventListener('click', function () {
     savePrefs({ quiet: { on: !(view.prefs && view.prefs.quiet.on) } });
+  });
+  urgentRows().forEach(function (row) {
+    row.querySelector('.toggle').addEventListener('click', function () {
+      const kind = row.dataset.webPushUrgent;
+      // The server takes the whole set, so send it with this kind flipped.
+      const held = view.prefs ? view.prefs.urgent : [];
+      savePrefs({ urgent: held.indexOf(kind) >= 0 ? held.filter(function (k) { return k !== kind; }) : held.concat([kind]) });
+    });
   });
   document.addEventListener('launcher:tab', function (e) {
     if (e.detail && e.detail.tab === 'settings') refreshWebPush();

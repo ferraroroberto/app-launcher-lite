@@ -68,6 +68,16 @@ def test_quiet_hours_hold_a_push_until_they_end():
     assert web_push.flush_held(local_now=NOON, transport=wire) == 1
 
 
+def test_an_urgent_kind_rings_through_quiet_hours_and_the_others_are_held():
+    sub = _subscription()
+    web_push.subscribe(sub)
+    web_push.update_prefs(sub["endpoint"], {"urgent": [web_push.KIND_CHIEF_QUESTION]})
+    wire = _Wire()
+    assert web_push.notify(web_push.KIND_CHIEF_QUESTION, "q1", "t", "b", local_now=MIDNIGHT, transport=wire) == 1
+    assert web_push.notify(web_push.KIND_NEEDS_YOU, "s1", "t", "b", local_now=MIDNIGHT, transport=wire) == 0
+    assert wire.sent == [sub["endpoint"]]
+
+
 def test_a_subscription_the_service_reports_gone_is_dropped():
     sub = _subscription()
     web_push.subscribe(sub)

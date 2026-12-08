@@ -49,6 +49,10 @@ def test_a_device_subscribes_changes_a_switch_and_leaves(webapp_client, _bypass_
     assert resp.status_code == 200 and resp.json()["prefs"]["kinds"]["lane_merged"] is False
     resp = client.post("/api/web-push/prefs", json={"endpoint": sub["endpoint"], "kinds": {"lane_merged": True}})
     assert resp.json()["prefs"]["kinds"]["lane_merged"] is True
+    assert resp.json()["prefs"]["urgent"] == []
+    resp = client.post("/api/web-push/prefs", json={"endpoint": sub["endpoint"], "urgent": ["lane_merged", "nope"]})
+    assert resp.json()["prefs"]["urgent"] == ["lane_merged"]
+    assert client.post("/api/web-push/device", json={"endpoint": sub["endpoint"]}).json()["prefs"]["urgent"] == ["lane_merged"]
     assert client.post("/api/web-push/device", json={"endpoint": sub["endpoint"]}).json()["subscribed"] is True
     assert client.post("/api/web-push/unsubscribe", json={"endpoint": sub["endpoint"]}).json()["removed"] is True
     assert client.post("/api/web-push/prefs", json={"endpoint": sub["endpoint"]}).status_code == 404

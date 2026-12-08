@@ -44,6 +44,7 @@ from tests.e2e.settings._launch_presets import walk_launch_presets
 from tests.e2e.settings._performance import walk_performance_sheet
 from tests.e2e.settings._private_network import walk_private_network_switches
 from tests.e2e.settings._speech import walk_speech_sheet
+from tests.e2e.settings._web_push import walk_urgent_switches
 
 pytestmark = pytest.mark.smoke
 
@@ -159,6 +160,7 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
     walk_speech_sheet(authed_page, base_url, auth_token)
     walk_hub_sheet(authed_page, base_url, auth_token)
     walk_performance_sheet(authed_page, base_url, auth_token)
+    walk_urgent_switches(authed_page, base_url)
 
 
 def test_copilot_sheet_saves_a_model_and_shows_the_flags(
