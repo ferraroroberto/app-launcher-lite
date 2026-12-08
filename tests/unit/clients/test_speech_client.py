@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import logging
+import threading
 import wave
 
 import pytest
@@ -10,6 +12,14 @@ import requests
 
 from src.clients import _loopback_http, speech, speech_audio
 from tests import fake_speech_backend
+
+
+@pytest.fixture(autouse=True)
+def _fresh_stream_verdicts():
+    """``streams`` caches per endpoint; each test starts with none."""
+    for state in (speech._stream_cache, speech._stream_inflight, speech._stream_logged):
+        state.clear()
+    yield
 
 
 class _Resp:
@@ -168,6 +178,65 @@ def test_streams_only_for_a_hub_reporting_its_transcription_backend_ok(monkeypat
     method, url, kw = calls[0]
     assert (method, url) == ("GET", "http://h:1/v1/audio/health")
     assert kw["headers"] == {"Authorization": "Bearer k"}
+
+
+def _slow_hub(monkeypatch, answer=True):
+    """Make the health probe block until released; return (release, calls)."""
+    release, calls = threading.Event(), []
+
+    def probe(base_url, api_key, timeout):
+        calls.append(base_url)
+        release.wait(5)
+        return answer
+
+    monkeypatch.setattr(speech, "_probe_streams", probe)
+    monkeypatch.setattr(speech, "_STREAM_PROBE_TIMEOUT", 0.05)
+    return release, calls
+
+
+def test_a_slow_hub_takes_the_first_take_single_shot_and_streams_the_next(monkeypatch):
+    release, calls = _slow_hub(monkeypatch)
+    assert speech.streams("http://hub:1/v1", "") is False  # arming waited only the short limit
+    assert speech.streams("http://hub:1/v1/", "") is False  # still in flight: no second probe
+    assert len(calls) == 1
+    release.set()
+    for _ in range(100):  # the background probe lands and caches its verdict
+        if speech._stream_cache:
+            break
+        threading.Event().wait(0.02)
+    assert speech._stream_cache
+    assert speech.streams("http://hub:1/v1", "") is True
+    assert len(calls) == 1  # the cached verdict, not a new probe
+
+
+def test_a_non_hub_endpoint_keeps_the_single_upload_and_is_not_re_probed_at_once(monkeypatch):
+    calls = _stub(monkeypatch, _Resp(payload={"data": []}))
+    assert speech.streams("http://hosted:1/v1", "k") is False
+    assert speech.streams("http://hosted:1/v1", "k") is False
+    assert len(calls) == 1
+
+
+def test_a_refused_verdict_expires_sooner_than_a_streaming_one(monkeypatch):
+    _stub(monkeypatch, _Resp(payload={"data": []}))
+    speech.streams("http://hosted:1/v1", "")
+    _, expires_no = speech._stream_cache[("http://hosted:1/v1", "")]
+    _stub(monkeypatch, _Resp(payload={"status": "ok"}))
+    speech.streams("http://hub:1/v1", "")
+    _, expires_yes = speech._stream_cache[("http://hub:1/v1", "")]
+    assert expires_yes - expires_no > 60
+
+
+def test_the_probe_outcome_is_logged_once_per_change(monkeypatch, caplog):
+    _stub(monkeypatch, _Resp(payload={"status": "ok"}))
+    with caplog.at_level(logging.INFO, logger=speech.logger.name):
+        speech.streams("http://hub:1/v1", "")
+        speech._stream_cache.clear()  # the entry expired: probed again, same answer
+        speech.streams("http://hub:1/v1", "")
+        _stub(monkeypatch, _Resp(payload={"status": "degraded"}))
+        speech._stream_cache.clear()
+        speech.streams("http://hub:1/v1", "")
+    lines = [r.getMessage() for r in caplog.records if "dictation" in r.getMessage()]
+    assert len(lines) == 2 and "streams" in lines[0] and "not streamed" in lines[1]
 
 
 def test_pcm_wav_wraps_samples_in_the_portable_shape():
