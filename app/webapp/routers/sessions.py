@@ -32,7 +32,7 @@ from websockets.exceptions import InvalidHandshake
 
 from app.webapp import chief_doorbell, input_pool
 from app.webapp.hot_poll import BuildSteps, hot_poll
-from app.webapp.route_pools import OUTBOUND, SESSION_HOST, run_on
+from app.webapp.route_pools import OUTBOUND, SESSION_FILES, SESSION_HOST, run_on
 from app.webapp.routers._helpers import (
     PROJECT_ROOT,
     attach_provider_web_urls,
@@ -52,6 +52,7 @@ from src.launching import launcher
 from src.middleware import ws_terminal_gate
 from src.session_host_paths import sha_contains_commit
 from src.session_model import attach_models
+from src.session_view import copilot_name
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
@@ -275,6 +276,10 @@ async def rename_claude_session(sid: str, request: Request) -> Dict[str, Any]:
     supported agent, including detached (``kind=remote``) sessions, since it
     needs no agent-native OSC title support. An empty ``title`` clears the
     override, reverting to the automatic precedence.
+
+    A Copilot session's own name follows (``copilot_rename`` in the reply:
+    ``named``, ``not_copilot``, ``no_title``, ``no_folder`` or ``failed``).
+    That step is best-effort: it never fails the rename.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     body = await maybe_json(request)
@@ -285,10 +290,27 @@ async def rename_claude_session(sid: str, request: Request) -> Dict[str, Any]:
         )
     except session_client.SessionHostError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc))
+    result["copilot_rename"] = await run_on(
+        SESSION_FILES, _name_copilot_session, cfg, result,
+        str(result.get("manual_title") or ""),
+    )
     await audit_off_loop(
         audit.audit_event, "session_rename", session=sid, client=client_ip(request)
     )
     return result
+
+
+def _name_copilot_session(cfg: WebappConfig, session: Dict[str, Any], title: str) -> str:
+    """Name the session's Copilot session; any error is an outcome, never raised."""
+    if session.get("agent") != "copilot":
+        return copilot_name.NOT_COPILOT
+    try:
+        live = session_client.list_sessions(cfg.session_host_port)
+        rows = board.read_sessions_state(Path(cfg.sessions_state_file))["rows"]
+        return copilot_name.name_session(session, live, rows, title)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"⚠️ copilot rename {str(session.get('session_id'))[:8]} failed: {exc}")
+        return copilot_name.FAILED
 
 
 @router.post("/api/claude-code/sessions/{sid}/mirror")
