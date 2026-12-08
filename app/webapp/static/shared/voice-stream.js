@@ -142,24 +142,22 @@ export function drainChunks(d) {
   return d.drain;
 }
 
-// Try to open a streamed session. On any failure, or an answer in a shape
-// this page does not send, the take stays on the buffered single-shot path.
-export async function openStreamSession(d, signal) {
+// The new streamed session's id, or null on any failure or an answer in a
+// shape this page does not send: the take then stays on the single-shot path.
+export async function openStreamSession(signal) {
   try {
     const res = await apiRaw('/api/transcribe/sessions', {
       method: 'POST', terminalToken: readTerminalToken(), signal: signal,
     });
     const body = res.ok ? await res.json().catch(function () { return null; }) : null;
-    if (body && body.session_id && body.format === 'pcm_s16le') {
-      d.voiceSession = body.session_id;
-      d.streaming = true;
-      console.info('[dictation] streaming this take');
-    } else {
-      console.info('[dictation] single-shot take: no streamed session (HTTP ' + res.status + ')');
-    }
+    if (body && body.session_id && body.format === 'pcm_s16le') return body.session_id;
+    console.info('[dictation] single-shot take: no streamed session (HTTP ' + res.status + ')');
   } catch (exc) {
-    console.info('[dictation] single-shot take: the streamed session did not open', (exc && exc.message) || exc);
+    if (!signal.aborted) {
+      console.info('[dictation] single-shot take: the streamed session did not open', (exc && exc.message) || exc);
+    }
   }
+  return null;
 }
 
 // Gather the capture's samples and queue each full second as a chunk.
@@ -181,19 +179,6 @@ export function flushPcm(d) {
   if (!d.streaming || !d.voiceSession) return;
   d.chunkQueue.push(new Blob([toPcm16(all).buffer], { type: 'application/octet-stream' }));
   drainChunks(d);
-}
-
-// The take cannot stream after all (no PCM capture started): stop listening
-// and let the stop handler send the recorder's take in one upload. The server
-// drops the unused session once it has been idle.
-export function leaveStreaming(d) {
-  console.info('[dictation] PCM capture did not start; this take goes single-shot');
-  closeVoiceEvents(d);
-  d.voiceSession = null;
-  d.streaming = false;
-  d.chunkQueue = [];
-  d.pcmPending = [];
-  d.pcmPendingLen = 0;
 }
 
 // Anchor the dictation span at the caret (after a separator space when
