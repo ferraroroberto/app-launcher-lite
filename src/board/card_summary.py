@@ -31,6 +31,7 @@ from src.agents import agent_of
 from src.board import card_status as cs
 from src.board import tail_cache
 from src.board.transcript import _EXCHANGE_TAIL_BYTES
+from src.session_view import copilot_session
 from src.transcript_flavors import ask_user_question
 from src.transcript_flavors.copilot_turn import turn_end_from_text
 
@@ -63,6 +64,8 @@ class TurnFacts:
     question: Optional[str] = None
     #: A failed turn's recorded reason, when Copilot wrote one.
     error: Optional[str] = None
+    #: What a permission prompt still open in this turn asks to do, e.g. ``Update file mathy.py``.
+    permission: Optional[str] = None
 
 
 _UNKNOWN = TurnFacts()
@@ -121,13 +124,45 @@ def facts_from_text(tail: str) -> TurnFacts:
     ask = ask_user_question.pending_ask(tail)
     form = ask_user_question.form_from_arguments(ask["arguments"]) if ask else None
     question = form.message.strip() if form is not None and form.message.strip() else None
-    return TurnFacts(text=_newest_text(tail), question=question, error=turn.error)
+    return TurnFacts(
+        text=_newest_text(tail), question=question, error=turn.error, permission=_open_permission(tail))
+
+
+def _open_permission(tail: str) -> Optional[str]:
+    """What the newest permission prompt asks, while no answer and no later prompt followed it.
+
+    Copilot logs ``permission.requested`` and, once a person answers,
+    ``permission.completed``. The hooks cover no such moment, so a lane held on one
+    still reads ``working``. Only the file's base name is kept: a path or a shell
+    command line is neither short enough for a phone row nor safe to repeat.
+    """
+    for line in reversed(tail.splitlines()):
+        if "permission." not in line and "user.message" not in line:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        kind = event.get("type") if isinstance(event, dict) else None
+        if kind in ("user.message", "permission.completed"):
+            return None
+        if kind != "permission.requested":
+            continue
+        data = event.get("data")
+        request = data.get("permissionRequest") if isinstance(data, dict) else None
+        if not isinstance(request, dict):
+            return None
+        what = str(request.get("intention") or request.get("kind") or "").strip()
+        name = os.path.basename(str(request.get("fileName") or "").replace("\\", "/"))
+        return _clip(f"{what} {name}".strip(), NEEDS_CAP) or None
+    return None
 
 
 def _newest_text(tail: str) -> Optional[str]:
     """The newest assistant text, unless a prompt came after it.
 
-    A sub-agent's own messages are its parent's task call, so they are skipped.
+    A sub-agent's own messages are its parent's task call, so they are skipped: a
+    sub-agent's event carries ``parentToolCallId`` or, as probed on Copilot CLI 1.0.117, a top-level ``agentId``.
     Autopilot ends a turn with a ``task_complete`` call whose ``summary`` is the
     reply, often the turn's only text. A prompt newer than the text means the
     text answered an earlier turn, so the answer is unknown.
@@ -141,7 +176,7 @@ def _newest_text(tail: str) -> Optional[str]:
         except ValueError:
             continue  # the torn first line of a tail, or a torn last write
         data = event.get("data") if isinstance(event, dict) else None
-        if not isinstance(data, dict) or data.get("parentToolCallId"):
+        if not isinstance(data, dict) or data.get("parentToolCallId") or event.get("agentId"):
             continue
         kind = event.get("type")
         if kind == "user.message":
@@ -200,7 +235,15 @@ def compose(
     facts = facts or _UNKNOWN
     text = gist(facts.text) if facts.text else ""
     out["tone"] = TONE_DOING if status in _DOING else TONE_STOPPED
-    if status in _DOING:
+    if status in _DOING and facts.permission:
+        out.update(
+            tone=TONE_STOPPED, line=f"Waiting for permission: {facts.permission}",
+            needs="Approve or deny it in the session",
+        )
+    elif status in _DOING and facts.question:
+        # `ask_user` keeps the turn open, so no turn end ever re-stamps the card.
+        out.update(tone=TONE_STOPPED, line="Waiting for your answer", needs=_clip(facts.question, NEEDS_CAP))
+    elif status in _DOING:
         out["line"] = text or None
     elif status == cs.TURN_FAILED:
         out["line"] = "Stopped: the turn failed" + (f" ({_clip(facts.error, 120)})" if facts.error else "")
@@ -271,7 +314,8 @@ def annotate(
         if not sid or agent_of(card) != "copilot":
             continue
         row = state_rows.get(str(card.get("state_sid") or "")) or {}
-        facts = turn_facts(row.get("transcript_path"))
+        # Only `agentStop` records a transcript path, so a lane's first turn has none while it works.
+        facts = turn_facts(row.get("transcript_path") or copilot_session.event_log(card))
         issue = lane_issue(sid, active_rows)
         mr = merge_request_for(issue, open_requests)
         summary = compose(
