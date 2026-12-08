@@ -254,6 +254,14 @@ personal_data_ratchet = { src = "scripts/personal_data_ratchet.py", sha = "c89a6
 fleet_glossary = { src = "docs/fleet-glossary.md", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "docs/fleet-glossary.md" }
 glossary_ratchet = { src = "scripts/glossary_ratchet.py", sha = "e4c91efeed327c0b2bc243c7a887a92df372b977", dest = "scripts/glossary_ratchet.py" }
 
+# ---------------------------------------------------------------------------
+# [vendored_forks] -- a copy kept different from the scaffold on purpose (project-scaffolding
+# docs/components.md). A forked key is not also in [vendored]; it leaves this table when the
+# upstream version is re-vendored. tests/unit/repo/test_tray_lifecycle_fork.py pins the
+# declaration and tray.bat's repo-local lookup.
+[vendored_forks]
+tray_lifecycle = { src = "scripts/tray_lifecycle.ps1", reason = "adds reclaim of a session-host or web app that lacks .venv in its command line (matched by this repo root or its own TLS certificates), matching of this repo's -wt-N worktrees and either drive spelling of a junctioned root, refusal or -ReplaceOtherCheckout when another checkout holds an owned port, port listeners read from netstat, and restart.log phase breadcrumbs; tray.bat runs only this repo-local copy so Lite restarts with or without a fleet-config install" }
+
 [verify]
 boot           = "tests/e2e/conftest.py::_autoboot_server"
 live_optin_env = "LAUNCHER_E2E_LIVE"
