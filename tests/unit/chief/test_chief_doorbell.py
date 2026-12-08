@@ -553,6 +553,27 @@ class TestObserve:
         })
         assert (await observe(cfg)).idle is False
 
+    async def test_a_chief_parked_on_a_permission_prompt_is_not_idle_however_quiet(self, tmp_path, monkeypatch):
+        """Copilot holds the turn open on a prompt, so the hooks say `working`: only the event log
+        shows it, and the stale-label rule must never type a line into that prompt."""
+        log = tmp_path / "events.jsonl"
+        log.write_text(
+            json.dumps({"type": "user.message", "data": {"content": "go"}}) + "\n"
+            + json.dumps({"type": "permission.requested", "data": {
+                "requestId": "r1", "permissionRequest": {"kind": "write", "intention": "Update file"}}}) + "\n",
+            encoding="utf-8")
+        cfg, _ = _setup(tmp_path, monkeypatch, status="working", chief_extra={
+            "agent": "copilot", "last_output_at": time.time() - STALE_WORKING_SECONDS * 2})
+        state_file = Path(cfg.sessions_state_file)
+        rows = json.loads(state_file.read_text(encoding="utf-8"))
+        rows["conv-chief"].update(agent="copilot", transcript_path=str(log))
+        state_file.write_text(json.dumps(rows), encoding="utf-8")
+        obs = await observe(cfg)
+        assert obs.status == "awaiting-decision" and obs.idle is False
+        bell = Doorbell()
+        for t in range(0, 300, 3):
+            assert bell.decide(obs, float(t)) != "ring"
+
     @pytest.mark.parametrize("value", [_MISSING, None, 0, "soon", True])
     async def test_a_missing_or_malformed_stamp_is_unknown_age(self, tmp_path, monkeypatch, value):
         cfg, _ = _setup(tmp_path, monkeypatch, status="working", chief_extra={"last_output_at": value})

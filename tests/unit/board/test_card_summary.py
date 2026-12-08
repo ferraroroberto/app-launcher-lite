@@ -81,7 +81,7 @@ def test_a_pending_question_is_what_the_owner_is_asked():
         _ev("tool.execution_start", toolCallId="q", toolName="ask_user", arguments=_ASK),
     )
     assert got["needs"] == "Which database should the lane use?"
-    assert got["line"] == "Stopped: asked a question"
+    assert got["line"] == "Waiting for your answer"
 
 
 def test_a_pending_permission_is_what_a_working_card_waits_on():
