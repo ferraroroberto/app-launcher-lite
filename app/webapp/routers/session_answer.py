@@ -158,9 +158,10 @@ class _Typist:
         must not be the one the answer starts from."""
         loop = asyncio.get_running_loop()
         end, last = loop.time() + _SETTLE_S, None
-        while loop.time() < end:
+        # request-budget-exempt: a one-shot wait inside an answer someone is sending, capped by _SETTLE_S
+        while True:
             screen = ask_form.read_form(await self._lines(), self.form, 0)
-            if screen is not None and screen == last:
+            if (screen is not None and screen == last) or loop.time() >= end:
                 return
             last = screen
             await asyncio.sleep(_POLL_S)
