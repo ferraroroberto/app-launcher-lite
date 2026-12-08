@@ -2288,17 +2288,18 @@ flowchart LR
   - a This device switch that subscribes this device to Board notifications
   - once subscribed, a switch each for Chief questions, Your session needs you and Job failed (on by default) and Lane merged (off by default)
   - a Quiet hours switch named with its window, on by default from 23:00 to 06:30
+  - while quiet hours are on, an Urgent switch per kind (off by default) that lets that kind be delivered at once during the window
   - a status line and a footnote
 - **Does:**
   - This device asks the browser for permission, subscribes and saves the device; off unsubscribes it
-  - each kind switch and the quiet switch save at once for this device, and the server honours them
+  - each kind switch, the quiet switch and each urgent switch save at once for this device, and the server honours them
   - a notification tap opens the matching Board card (a session's card, the Chief's plan card, or the MRs and Jobs lane)
   - saving takes the passkey; with none at hand the first tap unlocks and shows the saved switches
 - **States:**
   - a device that cannot receive push (no HTTPS, an iPhone outside the Home Screen app, a browser without push, notifications blocked) shows only the reason, never a switch
   - a browser that refuses the notification worker or the subscription (a self-signed certificate it will not trust for notifications) shows the browser's own reason under the group after This device is tapped
   - a worktree or test copy of the launcher shows that it sends no notifications, never a switch
-  - Unknown on the kind and quiet switches until the saved switches are read
+  - Unknown on the kind, quiet and urgent switches until the saved switches are read
   - read when Settings opens, never polled
 
 ## Keys and gestures
