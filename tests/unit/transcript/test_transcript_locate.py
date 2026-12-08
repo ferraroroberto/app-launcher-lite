@@ -171,3 +171,61 @@ def test_find_copilot_transcript_needs_a_dir_and_a_start(tmp_path: Path, monkeyp
     assert transcript_locate.find_copilot_transcript(
         _copilot_session(started_at="2026-09-17T21:57:30.465Z")
     ) is not None
+
+
+def _alias_of_srv(monkeypatch) -> None:
+    """Make ``/mnt/...`` and ``/srv/...`` two spellings of one folder. A real
+    junction needs a Windows shell, so the canonical form is what is faked."""
+    from src.session_view import directory_names
+
+    monkeypatch.setattr(
+        directory_names, "canonical_dir",
+        lambda raw: directory_names.normalize_dir(raw).replace("/mnt/", "/srv/"),
+    )
+
+
+def test_find_copilot_transcript_reads_a_folder_spelled_as_an_alias_of_the_sessions(
+    tmp_path: Path, monkeypatch
+):
+    """The launcher spells a session's folder through a junction while
+    Copilot's sidecar records its real target. Two spellings of one folder
+    are one folder, so the launch-window match still finds the log and the
+    Chat pane shows its history instead of "No transcript found"."""
+    from src.session_view import transcript_locate
+
+    _alias_of_srv(monkeypatch)
+    monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path)
+    wanted = _copilot_session_dir(
+        tmp_path, "79c18133-52bd-4f8f-9260-b33c853158be",
+        "/mnt/work/project", "2026-09-17T21:57:34.176Z",
+    )
+    session = _copilot_session(project_dir="/srv/work/project")
+    assert transcript_locate.find_copilot_transcript(session) == wanted
+    # A genuinely different folder is still refused.
+    assert transcript_locate.find_copilot_transcript(
+        _copilot_session(project_dir="/srv/work/other")
+    ) is None
+
+
+def test_find_copilot_transcript_follows_a_resumed_folder_spelled_as_an_alias(
+    tmp_path: Path, monkeypatch
+):
+    """A resumed conversation's folder predates the launch, and its sidecar
+    holds the spelling it was first created under, which can be the real
+    target of the junction the resuming launch went through."""
+    from src.session_view import transcript_locate
+
+    _alias_of_srv(monkeypatch)
+    monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path)
+    resumed = _copilot_session_dir(
+        tmp_path, "5b0c1d7e-0000-4000-8000-000000000001",
+        "/mnt/work/project", "2026-09-10T08:00:00.000Z",
+    )
+    resumed.write_text(
+        '{"type":"session.resume","timestamp":"2026-09-17T21:57:36.000Z"}\n', encoding="utf-8"
+    )
+    session = _copilot_session(project_dir="/srv/work/project")
+    assert transcript_locate.find_copilot_transcript(session) == resumed
+    assert transcript_locate.find_copilot_transcript(
+        _copilot_session(project_dir="/srv/work/other")
+    ) is None
