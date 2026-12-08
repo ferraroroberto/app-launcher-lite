@@ -391,15 +391,27 @@ def copilot_task_id(
     only when its size or mtime moves, since ``/remote on`` can add the id at
     any point of a session's life.
     """
-    folder = None
+    folder = copilot_folder(session, copilot_session_id)
+    return _workspace_task_id(folder / "workspace.yaml") if folder else None
+
+
+def copilot_folder(
+    session: Dict[str, Any], copilot_session_id: Optional[str] = None
+) -> Optional[Path]:
+    """The Copilot session folder this live session runs in, or None.
+
+    The folder ``copilot_session_id`` (the sessions-state row's key) names
+    when it holds a ``workspace.yaml``, else the launch-window match, which
+    answers from the moment Copilot writes ``workspace.yaml``, before any
+    prompt. None when neither link resolves to exactly one folder.
+    """
     if copilot_session_id and _COPILOT_ID_RE.match(copilot_session_id):
         named = _COPILOT_STATE_DIR / copilot_session_id
-        folder = named if (named / "workspace.yaml").is_file() else None
-    if folder is None:
-        log, waiting = _correlate_copilot(session, None)
-        hit = log or waiting
-        folder = hit.parent if hit else None
-    return _workspace_task_id(folder / "workspace.yaml") if folder else None
+        if (named / "workspace.yaml").is_file():
+            return named
+    log, waiting = _correlate_copilot(session, None)
+    hit = log or waiting
+    return hit.parent if hit else None
 
 
 def _workspace_task_id(path: Path) -> Optional[str]:

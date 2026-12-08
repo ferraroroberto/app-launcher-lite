@@ -445,7 +445,7 @@ class TestRenameSession:
             json={"title": "custom"},
         )
         assert resp.status_code == 200
-        assert resp.json() == {"session_id": "abc-123", "manual_title": "custom"}
+        assert resp.json() == {"session_id": "abc-123", "manual_title": "custom", "copilot_rename": "not_copilot"}
         sess.rename.assert_called_once_with(8466, "abc-123", "custom")
 
     def test_empty_title_clears_override(self, webapp_client):
