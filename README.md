@@ -166,7 +166,7 @@ The only `.env` setting is an optional `GITLAB_TOKEN` ([sign-in](docs/gitlab.md#
 - **Pre-ship gate:** `C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -File scripts/verify-before-ship.ps1`. It boots its own disposable webapp and session-host (no tray needed, no live sessions touched) and runs byte-compile, the non-browser suite, the ratchets, a diff-routed browser slice and the screenshot baseline. Stages and rules: [docs/verification.md](docs/verification.md).
 - **Dev-loop smoke against the live tray:** `.\scripts\run-e2e.ps1` (sets `LAUNCHER_E2E_LIVE=1`; a bare `pytest tests/e2e` without the opt-in env vars exits with a guard message so ad-hoc runs cannot hit the webapp the phone is using).
 - **Brand assets:** this repo commits app-launcher's rendered PWA/tray icon set verbatim. `.\.venv\Scripts\python.exe scripts\gen_icons.py` verifies the committed copies still match an app-launcher checkout (sibling `..\app-launcher`, or `--upstream`) and exits non-zero on drift; `--sync` copies the changed ones over for review. It is not part of the gate.
-- **CI:** `.github/workflows/e2e.yml` runs the same gate for every PR and push to `main`. Advisory, not required; the local gate is the contract. See [docs/ci-github-actions.md](docs/ci-github-actions.md).
+- **CI:** the local gate is the contract; there is no hosted workflow. The Mac Mini nightly runs the unit suite and the iPhone-projection browser suite on a clean machine (`.fleet.toml` `[ci.nightly]`).
 
 ## Remote access — Tailscale or any VPN
 
@@ -235,7 +235,6 @@ app-launcher keeps growing. This repo tracks it through the `[upstream]` waterma
 | [docs/restart-and-liveness.md](docs/restart-and-liveness.md) | Restart recipes and how to tell a change is live. |
 | [docs/run-troubleshooting.md](docs/run-troubleshooting.md) | Run-time troubleshooting. |
 | [docs/job-run-state.md](docs/job-run-state.md) | The job run-state model. |
-| [docs/ci-github-actions.md](docs/ci-github-actions.md) | What the CI workflow runs and why it stays advisory. |
 | [docs/e2e-conventions.md](docs/e2e-conventions.md) | Browser-test conventions. |
 | [docs/ux-surface-map.md](docs/ux-surface-map.md) | Every screen, menu, sheet, dialog, Settings row, gesture and key the app has, with how each is reached; generated from `docs/ux-surfaces.yaml`. |
 | [docs/layout.md](docs/layout.md) | Where code goes: folders, subpackages and the declared root exceptions. |

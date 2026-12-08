@@ -2,7 +2,6 @@
   "version": 1,
   "entries": [
     {"key": ".fleet.toml", "counts": {"avoided-word": 2}},
-    {"key": ".github/workflows/e2e.yml", "counts": {"avoided-word": 2}},
     {"key": "CLAUDE.md", "counts": {"avoided-word": 2}},
     {"key": "README.md", "counts": {"avoided-word": 2}},
     {"key": "app/webapp/chief_doorbell.py", "counts": {"avoided-word": 1}},
@@ -44,7 +43,6 @@
     {"key": "copilot/tests/test_gitlab_git_access.py", "counts": {"avoided-word": 1}},
     {"key": "copilot/tests/test_owner_check_gitlab.py", "counts": {"avoided-word": 2}},
     {"key": "docs/board.md", "counts": {"avoided-word": 1}},
-    {"key": "docs/ci-github-actions.md", "counts": {"avoided-word": 1}},
     {"key": "docs/config.md", "counts": {"avoided-word": 1}},
     {"key": "docs/iphone-debugging.md", "counts": {"avoided-word": 2}},
     {"key": "docs/jobs-tab.md", "counts": {"avoided-word": 1}},

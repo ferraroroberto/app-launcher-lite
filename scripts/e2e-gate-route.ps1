@@ -31,20 +31,10 @@ function Get-E2ERoute {
         }
     }
 
-    # CI runs the clean-machine half of this gate and nothing else.
-    # The browser suite there was a second run of a gate that had already
-    # passed locally before the PR was opened -- the same script, the same
-    # tests -- and it needed three separate timeout widenings
-    # (E2E_LOG_POLL_DEADLINE_MS, E2E_STOP_OVERLAY_HIDE_MS,
-    # E2E_REAL_AGENT_ECHO_MS) purely to survive the hosted runner, which is
-    # the suite fighting the environment rather than testing the code. What
-    # only CI can do -- a fresh .venv from requirements.txt on a machine that
-    # has never seen this repo, run against committed files alone -- lives
-    # entirely in byte-compile plus the non-e2e suite, and that is what it
-    # now runs. The local gate stays the contract for the browser suite.
-    #
-    # Deliberately decided here, not in the workflow: this is a routing
-    # decision, it is the only place that already knows it is on CI, and
+    # A CI run is the clean-machine half of this gate and nothing else: a
+    # browser suite there would be a second run of a gate that already passed
+    # locally. Byte-compile plus the non-e2e suite is what a clean machine can
+    # add; the local gate stays the contract for the browser suite.
     # tests/unit/repo/test_verify_gate_route.py pins it.
     if ($IsCI) {
         return [pscustomobject]@{

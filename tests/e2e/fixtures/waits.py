@@ -204,7 +204,7 @@ def assert_unpainted_at_rest(page: Page, verb: Locator) -> None:
 
 # Bound the default Playwright action + navigation timeout (issue #186).
 # Playwright defaults both to 30 s, so a single auto-waiting action whose
-# target never settles on a loaded hosted runner — a `.click()` / `goto` /
+# target never settles on a loaded host — a `.click()` / `goto` /
 # `wait_for_selector` with no explicit `timeout=` — blocks the full 30 s as an
 # *opaque* wait, and a few stacking inside one test reach the 120 s
 # `pytest-timeout` (#184) as a black box that never names which wait hung.
