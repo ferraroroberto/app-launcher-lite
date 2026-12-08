@@ -26,7 +26,7 @@ from typing import AbstractSet, Any, Dict, FrozenSet, List, Optional, Tuple
 
 from src._log_once import log_once
 from src.agents import agent_of
-from src.board import card_status
+from src.board import card_status, card_summary
 from src.board.active_issue_claims import CLAIM_DEAD
 from src.board.copilot_status import copilot_waiting_status
 from src.board.state import STATE_STALE_AFTER, age_seconds, parse_iso, utc_now
@@ -470,6 +470,20 @@ def derive_card_status(
     return status, anchor
 
 
+def _parked_on_prompt(sess: Dict[str, Any], row: Optional[Dict[str, Any]], status: str) -> bool:
+    """Whether a ``working`` Copilot lane is held open by a question or a permission prompt.
+
+    Copilot keeps the turn open while either waits on a person, so no ``agentStop``
+    fires and the hooks leave the row ``working``; the event log is the only
+    witness. Answering closes the call, so the next poll reads ``working`` again.
+    """
+    if status != card_status.WORKING or agent_of(sess) != "copilot":
+        return False
+    facts = card_summary.turn_facts(
+        (row or {}).get("transcript_path") or copilot_session.event_log(sess))
+    return facts is not None and bool(facts.permission or facts.question)
+
+
 def _live_card(
     sess: Dict[str, Any], row: Optional[Dict[str, Any]], sid: Optional[str],
     now: datetime, active_repos: AbstractSet[str],
@@ -489,7 +503,7 @@ def _live_card(
     # hook, so the card would sit as ``unknown``: a human has to look, so it is
     # a decision, named by ``folder_trust`` (the folder's name, "" otherwise).
     trust = folder_trust.pending_for_session(sess)
-    if trust is not None:
+    if trust is not None or _parked_on_prompt(sess, row, status):
         status = card_status.AWAITING_DECISION
     return {
         "session_id": sess.get("session_id"),

@@ -6,7 +6,10 @@ import copy
 
 from playwright.sync_api import Page, expect
 
+from tests.e2e.fixtures.waits import stable_eval
+
 MR = "https://forge.example/group/repo-a/-/merge_requests/12"
+LONG_NEEDS = "Which of the two storage engines should the notes lane use, and may it migrate the old rows?"
 WORKING = '.board-list[data-col="claude_turn"] li.board-item-session'
 STOPPED = '.board-list[data-col="your_turn"] li.board-item-session'
 
@@ -24,7 +27,7 @@ def with_summaries(payload: dict) -> dict:
     payload["columns"]["claude_turn"].append(quiet)
     payload["columns"]["your_turn"][0]["summary"] = {
         "ref": "repo-a#9", "tone": "stopped", "mr": {"number": 12, "url": MR},
-        "line": "Stopped: needs an e2e suite or relaxed criteria.", "needs": "Pick one",
+        "line": "Stopped: needs an e2e suite or relaxed criteria.", "needs": LONG_NEEDS,
     }
     return payload
 
@@ -44,7 +47,10 @@ def check_summaries(page: Page) -> None:
     expect(stopped.locator(".board-card-title")).to_have_text("repo-a#9")
     expect(stopped.locator(".board-state-chip")).to_have_text("needs you")
     expect(stopped.locator(".board-card-line")).to_have_text("Stopped: needs an e2e suite or relaxed criteria.")
-    expect(stopped.locator(".board-card-needs")).to_have_text("Needs you: Pick one")
+    needs = stopped.locator(".board-card-needs")
+    expect(needs).to_have_text("Needs you: " + LONG_NEEDS)
+    # The question wraps in full: no ellipsis hides any of it on a phone.
+    assert stable_eval(needs, "el => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace !== 'nowrap'")
     expect(stopped.locator("a.board-card-mr")).to_have_attribute("href", MR)
     # The link sits beside the row's button, never inside it.
     expect(stopped.locator("button.board-card a")).to_have_count(0)

@@ -60,7 +60,7 @@ _SESSIONS = [
      "live_title": "", "prompt_title": f"{name} title", "manual_title": "", "output_chars": 10,
      "board_column": column, "board_status": status}
     for name, started, column, status in (
-        ("alpha", 600, "claude_turn", "working"), ("beta", 3600, "your_turn", "awaiting-input"))
+        ("alpha", 600, "claude_turn", "working"), ("beta", 3600, "your_turn", "awaiting-decision"))
 ]
 
 _BOARD = {
@@ -73,7 +73,9 @@ _BOARD = {
                          "prompt_title": "", "project": "alpha", "status": "working", "age_seconds": 240}],
         "your_turn": [{"session_id": "s-beta", "kind": "pty", "agent": "copilot", "project_dir": "C:/stub/beta",
                        "name": "beta", "alive": True, "started_at": STAMP, "live_title": "a fictional question",
-                       "prompt_title": "", "project": "beta", "status": "awaiting-input", "age_seconds": 720}],
+                       "prompt_title": "", "project": "beta", "status": "awaiting-decision", "age_seconds": 720,
+                       "summary": {"ref": None, "tone": "stopped", "mr": None, "line": "Waiting for your answer",
+                                   "needs": "Which database should this fictional lane use for its notes?"}}],
         "other": [{"kind": "pr", "repo": "demo-project", "number": 15, "title": "A synthetic merge request",
                    "url": "https://example.invalid/15", "updated_at": STAMP, "is_draft": False}],
         "done": [{"kind": "issue", "repo": "demo-project", "number": 11, "title": "A synthetic finished item",

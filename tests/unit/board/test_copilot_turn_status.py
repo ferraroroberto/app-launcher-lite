@@ -132,3 +132,67 @@ def test_a_copilot_card_in_a_lane_repo_reads_by_its_transcript(tmp_path: Path, e
         row, None, now=NOW, project="lane-repo", active_repos=frozenset({"lane-repo"}),
     )
     assert status == expected
+
+
+def _lane_events(*tail: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [{"type": "user.message", "data": {"content": "go"}}, *tail]
+
+
+_ASK = {"type": "tool.execution_start",
+        "data": {"toolCallId": "q1", "toolName": "ask_user", "arguments": {"message": "Which database?"}}}
+_ASKED_DONE = {"type": "tool.execution_complete", "data": {"toolCallId": "q1", "success": True}}
+_PERMISSION = {"type": "permission.requested",
+               "data": {"requestId": "r1", "permissionRequest": {"kind": "write", "intention": "Update file"}}}
+_PERMISSION_DONE = {"type": "permission.completed", "data": {"requestId": "r1"}}
+
+
+@pytest.mark.parametrize(
+    ("held", "released"), [(_ASK, _ASKED_DONE), (_PERMISSION, _PERMISSION_DONE)], ids=["question", "permission"],
+)
+def test_a_lane_parked_on_a_prompt_needs_the_owner_until_it_is_answered(
+    tmp_path: Path, held: Dict[str, Any], released: Dict[str, Any],
+) -> None:
+    """The hooks leave a lane held open by a prompt `working`; the Board reads its event log instead.
+
+    The lane routes to Your turn while the prompt waits and returns to Bot's turn once
+    it is answered. The log is the only witness, so no turn end ever re-stamps the row.
+    """
+    from src import board
+    from tests.unit.board._support import _live, _state_row
+
+    def card_for(events: List[Dict[str, Any]]) -> Dict[str, Any]:
+        path = _write(tmp_path, events)
+        live = [_live("lane-1", "C:/work/lane-repo", 10, agent="copilot")]
+        state = {"row-1": _state_row(
+            "C:/work/lane-repo", "working", agent="copilot", transcript_path=str(path),
+            launcher_session_id="lane-1")}
+        return board.merge_sessions(live, state, now=NOW)[0]
+
+    parked = card_for(_lane_events(held))
+    assert parked["status"] == cs.AWAITING_DECISION
+    columns = board.build_board([parked], {}, [])
+    assert [c["session_id"] for c in columns["your_turn"]] == ["lane-1"]
+    assert columns["claude_turn"] == []
+
+    answered = card_for(_lane_events(held, released))
+    assert answered["status"] == cs.WORKING
+    assert board.build_board([answered], {}, [])["your_turn"] == []
+
+
+def test_a_parked_lane_is_never_a_doorbell_target_and_a_chief_stays_in_bots_turn() -> None:
+    """`awaiting-decision` is not doorbell-idle: a typed line would land in the prompt, not the composer."""
+    entry = cs.CARD_STATUSES[cs.AWAITING_DECISION]
+    assert entry.needs_human and not entry.doorbell_idle
+    assert cs.AWAITING_DECISION not in cs.DOORBELL_IDLE and cs.AWAITING_DECISION in cs.CHIEF_RESTING
+
+
+def test_a_claude_lane_is_never_read_from_an_event_log(tmp_path: Path) -> None:
+    from src import board
+    from tests.unit.board._support import _live, _state_row
+
+    path = _write(tmp_path, _lane_events(_ASK))
+    live = [_live("lane-1", "C:/work/lane-repo", 10, agent="claude")]
+    state = {"row-1": _state_row(
+        "C:/work/lane-repo", "working", agent="claude", transcript_path=str(path),
+        launcher_session_id="lane-1")}
+    assert board.merge_sessions(live, state, now=NOW)[0]["status"] != cs.AWAITING_DECISION

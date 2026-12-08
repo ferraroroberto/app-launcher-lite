@@ -47,6 +47,8 @@ _CACHE_MAX = 256
 
 # Statuses where the agent is in a turn or about to be, so its newest text says what it is doing.
 _DOING = frozenset({cs.WORKING, cs.TOOL_PENDING, cs.WAITING_ON_TASK})
+# A lane a prompt holds open reads `working` to the hooks and `awaiting-decision` to the Board.
+_PARKED = _DOING | {cs.AWAITING_DECISION}
 # A clean stop with nothing asked of the owner: the agent's last words, not an alarm.
 _RESTING = frozenset({cs.IDLE, cs.IDLE_FINISHED})
 
@@ -235,12 +237,12 @@ def compose(
     facts = facts or _UNKNOWN
     text = gist(facts.text) if facts.text else ""
     out["tone"] = TONE_DOING if status in _DOING else TONE_STOPPED
-    if status in _DOING and facts.permission:
+    if status in _PARKED and facts.permission:
         out.update(
             tone=TONE_STOPPED, line=f"Waiting for permission: {facts.permission}",
             needs="Approve or deny it in the session",
         )
-    elif status in _DOING and facts.question:
+    elif status in _PARKED and facts.question:
         # `ask_user` keeps the turn open, so no turn end ever re-stamps the card.
         out.update(tone=TONE_STOPPED, line="Waiting for your answer", needs=_clip(facts.question, NEEDS_CAP))
     elif status in _DOING:
@@ -249,8 +251,7 @@ def compose(
         out["line"] = "Stopped: the turn failed" + (f" ({_clip(facts.error, 120)})" if facts.error else "")
         out["needs"] = "Send the message again"
     elif status == cs.AWAITING_DECISION:
-        out["line"] = f"Stopped: {text}" if text else ("Stopped: asked a question" if facts.question else None)
-        out["needs"] = _clip(facts.question, NEEDS_CAP) if facts.question else None
+        out["line"] = f"Stopped: {text}" if text else None
     elif status == cs.STALLED:
         out["line"] = f"Last said: {text}" if text else None
     elif status in _RESTING:

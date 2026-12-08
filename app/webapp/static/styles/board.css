@@ -543,8 +543,8 @@ a.chief-answer-ref::before {
 .board-empty { margin: 0; }
 
 /* A worker row's summary: what it is doing or why it stopped, and what it
-   needs from the owner. One line each, ellipsized, the whole text on the
-   line's title; the "no summary" line is muted so it never reads as a claim. */
+   needs from the owner. The status line is one ellipsized line with the whole
+   text on its title; the "no summary" line is muted so it never reads as a claim. */
 .board-card-summary {
   display: flex;
   flex-direction: column;
@@ -553,8 +553,7 @@ a.chief-answer-ref::before {
   margin-top: 2px;
   font-size: var(--font-body-sm);
 }
-.board-card-line,
-.board-card-needs {
+.board-card-line {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -562,7 +561,13 @@ a.chief-answer-ref::before {
 }
 .board-card-line { color: var(--fg); }
 .board-card-line.is-none { color: var(--muted); }
-.board-card-needs { color: var(--attention-text); }
+/* The part the owner acts on wraps: at 390 px one ellipsized line cut the question itself.
+   The summary caps it at 200 characters, so the card stays a few lines tall. */
+.board-card-needs {
+  min-width: 0;
+  color: var(--attention-text);
+  overflow-wrap: anywhere;
+}
 
 /* The Done lane's day headers ("Today", "Yesterday", "Tue 27 Oct") and its
    "Show earlier" control; the rows under a header are the lane's ordinary ones. */
