@@ -51,7 +51,7 @@ flowchart LR
   s49(["Screen view · Screen"])
   s17(["Session menu · Code"])
   s30(["Project changed file menu · Code"])
-  s31(["Discard all menu · Code"])
+  s31(["Changed files bar menu · Code"])
   s34(["Overlay session menu · Terminal"])
   s55(["Running app menu · Apps"])
   s58(["Listener menu · Apps"])
@@ -278,7 +278,7 @@ flowchart LR
   s28["Changes overlay"]
   s29["Changed file menu"]
   s30["Project changed file menu"]
-  s31["Discard all menu"]
+  s31["Changed files bar menu"]
   s0(["Primary navigation · Chrome"])
   s1(["Tab header · Chrome"])
   s32(["Session overlay · Terminal"])
@@ -620,8 +620,9 @@ flowchart LR
   - See changes on the Board's Leftover worktrees card, read-only
   - a file chip or the Edited N files card in Chat
 - **Holds:**
-  - a title, a refresh button and a close, and on a project with changes a Discard all kebab
-  - one collapsible row per file with a status badge, the path and plus or minus counts
+  - a bar with the title, a kebab (Re-read, a type filter, and on a project Discard all) and Close
+  - a search field over a long session list
+  - the changed and untracked files with A, M and D badges and added and removed counts
   - on a project, a kebab at the end of each file row
   - a diff that loads the first time its row opens
 - **Does:**
@@ -635,7 +636,7 @@ flowchart LR
 - **Leads to:**
   - [Changed file menu](#codechanges-file-menu-changed-file-menu) (file kebab)
   - [Project changed file menu](#codechanges-row-menu-project-changed-file-menu) (project file row kebab)
-  - [Discard all menu](#codechanges-discard-all-menu-discard-all-menu) (bar kebab)
+  - [Changed files bar menu](#codechanges-bar-menu-changed-files-bar-menu) (bar kebab)
 
 ### `code.changes-file-menu` Changed file menu
 
@@ -652,13 +653,17 @@ flowchart LR
   - Delete file, for an untracked or newly added file (to the Recycle Bin)
 - **Leads to:** [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (Discard changes or Delete file)
 
-### `code.changes-discard-all-menu` Discard all menu
+### `code.changes-bar-menu` Changed files bar menu
 
 - **Root:** `data-surface`
-- **Reach:** the kebab in the bar of a project's Show changes, while it lists files
+- **Reach:** the kebab in the bar of the Changed files overlay, on a session or a project
 - **Holds:**
-  - Discard tracked changes, shown when there are untracked files too
-  - Discard all, untracked files included
+  - Re-read the transcript, or the working tree
+  - a single choice of type, All files (the start), New only, Modified only or Deleted only; it narrows the list with the search field and the summary reads "M of N files"
+  - on a project, Discard tracked changes, shown when there are untracked files too, and Discard all, untracked files included
+- **States:**
+  - the type choice resets when the overlay opens and survives a re-read
+  - a type with no files shows the no-match block with a way back
 - **Leads to:** [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (a Discard all choice)
 
 ## Terminal
@@ -2387,9 +2392,9 @@ flowchart LR
 | [Team mirrors](#codeteam-mirror-team-mirrors) | Publish all | [Publish all sheet](#codeteam-mirror-publish-all-publish-all-sheet) |
 | [Changes overlay](#codechanges-overlay-changes-overlay) | file kebab | [Changed file menu](#codechanges-file-menu-changed-file-menu) |
 | [Changes overlay](#codechanges-overlay-changes-overlay) | project file row kebab | [Project changed file menu](#codechanges-row-menu-project-changed-file-menu) |
-| [Changes overlay](#codechanges-overlay-changes-overlay) | bar kebab | [Discard all menu](#codechanges-discard-all-menu-discard-all-menu) |
+| [Changes overlay](#codechanges-overlay-changes-overlay) | bar kebab | [Changed files bar menu](#codechanges-bar-menu-changed-files-bar-menu) |
 | [Project changed file menu](#codechanges-row-menu-project-changed-file-menu) | Discard changes or Delete file | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
-| [Discard all menu](#codechanges-discard-all-menu-discard-all-menu) | a Discard all choice | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
+| [Changed files bar menu](#codechanges-bar-menu-changed-files-bar-menu) | a Discard all choice | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Session overlay](#terminaloverlay-session-overlay) | Terminal mode | [Terminal](#terminalhost-terminal) |
 | [Session overlay](#terminaloverlay-session-overlay) | model chip | [Switch model sheet](#terminalmodel-sheet-switch-model-sheet) |
 | [Session overlay](#terminaloverlay-session-overlay) | context ring | [Session usage sheet](#terminalcontext-sheet-session-usage-sheet) |
