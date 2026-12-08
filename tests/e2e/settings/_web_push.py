@@ -17,17 +17,18 @@ from playwright.sync_api import Page, Route, expect
 
 _KINDS = ("chief_question", "session_needs_you", "job_failed", "lane_merged")
 
-# A granted permission and one existing subscription, before the app's code runs.
+# A secure page with a granted permission and one existing subscription, before the
+# app's code runs: the Mac nightly serves plain HTTP, where the browser would hide the switches.
 _PUSH_STUBS = """
 (() => {
-  Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+  const pin = (obj, name, value) => Object.defineProperty(obj, name, { configurable: true, get: () => value });
+  pin(window, 'isSecureContext', true);
+  pin(navigator, 'standalone', true);
+  if (typeof Notification === 'undefined') window.Notification = function () {};
+  pin(Notification, 'permission', 'granted');
   const sub = { endpoint: 'https://push.example.test/send/e2e', toJSON: () => ({ endpoint: 'https://push.example.test/send/e2e' }) };
   const reg = { pushManager: { getSubscription: async () => sub } };
-  const real = navigator.serviceWorker;
-  Object.defineProperty(navigator, 'serviceWorker', {
-    configurable: true,
-    get: () => ({ getRegistration: async () => reg, register: async () => reg, ready: real && real.ready }),
-  });
+  pin(navigator, 'serviceWorker', { getRegistration: async () => reg, register: async () => reg });
   if (!('PushManager' in window)) window.PushManager = function () {};
 })();
 """
