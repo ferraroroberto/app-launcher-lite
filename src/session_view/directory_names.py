@@ -3,9 +3,8 @@
 The session-host launches a session in the folder as the launcher was told
 it, while Copilot records the folder in ``workspace.yaml`` under whichever
 spelling its own process saw, so one folder can arrive under two names (a
-junction and its target, as ``E:\\automation`` and ``C:\\automation`` are on a
-machine that links one to the other) and a plain string comparison calls them
-different.
+junction and its target, or two drive letters where one folder is linked
+under the other) and a plain string comparison calls them different.
 """
 
 from __future__ import annotations
