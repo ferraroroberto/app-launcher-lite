@@ -160,11 +160,13 @@ def test_a_lane_parked_on_a_prompt_needs_the_owner_until_it_is_answered(
     from src import board
     from tests.unit.board._support import _live, _state_row
 
+    lane_dir = str(tmp_path / "lane-repo")
+
     def card_for(events: List[Dict[str, Any]]) -> Dict[str, Any]:
         path = _write(tmp_path, events)
-        live = [_live("lane-1", "C:/work/lane-repo", 10, agent="copilot")]
+        live = [_live("lane-1", lane_dir, 10, agent="copilot")]
         state = {"row-1": _state_row(
-            "C:/work/lane-repo", "working", agent="copilot", transcript_path=str(path),
+            lane_dir, "working", agent="copilot", transcript_path=str(path),
             launcher_session_id="lane-1")}
         return board.merge_sessions(live, state, now=NOW)[0]
 
@@ -190,9 +192,10 @@ def test_a_claude_lane_is_never_read_from_an_event_log(tmp_path: Path) -> None:
     from src import board
     from tests.unit.board._support import _live, _state_row
 
+    lane_dir = str(tmp_path / "lane-repo")
     path = _write(tmp_path, _lane_events(_ASK))
-    live = [_live("lane-1", "C:/work/lane-repo", 10, agent="claude")]
+    live = [_live("lane-1", lane_dir, 10, agent="claude")]
     state = {"row-1": _state_row(
-        "C:/work/lane-repo", "working", agent="claude", transcript_path=str(path),
+        lane_dir, "working", agent="claude", transcript_path=str(path),
         launcher_session_id="lane-1")}
     assert board.merge_sessions(live, state, now=NOW)[0]["status"] != cs.AWAITING_DECISION
