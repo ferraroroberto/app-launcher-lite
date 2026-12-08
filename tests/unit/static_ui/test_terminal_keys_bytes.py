@@ -4,8 +4,8 @@ The key -> bytes mapping (arrows/Esc/Tab/Enter, Shift-modified, and the new
 Ctrl-modified C/U/X) is pure data in
 ``app/webapp/static/terminal/terminal-keys-bytes.js``, extracted specifically so it
 can be pinned without a browser. This module has no Python mirror — it
-shells out to plain Node (present on this dev box and on GitHub's
-``windows-2025`` runner image; no npm install needed) to import the real
+shells out to plain Node (present on this dev box and the Mac
+nightly; no npm install needed) to import the real
 ES module and assert against it, in ``tests/js/terminal_keys_bytes.test.mjs``.
 Machines without Node skip cleanly, same pattern as the real-CLI PTY tests.
 """

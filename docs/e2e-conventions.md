@@ -1,6 +1,6 @@
 # E2E browser suite conventions
 
-Reference for `scripts/verify-before-ship.ps1`'s browser phase, which runs only on the dev box (the GitHub workflow in [ci-github-actions.md](ci-github-actions.md) runs no browser suite). `CLAUDE.md` carries the one-line rules; the reasoning behind each lives here. Dated flake measurements live in the issue tracker and git history, not here.
+Reference for `scripts/verify-before-ship.ps1`'s browser phase, which runs on the dev box; the Mac Mini nightly also runs the iPhone-projection browser leg. `CLAUDE.md` carries the one-line rules; the reasoning behind each lives here. Dated flake measurements live in the issue tracker and git history, not here.
 
 ## Flaky legs
 
