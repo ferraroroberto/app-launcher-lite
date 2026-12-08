@@ -66,6 +66,11 @@ def test_a_prompt_newer_than_the_text_leaves_no_line():
 def test_a_sub_agents_text_is_not_the_cards_and_autopilots_summary_is():
     sub = _ev("assistant.message", content="Sub-agent chatter.", parentToolCallId="t1")
     assert card_summary.facts_from_text(_log(sub)).text is None
+    # Copilot CLI 1.0.117 marks a sub-agent's own events with a top-level agentId instead
+    own = json.dumps({"type": "assistant.message", "agentId": "a1", "data": {"content": "Sub-agent chatter."}})
+    parent = _ev("assistant.message", content="Parent said this.")
+    assert card_summary.facts_from_text(_log(parent, own)).text == "Parent said this."
+    assert card_summary.facts_from_text(_log(own)).text is None
     done = _ev("tool.execution_start", toolCallId="c", toolName="task_complete", arguments={"summary": "Merged. Done."})
     assert card_summary.facts_from_text(_log(sub, done)).text == "Merged. Done."
 
@@ -77,6 +82,49 @@ def test_a_pending_question_is_what_the_owner_is_asked():
     )
     assert got["needs"] == "Which database should the lane use?"
     assert got["line"] == "Stopped: asked a question"
+
+
+def test_a_pending_permission_is_what_a_working_card_waits_on():
+    """A write prompt arrives mid-turn, so the hook still says `working`; the log is the only witness."""
+    asked = _ev(
+        "permission.requested", requestId="r1",
+        permissionRequest={"kind": "write", "intention": "Update file", "fileName": "<root>\\notes\\mathy.py"},
+    )
+    prompt = _ev("user.message", content="go")
+    said = _ev("assistant.message", content="Editing.")
+    assert _line("working", prompt, said, asked) == {
+        "tone": "stopped", "line": "Waiting for permission: Update file mathy.py",
+        "needs": "Approve or deny it in the session",
+    }
+    answered = _ev("permission.completed", requestId="r1", result={"kind": "approved"})
+    got = _line("working", prompt, said, asked, answered)
+    assert got["line"] == "Editing." and got["needs"] is None
+    # a permission asked before the newest prompt belongs to an earlier turn
+    assert _line("working", asked, _ev("user.message", content="next"))["needs"] is None
+    # a stopped card keeps its own reason: the turn is over, so no request is open
+    assert _line("idle-finished", _ev("assistant.message", content="Done."), asked)["line"] == "Last said: Done."
+
+
+def test_a_question_left_open_mid_turn_is_what_a_working_card_waits_on():
+    """`ask_user` holds the turn open, so no `agentStop` fires and the hook still says `working`."""
+    ask = _ev("tool.execution_start", toolCallId="q1", toolName="ask_user", arguments=_ASK)
+    prompt = _ev("user.message", content="go")
+    opening = _ev("assistant.message", content="I will look at the modules first.")
+    assert _line("working", prompt, opening, ask) == {
+        "tone": "stopped", "line": "Waiting for your answer", "needs": "Which database should the lane use?",
+    }
+    done = _ev("tool.execution_complete", toolCallId="q1", success=True)
+    assert _line("working", prompt, opening, ask, done)["line"] == "I will look at the modules first."
+
+
+def test_a_permission_with_no_file_names_its_kind_and_never_a_path_or_command():
+    asked = _ev(
+        "permission.requested", requestId="r2",
+        permissionRequest={"kind": "shell", "fullCommandText": "rm -rf C:\\secret"},
+    )
+    got = _line("working", _ev("user.message", content="go"), asked)
+    assert got["line"] == "Waiting for permission: shell"
+    assert "secret" not in json.dumps(got)
 
 
 def test_a_failed_turn_gives_its_recorded_reason_and_the_fix():
@@ -149,6 +197,28 @@ def test_annotate_summarises_live_copilot_workers_only(tmp_path):
     }
     assert cards[1]["summary"]["line"] is None and cards[1]["summary"]["mr"] is None
     assert "summary" not in cards[2] and "summary" not in cards[3]
+
+
+def test_a_working_card_with_no_hook_transcript_reads_the_log_the_launcher_locates(tmp_path, monkeypatch):
+    """Only `agentStop` records a transcript path, so a lane's first turn has none until it ends."""
+    path = tmp_path / "events.jsonl"
+    path.write_text(_log(_ev("user.message", content="go"), _ev("assistant.message", content="Reading the modules.")),
+                    encoding="utf-8")
+    asked = []
+
+    def locate(session, fresh=False):
+        asked.append(session["session_id"])
+        return path
+
+    monkeypatch.setattr(card_summary.copilot_session, "event_log", locate)
+    card = {"session_id": "s1", "agent": "copilot", "status": "working", "state_sid": "t1"}
+    card_summary.annotate([card], {"t1": {"transcript_path": None}}, _ROWS, _MRS)
+    assert card["summary"]["line"] == "Reading the modules."
+    assert asked == ["s1"]
+    # a path the hook recorded is never second-guessed
+    card = {"session_id": "s1", "agent": "copilot", "status": "working", "state_sid": "t1"}
+    card_summary.annotate([card], {"t1": {"transcript_path": str(path)}}, _ROWS, _MRS)
+    assert asked == ["s1"]
 
 
 def test_the_board_poll_carries_each_cards_summary(webapp_client, monkeypatch, tmp_path):
