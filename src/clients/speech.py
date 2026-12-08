@@ -8,7 +8,9 @@ unlike the loopback sibling clients it verifies TLS certificates.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, Optional
+import threading
+import time
+from typing import Any, Dict, Optional, Tuple
 
 import requests
 
@@ -21,8 +23,17 @@ _TRANSCRIBE_TIMEOUT = 60.0
 # The reachability half of the connection test: a server that has not
 # answered in this long is reported as unknown, never waited on.
 _PROBE_TIMEOUT = 5.0
-# The streaming check runs while the mic button arms, so it is kept short.
+# The streaming check runs while the mic button arms, so a take never waits on
+# it longer than this.
 _STREAM_PROBE_TIMEOUT = 2.0
+# The full local hub probes every audio and TTS backend, idle ones included, so
+# its health answer takes about 4 s. The background probe is allowed this long,
+# and its result is cached so the next take does not pay it again.
+_STREAM_PROBE_BACKGROUND_TIMEOUT = 15.0
+# A hub that streams is not re-probed for this long; a "no" is re-probed sooner
+# so a hub started after the first take is picked up.
+_STREAM_TTL_YES = 300.0
+_STREAM_TTL_NO = 30.0
 # The transcription half sends half a second of silence; a cold model may
 # take a while to load before it answers.
 _PROBE_TRANSCRIBE_TIMEOUT = 20.0
@@ -179,6 +190,54 @@ def _probe_server(base_url: str, api_key: str) -> Dict[str, str]:
     return {"state": STATE_REACHABLE, "detail": f"The server answered (HTTP {code})."}
 
 
+class _StreamProbe:
+    """One in-flight ``/audio/health`` probe; ``done`` is set when it lands."""
+
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.result = False
+
+
+_stream_lock = threading.Lock()
+# (base URL, key) -> (streams, expires at monotonic seconds)
+_stream_cache: Dict[Tuple[str, str], Tuple[bool, float]] = {}
+_stream_inflight: Dict[Tuple[str, str], _StreamProbe] = {}
+# The last outcome logged per endpoint, so a change is logged once, not per take.
+_stream_logged: Dict[str, bool] = {}
+
+
+def _probe_streams(base_url: str, api_key: str, timeout: float) -> bool:
+    """``GET <base>/audio/health``: True on 200 with ``status`` ``ok``."""
+    url = f"{base_url.rstrip('/')}/audio/health"
+    try:
+        resp = _loopback_http.pooled_request(
+            "GET", url, timeout=timeout, headers=_headers(api_key)
+        )
+        body = resp.json() if resp.status_code == 200 else None
+    except (requests.RequestException, ValueError) as exc:
+        logger.debug("dictation stream probe: no readable answer from %s (%s)", url, type(exc).__name__)
+        return False
+    return isinstance(body, dict) and body.get("status") == "ok"
+
+
+def _run_stream_probe(key: Tuple[str, str], probe: _StreamProbe) -> None:
+    try:
+        probe.result = _probe_streams(key[0], key[1], _STREAM_PROBE_BACKGROUND_TIMEOUT)
+    except Exception:  # a probe must never leave waiters hanging
+        logger.exception("❌ dictation stream probe crashed for %s", key[0])
+        probe.result = False
+    ttl = _STREAM_TTL_YES if probe.result else _STREAM_TTL_NO
+    with _stream_lock:
+        _stream_cache[key] = (probe.result, time.monotonic() + ttl)
+        _stream_inflight.pop(key, None)
+        changed = _stream_logged.get(key[0]) != probe.result
+        _stream_logged[key[0]] = probe.result
+    if changed:
+        logger.info("ℹ️ dictation %s at %s", "streams" if probe.result else
+                    "not streamed: no answer with status ok", key[0])
+    probe.done.set()
+
+
 def streams(base_url: str, api_key: str) -> bool:
     """True when the endpoint is a local LLM hub with a ready transcription
     backend: ``GET <base>/audio/health`` answers 200 with ``status`` ``ok``.
@@ -186,20 +245,23 @@ def streams(base_url: str, api_key: str) -> bool:
     A hub transcribes on this PC or the LAN at no cost per call, so a take can
     be transcribed again every second as it grows. Any other answer, or none,
     is False: a hosted OpenAI-shaped endpoint keeps the one upload per take.
+
+    The verdict is cached per endpoint. A cache miss starts the probe in the
+    background and waits for it at most ``_STREAM_PROBE_TIMEOUT``: a slow hub
+    (the full one answers in about 4 s) makes this take a single upload, and
+    the probe's result is there for the next take.
     """
-    url = f"{base_url.rstrip('/')}/audio/health"
-    try:
-        resp = _loopback_http.pooled_request(
-            "GET", url, timeout=_STREAM_PROBE_TIMEOUT, headers=_headers(api_key)
-        )
-        body = resp.json() if resp.status_code == 200 else None
-    except (requests.RequestException, ValueError) as exc:
-        logger.info("ℹ️ dictation not streamed: no readable answer from %s (%s)", url, type(exc).__name__)
-        return False
-    ok = isinstance(body, dict) and body.get("status") == "ok"
-    if not ok:
-        logger.info("ℹ️ dictation not streamed: %s answered HTTP %s without status ok", url, resp.status_code)
-    return ok
+    key = (base_url.rstrip("/"), api_key)
+    with _stream_lock:
+        cached = _stream_cache.get(key)
+        if cached is not None and cached[1] > time.monotonic():
+            return cached[0]
+        probe = _stream_inflight.get(key)
+        if probe is None:
+            probe = _stream_inflight[key] = _StreamProbe()
+            threading.Thread(target=_run_stream_probe, args=(key, probe), daemon=True,
+                             name="dictation-stream-probe").start()
+    return probe.done.wait(_STREAM_PROBE_TIMEOUT) and probe.result
 
 
 def check_connection(base_url: str, model: str, api_key: str) -> Dict[str, str]:
