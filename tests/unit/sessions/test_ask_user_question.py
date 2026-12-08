@@ -347,6 +347,7 @@ class _Terminal:
         self.writes: List[str] = []
         self.keys_dropped = False
         self.window = 0  # list rows that fit; 0 = all of them
+        self.rows = 0  # screen rows, the bottom ones kept; 0 = all of them
         self.cursor, self.ticked, self.box = [], [], []
         for f in form.fields:
             picks = [f.values.index(v) for v in f.values
@@ -377,7 +378,7 @@ class _Terminal:
         out += [" ↑/↓ select · enter accept · ctrl+d decline · esc cancel", rule]
         if self.cursor[self.at] == len(f.labels):
             out += [rule, f"❯ {self.box[self.at] or 'Type your answer...'}", rule]
-        return out
+        return out[-self.rows:] if self.rows else out
 
     def type(self, data: str) -> None:
         self.writes.append(data)
@@ -423,6 +424,7 @@ def answer(webapp_client, monkeypatch, tmp_path):
     question waiting; ``.terminal`` is the fake it types into."""
     from app.webapp.routers import session_answer as router
     from src import middleware
+    from src.clients import session as session_client
 
     monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
                         frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
@@ -433,6 +435,7 @@ def answer(webapp_client, monkeypatch, tmp_path):
 
     class Harness:
         kind = "pty"
+        rows = 40
         reason = None
         terminal: Any = None
         shown: Any = None
@@ -452,7 +455,12 @@ def answer(webapp_client, monkeypatch, tmp_path):
     async def source(sid, cfg):
         if h.reason:
             return h.reason, None, None, "", "", None
-        return None, "copilot", log, "copilot", "", {"session_id": sid, "kind": h.kind}
+        return None, "copilot", log, "copilot", "", {
+            "session_id": sid, "kind": h.kind, "rows": h.rows, "cols": 53}
+
+    def resize(port, sid, rows, cols):
+        h.rows = h.terminal.rows = rows
+        return {"ok": True}
 
     async def screen(cfg, session):
         return h.shown if h.shown is not None else h.terminal.lines()
@@ -464,6 +472,9 @@ def answer(webapp_client, monkeypatch, tmp_path):
     monkeypatch.setattr(router, "resolve_source", source)
     monkeypatch.setattr(router, "_copilot_screen", screen)
     monkeypatch.setattr(router, "_type_into_pty", type_)
+    monkeypatch.setattr(session_client, "resize", resize, raising=False)
+    monkeypatch.setattr(session_client, "get_session",
+                        lambda port, sid: {"rows": h.rows, "cols": 53})
     return h
 
 
@@ -506,6 +517,23 @@ def test_an_answer_reaches_a_list_longer_than_the_terminal(answer, window, answe
     res = answer(message, answers)
     assert res.status_code == 200, res.text
     assert answer.terminal.accepted == {"picks": picked}
+
+
+@pytest.mark.parametrize("answers, picked", [
+    ([{"options": [2, 5, 9], "text": "and the herbs"}],
+     [_NINE_LABELS[1], _NINE_LABELS[4], _NINE_LABELS[8], "and the herbs"]),
+    ([{"text": "none of these"}], ["none of these"]),
+])
+def test_a_phone_too_short_for_the_form_is_answered_and_keeps_its_size(answer, answers, picked):
+    """At 12 rows the Other box pushes the list off the screen: the terminal
+    is grown for the answer and given its 12 rows back afterwards."""
+    message = _NINE["data"]["arguments"]["message"]
+    answer.terminal = _Terminal(_form(message))
+    answer.rows = answer.terminal.rows = 12
+    res = answer(message, answers)
+    assert res.status_code == 200, res.text
+    assert answer.terminal.accepted == {"picks": picked}
+    assert answer.rows == 12
 
 
 def test_what_the_terminal_already_holds_is_put_right_first(answer):

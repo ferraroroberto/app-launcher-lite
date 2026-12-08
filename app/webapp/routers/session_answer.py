@@ -7,18 +7,24 @@ terminal one field at a time: read the screen, write what brings it to the
 answer, read it again, and press Enter only once it shows exactly that
 (:mod:`src.session_view.ask_form`). Raw keys, never ``/input``: the form takes
 keystrokes, and ``/input`` frames text as a paste.
+
+A phone's terminal can be too short for the form: once the Other box opens
+below the list, the list leaves the screen and the field can no longer be
+read. So while an answer is typed the PTY is made tall enough for the whole
+form, and given back its size afterwards.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, AsyncIterator, Dict, List, Optional, Set
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.webapp.route_pools import SESSION_FILES, run_on
+from app.webapp.route_pools import SESSION_FILES, SESSION_HOST, run_on
 from app.webapp.routers._helpers import audit_off_loop, maybe_json
 from app.webapp.routers.session_screen import (
     _copilot_screen,
@@ -28,6 +34,7 @@ from app.webapp.routers.session_screen import (
 )
 from app.webapp.routers.session_transcript import resolve_source
 from src import audit
+from src.clients import session as session_client
 from src.session_view import ask_form
 from src.transcript_flavors.ask_user_question import (
     AnswerError,
@@ -47,7 +54,7 @@ router = APIRouter()
 # The card shows a refusal as-is, so each is worded for the reader.
 _NOT_WAITING = "This question is no longer waiting for an answer"
 _NOT_SHOWN = ("The terminal doesn't show this question where it can be answered, so nothing "
-              "was sent: answer it in the terminal")
+              "was sent: try again in a moment, or answer it in the terminal")
 _BUSY = "This question is already being answered"
 
 # How long the terminal gets to show a write's effect, and how often it is
@@ -57,6 +64,16 @@ _POLL_S = 0.25
 # Writes one field may take besides two per option (one to scroll it into view,
 # one to toggle it): the text box's. Past this the form is not behaving as read.
 _MAX_WRITES = 10
+
+# Rows the form takes besides its question and options: Copilot's own header
+# and prompt lines, the field's tab and title, the Other row, the hint line
+# (two once it wraps) and the Other box between its rules.
+_FORM_CHROME_ROWS = 24
+# Columns a list row's marks take before its label.
+_ROW_INDENT = 6
+# A form taller than this is typed at this height: the reader still walks a
+# list that scrolls, and a taller screen only costs every read more.
+_MAX_ANSWER_ROWS = 200
 
 # Sessions with an answer being typed: two cards typing into one form at once
 # would answer it with a mix of both.
@@ -135,10 +152,80 @@ class _Typist:
             known = ask_form.remember(known, screen)
         raise _Stopped()
 
+    async def repainted(self) -> None:
+        """Wait, up to the settle time, for two reads of the first field to
+        agree: a resize is followed by a repaint, and a frame caught half-way
+        must not be the one the answer starts from."""
+        loop = asyncio.get_running_loop()
+        end, last = loop.time() + _SETTLE_S, None
+        # request-budget-exempt: a one-shot wait inside an answer someone is sending, capped by _SETTLE_S
+        while True:
+            screen = ask_form.read_form(await self._lines(), self.form, 0)
+            if (screen is not None and screen == last) or loop.time() >= end:
+                return
+            last = screen
+            await asyncio.sleep(_POLL_S)
+
     async def answer(self, wanted: List[Target]) -> None:
         for index, target in enumerate(wanted):
             await self._set_field(index, target)
             await self._write(ask_form.ENTER)
+
+
+def _rows_needed(form: AskForm, cols: int) -> int:
+    """Rows that show the whole form, its tallest field and the Other box
+    included, on a terminal ``cols`` wide."""
+    width = max(cols - _ROW_INDENT, 10)
+
+    def lines(text: str) -> int:
+        return -(-len(text) // width)
+
+    tallest = max((lines(f.description) + sum(lines(label) for label in f.labels)
+                   for f in form.fields), default=0)
+    return min(lines(form.message) + tallest + _FORM_CHROME_ROWS, _MAX_ANSWER_ROWS)
+
+
+async def _resize(typist: _Typist, rows: int, cols: int) -> bool:
+    try:
+        await run_on(SESSION_HOST, session_client.resize, typist.cfg.session_host_port,
+                     typist.sid, rows, cols)
+    except session_client.SessionHostError as exc:
+        logger.info("ℹ️ answer %s: resize to %dx%d failed: %s", typist.sid[:8], rows, cols, exc)
+        return False
+    return True
+
+
+@asynccontextmanager
+async def _room_for_form(typist: _Typist) -> AsyncIterator[None]:
+    """Make the PTY tall enough for the whole form while the answer is typed,
+    then give it its size back, unless the phone set another one meanwhile."""
+    rows, cols = int(typist.session.get("rows") or 0), int(typist.session.get("cols") or 0)
+    tall = _rows_needed(typist.form, cols) if rows and cols else 0
+    grown = tall > rows and await _resize(typist, tall, cols)
+    if grown:
+        logger.info("ℹ️ answer %s: terminal %dx%d grown to %d rows for the form",
+                    typist.sid[:8], rows, cols, tall)
+        typist.session = {**typist.session, "rows": tall}
+        await typist.repainted()
+    try:
+        yield
+    finally:
+        if grown:
+            await _give_back(typist, rows, cols, tall)
+
+
+async def _give_back(typist: _Typist, rows: int, cols: int, tall: int) -> None:
+    try:
+        now = await run_on(SESSION_HOST, session_client.get_session,
+                           typist.cfg.session_host_port, typist.sid)
+    except session_client.SessionHostError as exc:
+        logger.info("ℹ️ answer %s: size not given back, session unreadable: %s", typist.sid[:8], exc)
+        return
+    if (now.get("rows"), now.get("cols")) != (tall, cols):
+        logger.info("ℹ️ answer %s: the terminal was resized to %sx%s meanwhile, so it keeps that",
+                    typist.sid[:8], now.get("rows"), now.get("cols"))
+        return
+    await _resize(typist, rows, cols)
 
 
 @router.post("/api/claude-code/sessions/{sid}/answer")
@@ -209,7 +296,8 @@ async def _type_answer(typist: _Typist, wanted: List[Target]) -> int:
     saying whether anything went in."""
     sid, why, socket_failed = typist.sid, "", False
     try:
-        await typist.answer(wanted)
+        async with _room_for_form(typist):
+            await typist.answer(wanted)
     except _Stopped:
         why = "the terminal stopped showing the question"
     except _PartialAnswer as exc:
