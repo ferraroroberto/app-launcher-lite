@@ -150,8 +150,9 @@ class ChiefTests(PortsCase):
         self.assertTrue({"/api/board", "/api/config"} <= set(self.stub.paths), self.stub.paths)
 
     def test_dispatch_posts_to_lite(self) -> None:
-        driver = ("import sys; import chief_ops; from chief import launcher; "
+        driver = ("import sys; import chief_ops; from chief import launcher, lite_trust; "
                   "launcher.fetch_issue_state = lambda *a, **k: {'repo': 'demo', 'number': 7, 'labels': []}; "
+                  "lite_trust.trust_refusal = lambda *a, **k: None; "
                   "sys.exit(chief_ops.main(['dispatch', 'demo', '7']))")
         proc = self.run_py("-c", driver, PYTHONPATH=str(LIB))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

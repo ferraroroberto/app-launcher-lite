@@ -40,6 +40,7 @@ from chief import (  # noqa: E402
     lite_lanes,
     lite_open,
     lite_stop,
+    lite_trust,
     lite_verify,
     plan_gate,
 )
@@ -131,9 +132,12 @@ class StubbedLauncherCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.stub = StubLauncher()
         self.addCleanup(self.stub.close)
+        trust = mock.patch.object(lite_trust, "trust_refusal", return_value=None)  # test_chief_trust has the real one
+        self.trust = trust.start()
+        self.addCleanup(trust.stop)
 
 
-class DispatchTests(StubbedLauncherCase):
+class DispatchCase(StubbedLauncherCase):
     def setUp(self) -> None:
         super().setUp()
         self.stub.routes.update({
@@ -147,6 +151,8 @@ class DispatchTests(StubbedLauncherCase):
         issue.start()
         self.addCleanup(issue.stop)
 
+
+class DispatchTests(DispatchCase):
     def test_success_marks_the_session_chief_managed(self) -> None:
         self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
         code, out = _ops("dispatch", "demo", "7", "--model", "gpt-6-luna", "--base-url", self.stub.url)

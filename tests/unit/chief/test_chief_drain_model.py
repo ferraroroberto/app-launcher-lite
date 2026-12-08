@@ -32,10 +32,11 @@ _BOOT = """
 import json, sys
 sys.path.insert(0, sys.argv[1])
 import chief_ops
-from chief import drain, launcher
+from chief import drain, launcher, lite_trust
 issues = json.loads(sys.argv[2])
 drain.fetch_open_issues = lambda: (issues, [])
 launcher.fetch_issue_state = lambda repo, number, **_: {"state": "OPEN", "labels": []}
+lite_trust.trust_refusal = lambda *_a, **_k: None  # the made-up repos have no folder to trust
 sys.exit(chief_ops.main(sys.argv[3:]))
 """
 
