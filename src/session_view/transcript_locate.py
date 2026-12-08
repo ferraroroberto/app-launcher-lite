@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.chief.copilot_state import copilot_home
-from src.session_view import copilot_reopen
+from src.session_view import copilot_reopen, directory_names
 
 logger = logging.getLogger(__name__)
 # The request-timing log (webapp/slow-requests.log): a scan slow enough to
@@ -108,7 +108,8 @@ def _started_epoch(session: Dict[str, Any]) -> Optional[float]:
 
 
 def _copilot_workspace(path: Path) -> Tuple[str, Optional[float]]:
-    """``(cwd, created_at epoch)`` from one Copilot ``workspace.yaml``.
+    """``(cwd, created_at epoch)`` from one Copilot ``workspace.yaml``, the
+    ``cwd`` as its folder's real location so a junction and its target match.
 
     Two flat scalars off the top of a ~500-byte file, read with a regex
     rather than a YAML parser: the repo has no YAML dependency, and the two
@@ -134,7 +135,7 @@ def _copilot_workspace(path: Path) -> Tuple[str, Optional[float]]:
         ).timestamp()
     except (TypeError, ValueError, OSError):
         return "", None
-    parsed = (_normalize_dir(cwd_match.group(1)), created)
+    parsed = (directory_names.canonical_dir(cwd_match.group(1)), created)
     if len(_COPILOT_WORKSPACE_CACHE) >= _COPILOT_WORKSPACE_CACHE_MAX:
         _COPILOT_WORKSPACE_CACHE.clear()
     _COPILOT_WORKSPACE_CACHE[path] = parsed
@@ -191,7 +192,7 @@ def _correlate_copilot(
 ) -> Tuple[Optional[Path], Optional[Path]]:
     """:func:`find_copilot_transcript`'s match: ``(log, the matched folder's
     log when it is not written yet)``."""
-    project_dir = _normalize_dir(session.get("project_dir"))
+    project_dir = directory_names.canonical_dir(session.get("project_dir"))
     window = _launch_window(session)
     if not project_dir or window is None:
         return None, None
@@ -520,7 +521,3 @@ def _resume_instant(line: bytes) -> Optional[float]:
         ).timestamp()
     except (ValueError, KeyError, TypeError, AttributeError, OSError):
         return None
-
-
-def _normalize_dir(raw: Any) -> str:
-    return str(raw or "").replace("\\", "/").rstrip("/").lower()
