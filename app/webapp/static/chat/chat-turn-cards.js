@@ -11,6 +11,7 @@ import { stepDiff } from './transcript-steps.js';
 import { fileParts } from './transcript-text.js';
 import { chipFiles, pathCandidates, unchipFiles } from './transcript-chips.js';
 import { endChipMenus, probeNames, wireChipMenu } from './chat-file-menu.js';
+import { openFolderView } from './folder-view.js';
 import { loadOlder, view } from './session-transcript.js';
 
 // --- the Edited N files card -------------------------------------------
@@ -135,6 +136,10 @@ function openFileChip(chip, file) {
   openSessionChanges(s, sessionTitle(s), { focus: file.path });
 }
 
+function openFolderChip(chip, probe) {
+  if (view) openFolderView(view.session.session_id, probe, chip);
+}
+
 // Every reply in the Chat list, against the files the loaded steps edited
 // and what the server said about the other names (chat-file-menu.js). A
 // reply's names are read once, before its first chips, and the ones not yet
@@ -158,7 +163,7 @@ export function syncFileChips() {
     let n = 0;
     chipFiles(body, files, view.fileProbes, function (chip, hit) {
       if (hit.edited) names.push(hit.edited.path);
-      wireChipMenu(chip, hit, body._trChipId + ':' + (n++), openFileChip);
+      wireChipMenu(chip, hit, body._trChipId + ':' + (n++), openFileChip, openFolderChip);
     });
   });
   endChipMenus();

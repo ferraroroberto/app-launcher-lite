@@ -2,8 +2,10 @@
 
 A reply that names a file (``report.html``, ``C:/tmp/out.png``,
 ``src/app.py:12``) gets a chip there, and the chip's menu opens or downloads
-that file. This module decides which of those files the launcher may show,
-and reads them. Read-only: nothing here writes, renames or deletes.
+that file; a chip naming a folder opens the folder view
+(:mod:`src.session_view.folder_view`). This module decides which of those
+paths the launcher may show, and reads a chip's file. Read-only: nothing here
+writes, renames or deletes.
 
 **Roots.** A file is shown only from under one of:
 
@@ -17,26 +19,34 @@ The guards are the outbox's (:func:`src.session_view.outbox.locate_source`
 and :func:`~src.session_view.outbox.read_source`): the path is fully
 resolved, ``..``, symlinks and junctions included, before it is compared
 with the roots by path components, and a network or device path is refused
-before any filesystem call. Secret-bearing files are refused by name
-(:data:`REFUSE_SECRET_FILES`). A worktree root is taken from the already
+before any filesystem call. A worktree root is taken from the already
 resolved path, never resolved again, so a worktree folder that is itself a
 junction cannot carry the root somewhere else.
 
-:func:`probe` answers from a stat alone and never reads a byte, so the chips
-of a long reply cost no file reads; :func:`read` reads only on a tap.
+**Hidden paths** are refused (:func:`is_hidden_path`): a hidden name
+anywhere below the root, or a file a repo declares secret. The chips and the
+folder view ask the same function, so they give one answer for one file.
+app-launcher has the counterpart rule: change the two together.
+
+:func:`probe` never reads a byte of the file asked about (it stats it, and
+reads only the ``.fleet.toml`` declarations above it, once per request);
+:func:`read` reads the file only on a tap.
 
 Webapp-only: not on the session-host import closure.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import logging
 import os
 import re
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from src.installer_declaration import read_fleet_toml
 from src.session_view import outbox
 
 logger = logging.getLogger(__name__)
@@ -46,15 +56,14 @@ logger = logging.getLogger(__name__)
 MAX_PROBE_PATHS = 64
 MAX_PATH_CHARS = 1024
 
-# Whether a chip refuses secret-bearing files. This one value is the whole
-# switch: False opens them like any other text file.
-REFUSE_SECRET_FILES = True
+# A "credentials" name is a secret only as a data file: source code that
+# handles credentials stays readable.
 _CREDENTIAL_SUFFIXES = ("", ".csv", ".ini", ".json", ".toml", ".txt", ".xml", ".yaml", ".yml")
 
 
 def is_secret_name(name: str) -> bool:
     """Is ``name`` a secret-bearing file's: ``.env*``, ``*.key``, ``*.pem``,
-    or a credentials file (not source code that merely says "credentials")?"""
+    or a credentials file?"""
     low = name.lower()
     stem, suffix = os.path.splitext(low)
     return (
@@ -64,11 +73,99 @@ def is_secret_name(name: str) -> bool:
     )
 
 
-def _refuse_secret(resolved: Path) -> None:
-    """Judged on the resolved name, so a link or an alternate spelling of a
-    secret file is still that file."""
-    if REFUSE_SECRET_FILES and is_secret_name(resolved.name):
-        raise outbox.OutboxRefusal("secret_file", "secret files (keys, .env, credentials) are not opened here")
+_SECRET_MESSAGE = "secret files (keys, .env, credentials, config) are not opened here"
+
+# The names the fleet's secret scan presumes hold live values (fleet-config
+# `hooks/secret_scan/read_sink.py`), hidden as well as :func:`is_secret_name`'s.
+_SCAN_SAMPLE_MARKERS = (".sample", ".example", ".template", ".dist")
+_SCAN_NAME_GLOBS = ("*secret*", "*token*.json", "*credential*.json") + tuple(
+    f"*config*.{ext}" for ext in ("json", "yaml", "yml", "toml", "ini")
+)
+
+
+def is_hidden_name(name: str) -> bool:
+    """Is ``name`` one never listed or served?"""
+    if is_secret_name(name):
+        return True
+    low = name.lower()
+    if any(marker in low for marker in _SCAN_SAMPLE_MARKERS):
+        return False
+    stem, suffix = os.path.splitext(low)
+    if "password" in stem and suffix in _CREDENTIAL_SUFFIXES:
+        return True
+    return any(fnmatch.fnmatchcase(low, pattern) for pattern in _SCAN_NAME_GLOBS)
+
+
+def _own_declared_secrets(folder: Path) -> List[str]:
+    """The paths ``folder``'s own ``.fleet.toml`` declares secret
+    (``[install.migrate] secrets``), as normcased absolute paths. A file that
+    is there and can't be read leaves them unknown, which refuses."""
+    if not (folder / ".fleet.toml").is_file():
+        return []
+    try:
+        install = read_fleet_toml(folder).get("install", {})
+        listed = install.get("migrate", {}).get("secrets", [])
+        if not isinstance(listed, list) or not all(isinstance(item, str) and item for item in listed):
+            raise ValueError("secrets is not a list of paths")
+    except (ValueError, AttributeError):
+        raise outbox.OutboxRefusal(
+            "secret_file", "a .fleet.toml here can’t be read, so its secret files are unknown"
+        ) from None
+    return [os.path.normcase(os.path.normpath(folder / item)) for item in listed]
+
+
+def _declared_secrets(folder: Path, seen: Dict[Path, List[str]]) -> List[str]:
+    """Every declared secret from ``folder`` and the folders above it,
+    remembered in ``seen`` so one request reads each ``.fleet.toml`` once."""
+    if folder not in seen:
+        above = [] if folder.parent == folder else _declared_secrets(folder.parent, seen)
+        seen[folder] = above + _own_declared_secrets(folder)
+    return seen[folder]
+
+
+def is_hidden_path(resolved: Path, roots: List[Path], seen: Dict[Path, List[str]]) -> bool:
+    """Is any part of ``resolved`` below its root a hidden name, or is it (or a
+    backup of it) declared secret by a repo holding it? Names are judged below
+    the deepest root, so the root's own folder name never hides everything in
+    it. ``seen`` is :func:`_declared_secrets`'s memory."""
+    holding = [root for root in roots if outbox.is_inside(resolved, root)]
+    if not holding:
+        return True
+    root = max(holding, key=lambda r: len(r.parts))
+    if any(is_hidden_name(part) for part in resolved.parts[len(root.parts):]):
+        return True
+    target = os.path.normcase(str(resolved))
+    return any(
+        target == secret or target.startswith((secret + os.sep, secret + "."))
+        for secret in _declared_secrets(resolved.parent, seen)
+    )
+
+
+def _refuse_hidden(roots: List[Path], seen: Dict[Path, List[str]], resolved: Path) -> None:
+    """Judged on the resolved path, so a link or an alternate spelling of a
+    hidden file is still that file."""
+    if is_hidden_path(resolved, roots, seen):
+        raise outbox.OutboxRefusal("secret_file", _SECRET_MESSAGE)
+
+
+def resolve_for_folder_view(path: str, project_dir: Optional[str], roots: List[Path]) -> Path:
+    """The file or folder ``path`` names, when the folder view may touch it:
+    the chips' roots, the outbox's path guards, and nothing hidden on the way
+    down. Raises :class:`~src.session_view.outbox.OutboxRefusal`."""
+    if len(str(path or "")) > MAX_PATH_CHARS:
+        raise outbox.OutboxRefusal("bad_request", "not a path")
+    reach = roots_with_worktree(path, project_dir, roots)
+    resolved = outbox.resolve_inside(path, project_dir, reach)
+    _refuse_hidden(reach, {}, resolved)
+    return resolved
+
+
+def locate_folder(path: str, project_dir: Optional[str], roots: List[Path]) -> Path:
+    """:func:`resolve_for_folder_view`, refusing anything but a folder."""
+    resolved = resolve_for_folder_view(path, project_dir, roots)
+    if not resolved.is_dir():
+        raise outbox.OutboxRefusal("not_a_folder", "the path is not a folder")
+    return resolved
 
 
 def machine_tmp_root() -> str:
@@ -99,7 +196,9 @@ def _worktree_root(candidate: Path, project_dir: Optional[str]) -> Optional[Path
         rel = resolved.relative_to(project.parent)
     except (OSError, RuntimeError, ValueError):
         return None
-    if len(rel.parts) < 2:
+    # The worktree folder itself counts (its chip opens the folder view); a
+    # plain file beside the project that merely carries the name does not.
+    if not rel.parts or (len(rel.parts) == 1 and not resolved.is_dir()):
         return None
     pattern = re.compile(re.escape(project.name) + r"-wt-\d+", re.IGNORECASE)
     if not pattern.fullmatch(rel.parts[0]):
@@ -114,26 +213,42 @@ def _candidate(path: str, project_dir: Optional[str]) -> Path:
     return candidate
 
 
-def _roots_with_worktree(path: str, project_dir: Optional[str], roots: List[Path]) -> List[Path]:
+def roots_with_worktree(path: str, project_dir: Optional[str], roots: List[Path]) -> List[Path]:
+    """``roots`` plus the worktree ``path`` sits in, when it sits in one."""
     tree = _worktree_root(_candidate(path, project_dir), project_dir)
     return [*roots, tree] if tree is not None else roots
 
 
-def probe(path: str, project_dir: Optional[str], roots: List[Path]) -> Dict[str, Any]:
+def probe(
+    path: str, project_dir: Optional[str], roots: List[Path], seen: Optional[Dict[Path, List[str]]] = None,
+) -> Dict[str, Any]:
     """What a chip for ``path`` may do: ``ok`` with the file's ``name``,
-    ``kind``, ``size`` and resolved ``path``, or not ``ok`` with the
-    outbox's ``reason`` and ``message``. A stat only, never a read."""
+    ``kind``, ``size`` and resolved ``path`` (``kind`` ``folder`` for a folder
+    the folder view may list), or not ``ok`` with the outbox's ``reason`` and
+    ``message``. The file itself is never read. ``seen`` is
+    :func:`_declared_secrets`'s memory, shared across one request."""
     text = str(path or "")
     if not text.strip() or len(text) > MAX_PATH_CHARS:
         return {"ok": False, "reason": "bad_request", "message": "not a path"}
+    reach = roots_with_worktree(text, project_dir, roots)
     try:
         resolved, kind, size = outbox.locate_source(
-            text, project_dir, _roots_with_worktree(text, project_dir, roots),
-            any_text=True, check=_refuse_secret,
+            text, project_dir, reach,
+            any_text=True, check=partial(_refuse_hidden, reach, {} if seen is None else seen),
         )
     except outbox.OutboxRefusal as exc:
+        if exc.reason == "not_a_file":
+            return _probe_folder(text, project_dir, roots)
         return {"ok": False, "reason": exc.reason, "message": exc.message}
     return {"ok": True, "path": str(resolved), "name": resolved.name, "kind": kind, "size": size}
+
+
+def _probe_folder(path: str, project_dir: Optional[str], roots: List[Path]) -> Dict[str, Any]:
+    try:
+        folder = locate_folder(path, project_dir, roots)
+    except outbox.OutboxRefusal as exc:
+        return {"ok": False, "reason": exc.reason, "message": exc.message}
+    return {"ok": True, "path": str(folder), "name": folder.name or str(folder), "kind": "folder", "size": 0}
 
 
 def read(path: str, project_dir: Optional[str], roots: List[Path]) -> Tuple[Path, bytes, str, str]:
@@ -142,16 +257,15 @@ def read(path: str, project_dir: Optional[str], roots: List[Path]) -> Tuple[Path
     raises :class:`~src.session_view.outbox.OutboxRefusal`."""
     if len(str(path or "")) > MAX_PATH_CHARS:
         raise outbox.OutboxRefusal("bad_request", "not a path")
-    return outbox.read_source(
-        path, project_dir, _roots_with_worktree(path, project_dir, roots),
-        any_text=True, check=_refuse_secret,
-    )
+    reach = roots_with_worktree(path, project_dir, roots)
+    return outbox.read_source(path, project_dir, reach, any_text=True, check=partial(_refuse_hidden, reach, {}))
 
 
 def probe_many(paths: List[str], project_dir: Optional[str], scratch_roots: Iterable[str]) -> Dict[str, Dict[str, Any]]:
     """:func:`probe` for each of ``paths``, keyed by the path as asked."""
     roots = roots_for(project_dir, scratch_roots)
-    found = {p: probe(p, project_dir, roots) for p in paths}
+    seen: Dict[Path, List[str]] = {}
+    found = {p: probe(p, project_dir, roots, seen) for p in paths}
     logger.info(
         "ℹ️ file peek probe: %d paths, %d shown, roots=%d",
         len(found), sum(1 for f in found.values() if f["ok"]), len(roots),

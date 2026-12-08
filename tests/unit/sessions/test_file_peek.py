@@ -2,8 +2,9 @@
 
 The guards are the outbox's (test_session_outbox.py covers them in depth);
 these pin what this feature adds: the worktree and machine-temp roots, the
-text fallback for unlisted extensions, a probe that never reads, and the
-two routes behind the passkey gate.
+text fallback for unlisted extensions, the refusal of secret files and of
+every path the folder view hides, a probe that never reads the file asked
+about, and the two routes behind the passkey gate.
 """
 
 from __future__ import annotations
@@ -168,10 +169,10 @@ def test_the_probe_never_opens_a_file(proj: Path, machine_tmp: Path, monkeypatch
 
 
 def test_an_unlisted_extension_is_text_when_its_bytes_are(proj: Path, machine_tmp: Path):
-    (proj / "config.json").write_text('{"a": 1}', encoding="utf-8")
+    (proj / "data.json").write_text('{"a": 1}', encoding="utf-8")
     (proj / "blob.bin").write_bytes(b"\x00\x01\x02")
-    assert _probe("config.json", proj)["kind"] == "text"
-    assert file_peek.read("config.json", str(proj), _roots(proj))[3] == session_outbox.TEXT_MEDIA
+    assert _probe("data.json", proj)["kind"] == "text"
+    assert file_peek.read("data.json", str(proj), _roots(proj))[3] == session_outbox.TEXT_MEDIA
     # The stat can't tell; the bytes do, so only the read refuses it.
     assert _probe("blob.bin", proj)["ok"]
     assert _read_refusal("blob.bin", proj) == "content_mismatch"
@@ -180,6 +181,7 @@ def test_an_unlisted_extension_is_text_when_its_bytes_are(proj: Path, machine_tm
 # ----------------------------------------------------------- secret files
 
 
+# The names app-launcher refuses too.
 _SECRET_NAMES = [
     ".env", ".env.local", "server.key", "cert.PEM", "credentials", "credentials.json",
     ".credentials.json", "client_credentials.yaml", ".git-credentials",
@@ -188,7 +190,6 @@ _SECRET_NAMES = [
 
 @pytest.mark.parametrize("name", _SECRET_NAMES)
 def test_a_secret_file_is_refused_without_a_read(proj: Path, machine_tmp: Path, monkeypatch, name: str):
-    monkeypatch.setattr(file_peek, "REFUSE_SECRET_FILES", True)
     (proj / name).write_text("TOKEN=x", encoding="utf-8")
 
     def _no_open(*_a, **_k):
@@ -200,14 +201,12 @@ def test_a_secret_file_is_refused_without_a_read(proj: Path, machine_tmp: Path, 
 
 
 @pytest.mark.parametrize("name", ["env.md", "keys.txt", "monkey.py", "credentials.py", "pem.log"])
-def test_a_name_that_only_resembles_a_secret_is_shown(proj: Path, machine_tmp: Path, monkeypatch, name: str):
-    monkeypatch.setattr(file_peek, "REFUSE_SECRET_FILES", True)
+def test_a_name_that_only_resembles_a_secret_is_shown(proj: Path, machine_tmp: Path, name: str):
     (proj / name).write_text("x", encoding="utf-8")
     assert _probe(name, proj)["ok"]
 
 
-def test_a_link_to_a_secret_file_is_still_that_file(proj: Path, machine_tmp: Path, monkeypatch):
-    monkeypatch.setattr(file_peek, "REFUSE_SECRET_FILES", True)
+def test_a_link_to_a_secret_file_is_still_that_file(proj: Path, machine_tmp: Path):
     (proj / ".env").write_text("TOKEN=x", encoding="utf-8")
     try:
         os.symlink(proj / ".env", proj / "notes.txt")
@@ -218,17 +217,67 @@ def test_a_link_to_a_secret_file_is_still_that_file(proj: Path, machine_tmp: Pat
 
 @pytest.mark.windows_only
 @pytest.mark.parametrize("spelling", [".ENV", ".env.", ".env::$DATA"])
-def test_a_windows_alias_of_a_secret_file_is_refused(proj: Path, machine_tmp: Path, monkeypatch, spelling: str):
-    monkeypatch.setattr(file_peek, "REFUSE_SECRET_FILES", True)
+def test_a_windows_alias_of_a_secret_file_is_refused(proj: Path, machine_tmp: Path, spelling: str):
     (proj / ".env").write_text("TOKEN=x", encoding="utf-8")
     assert _read_refusal(spelling, proj) == "secret_file"
 
 
-def test_the_one_switch_opens_secret_files(proj: Path, machine_tmp: Path, monkeypatch):
-    monkeypatch.setattr(file_peek, "REFUSE_SECRET_FILES", False)
-    (proj / ".env").write_text("TOKEN=x", encoding="utf-8")
-    assert _probe(".env", proj)["ok"]
-    assert file_peek.read(".env", str(proj), _roots(proj))[1] == b"TOKEN=x"
+# ----------------------------------------- the folder view's hidden paths
+
+_DECLARED = '[install.migrate]\ncopy = []\nsecrets = ["data/web_push.bin", "certs"]\n'
+
+# One of each way the folder view hides a path: a name on the secret scan's
+# list, a password data file, a file below a hidden folder, and a repo's
+# declared secret (the file, a backup of it, a file below a declared folder).
+_FOLDER_VIEW_HIDES = [
+    "secrets.py", "api-token.json", "webapp_config.json", "config.yaml", "passwords.txt",
+    "secrets/plain.txt", ".env.d/plain.txt", "data/web_push.bin", "data/web_push.bin.bak-1",
+    "certs/chain.txt",
+]
+
+
+def _write(proj: Path, name: str, text: str = "x") -> None:
+    (proj / name).parent.mkdir(parents=True, exist_ok=True)
+    (proj / name).write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", _FOLDER_VIEW_HIDES)
+def test_a_path_the_folder_view_hides_is_refused_by_a_chip(proj: Path, machine_tmp: Path, name: str):
+    _write(proj, ".fleet.toml", _DECLARED)
+    _write(proj, name)
+    with pytest.raises(OutboxRefusal) as folder_view_says:
+        file_peek.resolve_for_folder_view(name, str(proj), _roots(proj))
+    assert folder_view_says.value.reason == "secret_file"
+    got = _probe(name, proj)
+    assert (got["ok"], got.get("reason")) == (False, "secret_file")
+    assert _read_refusal(name, proj) == "secret_file"
+
+
+def test_a_sample_copy_and_an_undeclared_neighbour_stay_open_to_a_chip(proj: Path, machine_tmp: Path):
+    _write(proj, ".fleet.toml", _DECLARED)
+    for name in ("config.sample.json", "data/plain.json"):
+        _write(proj, name, "{}")
+        assert _probe(name, proj)["ok"], name
+        assert file_peek.read(name, str(proj), _roots(proj))[1] == b"{}"
+
+
+def test_an_unreadable_secret_declaration_refuses_a_chip(proj: Path, machine_tmp: Path):
+    _write(proj, ".fleet.toml", "[install.migrate\n")
+    _write(proj, "a.txt")
+    assert _probe("a.txt", proj)["reason"] == "secret_file"
+    assert _read_refusal("a.txt", proj) == "secret_file"
+
+
+def test_a_batch_of_chips_reads_each_declaration_once(proj: Path, machine_tmp: Path, monkeypatch):
+    _write(proj, ".fleet.toml", _DECLARED)
+    for name in ("a.txt", "b.txt", "c.txt"):
+        _write(proj, name)
+    reads: List[Path] = []
+    real = file_peek.read_fleet_toml
+    monkeypatch.setattr(file_peek, "read_fleet_toml", lambda root: reads.append(root) or real(root))
+    found = file_peek.probe_many(["a.txt", "b.txt", "c.txt"], str(proj), [])
+    assert all(f["ok"] for f in found.values())
+    assert reads == [proj.resolve()]
 
 
 # ---------------------------------------------------------------- routes
@@ -295,6 +344,22 @@ def test_a_refused_read_names_its_reason(webapp_client, _bypass_gate, tmp_path: 
     (tmp_path / "secret.txt").write_text("no", encoding="utf-8")
     got = client.get("/api/claude-code/sessions/s1/files/raw", params={"path": "../secret.txt"})
     assert got.status_code == 403 and got.json()["detail"]["reason"] == "out_of_root"
+
+
+@pytest.mark.parametrize("name", [".env", "api-token.json", "certs/chain.txt"])
+def test_a_secret_file_is_neither_opened_nor_downloaded(
+    webapp_client, _bypass_gate, proj: Path, machine_tmp: Path, name: str
+):
+    client, _, overrides = webapp_client
+    overrides["session"].list_sessions.return_value = [_live(proj)]
+    _write(proj, ".fleet.toml", _DECLARED)
+    _write(proj, name, "TOKEN=x")
+    probed = client.post("/api/claude-code/sessions/s1/files/probe", json={"paths": [name]})
+    assert probed.json()["files"][name].get("reason") == "secret_file"
+    for extra in ({}, {"download": "1"}):
+        got = client.get("/api/claude-code/sessions/s1/files/raw", params={"path": name, **extra})
+        assert got.status_code == 403 and got.json()["detail"]["reason"] == "secret_file", extra
+        assert b"TOKEN" not in got.content
 
 
 @pytest.mark.parametrize("body", [{}, {"paths": "a.txt"}, {"paths": [1]}, {"paths": ["a"] * 65}])

@@ -55,7 +55,7 @@ flowchart TB
       R_APPS["apps.py — /api/apps (Apps tab, Coding launches)"]
       R_SESS["sessions.py — /api/claude-code/sessions, WS"]
       R_CC["claude_code.py — favorites, git-status, VS Code open"]
-      R_TRANSCRIPT["session_transcript.py — a session's transcript page\n+ session_outbox_routes.py (agent-sent files;\na file a reply names: probe + read-only bytes,\nsrc/session_view/file_peek.py)"]
+      R_TRANSCRIPT["session_transcript.py — a session's transcript page\n+ session_outbox_routes.py (agent-sent files;\na file a reply names: probe + read-only bytes,\nsrc/session_view/file_peek.py;\na folder it names: read-only listing,\nsrc/session_view/folder_view.py)"]
       R_SCREEN["session_screen.py — reads the PTY screen, types keys\n+ session_folder_trust.py (answers Copilot's folder-trust prompt)\n+ session_answer.py (answers Copilot's ask_user form)\n+ session_restart.py (Restart: stop, then resume the same conversation)"]
       R_DESKTOP["desktop_screen.py — /api/screen/*, the PC desktop, passkey-gated"]
       R_JOBS["jobs.py + jobs_run_store_routes.py\n+ jobs_webhook_routes.py + jobs_outbox_routes.py\n/api/jobs/* (Jobs tab)"]

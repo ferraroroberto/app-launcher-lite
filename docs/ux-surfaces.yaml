@@ -873,6 +873,8 @@ surfaces:
         via: image thumbnail
       - to: chat.file-menu
         via: tap a file chip
+      - to: chat.folder-view
+        via: tap a folder chip
       - to: chat.html-viewer
         via: HTML document card
       - to: chat.turn-cards
@@ -942,6 +944,31 @@ surfaces:
       - to: code.changes-overlay
         via: Show changes
 
+  - id: chat.folder-view
+    area: chat
+    title: Folder view
+    root: data-surface
+    reach:
+      - tap a folder chip in a reply, for a folder under the session's folder, a worktree of it, a scratch folder or the machine's temp folder
+    holds:
+      - the folder's name, an Up button and its full path
+      - one row per entry, folders first, then files, each with size and date and a copy button
+      - a line saying how many entries are hidden or past the 500 shown
+      - one primary button, Open in Explorer on the launcher's own computer, else Copy path
+    does:
+      - tap a sub-folder to enter it; Up returns, never above the chip's folder
+      - tap a viewable file to read it in the viewer (a PDF in a new tab)
+      - tap a file marked not viewable to be told why
+      - the phone's back gesture closes the view
+      - read-only; nothing here writes, renames or deletes
+    states:
+      - loading and empty are one status block each; a failed read says why and offers Retry
+      - a binary, over-cap or secret-holding file is refused with a message
+      - on the launcher's own computer the copy button for the folder moves to the path bar
+    links:
+      - to: chat.html-viewer
+        via: Open a file or image
+
   - id: chat.queued-sheet
     area: chat
     title: Queued messages
@@ -972,8 +999,9 @@ surfaces:
     root: data-surface
     reach:
       - a sent HTML document's card
+      - tap a viewable file or image in the folder view
     holds:
-      - the file name, a close button, the document and a Download link
+      - the file name, a close button, the document or an image, and a Download link
     does:
       - the document shows without scripts, in a frame with an empty sandbox
     why: an HTML document never renders same-origin or scriptable
