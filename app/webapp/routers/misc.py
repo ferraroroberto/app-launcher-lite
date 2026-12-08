@@ -441,27 +441,42 @@ def _listener_rows(app: Any) -> List[Dict[str, Any]]:
     caller's ``url``. Raises ``ListenerScanUnavailable`` when the scan could
     not see every listener.
     """
+    cfg: WebappConfig = app.state.webapp_config
     dir_names = _registered_dir_names()
     owners = list_app_listeners()
     pid_to_port = {o.pid: o.port for o in owners}
     forget_gone_listeners({(o.pid, o.port) for o in owners})
-    return [
-        {
-            "port": owner.port,
-            "pid": owner.pid,
-            "name": owner.name,
-            "exe": owner.exe,
-            "cmdline": owner.cmdline_str(),
-            "app": _app_label_for_dir(owner.cwd, dir_names),
-            # When this listener is a helper service the UI nests it under
-            # the parent app's row instead of duplicating the app name.
-            "parent_port": pid_to_port.get(owner.parent_pid) if owner.parent_pid else None,
-            "service": _service_label(owner.cmdline),
-            "scheme": listener_scheme(owner.pid, owner.port),
-            "addresses": owner.addresses,
-        }
-        for owner in owners
-    ]
+    return [_listener_row(owner, dir_names, pid_to_port, cfg) for owner in owners]
+
+
+SESSION_HOST_LABEL = "Session host"
+
+
+def _listener_row(
+    owner: Any, dir_names: Dict[str, str], pid_to_port: Dict[int, int], cfg: WebappConfig,
+) -> Dict[str, Any]:
+    """One listener as a response row.
+
+    The configured session host is named for what it is: its working folder
+    would otherwise name it after the app. The scan skips the webapp's own
+    process, so it stays a top-level row.
+    """
+    is_session_host = owner.port == cfg.session_host_port
+    return {
+        "port": owner.port,
+        "pid": owner.pid,
+        "name": owner.name,
+        "exe": owner.exe,
+        "cmdline": owner.cmdline_str(),
+        "app": SESSION_HOST_LABEL if is_session_host else _app_label_for_dir(owner.cwd, dir_names),
+        # When this listener is a helper service the UI nests it under
+        # the parent app's row instead of duplicating the app name.
+        "parent_port": pid_to_port.get(owner.parent_pid) if owner.parent_pid else None,
+        "service": SESSION_HOST_LABEL if is_session_host else _service_label(owner.cmdline),
+        "role": "session-host" if is_session_host else "",
+        "scheme": listener_scheme(owner.pid, owner.port),
+        "addresses": owner.addresses,
+    }
 
 
 def _with_urls(request: Request, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -474,6 +489,9 @@ def _with_urls(request: Request, rows: List[Dict[str, Any]]) -> List[Dict[str, A
             request, host, row["port"], row.pop("addresses")
         )
         row["url"] = app_url(link_to, row.pop("scheme"), row["port"])
+        if row["role"] == "session-host":
+            # Loopback is its intended bind and it serves no page: never an Open link or a this-PC-only tail.
+            row["url"], row["this_pc_only"] = None, False
         out.append(row)
     return out
 

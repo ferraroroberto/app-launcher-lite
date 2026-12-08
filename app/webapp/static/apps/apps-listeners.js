@@ -28,6 +28,7 @@ const expandedListenerPorts = new Set();
 const NO_ADDRESS_HINT =
   'No address for this PC was found. Set tailnet_host in config/config.json to enable Open';
 export function noUrlHint(item) {
+  if (item.role === 'session-host') return 'The session host serves no page: the app talks to it from this PC';
   return item.this_pc_only ? 'This PC only: not on the network' : NO_ADDRESS_HINT;
 }
 

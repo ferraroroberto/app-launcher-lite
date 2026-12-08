@@ -1153,6 +1153,7 @@ flowchart LR
 - **States:**
   - empty - Nothing running on common app ports; the launcher itself is not listed
   - on another device, a listener on this PC alone says this PC only, with Open and Copy URL greyed out
+  - the session host reads as "Session host", never as the launcher or with this PC only, and with Open and Copy URL greyed out
 - **Leads to:** [Listener menu](#appslistener-menu-listener-menu) (row kebab)
 
 ### `apps.listener-menu` Listener menu
