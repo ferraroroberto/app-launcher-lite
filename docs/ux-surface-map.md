@@ -987,8 +987,12 @@ flowchart LR
 - **Reach:**
   - a sent HTML document's card
   - tap a viewable file or image in the folder view
-- **Holds:** the file name, a close button, the document or an image, and a Download link
-- **Does:** the document shows without scripts, in a frame with an empty sandbox
+- **Holds:**
+  - the file name, a close button, the document or an image, and a Download link
+  - Copy buttons for a text file (Copy raw and Copy rendered for Markdown, one Copy for HTML or plain text)
+- **Does:**
+  - the document shows without scripts, in a frame with an empty sandbox
+  - a copy puts the file's source (or the rendered Markdown, as rich text where the clipboard allows) on the clipboard and says Copied, or says why it could not
 - **Why:** an HTML document never renders same-origin or scriptable
 
 ## Screen
