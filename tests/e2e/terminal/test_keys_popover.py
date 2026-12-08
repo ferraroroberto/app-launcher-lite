@@ -193,6 +193,30 @@ def _leg_ctrl_sends_one_control_c(
     expect(c_key).to_be_disabled()
 
 
+def _leg_space_sends_one_space_and_stays_open(
+    page: Page, sid: str, wait_for_session_log
+) -> None:
+    """Space delivers one bare space (a multi-select question toggles an option
+    with it) and leaves the popover open, so ↓ Space ↓ Space ↵ chains. Starts
+    on the open popover. The needle is the whole logged chunk, so a stray
+    escape sequence or a doubled space fails rather than matching a substring."""
+    popover = _popover(page)
+    expect(_key(page, "space")).to_be_visible()
+    # The fourth row must not push the popover past the phone's edges.
+    box = popover.bounding_box()
+    viewport = page.viewport_size
+    assert box is not None and viewport is not None
+    assert box["x"] >= 0 and box["x"] + box["width"] <= viewport["width"], (
+        f"keys popover {box} overflows the {viewport['width']}px viewport once Space is added"
+    )
+    _key(page, "space").click()
+    expect(popover).to_be_visible()
+    assert wait_for_session_log(page, sid, "[input] ' '\n"), (
+        "Space did not deliver a single space chunk to "
+        f"webapp/sessions/{sid}.log — a multi-select option cannot be toggled from the key bar"
+    )
+
+
 def test_keys_popover_sends_escape_sequences(
     authed_page: Page,
     base_url: str,
@@ -220,3 +244,4 @@ def test_keys_popover_sends_escape_sequences(
     _leg_esc_sends_bare_escape_and_closes(page, sid, wait_for_session_log)
     _leg_shift_sends_back_tab(page, sid, wait_for_session_log)
     _leg_ctrl_sends_one_control_c(page, sid, wait_for_session_log, session_log_path)
+    _leg_space_sends_one_space_and_stays_open(page, sid, wait_for_session_log)
