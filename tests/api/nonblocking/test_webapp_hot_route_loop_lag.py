@@ -16,6 +16,7 @@ of them is over.
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from typing import Sequence
 
@@ -36,6 +37,10 @@ _HOT_ROUTES = (
     "/api/board",
     "/api/claude-code/sessions/s1/context",
     "/api/version",
+    "/api/copilot-usage",
+    "/api/system/health",
+    "/api/terminal-themes",
+    "/api/webauthn/status",
 )
 
 
@@ -118,3 +123,23 @@ def test_monitor_sees_a_blocking_call_on_the_loop():
         return monitor.worst_s
 
     assert asyncio.run(run()) >= loop_lag.LAG_LOG_S
+
+
+def test_idle_check_logs_a_long_stall_with_the_switch_off(monkeypatch, caplog):
+    """With the timing switch off, the 5 s recheck still names a long stall, and nothing else."""
+    monkeypatch.setattr(loop_lag, "IDLE_RECHECK_S", 0.05)
+    monkeypatch.setattr(loop_lag, "IDLE_LAG_LOG_S", 0.15)
+
+    async def run(block_s: float) -> None:
+        task = asyncio.create_task(loop_lag.tick_forever(lambda: False))
+        await asyncio.sleep(0.01)
+        time.sleep(block_s)
+        await asyncio.sleep(0.12)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    with caplog.at_level(logging.INFO, logger=loop_lag.logger.name):
+        asyncio.run(run(0.0))
+        assert not caplog.records
+        asyncio.run(run(0.3))
+    assert [r.getMessage() for r in caplog.records if "idle check" in r.getMessage()]

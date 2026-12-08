@@ -5,7 +5,13 @@ so any synchronous work on it delays every keystroke and echo by as long as it
 runs. :class:`LoopLagMonitor` schedules a short sleep and measures how late it
 wakes. :func:`tick_forever` runs it while the ``terminal_timing_log`` switch is
 on and logs every stall over :data:`LAG_LOG_S`; while the switch is off it only
-re-reads the switch once every :data:`IDLE_RECHECK_S`.
+re-reads the switch once every :data:`IDLE_RECHECK_S`, and that recheck's own
+sleep is measured too, so a stall over :data:`IDLE_LAG_LOG_S` is logged with
+the switch off and no extra wakeup.
+
+The request-timing middleware cannot see a blocked loop: a request that waits
+for the loop has not reached it yet, so it logs a fast answer the client got
+late. The idle line is the evidence that tells a blocked loop from a slow route.
 """
 
 from __future__ import annotations
@@ -23,6 +29,9 @@ LAG_LOG_S = 0.1
 # Between probes: short enough to catch a stall just over LAG_LOG_S.
 PROBE_INTERVAL_S = 0.05
 IDLE_RECHECK_S = 5.0
+# Several times the 250 ms phone budget of every poll that waits behind it, so
+# the line stays rare enough to read on a busy box.
+IDLE_LAG_LOG_S = 1.0
 
 
 class LoopLagMonitor:
@@ -42,11 +51,15 @@ class LoopLagMonitor:
 
 
 async def tick_forever(enabled: Callable[[], Any]) -> None:
-    """Log each stall over :data:`LAG_LOG_S` while ``enabled()`` is true."""
+    """Log each stall over :data:`LAG_LOG_S` while ``enabled()`` is true, and over
+    :data:`IDLE_LAG_LOG_S` while it is not."""
     monitor = LoopLagMonitor()
+    idle = LoopLagMonitor(IDLE_RECHECK_S)
     while True:
         if not enabled():
-            await asyncio.sleep(IDLE_RECHECK_S)
+            lag = await idle.probe()
+            if lag >= IDLE_LAG_LOG_S:
+                logger.info("🐢 event loop stalled %d ms (idle check)", round(lag * 1000))
             continue
         lag = await monitor.probe()
         if lag >= LAG_LOG_S:

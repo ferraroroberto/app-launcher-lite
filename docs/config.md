@@ -181,7 +181,7 @@ The endpoint itself only transcribes whole files, so streaming needs no streamin
 | `open_sessions_in_chat` | `true` | A session never opened before starts in Chat. Off, it starts in Terminal. |
 | `desktop_browser` | `chrome` | Where a link tapped in Chat opens when the page runs on the PC itself: `chrome` (falls back to the Windows default) or `system`. |
 | `terminal_history_lines` | `10000` | Scrollback the session-host replays on (re)connect, 200–50000. |
-| `terminal_timing_log` | `false` | Diagnostics: logs each terminal keystroke's stage timings and any event-loop stall over 100 ms to `webapp/slow-requests.log`. Read live. |
+| `terminal_timing_log` | `false` | Diagnostics: logs each terminal keystroke's stage timings and any event-loop stall over 100 ms to `webapp/slow-requests.log`. Read live. Off, a stall of a second or more is still logged there, marked `(idle check)`. |
 | `request_budgets` | `{}` | Per-request-class time budgets, `{class: [soft_s, hard_s]}`, laid over the defaults in [diagnostics](diagnostics.md#request-timings-and-budgets). Read live. |
 | `transcript_page_cache_size` | `32` | Parsed transcript pages kept for files that have not changed since, so reopening a chat does not parse it again; `0` turns the cache off. |
 | `transcript_tail_cache_mb` | `32` | MB of session transcript tails kept for files that have not changed, so the session list and the Board open each transcript once per change instead of once per reader per poll; `0` turns the cache off. |
