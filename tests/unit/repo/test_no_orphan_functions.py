@@ -19,8 +19,6 @@ ALLOWED_ORPHANS = {  # ``path:name`` -> why production not naming it is fine
     "src/clients/gitlab.py:reset_cache": "test seam: empties the module-level cache between tests",
     "src/session_view/link_titles.py:reset_title_cache": "test seam: empties the link-title cache between tests",
     "src/board/owner_checks.py:reset_owner_cache": "test seam: empties the owner-check cache between tests",
-    "src/skill_repo/history.py:register_source": "the shared library's history seam; Team OS registers no source, and the folder stays identical to its source",
-    "src/skill_repo/roots.py:skill_file": "the shared library's link-safe skill path; Team OS reads no file through it, and the folder stays identical to its source",
 }
 
 
