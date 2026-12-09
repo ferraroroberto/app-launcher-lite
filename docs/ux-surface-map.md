@@ -19,7 +19,7 @@ Walked 2026-11-18 against build `52a7d40`, at widths 390, 1280, themes light, da
 | [Screen](#screen) | 4 |
 | [Apps](#apps) | 12 |
 | [Jobs](#jobs) | 10 |
-| [Team OS](#team-os) | 8 |
+| [Team OS](#team-os) | 10 |
 | [Board](#board) | 23 |
 | [Settings](#settings) | 23 |
 | [Keys and gestures](#keys-and-gestures) | 4 |
@@ -42,12 +42,12 @@ flowchart LR
   s9["Build readout"]
   s10["Update available toast"]
   s11["Restart sheet"]
-  s83(["Board tab · Board"])
+  s85(["Board tab · Board"])
   s12(["Code tab · Code"])
   s75(["Team OS tab · Team OS"])
   s53(["Apps tab · Apps"])
   s65(["Jobs tab · Jobs"])
-  s106(["Settings · Settings"])
+  s108(["Settings · Settings"])
   s49(["Screen view · Screen"])
   s17(["Session menu · Code"])
   s30(["Project changed file menu · Code"])
@@ -57,18 +57,19 @@ flowchart LR
   s58(["Listener menu · Apps"])
   s71(["Job menu · Jobs"])
   s79(["Skill menu · Team OS"])
-  s81(["Skill file · Team OS"])
-  s95(["Playbook row menu · Board"])
-  s97(["Leftover worktrees card · Board"])
-  s100(["Drawer steer row · Board"])
-  s101(["Drawer menu · Board"])
-  s0 -->|"Board"| s83
+  s82(["Conversation menu · Team OS"])
+  s83(["Skill file · Team OS"])
+  s97(["Playbook row menu · Board"])
+  s99(["Leftover worktrees card · Board"])
+  s102(["Drawer steer row · Board"])
+  s103(["Drawer menu · Board"])
+  s0 -->|"Board"| s85
   s0 -->|"Code"| s12
   s0 -->|"Team"| s75
   s0 -->|"Apps"| s53
   s0 -->|"Jobs"| s65
   s1 -->|"CPU reading"| s2
-  s1 -->|"gear"| s106
+  s1 -->|"gear"| s108
   s2 -->|"Screen View live"| s49
   s12 -->|"header"| s1
   s17 -->|"Stop and Restart"| s7
@@ -80,11 +81,12 @@ flowchart LR
   s58 -->|"Stop process"| s7
   s71 -->|"Remove"| s7
   s79 -->|"Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol"| s7
-  s81 -->|"Delete log"| s7
-  s95 -->|"Delete"| s7
-  s97 -->|"Remove"| s7
-  s100 -->|"Restart"| s7
-  s101 -->|"Stop"| s7
+  s82 -->|"Rename, a name field that keeps the date"| s7
+  s83 -->|"Delete log"| s7
+  s97 -->|"Delete"| s7
+  s99 -->|"Remove"| s7
+  s102 -->|"Restart"| s7
+  s103 -->|"Stop"| s7
 ```
 
 ### `chrome.nav` Primary navigation
@@ -285,12 +287,12 @@ flowchart LR
   s38(["Links sheet · Terminal"])
   s37(["Rename session · Terminal"])
   s7(["Confirm dialog · Chrome"])
-  s112(["Chief sheet · Settings"])
-  s120(["Folders sheet · Settings"])
+  s114(["Chief sheet · Settings"])
+  s122(["Folders sheet · Settings"])
   s34(["Overlay session menu · Terminal"])
   s43(["Turn cards and step lines · Chat"])
   s44(["File chip menu · Chat"])
-  s97(["Leftover worktrees card · Board"])
+  s99(["Leftover worktrees card · Board"])
   s0 -->|"Code"| s12
   s12 -->|"Usage"| s13
   s12 -->|"Sessions"| s16
@@ -305,12 +307,12 @@ flowchart LR
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
   s17 -->|"Stop and Restart"| s7
-  s17 -->|"Chief settings"| s112
-  s18 -->|"Chief settings"| s112
+  s17 -->|"Chief settings"| s114
+  s18 -->|"Chief settings"| s114
   s19 -->|"row kebab"| s21
   s19 -->|"preset dropdown"| s20
   s19 -->|"Sync all"| s22
-  s19 -->|"Open Settings"| s120
+  s19 -->|"Open Settings"| s122
   s19 -->|"row tap"| s32
   s21 -->|"Show changes"| s28
   s23 -->|"an unlinked row, or a linked row's kebab"| s25
@@ -324,7 +326,7 @@ flowchart LR
   s34 -->|"Changed files"| s28
   s43 -->|"file row"| s28
   s44 -->|"Show changes"| s28
-  s97 -->|"See changes"| s28
+  s99 -->|"See changes"| s28
 ```
 
 ### `code.tab` Code tab
@@ -688,8 +690,8 @@ flowchart LR
   s7(["Confirm dialog · Chrome"])
   s28(["Changes overlay · Code"])
   s76(["Running skill sessions · Team OS"])
-  s99(["Session drawer · Board"])
-  s132(["Composer keys · Keys and gestures"])
+  s101(["Session drawer · Board"])
+  s134(["Composer keys · Keys and gestures"])
   s16 -->|"row tap"| s32
   s17 -->|"Links"| s38
   s17 -->|"Rename"| s37
@@ -707,8 +709,8 @@ flowchart LR
   s34 -->|"Changed files"| s28
   s34 -->|"Stop and kill"| s7
   s76 -->|"a session row"| s32
-  s99 -->|"Terminal"| s32
-  s132 -->|"keys button"| s39
+  s101 -->|"Terminal"| s32
+  s134 -->|"keys button"| s39
 ```
 
 ### `terminal.overlay` Session overlay
@@ -859,7 +861,7 @@ flowchart LR
   s48["HTML viewer"]
   s32(["Session overlay · Terminal"])
   s28(["Changes overlay · Code"])
-  s99(["Session drawer · Board"])
+  s101(["Session drawer · Board"])
   s32 -->|"Chat mode"| s41
   s41 -->|"queued chip"| s46
   s41 -->|"image thumbnail"| s47
@@ -874,7 +876,7 @@ flowchart LR
   s44 -->|"Open a text, Markdown or HTML file"| s48
   s44 -->|"Show changes"| s28
   s45 -->|"Open a file or image"| s48
-  s99 -->|"Chat"| s41
+  s101 -->|"Chat"| s41
 ```
 
 ### `chat.overlay` Chat pane
@@ -1012,12 +1014,12 @@ flowchart LR
   s51["Quality sheet"]
   s52["Readout"]
   s2(["PC load sheet · Chrome"])
-  s131(["Screen view keys · Keys and gestures"])
+  s133(["Screen view keys · Keys and gestures"])
   s2 -->|"Screen View live"| s49
   s49 -->|"Quality"| s51
   s49 -->|"Paste to PC"| s50
   s49 -->|"readout switch"| s52
-  s131 -->|"Screen view"| s49
+  s133 -->|"Screen view"| s49
 ```
 
 ### `screen.view` Screen view
@@ -1369,24 +1371,31 @@ flowchart LR
   s78["Skill model menu"]
   s79["Skill menu"]
   s80["Skill sheet"]
-  s81["Skill file"]
-  s82["Weekly recap"]
+  s81["Conversation history"]
+  s82["Conversation menu"]
+  s83["Skill file"]
+  s84["Weekly recap"]
   s0(["Primary navigation · Chrome"])
   s32(["Session overlay · Terminal"])
-  s120(["Folders sheet · Settings"])
+  s122(["Folders sheet · Settings"])
   s7(["Confirm dialog · Chrome"])
   s0 -->|"Team"| s75
   s75 -->|"Running"| s76
   s75 -->|"Skills"| s77
-  s75 -->|"Weekly recap"| s82
+  s75 -->|"Weekly recap"| s84
   s76 -->|"a session row"| s32
   s77 -->|"model picker"| s78
   s77 -->|"row kebab"| s79
-  s77 -->|"Open Settings"| s120
+  s77 -->|"Open Settings"| s122
+  s79 -->|"History"| s81
   s79 -->|"Read"| s80
   s79 -->|"Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol"| s7
-  s80 -->|"a file"| s81
-  s81 -->|"Delete log"| s7
+  s80 -->|"a file"| s83
+  s81 -->|"a row's kebab"| s82
+  s81 -->|"a row's tap, or Read"| s83
+  s82 -->|"Read"| s83
+  s82 -->|"Rename, a name field that keeps the date"| s7
+  s83 -->|"Delete log"| s7
 ```
 
 ### `team.tab` Team OS tab
@@ -1442,8 +1451,9 @@ flowchart LR
 
 - **Root:** `data-surface`
 - **Reach:** a skill row's kebab
-- **Holds:** Resume last conversation (shown once the skill has been launched from the app; greyed with the reason when that conversation is gone from this PC or could not be checked), Start new session, Start with arguments, Pick a session, Pin to top or Unpin, Read
+- **Holds:** Resume last conversation (shown once the skill has been launched from the app; greyed with the reason when that conversation is gone from this PC or could not be checked), Start new session, Start with arguments, Pick a session, Pin to top or Unpin, History, Read
 - **Leads to:**
+  - [Conversation history](#teamhistory-sheet-conversation-history) (History)
   - [Skill sheet](#teamskill-sheet-skill-sheet) (Read)
   - [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol)
 
@@ -1456,10 +1466,39 @@ flowchart LR
   - Done
 - **Leads to:** [Skill file](#teamdoc-sheet-skill-file) (a file)
 
+### `team.history-sheet` Conversation history
+
+- **Root:** `data-surface`
+- **Reach:** History in the skill menu
+- **Holds:**
+  - a search box over the skill's captured conversations (title, summary, file name and text)
+  - one row per conversation, newest first - its title, date, archived or read only, and a summary line when the capture pipeline wrote one
+  - Done
+- **States:**
+  - loading - Reading conversations
+  - no conversations folder - the skill keeps none, so there is nothing to show
+  - empty - nothing captured yet, or nothing matches the search
+  - error - the read failed, or this connection is not private-network and passkey enrolled
+  - more than 100 conversations - the newest 100 are listed, with a line saying so
+- **Leads to:**
+  - [Conversation menu](#teamhistory-menu-conversation-menu) (a row's kebab)
+  - [Skill file](#teamdoc-sheet-skill-file) (a row's tap, or Read)
+
+### `team.history-menu` Conversation menu
+
+- **Root:** `data-surface`
+- **Reach:** a conversation row's kebab
+- **Holds:** Resume (greyed with the reason when the capture is not Copilot's or its session is no longer on this PC), Read, Rename
+- **Leads to:**
+  - [Skill file](#teamdoc-sheet-skill-file) (Read)
+  - [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) (Rename, a name field that keeps the date)
+
 ### `team.doc-sheet` Skill file
 
 - **Root:** `data-surface`
-- **Reach:** a file in the skill sheet
+- **Reach:**
+  - a file in the skill sheet
+  - a conversation in the history sheet
 - **Holds:**
   - the file's text
   - Rename log and Delete log for a log file
@@ -1477,71 +1516,71 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  s83["Board tab"]
-  s84["Project combo list"]
-  s85["Backlog"]
-  s86["Start with menu"]
-  s87["Issue menu"]
-  s88["Overnight since 22:00"]
-  s89["Since you last looked"]
-  s90["Chief's plan"]
-  s91["Plan note"]
-  s92["Bot's turn"]
-  s93["Finished sessions"]
-  s94["Playbooks card"]
-  s95["Playbook row menu"]
-  s96["Start with a playbook sheet"]
-  s97["Leftover worktrees card"]
-  s98["Your turn"]
-  s99["Session drawer"]
-  s100["Drawer steer row"]
-  s101["Drawer menu"]
-  s102["Answer the chief"]
-  s103["MRs and jobs"]
-  s104["Done today"]
-  s105["File a fix sheet"]
+  s85["Board tab"]
+  s86["Project combo list"]
+  s87["Backlog"]
+  s88["Start with menu"]
+  s89["Issue menu"]
+  s90["Overnight since 22:00"]
+  s91["Since you last looked"]
+  s92["Chief's plan"]
+  s93["Plan note"]
+  s94["Bot's turn"]
+  s95["Finished sessions"]
+  s96["Playbooks card"]
+  s97["Playbook row menu"]
+  s98["Start with a playbook sheet"]
+  s99["Leftover worktrees card"]
+  s100["Your turn"]
+  s101["Session drawer"]
+  s102["Drawer steer row"]
+  s103["Drawer menu"]
+  s104["Answer the chief"]
+  s105["MRs and jobs"]
+  s106["Done today"]
+  s107["File a fix sheet"]
   s0(["Primary navigation · Chrome"])
   s7(["Confirm dialog · Chrome"])
   s28(["Changes overlay · Code"])
   s32(["Session overlay · Terminal"])
   s41(["Chat pane · Chat"])
-  s0 -->|"Board"| s83
-  s83 -->|"the morning card"| s88
-  s83 -->|"project combo"| s84
-  s83 -->|"Backlog"| s85
-  s83 -->|"Since you last looked"| s89
-  s83 -->|"Chief's plan"| s90
-  s83 -->|"Bot's turn"| s92
-  s83 -->|"Playbooks"| s94
-  s83 -->|"Leftover worktrees"| s97
-  s83 -->|"Your turn"| s98
-  s83 -->|"MRs and jobs"| s103
-  s83 -->|"Done today"| s104
-  s85 -->|"Start with"| s86
-  s85 -->|"row kebab"| s87
-  s87 -->|"Start with playbook"| s96
-  s88 -->|"Answer"| s102
-  s88 -->|"merged, failed or jobs failed"| s104
-  s88 -->|"pipelines red"| s103
-  s88 -->|"sessions running"| s92
-  s90 -->|"a row's note"| s91
-  s90 -->|"questions"| s102
-  s92 -->|"row tap"| s99
-  s92 -->|"Finished fold"| s93
-  s93 -->|"row tap"| s99
-  s94 -->|"the kebab on a playbook"| s95
-  s95 -->|"Delete"| s7
-  s97 -->|"See changes"| s28
-  s97 -->|"Remove"| s7
-  s98 -->|"session row"| s99
-  s98 -->|"Answer"| s102
-  s99 -->|"the steer row"| s100
-  s99 -->|"kebab"| s101
-  s99 -->|"Terminal"| s32
-  s99 -->|"Chat"| s41
-  s100 -->|"Restart"| s7
-  s101 -->|"Stop"| s7
-  s104 -->|"File a fix"| s105
+  s0 -->|"Board"| s85
+  s85 -->|"the morning card"| s90
+  s85 -->|"project combo"| s86
+  s85 -->|"Backlog"| s87
+  s85 -->|"Since you last looked"| s91
+  s85 -->|"Chief's plan"| s92
+  s85 -->|"Bot's turn"| s94
+  s85 -->|"Playbooks"| s96
+  s85 -->|"Leftover worktrees"| s99
+  s85 -->|"Your turn"| s100
+  s85 -->|"MRs and jobs"| s105
+  s85 -->|"Done today"| s106
+  s87 -->|"Start with"| s88
+  s87 -->|"row kebab"| s89
+  s89 -->|"Start with playbook"| s98
+  s90 -->|"Answer"| s104
+  s90 -->|"merged, failed or jobs failed"| s106
+  s90 -->|"pipelines red"| s105
+  s90 -->|"sessions running"| s94
+  s92 -->|"a row's note"| s93
+  s92 -->|"questions"| s104
+  s94 -->|"row tap"| s101
+  s94 -->|"Finished fold"| s95
+  s95 -->|"row tap"| s101
+  s96 -->|"the kebab on a playbook"| s97
+  s97 -->|"Delete"| s7
+  s99 -->|"See changes"| s28
+  s99 -->|"Remove"| s7
+  s100 -->|"session row"| s101
+  s100 -->|"Answer"| s104
+  s101 -->|"the steer row"| s102
+  s101 -->|"kebab"| s103
+  s101 -->|"Terminal"| s32
+  s101 -->|"Chat"| s41
+  s102 -->|"Restart"| s7
+  s103 -->|"Stop"| s7
+  s106 -->|"File a fix"| s107
 ```
 
 ### `board.tab` Board tab
@@ -1895,60 +1934,60 @@ A group list in a pane; every row that holds more than a switch opens a sheet wi
 
 ```mermaid
 flowchart LR
-  s106["Settings"]
-  s107["Settings rows"]
-  s108["Data structure group"]
-  s109["Data structure sheet"]
-  s110["Document sheet"]
-  s111["GitHub Copilot sheet"]
-  s112["Chief sheet"]
-  s113["Chief model menu"]
-  s114["GitLab sheet"]
-  s115["Local hub sheet"]
-  s116["Speech to text sheet"]
-  s117["Serve over sheet"]
-  s118["Launch preset menu"]
-  s119["API tokens sheet"]
-  s120["Folders sheet"]
-  s121["Skill source menu"]
-  s122["Chat folder menu"]
-  s123["Passkeys sheet"]
-  s124["Terminal sheet"]
-  s125["Performance sheet"]
-  s126["Diagnostics sheet"]
-  s127["Update automatically row"]
-  s128["Notifications group"]
+  s108["Settings"]
+  s109["Settings rows"]
+  s110["Data structure group"]
+  s111["Data structure sheet"]
+  s112["Document sheet"]
+  s113["GitHub Copilot sheet"]
+  s114["Chief sheet"]
+  s115["Chief model menu"]
+  s116["GitLab sheet"]
+  s117["Local hub sheet"]
+  s118["Speech to text sheet"]
+  s119["Serve over sheet"]
+  s120["Launch preset menu"]
+  s121["API tokens sheet"]
+  s122["Folders sheet"]
+  s123["Skill source menu"]
+  s124["Chat folder menu"]
+  s125["Passkeys sheet"]
+  s126["Terminal sheet"]
+  s127["Performance sheet"]
+  s128["Diagnostics sheet"]
+  s129["Update automatically row"]
+  s130["Notifications group"]
   s1(["Tab header · Chrome"])
   s17(["Session menu · Code"])
   s18(["Stopped chief menu · Code"])
   s19(["Projects · Code"])
   s77(["Skills · Team OS"])
-  s1 -->|"gear"| s106
-  s17 -->|"Chief settings"| s112
-  s18 -->|"Chief settings"| s112
-  s19 -->|"Open Settings"| s120
-  s77 -->|"Open Settings"| s120
-  s106 -->|"the groups"| s107
-  s106 -->|"a document row"| s110
-  s106 -->|"the Data structure group"| s108
-  s106 -->|"Coding agent"| s111
-  s106 -->|"Chief"| s112
-  s106 -->|"GitLab"| s114
-  s106 -->|"Speed limits"| s125
-  s106 -->|"Serve over"| s117
-  s106 -->|"Speech to text"| s116
-  s106 -->|"Local hub"| s115
-  s106 -->|"API tokens"| s119
-  s106 -->|"Folders"| s120
-  s106 -->|"Passkeys"| s123
-  s106 -->|"Terminal"| s124
-  s106 -->|"Diagnostics"| s126
-  s108 -->|"a database row"| s109
-  s111 -->|"preset kebab"| s118
-  s112 -->|"model"| s113
-  s112 -->|"Chief prompt"| s110
-  s120 -->|"a source's kebab"| s121
-  s120 -->|"a folder's kebab"| s122
+  s1 -->|"gear"| s108
+  s17 -->|"Chief settings"| s114
+  s18 -->|"Chief settings"| s114
+  s19 -->|"Open Settings"| s122
+  s77 -->|"Open Settings"| s122
+  s108 -->|"the groups"| s109
+  s108 -->|"a document row"| s112
+  s108 -->|"the Data structure group"| s110
+  s108 -->|"Coding agent"| s113
+  s108 -->|"Chief"| s114
+  s108 -->|"GitLab"| s116
+  s108 -->|"Speed limits"| s127
+  s108 -->|"Serve over"| s119
+  s108 -->|"Speech to text"| s118
+  s108 -->|"Local hub"| s117
+  s108 -->|"API tokens"| s121
+  s108 -->|"Folders"| s122
+  s108 -->|"Passkeys"| s125
+  s108 -->|"Terminal"| s126
+  s108 -->|"Diagnostics"| s128
+  s110 -->|"a database row"| s111
+  s113 -->|"preset kebab"| s120
+  s114 -->|"model"| s115
+  s114 -->|"Chief prompt"| s112
+  s122 -->|"a source's kebab"| s123
+  s122 -->|"a folder's kebab"| s124
 ```
 
 ### `settings.pane` Settings
@@ -2310,14 +2349,14 @@ Inputs that are not elements.
 
 ```mermaid
 flowchart LR
-  s129["Swipe a row"]
-  s130["Long-press hint"]
-  s131["Screen view keys"]
-  s132["Composer keys"]
+  s131["Swipe a row"]
+  s132["Long-press hint"]
+  s133["Screen view keys"]
+  s134["Composer keys"]
   s49(["Screen view · Screen"])
   s39(["On-screen keys · Terminal"])
-  s131 -->|"Screen view"| s49
-  s132 -->|"keys button"| s39
+  s133 -->|"Screen view"| s49
+  s134 -->|"keys button"| s39
 ```
 
 ### `keys.swipe-row` Swipe a row
@@ -2459,9 +2498,14 @@ flowchart LR
 | [Skills](#teamskills-skills) | model picker | [Skill model menu](#teammodel-menu-skill-model-menu) |
 | [Skills](#teamskills-skills) | row kebab | [Skill menu](#teamskill-menu-skill-menu) |
 | [Skills](#teamskills-skills) | Open Settings | [Folders sheet](#settingsfolders-folders-sheet) |
+| [Skill menu](#teamskill-menu-skill-menu) | History | [Conversation history](#teamhistory-sheet-conversation-history) |
 | [Skill menu](#teamskill-menu-skill-menu) | Read | [Skill sheet](#teamskill-sheet-skill-sheet) |
 | [Skill menu](#teamskill-menu-skill-menu) | Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Skill sheet](#teamskill-sheet-skill-sheet) | a file | [Skill file](#teamdoc-sheet-skill-file) |
+| [Conversation history](#teamhistory-sheet-conversation-history) | a row's kebab | [Conversation menu](#teamhistory-menu-conversation-menu) |
+| [Conversation history](#teamhistory-sheet-conversation-history) | a row's tap, or Read | [Skill file](#teamdoc-sheet-skill-file) |
+| [Conversation menu](#teamhistory-menu-conversation-menu) | Read | [Skill file](#teamdoc-sheet-skill-file) |
+| [Conversation menu](#teamhistory-menu-conversation-menu) | Rename, a name field that keeps the date | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Skill file](#teamdoc-sheet-skill-file) | Delete log | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Board tab](#boardtab-board-tab) | the morning card | [Overnight since 22:00](#boarddigest-overnight-since-2200) |
 | [Board tab](#boardtab-board-tab) | project combo | [Project combo list](#boardrepo-menu-project-combo-list) |

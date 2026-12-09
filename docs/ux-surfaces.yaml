@@ -1469,8 +1469,10 @@ surfaces:
     reach:
       - a skill row's kebab
     holds:
-      - Resume last conversation (shown once the skill has been launched from the app; greyed with the reason when that conversation is gone from this PC or could not be checked), Start new session, Start with arguments, Pick a session, Pin to top or Unpin, Read
+      - Resume last conversation (shown once the skill has been launched from the app; greyed with the reason when that conversation is gone from this PC or could not be checked), Start new session, Start with arguments, Pick a session, Pin to top or Unpin, History, Read
     links:
+      - to: team.history-sheet
+        via: History
       - to: team.skill-sheet
         via: Read
       - to: chrome.confirm-dialog
@@ -1489,12 +1491,49 @@ surfaces:
       - to: team.doc-sheet
         via: a file
 
+  - id: team.history-sheet
+    area: team
+    title: Conversation history
+    root: data-surface
+    reach:
+      - History in the skill menu
+    holds:
+      - a search box over the skill's captured conversations (title, summary, file name and text)
+      - one row per conversation, newest first - its title, date, archived or read only, and a summary line when the capture pipeline wrote one
+      - Done
+    states:
+      - loading - Reading conversations
+      - no conversations folder - the skill keeps none, so there is nothing to show
+      - empty - nothing captured yet, or nothing matches the search
+      - error - the read failed, or this connection is not private-network and passkey enrolled
+      - more than 100 conversations - the newest 100 are listed, with a line saying so
+    links:
+      - to: team.history-menu
+        via: a row's kebab
+      - to: team.doc-sheet
+        via: a row's tap, or Read
+
+  - id: team.history-menu
+    area: team
+    title: Conversation menu
+    root: data-surface
+    reach:
+      - a conversation row's kebab
+    holds:
+      - Resume (greyed with the reason when the capture is not Copilot's or its session is no longer on this PC), Read, Rename
+    links:
+      - to: team.doc-sheet
+        via: Read
+      - to: chrome.confirm-dialog
+        via: Rename, a name field that keeps the date
+
   - id: team.doc-sheet
     area: team
     title: Skill file
     root: data-surface
     reach:
       - a file in the skill sheet
+      - a conversation in the history sheet
     holds:
       - the file's text
       - Rename log and Delete log for a log file

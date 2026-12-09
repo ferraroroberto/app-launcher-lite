@@ -60,7 +60,7 @@ flowchart TB
 + the model chip's switch (refuses at once, stores a job, types it in the background)"]
       R_DESKTOP["desktop_screen.py — /api/screen/*, the PC desktop, passkey-gated"]
       R_JOBS["jobs.py + jobs_run_store_routes.py\n+ jobs_webhook_routes.py + jobs_outbox_routes.py\n/api/jobs/* (Jobs tab)"]
-      R_TEAMOS["team_os.py — /api/team-os/* (Team OS tab)\nskills of each skill source (team_os_dir when none is saved; links into a pack followed)\nlaunched in the source's working folder with optional arguments, pins, last launched"]
+      R_TEAMOS["team_os.py — /api/team-os/* (Team OS tab)\nskills of each skill source (team_os_dir when none is saved; links into a pack followed)\nlaunched in the source's working folder with optional arguments, pins, last launched\na skill's captured conversations (src/team_os/history.py): search, resume on the capture's own session id"]
       R_BOARD["board.py — /api/board (Board tab), issue start, file issue\n+ board_chief.py (chief ensure/settings)\n+ board_spawn.py (shared spawn-then-type, Copilot flags)\n+ board_owner.py (answer sheet: store at once, apply after; proof Looks fine and filed fix)
 + board_playbooks/ (saved lane briefs: save, list, rename, edit, delete)
 + board_lane.py (drawer Pause, Continue and Restart of a lane)"]

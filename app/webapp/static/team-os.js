@@ -31,6 +31,7 @@ import { openSettingsAt } from './tabs.js';
 import { createRowMenu } from './_vendored/row-menu/row-menu.js';
 import { terminalJsonApi } from './webauthn.js';
 import { openBrowser, wireContentBrowser } from './team-os/team-os-content.js';
+import { openHistory } from './team-os/team-os-history.js';
 import { promptDialog } from './confirm-dialog.js';
 
 // The skill rows' kebab menu, on the vendored row-menu.
@@ -198,6 +199,11 @@ function skillMenuItems(s) {
       label: s.is_favorite ? 'Unpin' : 'Pin to top',
       ariaLabel: (s.is_favorite ? 'Unpin ' : 'Pin to the top: ') + s.name,
       onTap: function () { togglePin(s); },
+    },
+    {
+      dataset: { item: 'teamos-history-btn' }, glyph: 'clock',
+      label: 'History', ariaLabel: 'Conversation history of ' + s.name,
+      onTap: function () { openHistory(s, resumeConversation); },
     },
     {
       dataset: { item: 'teamos-browse-btn' }, glyph: 'book-open',
@@ -448,6 +454,7 @@ async function launch(spec) {
     // A refused resume means the row's state was stale: read it again so the row says so.
     fetchSkills().catch(function () {});
   }
+  return verdict;
 }
 
 function launchRecap() {
@@ -533,6 +540,25 @@ export function launchSkill(s, opts) {
     failPrefix: 'Launch failed',
     unconfirmed: 'Launch of ' + s.name + ' not confirmed — check the session list before trying again.',
   });
+}
+
+// One captured conversation reopened on its own Copilot session, with the
+// toolbar's model and Detached switch; true once it is open, so the history
+// sheet closes over it. The server reads the session id from the capture.
+async function resumeConversation(s, c) {
+  const verdict = await launch({
+    key: 'team-os-history-resume:' + (s.key || s.id) + ':' + c.file,
+    path: '/api/team-os/sources/' + encodeURIComponent(s.source) + '/skills/' + encodeURIComponent(s.id)
+      + '/conversations/resume',
+    body: { file: c.file },
+    picker: true,
+    pending: 'Reopening ' + c.title + '…',
+    icon: 'rotate-ccw',
+    done: 'Reopened ' + c.title,
+    failPrefix: 'Could not resume',
+    unconfirmed: 'Resume of ' + c.title + ' not confirmed — check the session list before trying again.',
+  });
+  return !!verdict && verdict.outcome === SensitiveOutcome.DONE;
 }
 
 // --------------------------------------------------------------- wire
