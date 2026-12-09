@@ -640,7 +640,7 @@ why        = "bounded wait inside the owner's folder-trust request for the dialo
 path       = "app/webapp/routers/session_screen.py"
 function   = "_switch_copilot"
 interval_s = 0.5
-why        = "bounded wait inside a model-switch request for Copilot's log to confirm the new model; ends after 10 s"
+why        = "bounded wait in the background task of one owner-tapped model switch for Copilot's log to confirm the new model; ends after 10 s"
 
 [[request_budget.loops]]
 path       = "app/webapp/server.py"

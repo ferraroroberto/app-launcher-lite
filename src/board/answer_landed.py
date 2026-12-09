@@ -108,7 +108,7 @@ def refresh(live: Optional[List[Dict[str, Any]]], path: Optional[Path] = None) -
     ``live`` is the session-host's list; ``None`` (unreadable) skips the look.
     Blocking file IO.
     """
-    jobs = answer_jobs.raw_jobs(path)
+    jobs = [j for j in answer_jobs.raw_jobs(path) if j["kind"] in answer_jobs.BOARD_KINDS]
     waiting = [
         j for j in jobs
         if j["kind"] == answer_jobs.CHIEF_SEND and j["state"] == answer_jobs.UNCONFIRMED

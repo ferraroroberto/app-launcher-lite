@@ -795,9 +795,10 @@ surfaces:
       - a note saying the switch is for this session only and the Settings default stays
       - one row per model on the Copilot list, the current one checked
     does:
-      - a pick types Copilot's own /model for this session and waits for its event log to report the change
+      - "a pick is refused at once when the session cannot switch; otherwise it is accepted at once, the chip shows it under way, and the server types Copilot's own /model for this session and waits for its event log to report the change"
       - Done closes
     states:
+      - a switch under way, the same after a reload, and never shown as done before Copilot's event log reported the model
       - a switch the server could not confirm leaves the old model showing and says why
       - a busy Copilot, unsent prompt text or an open menu refuses the switch before anything is typed
 

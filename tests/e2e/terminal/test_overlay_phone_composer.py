@@ -101,6 +101,7 @@ class _BarStubs:
         self.model: Optional[str] = None
         self.agent: Optional[str] = None
         self.credits: Optional[float] = None
+        self.switch: Optional[dict] = None
         page.route(re.compile(r".*/api/claude-code/sessions/[^/]+/context$"), self._context)
         page.route(re.compile(r".*/api/claude-code/sessions$"), self._sessions)
 
@@ -116,6 +117,7 @@ class _BarStubs:
         body = resp.json()
         for sess in body.get("sessions", []):
             sess["model"] = self.model
+            sess["model_switch"] = self.switch
             if self.agent:
                 sess["agent"] = self.agent
         route.fulfill(response=resp, json=body)
@@ -324,22 +326,27 @@ def _leg_model_chip_switches_through_the_sheet(
     page: Page, base_url: str, sid: str, stubs: _BarStubs
 ) -> None:
     """A tap on a Copilot session's chip opens Switch model with the Copilot
-    list and the current model checked; a pick changes the chip only on the
-    server's confirmation, and an unconfirmed one keeps the old model and says
-    so. The switch itself (Copilot's /model and its event log) is pinned by
+    list and the current model checked. A pick is acknowledged at once: the chip
+    shows it under way and follows the session's job to its end, changing model
+    only once the server reports it; an unconfirmed one keeps the old model and
+    says so, and a reload mid-switch shows the same state. The switch itself
+    (Copilot's /model and its event log) is pinned by
     ``tests/unit/board/test_copilot_switch_route.py``."""
     page.set_viewport_size({"width": 390, "height": 844})
-    stubs.model, stubs.agent = "gpt-5.6-luna", "copilot"
+    stubs.model, stubs.agent, stubs.switch = "gpt-5.6-luna", "copilot", None
     _open_by_row(page, base_url, sid)
     posted = []
-    answer = {"outcome": "switched", "model": "gpt-5.6-terra", "detail": None}
+
+    def job(label: str, state: str, reason: str = "") -> dict:
+        return {"key": posted[-1]["key"], "kind": "model_switch", "label": label, "state": state,
+                "reason": reason, "detail": "", "attempts": 1}
 
     def switch(route) -> None:
         posted.append(route.request.post_data_json)
-        if answer["outcome"] == "switched":
-            stubs.model = answer["model"]  # Copilot now reports it in the list too
+        target = posted[-1]["model"]
+        stubs.switch = job(target, "running")
         route.fulfill(status=200, content_type="application/json",
-                      body=json.dumps({"ok": True, **answer}))
+                      body=json.dumps({"ok": True, "job": job(target, "received")}))
 
     page.route(re.compile(r".*/api/claude-code/sessions/[^/]+/model$"), switch)
     chip = page.locator("#terminalModel")
@@ -353,17 +360,33 @@ def _leg_model_chip_switches_through_the_sheet(
     expect(rows.filter(has_text="gpt-5.6-terra")).not_to_have_attribute("aria-current", "true")
     rows.filter(has_text="gpt-5.6-terra").click()
     expect(sheet).to_be_hidden()
+    # Accepted: under way, and the old model stays until the server reports the new one.
+    expect(chip).to_have_attribute("data-switch", "switching")
+    expect(chip).to_have_text("gpt-5.6-luna")
+    assert [p["model"] for p in posted] == ["gpt-5.6-terra"] and posted[0]["key"]
+    chip.click()
+    expect(sheet).to_be_hidden()  # a tap while it is under way only says so
+    stubs.model, stubs.switch = "gpt-5.6-terra", None  # Copilot reported it
     expect(chip).to_have_text("gpt-5.6-terra")
-    assert posted == [{"model": "gpt-5.6-terra"}]
+    expect(chip).not_to_have_attribute("data-switch", re.compile(".+"))
+    expect(page.locator("#toast")).to_contain_text("Switched to gpt-5.6-terra")
 
-    answer.update(outcome="unconfirmed", model="gpt-6-luna",
-                  detail="Copilot didn't report the switch to gpt-6-luna")
     chip.click()
     rows.filter(has_text="gpt-6-luna").first.click()
+    expect(chip).to_have_attribute("data-switch", "switching")
+    stubs.switch = job("gpt-6-luna", "unconfirmed", "Copilot didn't report the switch to gpt-6-luna")
     expect(chip).to_have_attribute("data-switch", "unconfirmed")
     expect(chip).to_have_text("gpt-5.6-terra")
     expect(page.locator("#toast")).to_contain_text("not confirmed")
-    stubs.agent = None
+
+    # A reload mid-switch shows the same state, from the session's row.
+    stubs.switch = job("gpt-6-luna", "running")
+    _open_by_row(page, base_url, sid)
+    expect(chip).to_have_attribute("data-switch", "switching")
+    stubs.switch = job("gpt-6-luna", "failed", "Switch not sent: nothing reached the terminal")
+    expect(chip).to_have_attribute("data-switch", "unconfirmed")
+    expect(chip).to_have_attribute("title", re.compile("nothing reached the terminal"))
+    stubs.agent, stubs.switch = None, None
 
 
 def _leg_terminal_bar_buttons_stay_within_viewport(
