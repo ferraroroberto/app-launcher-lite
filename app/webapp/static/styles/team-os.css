@@ -64,8 +64,9 @@
   overscroll-behavior: contain;
 }
 
-/* Browse's file list. */
-.teamos-file-list {
+/* Browse's file list, and the history sheet's rows. */
+.teamos-file-list,
+.teamos-history-list {
   flex: 1;
   min-height: 0;
   list-style: none;
@@ -134,3 +135,5 @@
   padding-inline: 16px;
   font-size: var(--font-body);
 }
+
+.teamos-reader-sheet .list-filter { flex: none; }

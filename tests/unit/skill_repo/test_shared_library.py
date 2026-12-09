@@ -1,8 +1,9 @@
 """``src/skill_repo`` is app-launcher's library, held here byte for byte, so it must stay a copy.
 
 ``.fleet.toml`` ``[consumes.skill_repo]`` pins the digest of the source's folder; this
-tree must hash to it, and it may import only the standard library and itself, or the
-copy would not run where it lands.
+tree must hash to it, and it may import only the standard library, PyYAML (every
+consumer already depends on it for SKILL.md frontmatter) and itself, or the copy
+would not run where it lands.
 """
 
 from __future__ import annotations
@@ -35,8 +36,8 @@ def test_the_library_hashes_to_the_digest_the_consumers_pin() -> None:
     )
 
 
-def test_the_library_imports_only_the_standard_library_and_itself() -> None:
-    stdlib = set(sys.stdlib_module_names)
+def test_the_library_imports_only_the_standard_library_yaml_and_itself() -> None:
+    stdlib = set(sys.stdlib_module_names) | {"yaml"}
     offenders = []
     for path in sorted(_LIBRARY.glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):

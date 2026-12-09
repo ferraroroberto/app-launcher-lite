@@ -14,6 +14,10 @@ without a saved list, the engine checkout at ``team_os_dir``):
                                                  first source's alias
     GET  /api/team-os/skills/{id}/files        → file tree   (private network + passkey)
     GET  /api/team-os/file?path=…              → file content (private network + passkey)
+    GET  /api/team-os/sources/{src}/skills/{id}/conversations?q=
+                                              → captured conversations (private network + passkey)
+    POST /api/team-os/sources/{src}/skills/{id}/conversations/resume
+                                              → resume one on its session id (private network + passkey)
 
 Launch reuses the Coding tab's session-host / ConPTY machinery wholesale
 (:func:`src.launching.launcher.spawn_claude_session`, agent ``copilot`` — Copilot
@@ -62,7 +66,6 @@ from src.launching.flags import (
     unknown_model_detail,
 )
 from src.launching.launcher import open_local_terminal_window, spawn_claude_session
-from src.scanner import Skill, scan_skills, skills_dirs_for
 from src.skill_repo.files import (
     TEXT_SUFFIXES,
     rel_to_root,
@@ -71,8 +74,10 @@ from src.skill_repo.files import (
     walk_files,
 )
 from src.skill_repo.recap import recap_status as skill_repo_recap_status
+from src.skill_repo.skills import Skill, scan_skills
 from src.team_os import last_session as last_session_mod
 from src.team_os import ledger
+from src.team_os.history import list_conversations, resumable_session
 from src.team_os.linked_repo import LinkedSkillRepo
 from src.team_os.sources import (
     ArgsError,
@@ -96,7 +101,7 @@ _MAX_FILE_BYTES = 256 * 1024
 # can't reach it. The Team OS tab surfaces it as a dedicated "Weekly recap"
 # tile instead: a staleness badge driven by the ledger's mtime, and a launch
 # that invokes ``/weekly-recap`` (the interactive review). A safe literal slug
-# (validated by construction — matches ``scanner._SKILL_SLUG_RE``); if the
+# (validated by construction — matches ``skill_repo.skills.SKILL_SLUG_RE``); if the
 # skill is ever renamed the tile 404s visibly rather than launching the wrong
 # thing.
 # The launch model comes from the tab's board-style combo: "" (Default —
@@ -184,7 +189,7 @@ def _resolve_skill(source: SkillSource, skill_id: str) -> Skill:
     param can't reach the command line.
     """
     skill = next(
-        (s for s in scan_skills(Path(source.skills_dir)) if s.id == skill_id), None
+        (s for s in scan_skills(Path(source.skills_dir), source.repo.skill_subdirs) if s.id == skill_id), None
     )
     if skill is None:
         raise HTTPException(status_code=404, detail=f"unknown skill: {skill_id}")
@@ -305,8 +310,8 @@ async def list_skills(request: Request) -> Dict[str, Any]:
     groups = []
     for source in sources:
         skills_root = Path(source.skills_dir)
-        available = bool(skills_dirs_for(skills_root))
         repo = source.repo
+        available = bool(repo.skills_dirs())
         groups.append({
             "source": source.id,
             "label": source.label,
@@ -316,7 +321,7 @@ async def list_skills(request: Request) -> Dict[str, Any]:
                 _skill_to_api(
                     s, repo, favorites, last_launched, skill_key(source, sources[0], s.id), last_sessions,
                 )
-                for s in scan_skills(skills_root)
+                for s in scan_skills(skills_root, repo.skill_subdirs)
             ] if available else [],
         })
     return {
@@ -649,3 +654,61 @@ async def rename_file(request: Request) -> Dict[str, Any]:
         "teamos_rename", path=rel, to=new_rel, client=client_ip(request)
     )
     return {"renamed": rel, "to": new_rel, "name": target.name}
+
+
+# ----------------------------------------------------------- conversation history
+# One skill's captured conversations, searched and resumed (private network + passkey:
+# the list holds the text of past conversations and the resume spawns a session). The
+# captures are read through the shared library's "copilot" history source, and a
+# resume's session id comes from the capture's own header, never from the request.
+
+
+@router.get("/api/team-os/sources/{source_id}/skills/{skill_id}/conversations")
+async def list_skill_conversations(source_id: str, skill_id: str, request: Request) -> Dict[str, Any]:
+    """The skill's captured conversations, newest first, filtered by ``?q=`` when given.
+
+    ``available`` is ``False`` when the skill has no ``conversations/`` folder; an
+    empty list with ``available`` true means it has one and nothing is in it (or
+    nothing matches). ``indexed`` says whether the capture pipeline's digest was
+    there to title the rows, ``truncated`` that older captures were left out.
+    """
+    cfg: WebappConfig = request.app.state.webapp_config
+    source = _source(cfg, source_id)
+    skill = _resolve_skill(source, skill_id)
+    query = request.query_params.get("q", "")
+    result = await run_on(MISC_FILES, list_conversations, skill.skill_dir.resolve(), source.repo.rel, query)
+    # The query is the owner's own words about private work: audited as a fact, never as text.
+    await audit_off_loop(
+        audit.audit_event, "teamos_history", skill=skill.id, searched=bool(query.strip()),
+        count=len(result["conversations"]), client=client_ip(request),
+    )
+    return {"skill": skill.id, "source": source.id, **result}
+
+
+@router.post("/api/team-os/sources/{source_id}/skills/{skill_id}/conversations/resume")
+async def resume_skill_conversation(source_id: str, skill_id: str, request: Request) -> Dict[str, Any]:
+    """Reopen one captured conversation in a Copilot session on its own session id.
+
+    Body: ``{"file": <capture file name>, "mode": "pty"|"remote", "model": str}``.
+    A capture whose identity the library cannot prove, or whose Copilot session is
+    gone from this PC, is a 409 with the reason and nothing is spawned.
+    """
+    cfg: WebappConfig = request.app.state.webapp_config
+    source = _source(cfg, source_id)
+    cwd = _working_folder(source)
+    skill = _resolve_skill(source, skill_id)
+    body = await maybe_json(request)
+    file_name = str(body.get("file") or "")
+    model = _resolve_launch_model(cfg, body)
+    found = await run_on(MISC_FILES, resumable_session, skill.skill_dir.resolve(), file_name)
+    if "sid" not in found:
+        logger.info("ℹ️ team os history resume refused: skill=%s", skill.id)
+        raise HTTPException(status_code=409, detail=found["error"])
+    kind = "remote" if str(body.get("mode") or "pty").strip().lower() == "remote" else "pty"
+    result = await _spawn_skill_session(
+        cfg, request, cwd,
+        flags=build_resume_flags(cfg, "copilot", model_override=model, session_id=found["sid"]),
+        name=skill.name, kind=kind, model=model, resume=True, audit_skill=skill.id, body=body,
+    )
+    logger.info("ℹ️ team os history resume: source=%s skill=%s", source.id, skill.id)
+    return {"launched": skill.id, "source": source.id, "conversation": file_name, **result}

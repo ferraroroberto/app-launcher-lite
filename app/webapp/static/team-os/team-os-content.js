@@ -18,6 +18,8 @@ import { confirmDialog, promptDialog } from '../confirm-dialog.js';
 // The file the document sheet shows, which its Rename log and Delete log
 // rows act on. Null while the sheet is closed.
 let openDocFile = null;
+// The skill source that file belongs to: the browser's, or the history sheet's.
+let openDocSource = '';
 
 export async function openBrowser(s) {
   const d = els.teamOsBrowser;
@@ -28,10 +30,15 @@ export async function openBrowser(s) {
   await loadFileList();
 }
 
-// The skill source the open browser reads from, as the query part the file routes take.
+// A skill source as the query part the file routes take.
+function queryFor(source, lead) {
+  return source ? lead + 'source=' + encodeURIComponent(source) : '';
+}
+
+// The skill source the open browser reads from.
 function sourceQuery(lead) {
   const b = state.teamOsBrowser;
-  return b && b.source ? lead + 'source=' + encodeURIComponent(b.source) : '';
+  return queryFor(b ? b.source : '', lead);
 }
 
 // (Re)load the current skill's file list — runs every time the browser
@@ -179,7 +186,7 @@ async function deleteFile(f) {
   if (!ok) return;
   try {
     await jsonApi(
-      '/api/team-os/file?path=' + encodeURIComponent(f.path) + sourceQuery('&'),
+      '/api/team-os/file?path=' + encodeURIComponent(f.path) + queryFor(openDocSource, '&'),
       { method: 'DELETE' }
     );
   } catch (exc) {
@@ -212,32 +219,46 @@ const RENAME_LOG_SHEET = {
   message: 'The date stays. Spaces become dashes, lower-cased.',
 };
 
-async function renameFile(f) {
+// Ask for a new name and rename the log; true once it is renamed. The history
+// sheet renames a row through this too, with no document sheet open.
+export async function renameLogFile(f, source) {
   const proposed = await promptDialog(Object.assign({ tone: 'primary', value: logSlug(f.name) }, RENAME_LOG_SHEET));
-  if (proposed === null) return;            // cancelled
+  if (proposed === null) return false;      // cancelled
   const slug = slugify(proposed);
-  if (!slug) { toast('Name cannot be empty', 'error'); return; }
+  if (!slug) { toast('Name cannot be empty', 'error'); return false; }
   let body;
   try {
     body = await jsonApi('/api/team-os/file/rename', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: f.path, slug: slug, source: (state.teamOsBrowser || {}).source || '' }),
+      body: JSON.stringify({ path: f.path, slug: slug, source: source || '' }),
     });
   } catch (exc) {
     apiFailToast('Rename failed', exc);
-    return;
+    return false;
   }
   toast('Renamed to ' + (body.name || slug), 'good', { icon: 'pencil' });
+  return true;
+}
+
+async function renameFile(f) {
+  if (!(await renameLogFile(f, openDocSource))) return;
   // Name (and path) changed: back to the list.
   closeDoc();
   await loadFileList();
 }
 
-async function loadFile(f) {
+// Open one file of a skill in the document sheet from outside the browser
+// (the history sheet's Read); `source` is the skill source it belongs to.
+export function openFile(f, source) {
+  return loadFile(f, source);
+}
+
+async function loadFile(f, source) {
   const d = els.teamOsDoc;
   if (!d) return;
   openDocFile = f;
+  openDocSource = source !== undefined ? source : ((state.teamOsBrowser || {}).source || '');
   els.teamOsDocTitle.textContent = f.name || 'File';
   // Rename and Delete only for a conversation log — disposable run
   // transcripts, editable while you read them. Every other category (and
@@ -247,7 +268,7 @@ async function loadFile(f) {
   if (!d.open) d.showModal();
   try {
     const body = await jsonApi(
-      '/api/team-os/file?path=' + encodeURIComponent(f.path) + sourceQuery('&')
+      '/api/team-os/file?path=' + encodeURIComponent(f.path) + queryFor(openDocSource, '&')
     );
     if (openDocFile !== f) return;          // closed or moved on meanwhile
     els.teamOsFileContent.innerHTML = renderMarkdown(body.content || '');

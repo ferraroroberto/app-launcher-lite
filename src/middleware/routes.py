@@ -290,6 +290,15 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "Team OS tab sends X-Terminal-Token on both.",
     ),
     (
+        lambda p: p.startswith("/api/team-os/sources/") and (
+            p.endswith("/conversations") or p.endswith("/conversations/resume")
+        ),
+        "passkey",
+        "Team OS conversation history: the list holds the text of past conversations "
+        "and the resume spawns a Copilot session, so both are terminal-grade like the "
+        "file reads and launches above.",
+    ),
+    (
         lambda p: p.startswith("/api/team-os/skills/") and p.endswith("/files"),
         "passkey",
         "Team OS per-skill file tree: same sensitivity as the file endpoint above.",
