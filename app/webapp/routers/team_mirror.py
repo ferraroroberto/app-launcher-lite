@@ -53,7 +53,7 @@ def _project_dirs(cfg: WebappConfig) -> Dict[str, Path]:
 
 def _context(cfg: WebappConfig, project: str, project_dir: Path, link: links.MirrorLink) -> publish.Context:
     return publish.Context(project, project_dir, link, scan.clean_terms(cfg.mirror_scan_terms), cfg.llm_hub_url,
-                           term_list=cfg.mirror_term_list_path)
+                           llm_model=cfg.llm_model, term_list=cfg.mirror_term_list_path)
 
 
 async def _linked(request: Request, project: str) -> publish.Context:
