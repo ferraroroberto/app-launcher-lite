@@ -22,12 +22,17 @@ prefix and require every one of them to resolve to an explicit level — unless
 it is named in ``DELIBERATELY_TOKEN_ONLY`` below with a reason. A new route
 under a gated prefix now has to opt in deliberately: get itself classified, or
 get itself allowlisted and say why.
+
+The second half starts from the other end: it finds routes by what their handler
+does (it reaches ``spawn_claude_session``), so a launch route under a prefix
+nobody listed cannot miss the passkey rule.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Dict, Set
+import types
+from typing import Dict, List, Set
 
 import pytest
 
@@ -388,3 +393,96 @@ def test_an_invisible_route_table_fails_as_unknown():
     assert "could not be established" in message
     assert "no longer registers" not in message
     assert "drop the rows" not in message
+
+
+# --- session-spawning routes -------------------------------------------------
+
+_SPAWN_NAME = "spawn_claude_session"
+_ROUTER_MODULE_PREFIX = "app.webapp.routers"
+
+# Routes that reach the spawn and are deliberately left on the bearer token.
+# One row per route, with the reason.
+SPAWN_ROUTES_NOT_GATED: Dict[str, str] = {
+    "/api/apps/{app_id}/launch": (
+        "Starting an app is ordinary launcher work on the bearer token, and the "
+        "Coding tab's project launch rides the same route; app-launcher keeps it "
+        "there too (its guard table says so above the rules)."
+    ),
+}
+
+
+
+def _reaches_spawn(func: types.FunctionType, seen: Set[int]) -> bool:
+    """True when ``func`` or a router-module function it calls names the spawn."""
+    if id(func) in seen:
+        return False
+    seen.add(id(func))
+    code = func.__code__
+    if _SPAWN_NAME in code.co_names:
+        return True
+    for name in code.co_names:
+        callee = func.__globals__.get(name)
+        if (
+            isinstance(callee, types.FunctionType)
+            and callee.__module__.startswith(_ROUTER_MODULE_PREFIX)
+            and _reaches_spawn(callee, seen)
+        ):
+            return True
+    return False
+
+
+def _spawning_routes(app) -> List[tuple]:
+    """``(method, path)`` of every HTTP route whose handler reaches a spawn."""
+    from fastapi.routing import APIRoute
+
+    try:
+        from fastapi.routing import iter_route_contexts
+    except ImportError:  # FastAPI < 0.141: app.routes is already flat.
+        pairs = [(r, r.path) for r in app.routes]
+    else:
+        pairs = [
+            (getattr(c, "route", None), getattr(c, "path", "") or getattr(getattr(c, "route", None), "path", ""))
+            for c in iter_route_contexts(app.routes)
+        ]
+    found = []
+    for route, path in pairs:
+        if not isinstance(route, APIRoute) or not path:
+            continue
+        if _reaches_spawn(route.endpoint, set()):
+            found.append((sorted(route.methods)[0], path))
+    return sorted(set(found))
+
+
+def test_the_walk_finds_the_known_launch_routes(webapp_client):
+    """A walk that finds nothing would pass the gate test below having checked nothing."""
+    _client, app, _overrides = webapp_client
+    paths = {path for _method, path in _spawning_routes(app)}
+    assert "/api/team-os/sources/{source_id}/skills/{skill_id}/launch" in paths
+    assert "/api/team-os/recap/launch" in paths
+    assert "/api/board/issues/start" in paths
+
+
+def test_every_session_spawning_route_is_passkey_gated(webapp_client):
+    _client, app, _overrides = webapp_client
+    from src.middleware import _terminal_guard_level
+
+    ungated = [
+        f"{method} {path}"
+        for method, path in _spawning_routes(app)
+        if _terminal_guard_level(_concrete(path)) != "passkey"
+        and path not in SPAWN_ROUTES_NOT_GATED
+    ]
+    assert not ungated, (
+        "These routes spawn a session but are not passkey-gated, so the bearer "
+        "token alone can start a terminal. Add a row to "
+        "middleware._TERMINAL_GUARD_RULES (and send X-Terminal-Token from the "
+        "page), or name the route in SPAWN_ROUTES_NOT_GATED with the reason:\n  "
+        + "\n  ".join(ungated)
+    )
+
+
+def test_exemption_rows_name_real_spawning_routes(webapp_client):
+    _client, app, _overrides = webapp_client
+    spawning = {path for _method, path in _spawning_routes(app)}
+    stale = sorted(set(SPAWN_ROUTES_NOT_GATED) - spawning)
+    assert not stale, f"SPAWN_ROUTES_NOT_GATED names routes that no longer spawn: {stale}"

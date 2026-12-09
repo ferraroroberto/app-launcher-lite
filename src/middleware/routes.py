@@ -282,12 +282,15 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         lambda p: (
             p == "/api/team-os/recap/launch" or
             (p.startswith("/api/team-os/skills/") and p.endswith("/launch")
-             and p.count("/") == 5)
+             and p.count("/") == 5) or
+            # /api/team-os/sources/{source}/skills/{id}/launch
+            (p.startswith("/api/team-os/sources/") and p.endswith("/launch")
+             and p.count("/") == 7)
         ),
         "passkey",
-        "Team OS skill launch and weekly-recap launch: both spawn a Copilot "
-        "session, so they are terminal-grade like /api/board/issues/start. The "
-        "Team OS tab sends X-Terminal-Token on both.",
+        "Team OS skill launch (first-source and per-source) and weekly-recap "
+        "launch: each spawns a Copilot session, so they are terminal-grade like "
+        "/api/board/issues/start. The Team OS tab sends X-Terminal-Token on all.",
     ),
     (
         lambda p: p.startswith("/api/team-os/sources/") and (
