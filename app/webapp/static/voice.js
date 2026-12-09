@@ -9,7 +9,10 @@
  * the take goes up as 16 kHz mono PCM chunks while it records and partial text
  * arrives over Server-Sent Events; the finish returns the text the textarea
  * keeps. Otherwise, or when the page cannot capture PCM, the take is buffered,
- * converted to 16 kHz mono WAV and POSTed once to /api/transcribe. The
+ * converted to 16 kHz mono WAV and POSTed once to /api/transcribe. Recording
+ * starts as soon as the mic is granted: the session opens behind it, gets the
+ * audio held meanwhile first (shared/voice-take-feed.js), and a take stopped
+ * before it opens goes up as the one upload. The
  * transcript always lands in the target textarea for review — never straight
  * into a PTY or a dispatch.
  *
@@ -39,9 +42,10 @@ import { watchForPause } from './voice-autostop.js';
 import { keepTake } from './shared/voice-keep.js';
 import { abandonPcm, closeQuietly, openPcmContext, startPcmCapture } from './shared/voice-pcm.js';
 import {
-  closeVoiceEvents, drainChunks, flushPcm, leaveStreaming, newStreamState, openStreamSession,
+  closeVoiceEvents, drainChunks, flushPcm, newStreamState, openStreamSession,
   queuePcm, renderDictation, startStreamedSpan,
 } from './shared/voice-stream.js';
+import { createTakeFeed, createTakeTiming } from './shared/voice-take-feed.js';
 import { uploadForm } from './shared/voice-upload.js';
 import { perfValue } from './shared/perf-config.js';
 
@@ -110,18 +114,21 @@ function newDictationState(opts) {
     pcm: { ctx: null, start: null },
     // The take's copy on disk (voice-keep.js), from start until its stop.
     keep: null,
+    // The take's PCM samples, held until its session opens (shared/voice-take-feed.js);
+    // that session while still opening (`{ ctrl }`); the take's step timing.
+    feed: createTakeFeed(),
+    connect: null,
+    timing: null,
     // The live getUserMedia stream, held from the moment it's granted until
     // the recorder's own 'stop' handler releases its tracks. Lets dispose()
     // release the mic even in the narrow window after permission is
     // granted but before the recorder has actually started.
     stream: null,
-    // Set by dispose(): startRecording()'s two async gaps (the
-    // getUserMedia permission prompt, the streamed-session POST) check this
-    // after resuming and bail out releasing the mic instead of proceeding;
-    // the 'stop' handler checks it to skip finish/transcribe entirely for a
-    // caller that no longer wants this take. Reset false at the top of every
-    // startRecording() call, so a disposed-while-idle instance can record
-    // again normally.
+    // Set by dispose(): the permission prompt and the background session open check
+    // this after resuming and bail out instead of proceeding; the 'stop' handler
+    // checks it to skip finish/transcribe for a caller that no longer wants this
+    // take. Reset at the top of every startRecording(), so a disposed-while-idle
+    // instance can record again normally.
     aborted: false,
     // Streaming fields (shared/voice-stream.js).
     ...newStreamState(),
@@ -133,12 +140,10 @@ function newDictationState(opts) {
     // ``setRangeText`` — on an already-cleared textarea that clamps to offset
     // 0, so the final transcript landed unsent instead of Send ever seeing it.
     finishing: false,
-    // True from the tap until the recorder is actually capturing:
-    // the permission prompt and the streamed-session POST take a
-    // moment, and giving no feedback during that window invites a second
-    // tap, which would start a second recorder since the mutex above only
-    // refuses *another* instance. While arming the button
-    // shows a pending hourglass and toggle() ignores taps.
+    // True from the tap until the recorder is actually capturing: the permission
+    // prompt can take a moment, and no feedback then invites a second tap, which
+    // would start a second recorder since the mutex above only refuses *another*
+    // instance. While arming the button shows an hourglass and toggle() ignores taps.
     arming: false,
     // The button's own accessible label and title, put back when a busy state
     // (arming, or finalizing a take) ends.
@@ -397,11 +402,52 @@ function watchTakePause(d, stream) {
 // Releases the take's audio context when no capture will use it.
 function dropPcm(d) { closeQuietly(d.pcm.ctx); d.pcm.ctx = null; }
 
+// Opens the take's streamed session while it already records, never on the
+// tap's path. Once open, the PCM samples the feed held since the take began go
+// up first, in order, then each new run. A stop, cancel or dispose before then
+// ends this op and the take goes up as one upload; so does a take whose PCM
+// capture never started. The endpoint has no abort route, so a session that
+// opened too late is left for the server to drop once it has been idle.
+async function connectTake(d) {
+  const op = { ctrl: new AbortController() };
+  d.connect = op;
+  d.takeCtrl.signal.addEventListener('abort', function () { op.ctrl.abort(); }, { once: true });
+  const live = function () { return d.connect === op && !d.aborted; };
+  const sid = await openStreamSession(op.ctrl.signal);
+  if (!live()) return;
+  const capture = sid ? await d.pcm.start.catch(function () { return null; }) : null;
+  if (!live()) return;
+  d.connect = null;
+  if (!capture) {
+    d.feed.take();
+    if (sid) console.info('[dictation] PCM capture did not start; this take goes single-shot');
+    if (d.timing) d.timing.mark('session', 'none, single upload');
+    return;
+  }
+  d.voiceSession = sid;
+  d.streaming = true;
+  console.info('[dictation] streaming this take');
+  if (d.timing) d.timing.mark('session', 'streamed as PCM');
+  startStreamedSpan(d);
+  d.feed.connect(function (samples) { queuePcm(d, samples); });
+}
+
+// Ends a background session open the take no longer waits for.
+function dropConnect(d) {
+  if (!d.connect) return;
+  d.connect.ctrl.abort();
+  d.connect = null;
+}
+
 function handleRecorderStop(d, stream, mime) {
   const keep = d.keep;
   d.keep = null;
   const pcm = d.pcm.start;
   d.pcm.start = null;
+  if (d.connect && d.timing) d.timing.mark('session', 'still opening at the stop, single upload');
+  dropConnect(d);
+  d.feed.take();
+  if (d.timing) { console.info(d.timing.line()); d.timing = null; }
   if (keep) keep.stop();
   clearInputNotice(d);
   stream.getTracks().forEach(function (tr) { tr.stop(); });
@@ -463,13 +509,19 @@ async function startRecording(d) {
   _activeInstance = d.api;
   d.aborted = false;
   d.takeCtrl = new AbortController();
+  d.timing = createTakeTiming();
   setArmingUI(d);
   d.onStart();
+  // iOS starts an audio context only from the tap's own turn, so before any await.
   d.pcm.ctx = openPcmContext();
+  // The permission prompt is the one wait between the tap and recording:
+  // nothing after it awaits the network or the audio context.
   const stream = await acquireStream(d);
-  if (!stream) { dropPcm(d); return; }
+  if (!stream) { dropPcm(d); d.timing = null; return; }
+  d.timing.mark('mic');
   const mime = pickAudioMime();
-  if (!createRecorder(d, stream, mime)) { dropPcm(d); return; }
+  if (!createRecorder(d, stream, mime)) { dropPcm(d); d.timing = null; return; }
+  d.feed = createTakeFeed();
   d.recordChunks = [];
   d.chunkQueue = [];
   d.drain = null;
@@ -483,29 +535,10 @@ async function startRecording(d) {
   // single-shot without asking; so does a take started with Settings >
   // Performance > Live dictation streaming off. The switch is read once here,
   // so changing it mid-take applies from the next take.
+  const streamable = streamingAllowed() && !!d.pcm.ctx;
   if (!streamingAllowed()) {
     console.info('[dictation] single-shot take: live dictation streaming is off in Settings');
-  } else if (d.pcm.ctx) {
-    await openStreamSession(d, d.takeCtrl.signal);
   }
-
-  if (d.aborted) {
-    // dispose() ran while the session POST was in flight — the recorder
-    // was constructed but never started, so no 'stop' event will ever
-    // fire to release it; release here instead.
-    stream.getTracks().forEach(function (tr) { tr.stop(); });
-    dropPcm(d);
-    _activeInstance = null;
-    d.stream = null;
-    d.recorder = null;
-    closeVoiceEvents(d);
-    d.voiceSession = null;
-    d.streaming = false;
-    setRecordingUI(d, false);
-    return;
-  }
-
-  if (d.streaming) startStreamedSpan(d);
 
   // The recorder's own take is kept even when streaming: it is the upload of
   // last resort if the PCM capture fails.
@@ -515,15 +548,23 @@ async function startRecording(d) {
   d.recorder.addEventListener('stop', function () { handleRecorderStop(d, stream, mime); });
   d.recorder.start();
   d.keep = keepTake(stream, d.recorder.mimeType || mime);
-  const streamed = d.streaming;
-  d.pcm.start = startPcmCapture(d.pcm.ctx, stream, streamed ? function (s) { queuePcm(d, s); } : null);
-  if (streamed) {
-    d.pcm.start.then(function (h) { if (!h && d.streaming) leaveStreaming(d); });
-  }
+  // A streamable take's samples go to the feed, which holds them until its
+  // session opens; the capture keeps them all for the single upload anyway.
+  const timing = d.timing;
+  const feed = d.feed;
+  d.pcm.start = startPcmCapture(d.pcm.ctx, stream, streamable ? function (s) {
+    timing.mark('first chunk');
+    feed.push(s);
+  } : null);
   d.pcm.ctx = null;
+  // The capture keeps samples only once its context runs, so its lag behind
+  // the recorder is audio the WAV lacks: logged, so it is measured.
+  d.pcm.start.then(function (capture) { if (capture) timing.mark('pcm capture'); }, function () { /* logged by the capture */ });
   setRecordingUI(d, true);
+  timing.mark('recording');
   watchTakePause(d, stream);
   watchTakeLevel(d, stream);
+  if (streamable) connectTake(d);
 }
 
 function stopRecording(d) {
@@ -742,8 +783,7 @@ function disposeDictation(d) {
   }
   // Not actively recording: release whatever was already claimed —
   // an in-flight getUserMedia() that resolved but never reached
-  // .start() (recorder construction or the session POST is still in
-  // flight — those async gaps re-check aborted themselves), or an
+  // .start() (the permission prompt re-checks aborted itself), or an
   // already-stopped take still awaiting its finalize network round trip
   // (recorder/stream are already null there; only the flag matters).
   if (d.stream) {
