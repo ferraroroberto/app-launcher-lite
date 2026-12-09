@@ -229,6 +229,10 @@ $ratchetStages = @(
     @{ Name = "glossary"; Argv = @("scripts/glossary_ratchet.py")
        NotConfirmed = "the fleet glossary is missing, git was unusable, or a file could not be read or is not UTF-8"
        Failed = "a file gained a word the glossaries avoid beyond .ratchets/glossary.json, or a glossary entry is malformed; see the named hit above." }
+    # The two fleet guide pages: docs/start-here.md (numbered steps, each with a check and a fail line, closed by a For an agent section) and docs/quick-reference.md, with the README linking the first.
+    @{ Name = "start here"; Argv = @("scripts/start_here_ratchet.py")
+       NotConfirmed = "the README or a guide page exists but could not be read as UTF-8"
+       Failed = "a guide page is missing or still holds template text, the README does not link docs/start-here.md, or a step lacks its check or fail line beyond .ratchets/start-here.json; see the named hit above." }
 )
 # ratchet-stages:end
 
