@@ -433,6 +433,11 @@ class WebappConfig:
     # sheet's machine health. Empty (the default) leaves the address to the hub
     # lookup (``src/clients/hub_endpoint.py``): this app has no hub dependency.
     llm_hub_url: str = ""
+    # Chat model for the hub's text features (failure summaries, Team Mirror PR
+    # text). Empty: Haiku when the hub serves it, else the first chat model it
+    # serves; none served skips the call. The proof judge needs an image-reading
+    # model and ignores this.
+    llm_model: str = ""
     # --- Jobs-tab failure notifications ---------------------
     # Pushover credentials — both empty means no-op notifier (executor
     # still finalises runs identically). The master switch
@@ -445,7 +450,7 @@ class WebappConfig:
     # hours). 0 disables the streak fire.
     notify_failure_streak: int = 0
     # Pipe the run's output tail through the local LLM hub
-    # (``llm_hub_url``, claude-haiku-4-5) for a one-line
+    # (``llm_hub_url``, ``llm_model``) for a one-line
     # "what went wrong" summary prepended to the push body. Default off
     # so the issue lands without a hard dependency on the hub.
     notify_failure_summary: bool = False

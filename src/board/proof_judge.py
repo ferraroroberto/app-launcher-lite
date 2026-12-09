@@ -254,7 +254,10 @@ def ask_model(hub_url: str, copilot_model: str, question: str, images: Sequence[
         try:
             return (ask_hub or llm.ask_with_images)(
                 hub_url, JUDGE_MODEL, SYSTEM_PROMPT, question, list(images),
-                max_tokens=JUDGE_MAX_TOKENS, timeout=JUDGE_TIMEOUT_S)
+                feature="proof-judge", max_tokens=JUDGE_MAX_TOKENS, timeout=JUDGE_TIMEOUT_S)
+        except llm.LlmSkipped as exc:
+            # The client already logged why, once; Copilot is the other path.
+            hub_why = f"the model hub has no model for it ({exc})"
         except llm.LlmError as exc:
             logger.warning("⚠️ proof judge: hub call failed, trying Copilot: %s", exc)
             cause = "unreachable" if exc.status == 503 else f"status {exc.status}"

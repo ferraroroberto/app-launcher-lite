@@ -35,7 +35,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from src.clients import _loopback_http, hub_endpoint
+from src.clients import _loopback_http, hub_endpoint, llm
 from src.monitoring.listeners_sampler import ListenersSampler
 from src.request_timing import TimedExecutor
 
@@ -268,7 +268,7 @@ def fetch(base_url: str) -> Dict[str, Any]:
     try:
         body = _loopback_http.request(
             "GET", health_url(base_url.strip()), error=HubHealthError, service="local-llm-hub",
-            timeout=_TIMEOUT, allow_empty=False,
+            timeout=_TIMEOUT, allow_empty=False, headers=llm.client_headers("hub-health"),
         )
     except HubHealthError as exc:
         return _unknown("unreachable", str(exc))

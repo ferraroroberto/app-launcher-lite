@@ -293,6 +293,17 @@ def test_with_no_hub_copilot_reads_the_screenshots(judged_store):
     assert hub_calls == []
 
 
+def test_a_hub_without_the_image_model_goes_to_copilot_with_its_reason(judged_store):
+    ask, calls = _ask(CLEAN)
+    skipped = _ask(llm.LlmSkipped("the hub serves no model for it (wants 'claude_sonnet')"))[0]
+    assert _judge(judged_store, ask_hub=skipped, ask_copilot=ask)["state"] == "ok"
+    assert len(calls) == 1
+    none = _ask(llm.LlmSkipped("the hub serves no model for it"))[0]
+    verdict = _judge(judged_store, ask_hub=none, ask_copilot=lambda *a, **k: (_ for _ in ()).throw(
+        proof_judge.copilot_vision.CopilotVisionError("no auth")))
+    assert verdict["state"] == "not_judged" and "no model for it" in verdict["reason"]
+
+
 def test_a_hub_that_does_not_answer_falls_back_to_copilot(judged_store):
     ask, calls = _ask(CLEAN)
     down = _ask(llm.LlmError("local-llm-hub unreachable", status=503))[0]

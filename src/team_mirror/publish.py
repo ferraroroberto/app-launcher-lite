@@ -79,6 +79,7 @@ class Context:
     link: MirrorLink
     extra_terms: Tuple[str, ...] = ()
     hub_url: str = ""
+    llm_model: str = ""  # Settings' hub model for the PR text; empty lets the hub client pick
     scratch_root: Optional[Path] = None
     state_path: Optional[Path] = None
     term_list: str = ""  # the term list's path from Settings; empty is the default lookup
@@ -282,6 +283,7 @@ def draft_pr_text(ctx: Context, subjects: List[str], empty_text: str) -> Tuple[s
         return plain, "subjects"
     try:
         text = llm_client.summarize(hub_url, "\n".join(subjects), _PR_TEXT_PROMPT,
+                                    feature="team-mirror", model=ctx.llm_model,
                                     max_tokens=_PR_TEXT_MAX_TOKENS, timeout=_PR_TEXT_TIMEOUT)
     except llm_client.LlmError as exc:
         logger.info("ℹ️ team mirror: the hub did not draft the PR text (%s); using the subjects", exc)

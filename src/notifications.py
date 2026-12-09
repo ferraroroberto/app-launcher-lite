@@ -129,7 +129,7 @@ class PushoverNotifier:
 
 
 def summarise_failure(
-    tail: str, *, base_url: Optional[str] = None
+    tail: str, *, base_url: Optional[str] = None, model: str = ""
 ) -> Optional[str]:
     """Ask the local LLM hub for a one-line summary of ``tail``.
 
@@ -140,7 +140,8 @@ def summarise_failure(
     system prompt, a short (executor-safe) timeout, and a capped reply.
 
     ``base_url`` is the saved hub base URL (``WebappConfig.llm_hub_url``); when
-    empty the hub on this PC is detected.
+    empty the hub on this PC is detected. ``model`` is ``WebappConfig.llm_model``
+    (empty: the hub client picks a served one).
 
     Returns ``None`` when no hub is found, it is unreachable or the response is
     malformed — the caller falls back to the raw tail. Bounded by a
@@ -157,6 +158,8 @@ def summarise_failure(
             base,
             snippet,
             system_prompt=_FAILURE_SUMMARY_SYSTEM_PROMPT,
+            feature="failure-summary",
+            model=model,
             max_tokens=_FAILURE_SUMMARY_MAX_TOKENS,
             timeout=LOCAL_LLM_TIMEOUT_SECONDS,
         )
@@ -332,7 +335,7 @@ def _push_failure(cfg: Any, job: Any, run_dir: Path, notifier: JobNotifier, word
     tail = read_output_tail(run_dir, max_bytes=8 * 1024)
     body_parts: List[str] = []
     if cfg.notify_failure_summary:
-        summary = summarise_failure(tail, base_url=cfg.llm_hub_url)
+        summary = summarise_failure(tail, base_url=cfg.llm_hub_url, model=cfg.llm_model)
         if summary:
             body_parts.append(summary)
     # The raw tail is what an operator wants when the summary is
