@@ -1540,8 +1540,8 @@ baseline = ".ratchets/glossary.json"
 [consumes.skill_repo]
 url    = "https://github.com/ferraroroberto/app-launcher"
 path   = "src/skill_repo"
-sha    = "0ceddabce0a01099c6b780a01c3d4c7a4d46b361"
-digest = "61e11c250b208edc6998b9da9e3e348e0f5e3dda491259fa91f149bcba4c78e6"
+sha    = "8c78f21376c3c82b8c86649034ade315b878f9aa"
+digest = "3dc8677c6794e6accbc59153deb4358a3bceba836a0d6175f7a1db78dccbdeaf"
 
 # [upstream] -- the outside repo this one is built from (`url`, `branch`) and the
 # last commit of it whose work is in this tree (`synced_sha`); /upstream-sync and

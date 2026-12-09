@@ -66,7 +66,6 @@ from src.launching.flags import (
     unknown_model_detail,
 )
 from src.launching.launcher import open_local_terminal_window, spawn_claude_session
-from src.scanner import Skill, scan_skills, skills_dirs_for
 from src.skill_repo.files import (
     TEXT_SUFFIXES,
     rel_to_root,
@@ -75,6 +74,7 @@ from src.skill_repo.files import (
     walk_files,
 )
 from src.skill_repo.recap import recap_status as skill_repo_recap_status
+from src.skill_repo.skills import Skill, scan_skills
 from src.team_os import last_session as last_session_mod
 from src.team_os import ledger
 from src.team_os.history import list_conversations, resumable_session
@@ -101,7 +101,7 @@ _MAX_FILE_BYTES = 256 * 1024
 # can't reach it. The Team OS tab surfaces it as a dedicated "Weekly recap"
 # tile instead: a staleness badge driven by the ledger's mtime, and a launch
 # that invokes ``/weekly-recap`` (the interactive review). A safe literal slug
-# (validated by construction — matches ``scanner._SKILL_SLUG_RE``); if the
+# (validated by construction — matches ``skill_repo.skills.SKILL_SLUG_RE``); if the
 # skill is ever renamed the tile 404s visibly rather than launching the wrong
 # thing.
 # The launch model comes from the tab's board-style combo: "" (Default —
@@ -189,7 +189,7 @@ def _resolve_skill(source: SkillSource, skill_id: str) -> Skill:
     param can't reach the command line.
     """
     skill = next(
-        (s for s in scan_skills(Path(source.skills_dir)) if s.id == skill_id), None
+        (s for s in scan_skills(Path(source.skills_dir), source.repo.skill_subdirs) if s.id == skill_id), None
     )
     if skill is None:
         raise HTTPException(status_code=404, detail=f"unknown skill: {skill_id}")
@@ -310,8 +310,8 @@ async def list_skills(request: Request) -> Dict[str, Any]:
     groups = []
     for source in sources:
         skills_root = Path(source.skills_dir)
-        available = bool(skills_dirs_for(skills_root))
         repo = source.repo
+        available = bool(repo.skills_dirs())
         groups.append({
             "source": source.id,
             "label": source.label,
@@ -321,7 +321,7 @@ async def list_skills(request: Request) -> Dict[str, Any]:
                 _skill_to_api(
                     s, repo, favorites, last_launched, skill_key(source, sources[0], s.id), last_sessions,
                 )
-                for s in scan_skills(skills_root)
+                for s in scan_skills(skills_root, repo.skill_subdirs)
             ] if available else [],
         })
     return {

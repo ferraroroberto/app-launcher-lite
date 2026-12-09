@@ -103,7 +103,7 @@ class TestLastLaunched:
 
 
 class TestSkillsThroughLinks:
-    """The engine's ``.github/skills/<id>`` and ``identity`` are links into a pack beside it."""
+    """The engine's ``identity`` is a link into a pack beside it; a skill folder that is a link is not listed."""
 
     @pytest.fixture
     def linked(self, webapp_client, tmp_path: Path):
@@ -118,17 +118,22 @@ class TestSkillsThroughLinks:
         (tmp_path / "outside.md").write_text("secret", encoding="utf-8")
         engine = tmp_path / "engine"
         engine.mkdir()
-        make_dir_link(engine / ".github" / "skills" / "standup", skill)
         make_dir_link(engine / "identity", pack / "identity")
+        # A skill folder that is a link is never listed (the shared scan skips it); the pack is its own source.
+        make_dir_link(engine / ".github" / "skills" / "linked-standup", skill)
+        real = engine / ".github" / "skills" / "standup"
+        (real / "conversations").mkdir(parents=True)
+        (real / "SKILL.md").write_text("---\nname: standup\ndescription: Daily.\n---\n", encoding="utf-8")
+        (real / "conversations" / "2026-01-01-0900-mon.md").write_text("log", encoding="utf-8")
         app.state.webapp_config.team_os_dir = str(engine)
         return client
 
-    def test_the_linked_skill_is_listed(self, linked):
+    def test_a_skill_folder_that_is_a_link_is_not_listed(self, linked):
         body = linked.get("/api/team-os/skills").json()
         assert [s["id"] for s in body["skills"]] == ["standup"]
         assert body["skills"][0]["skill_md"].replace("\\", "/") == ".github/skills/standup/SKILL.md"
 
-    def test_its_files_and_the_linked_identity_are_listed_and_readable(self, linked):
+    def test_a_skills_files_and_the_linked_identity_are_listed_and_readable(self, linked):
         files = linked.get("/api/team-os/skills/standup/files").json()["files"]
         paths = {f["path"].replace("\\", "/") for f in files}
         assert ".github/skills/standup/SKILL.md" in paths
@@ -142,8 +147,8 @@ class TestSkillsThroughLinks:
         for rel in (".github/skills/standup/../../../../outside.md", "identity/../../outside.md"):
             assert linked.get("/api/team-os/file", params={"path": rel}).status_code == 400
 
-    def test_a_linked_skills_conversation_log_can_be_deleted_but_its_skill_file_cannot(self, linked, tmp_path):
+    def test_a_conversation_log_can_be_deleted_but_the_skill_file_cannot(self, linked, tmp_path):
         log = ".github/skills/standup/conversations/2026-01-01-0900-mon.md"
         assert linked.delete("/api/team-os/file", params={"path": ".github/skills/standup/SKILL.md"}).status_code == 403
         assert linked.delete("/api/team-os/file", params={"path": log}).status_code == 200
-        assert not (tmp_path / "pack" / "skills" / "standup" / "conversations" / "2026-01-01-0900-mon.md").exists()
+        assert not (tmp_path / "engine" / ".github" / "skills" / "standup" / "conversations" / "2026-01-01-0900-mon.md").exists()
