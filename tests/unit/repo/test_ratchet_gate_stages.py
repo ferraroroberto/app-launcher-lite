@@ -1,4 +1,4 @@
-"""The gate's docs-, structure-, instruction-, doc-refs-, dead-code-, conventions-, runtime-write-, request-budget-, windows-only-, probe-fake-, port-host-, install-standard-, clean-tree-, personal-data- and glossary-ratchet stages fail on exit 3 and on a new finding, by name.
+"""The gate's docs-, structure-, instruction-, doc-refs-, dead-code-, conventions-, runtime-write-, request-budget-, windows-only-, probe-fake-, port-host-, install-standard-, clean-tree-, personal-data-, glossary- and start-here-ratchet stages fail on exit 3 and on a new finding, by name.
 
 The real stage text runs against a throwaway repo with `Fail` stubbed to exit 1; a bare
 `& $python scripts/<ratchet>.py` would let exit 3 ("not confirmed") pass."""
@@ -31,11 +31,14 @@ _EXTRA_KEYS = {
     "clean_tree": 'smoke = ["{python}", "smoke.py"]\n',
     "probe_fake": 'probes = ["src/a.py"]\nbase_ref = "HEAD"\n',
     "personal_data": 'exclude = ["scripts/**"]\n',
+    # The start here ratchet calls ratchet_baseline.repo_root; this throwaway repo copies only the one script.
+    "dead_code": 'allow = ["scripts/ratchet_baseline.py:repo_root"]\n',
 }
 # Clean tree's baseline lists paths, not per-file counts.
 _BASELINES = {"clean_tree": '{"version": 1, "paths": []}\n',
               "install_standard": '{"version": 1, "hits": []}\n',
-              "probe_fake": '{"version": 1, "hits": []}\n'}
+              "probe_fake": '{"version": 1, "hits": []}\n',
+              "start_here": '{"version": 1, "hits": []}\n'}
 # A throwaway repo that meets the install standard, bar setup.bat and the installer modules copied in below.
 _INSTALLABLE = {
     "docs/install.md": "## Install\n\n## Update\n\n## Migrate\n",
@@ -47,6 +50,13 @@ _INSTALLABLE = {
 _TERMS = 'names = []\nhandles = ["sample-handle"]\nemails = []\ndomains = []\napps = []\n'
 # Split, so this file is not itself a hit for the rule it plants.
 _HOME_NOTE = "See /ho" "me/somebody/notes.\n"
+# Both guide pages in the shape the start here ratchet reads, and a README linking the first.
+_GUIDE = {
+    "README.md": "# T\n\nInstall: [start here](docs/start-here.md).\n",
+    "docs/quick-reference.md": "# Quick reference\n\nPlain prose.\n",
+    "docs/start-here.md": ("# Start here\n\n## 1. Run it\n\n- **Check:** it runs.\n- **If it fails:** read the log.\n\n"
+                           "## For an agent\n\nWork the steps in order.\n"),
+}
 # An invented vocabulary, so this file uses no word the real glossaries avoid.
 _GLOSSARY = "# Fleet glossary\n\n**Frob pane**: The panel that shows one frob.\\\n_Avoid_: doodad panel\n"
 
@@ -121,6 +131,9 @@ def _stage(name: str) -> str:
     ("glossary", {"docs/fleet-glossary.md": _GLOSSARY, "a.md": "Open the doodad panel.\n"}, 1,
      ["glossary ratchet failed", "a.md", "avoided-word"]),
     ("glossary", {"docs/fleet-glossary.md": _GLOSSARY, "a.md": "Plain prose.\n"}, 0, ["STAGE-PASSED"]),
+    ("start_here", {**_GUIDE, "README.md": b"\xff\xfe not utf-8"}, 1, ["start here ratchet NOT CONFIRMED ("]),
+    ("start_here", {"README.md": "# T\n"}, 1, ["start here ratchet failed", "pages-present", "docs/start-here.md"]),
+    ("start_here", _GUIDE, 0, ["STAGE-PASSED"]),
 ])
 def test_stage_verdict(tmp_path, monkeypatch, name: str, files: dict[str, str], code: int, expected: list[str]) -> None:
     # Only a case that writes terms.toml has a list: never this machine's own.
@@ -157,7 +170,10 @@ def test_stage_verdict(tmp_path, monkeypatch, name: str, files: dict[str, str], 
     files[".fleet.toml"] = files.get(".fleet.toml", "") + f"[{name}_ratchet]\nenabled = true\n{_EXTRA_KEYS.get(name, '')}"
     for path, text in files.items():
         (tmp_path / path).parent.mkdir(exist_ok=True)
-        (tmp_path / path).write_text(text, encoding="utf-8")
+        if isinstance(text, bytes):  # a file that is not UTF-8 is the exit-3 case
+            (tmp_path / path).write_bytes(text)
+        else:
+            (tmp_path / path).write_text(text, encoding="utf-8")
     steps = [["init", "-q"], ["add", "."]]
     if name == "probe_fake":  # it diffs against a merge base, so the repo needs a commit
         # A throwaway repo: the machine's global hooks reject a test author.
