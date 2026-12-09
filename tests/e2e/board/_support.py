@@ -158,7 +158,15 @@ def _open_board(page: Page, base_url: str) -> None:
 def _unfold(page: Page, *section_ids: str) -> None:
     """Open Board column sections (#1198). The GitHub-fed ones start folded on
     the phone and open on the desktop grid, so tap a summary only when its
-    section is still closed — a tap on an open one would fold it."""
+    section is still closed — a tap on an open one would fold it.
+
+    Waits for the first Board read to land before tapping. Until then the
+    lanes show their markup placeholders, and the read's start swaps them for
+    the loading block (``readBoard``): a tap that straddles the swap puts its
+    mouseup on the loading block, so no click reaches the summary and the lane
+    stays shut. Playwright's visible-and-stable check passes in that window, so
+    the page's own ready mark is the signal."""
+    expect(page.locator("#boardFetchState")).to_have_attribute("data-state", "ready")
     for section_id in section_ids:
         section = page.locator(f"#{section_id}")
         if section.get_attribute("open") is None:
