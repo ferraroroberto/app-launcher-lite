@@ -50,7 +50,7 @@ import { applyTermTheme } from './terminal/terminal-theme.js';
 import { loadXterm } from './terminal/xterm-loader.js';
 import { closeTerminalMenu, updateLatestPill } from './terminal/terminal-bar.js';
 import { syncContextRing, wireContextRing } from './context-ring.js';
-import { wireModelChip } from './terminal/model-chip.js';
+import { setModelSwitchRefresh, wireModelChip } from './terminal/model-chip.js';
 import { refreshTerminalTitle, setTerminalTitleText } from './terminal/terminal-mirror.js';
 import { startPoll } from './_vendored/poll/poll.js';
 import { terminalComposer } from './terminal/terminal-compose.js';
@@ -205,6 +205,9 @@ function startViewRefresh() {
 export function kickViewRefresh() {
   if (viewPoll) viewPoll.kick();
 }
+
+// The model chip follows a switch by re-reading this row.
+setModelSwitchRefresh(kickViewRefresh);
 
 export function openSessionOverlay(session, wantMode) {
   if (!session || !session.session_id) return;

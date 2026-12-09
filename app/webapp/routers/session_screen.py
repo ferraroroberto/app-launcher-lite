@@ -9,7 +9,9 @@ they share nothing with the transcript pager but the session lookup.
 writer.
 
 ``POST .../model`` switches a live session's model with Copilot's own
-``/model`` command, and ``GET .../context`` reads the session's context-window
+``/model`` command: it refuses what it can, accepts the switch as a
+``model_switch`` job (:mod:`src.board.answer_jobs`) and replies, and a
+background task types it and settles the job. ``GET .../context`` reads the session's context-window
 use off the same screen, which the overlay bar draws as a ring. Each route has
 its own ``_TERMINAL_GUARD_RULES`` row.
 """
@@ -20,18 +22,20 @@ import asyncio
 import functools
 import json
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import APIRouter, HTTPException, Request
 from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import InvalidHandshake, WebSocketException
 
 from app.webapp.hot_poll import BuildSteps, session_poll
-from app.webapp.route_pools import SESSION_FILES, SESSION_HOST, run_on
+from app.webapp.route_pools import BOARD_FILES, SESSION_FILES, SESSION_HOST, run_on
 from app.webapp.routers._helpers import audit_off_loop, maybe_json
 from app.webapp.routers.board_spawn import SESSION_HOST_UNREACHABLE, read_live_sessions
 from src import audit
 from src.agents import agent_of
+from src.board import answer_jobs
 from src.clients import session as session_client
 from src.session_view import copilot_figures, copilot_session, model_switch
 from src.session_view.vt_screen import read_vt_screen
@@ -116,6 +120,12 @@ def _log_context(sid: str, state: str, detail: str = "") -> None:
 _MODEL_CONFIRM_S = 10.0
 _MODEL_POLL_S = 0.5
 
+# What an untyped switch says (the 502 detail of _type_switch), which the
+# worker tells apart from a partly typed one: nothing typed is a failure, some
+# typed may have landed.
+_SWITCH_NOT_SENT = "Switch not sent: nothing reached the terminal"
+_SWITCH_PARTLY_SENT = "Switch only partly sent: check the terminal"
+
 
 async def _live_session(cfg: WebappConfig, sid: str) -> Dict[str, Any]:
     """The session-host's row for ``sid``: 503 unreachable, 409 gone."""
@@ -139,8 +149,7 @@ async def _type_switch(cfg: WebappConfig, sid: str, keys: List[Tuple[str, bool]]
         logger.info("⚠️ model switch %s failed after %d writes: %s", sid[:8], exc.sent, exc.detail[:200])
         raise HTTPException(
             status_code=502,
-            detail=("Switch not sent: nothing reached the terminal" if exc.sent == 0
-                    else "Switch only partly sent: check the terminal"),
+            detail=_SWITCH_NOT_SENT if exc.sent == 0 else _SWITCH_PARTLY_SENT,
         ) from exc
 
 
@@ -153,26 +162,39 @@ async def _copilot_screen(cfg: WebappConfig, session: Dict[str, Any]) -> Optiona
     )
 
 
-async def _switch_copilot(
-    cfg: WebappConfig, sid: str, keys: List[Tuple[str, bool]], model: str, session: Dict[str, Any]
-) -> Tuple[str, Optional[str]]:
-    """``(outcome, detail)`` for a switch: Copilot never asks, and its event
-    log records the model it moved to."""
+async def _copilot_switch_preflight(cfg: WebappConfig, session: Dict[str, Any], model: str) -> Path:
+    """Refuse (409) what a switch can't start from, before anything is typed or
+    stored; returns the event log the switch is confirmed against.
+
+    Copilot never asks, and its event log records the model it moved to. It
+    writes that log at the first prompt, so a session with none can't confirm
+    a switch. A session already on ``model`` types nothing, so its screen
+    can't refuse."""
     log = await run_on(SESSION_FILES, copilot_session.event_log, session, True)
     if log is None:
-        # Copilot writes its log at the first prompt; the switch is confirmed there.
         raise HTTPException(
             status_code=409,
             detail="Copilot keeps no event log until its first prompt, so a switch couldn't be "
                    "confirmed: send a prompt first. Nothing was sent",
         )
     if await run_on(SESSION_FILES, copilot_session.current_model, log) == model:
-        return "switched", None
+        return log
     lines = await _copilot_screen(cfg, session)
     refusal = (copilot_session.switch_refusal(lines) if lines is not None
                else "Chat can't see the terminal's screen, so nothing was sent")
     if refusal:
         raise HTTPException(status_code=409, detail=refusal)
+    return log
+
+
+async def _switch_copilot(
+    cfg: WebappConfig, sid: str, keys: List[Tuple[str, bool]], model: str, log: Path
+) -> Tuple[str, Optional[str]]:
+    """``(outcome, detail)`` for an accepted switch: ``switched`` only once the
+    event log reports ``model``, including when it already ran it and nothing
+    was typed."""
+    if await run_on(SESSION_FILES, copilot_session.current_model, log) == model:
+        return "switched", None
     await _type_switch(cfg, sid, keys)
     loop = asyncio.get_running_loop()
     end = loop.time() + _MODEL_CONFIRM_S
@@ -183,18 +205,27 @@ async def _switch_copilot(
     return "unconfirmed", f"Copilot didn't report the switch to {model}: check the terminal"
 
 
+# A switch's background task, held so it is not collected mid-run.
+_SWITCH_TASKS: Set["asyncio.Task[None]"] = set()
+
+
 @router.post("/api/claude-code/sessions/{sid}/model")
 async def session_switch_model(sid: str, request: Request) -> Dict[str, Any]:
     """Switch a live session to another model (Tailscale + passkey).
 
-    Body: ``{"model": str}``, one of ``copilot_models``. Refused before
-    anything is typed: an agent with no in-session switch or a detached
-    session (409), a model outside the list (400), and a screen that can't be
-    read or that waits on something else (409).
+    Body: ``{"model": str, "key": str}``: one of ``copilot_models`` and the
+    page's own job key. Refused before anything is typed or stored: an agent
+    with no in-session switch or a detached session (409), a model outside the
+    list or a bad key (400), a session already switching (409), and a screen
+    that can't be read or that waits on something else (409).
 
-    ``outcome`` is ``switched`` only once Copilot's event log reports the new
-    model, including when it already ran it and nothing was typed; otherwise
-    ``unconfirmed`` with ``detail`` saying why.
+    Otherwise the switch is accepted at once as a ``model_switch`` job and
+    ``{"ok": True, "job": {...}}`` comes back in the ``received`` state; the
+    worker types the switch, and the job ends ``done`` only once Copilot's
+    event log reports the new model, including when it already ran it and
+    nothing was typed. Otherwise it ends ``unconfirmed`` with ``reason`` saying
+    why, or ``failed`` when nothing reached the terminal. The session's row
+    carries the job as ``model_switch`` while it is under way or unconfirmed.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     body = await maybe_json(request)
@@ -202,6 +233,7 @@ async def session_switch_model(sid: str, request: Request) -> Dict[str, Any]:
     agent = agent_of(session)
     value = body.get("model")
     try:
+        key = answer_jobs.valid_key(body.get("key"))
         keys = model_switch.switch_keys(agent, value, cfg.copilot_models)
     except model_switch.SwitchRefused as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -212,12 +244,48 @@ async def session_switch_model(sid: str, request: Request) -> Dict[str, Any]:
             status_code=409,
             detail="Chat can't switch a detached session's model: use /model in the PC console",
         )
-    outcome, detail = await _switch_copilot(cfg, sid, keys, value, session)
+    log = await _copilot_switch_preflight(cfg, session, value)
+    job = await run_on(BOARD_FILES, answer_jobs.accept_switch, {
+        "key": key, "label": value, "payload": {"sid": sid, "agent": agent, "model": value},
+    })
+    if job["key"] != key:
+        raise HTTPException(status_code=409, detail=f"Already switching to {job['label']}: wait for it")
+    if job["state"] == answer_jobs.RECEIVED:
+        _start_model_switch(cfg, key, keys, log)
+    logger.info("⌨️ model switch %s to %s: accepted", sid[:8], value)
+    return {"ok": True, "job": answer_jobs.public(job)}
+
+
+def _start_model_switch(cfg: WebappConfig, key: str, keys: List[Tuple[str, bool]], log: Path) -> None:
+    """Run the accepted switch after the request has answered."""
+    task = asyncio.get_running_loop().create_task(_run_model_switch(cfg, key, keys, log))
+    _SWITCH_TASKS.add(task)
+    task.add_done_callback(_SWITCH_TASKS.discard)
+
+
+async def _run_model_switch(cfg: WebappConfig, key: str, keys: List[Tuple[str, bool]], log: Path) -> None:
+    """Type the accepted switch and settle its job on what Copilot reported."""
+    job = await run_on(BOARD_FILES, answer_jobs.claim, key, "switching")
+    if job is None:
+        return
+    sid, model = job["payload"]["sid"], job["payload"]["model"]
+    state, reason = answer_jobs.DONE, ""
+    try:
+        outcome, detail = await _switch_copilot(cfg, sid, keys, model, log)
+        if outcome != "switched":
+            state, reason = answer_jobs.UNCONFIRMED, detail or "Copilot did not report it"
+    except HTTPException as exc:
+        outcome = "failed" if exc.detail == _SWITCH_NOT_SENT else "unconfirmed"
+        state = answer_jobs.FAILED if outcome == "failed" else answer_jobs.UNCONFIRMED
+        reason = str(exc.detail)
+    except Exception as exc:  # noqa: BLE001 — a crash must settle the job, not strand it running
+        logger.exception("❌ model switch %s crashed", sid[:8])
+        outcome, state, reason = "failed", answer_jobs.FAILED, f"unexpected error: {exc}"
+    await run_on(BOARD_FILES, answer_jobs.update, key, state, reason=reason)
     await audit_off_loop(
-        audit.session_log, sid, "model_switch", agent=agent, model=value, reason=outcome,
+        audit.session_log, sid, "model_switch", agent=job["payload"]["agent"], model=model, reason=outcome,
     )
-    logger.info("⌨️ model switch %s to %s: %s", sid[:8], value, outcome)
-    return {"ok": True, "outcome": outcome, "model": value, "detail": detail}
+    logger.info("⌨️ model switch %s to %s: %s", sid[:8], model, state)
 
 
 @router.get("/api/claude-code/sessions/{sid}/context")

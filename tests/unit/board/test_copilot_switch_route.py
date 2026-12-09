@@ -1,10 +1,13 @@
 """``POST /api/claude-code/sessions/{sid}/model`` and ``GET .../context``: the
 screen comes from the session-host's VT mirror and the switch is confirmed by
-the session's own ``events.jsonl``. Nothing here opens a socket: the screen
-read and the PTY are replaced by recorders."""
+the session's own ``events.jsonl``. The route refuses what it can, stores a job
+and replies; the job's worker types the switch (the tests run it themselves,
+as the Board answer tests do). Nothing here opens a socket: the screen read
+and the PTY are replaced by recorders."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -42,6 +45,10 @@ def copilot_client(webapp_client, monkeypatch, tmp_path):
     copilot_figures.reset()
     router._CONTEXT_SEEN.clear()
     monkeypatch.setattr(router, "_KEY_GAP_S", 0)
+    # The test client ends each request's loop with the request, which would
+    # cancel the worker wherever it got to: the test runs it, in _switch.
+    _HELD.clear()
+    monkeypatch.setattr(router, "_start_model_switch", lambda *args: _HELD.append(args))
     state_session = session
     monkeypatch.setattr(router, "_MODEL_CONFIRM_S", 0.4)
     monkeypatch.setattr(router, "_MODEL_POLL_S", 0.02)
@@ -65,30 +72,121 @@ def copilot_client(webapp_client, monkeypatch, tmp_path):
     return client, typed, state
 
 
-def _post(client, model: Any = "mai-code-2-flash"):
-    return client.post("/api/claude-code/sessions/s1/model", json={"model": model})
+_HELD: List[Any] = []
+_KEY = "switch-key-0001"
+
+
+def _post(client, model: Any = "mai-code-2-flash", key: Any = _KEY):
+    return client.post("/api/claude-code/sessions/s1/model", json={"model": model, "key": key})
+
+
+def _run_held() -> None:
+    from app.webapp.routers import session_screen as router
+
+    for args in list(_HELD):
+        asyncio.run(router._run_model_switch(*args))
+    _HELD.clear()
+
+
+def _switch(client, model: Any = "mai-code-2-flash") -> Dict[str, Any]:
+    """Post a switch, run the worker it started, and say how its job ended."""
+    from src.board import answer_jobs
+
+    r = _post(client, model)
+    assert r.status_code == 200, r.text
+    assert r.json()["job"]["state"] == "received"
+    _run_held()
+    job = answer_jobs.get(_KEY)
+    outcome = {"done": "switched"}.get(job["state"], job["state"])
+    return {"outcome": outcome, "model": job["label"], "detail": job["reason"] or None}
 
 
 def test_a_copilot_switch_is_confirmed_by_its_event_log(copilot_client):
     client, typed, _ = copilot_client
-    r = _post(client)
-    assert r.status_code == 200, r.text
-    assert r.json() == {"ok": True, "outcome": "switched", "model": "mai-code-2-flash",
-                        "detail": None}
+    assert _switch(client) == {"outcome": "switched", "model": "mai-code-2-flash", "detail": None}
     assert typed == [[("/model mai-code-2-flash", True)]]
+
+
+def test_the_reply_comes_before_anything_is_typed(copilot_client):
+    from src.board import answer_jobs
+
+    client, typed, _ = copilot_client
+    body = _post(client).json()
+    assert body["ok"] is True
+    assert (body["job"]["key"], body["job"]["state"], body["job"]["label"]) == (
+        _KEY, "received", "mai-code-2-flash")
+    assert "payload" not in body["job"] and typed == []
+    assert answer_jobs.model_switches()["s1"]["state"] == "received"
+    _run_held()
+    assert typed == [[("/model mai-code-2-flash", True)]]
+    assert "s1" not in answer_jobs.model_switches()  # landed: the session's own model is the proof
 
 
 def test_the_model_already_running_types_nothing(copilot_client):
     client, typed, _ = copilot_client
-    assert _post(client, "gpt-6-luna").json()["outcome"] == "switched"
+    assert _switch(client, "gpt-6-luna")["outcome"] == "switched"
     assert typed == []
 
 
 def test_a_switch_the_log_never_records_is_not_confirmed(copilot_client):
     client, _, state = copilot_client
     state["applies"] = False
-    body = _post(client).json()
+    body = _switch(client)
     assert body["outcome"] == "unconfirmed" and "didn't report" in body["detail"]
+
+
+def test_a_switch_that_never_reached_the_terminal_failed(copilot_client, monkeypatch):
+    from app.webapp.routers import session_screen as router
+
+    client, typed, _ = copilot_client
+
+    async def broken(port, sid, keys):
+        raise router._PartialAnswer(0, 1, "terminal socket failed: refused")
+
+    monkeypatch.setattr(router, "_type_into_pty", broken)
+    body = _switch(client)
+    assert body["outcome"] == "failed" and "nothing reached the terminal" in body["detail"]
+    assert typed == []
+
+
+def test_a_switch_typed_in_part_is_not_confirmed_never_failed(copilot_client, monkeypatch):
+    from app.webapp.routers import session_screen as router
+
+    client, _, _ = copilot_client
+
+    async def partial(port, sid, keys):
+        raise router._PartialAnswer(1, 2, "terminal socket failed: reset")
+
+    monkeypatch.setattr(router, "_type_into_pty", partial)
+    body = _switch(client)
+    assert body["outcome"] == "unconfirmed" and "partly sent" in body["detail"]
+
+
+def test_a_repeated_key_types_nothing_more(copilot_client):
+    client, typed, _ = copilot_client
+    assert _switch(client)["outcome"] == "switched"
+    again = _post(client)
+    assert again.status_code == 200 and again.json()["job"]["state"] == "done"
+    _run_held()
+    assert typed == [[("/model mai-code-2-flash", True)]]
+
+
+def test_a_session_already_switching_refuses_another_pick(copilot_client):
+    client, typed, _ = copilot_client
+    assert _post(client).status_code == 200
+    other = _post(client, "gpt-5.6-terra", key="switch-key-0002")
+    assert other.status_code == 409 and "Already switching to mai-code-2-flash" in other.json()["detail"]
+    _run_held()
+    assert typed == [[("/model mai-code-2-flash", True)]]
+
+
+def test_a_missing_or_bad_key_is_refused_before_anything_is_stored(copilot_client):
+    from src.board import answer_jobs
+
+    client, typed, _ = copilot_client
+    for key in (None, "short", "has spaces in it!"):
+        assert _post(client, key=key).status_code == 400
+    assert _HELD == [] and typed == [] and answer_jobs.raw_jobs() == []
 
 
 @pytest.mark.parametrize("screen,why", [
@@ -99,7 +197,7 @@ def test_nothing_is_typed_unless_copilot_sits_at_an_empty_prompt(copilot_client,
     state["screen"] = screen
     r = _post(client)
     assert r.status_code == 409 and why in r.json()["detail"]
-    assert typed == []
+    assert typed == [] and _HELD == []
 
 
 def test_no_event_log_means_nothing_is_typed(copilot_client):
@@ -107,13 +205,13 @@ def test_no_event_log_means_nothing_is_typed(copilot_client):
     state["log"] = None
     r = _post(client)
     assert r.status_code == 409 and "first prompt" in r.json()["detail"]
-    assert typed == []
+    assert typed == [] and _HELD == []
 
 
 def test_a_model_off_the_copilot_list_is_refused(copilot_client):
     client, typed, _ = copilot_client
     assert _post(client, "opus").status_code == 400
-    assert typed == []
+    assert typed == [] and _HELD == []
 
 
 @pytest.mark.parametrize("screen,body", [
@@ -215,6 +313,6 @@ def test_the_switch_is_audited_without_the_conversation(copilot_client, monkeypa
     client, _, _ = copilot_client
     logged: List[Any] = []
     monkeypatch.setattr(audit, "session_log", lambda sid, event, **kw: logged.append((sid, event, kw)))
-    _post(client)
+    _switch(client)
     assert logged == [("s1", "model_switch", {"agent": "copilot", "model": "mai-code-2-flash",
                                               "reason": "switched"})]
