@@ -264,6 +264,7 @@ conventions_hub = { src = "scripts/ratchets/conventions_hub.py", sha = "ba5188e1
 # declaration and tray.bat's repo-local lookup.
 [vendored_forks]
 tray_lifecycle = { src = "scripts/tray_lifecycle.ps1", reason = "adds reclaim of a session-host or web app that lacks .venv in its command line (matched by this repo root or its own TLS certificates), matching of this repo's -wt-N worktrees and either drive spelling of a junctioned root, refusal or -ReplaceOtherCheckout when another checkout holds an owned port, port listeners read from netstat, and restart.log phase breadcrumbs; tray.bat runs only this repo-local copy so Lite restarts with or without a fleet-config install" }
+request_timing = { src = "src/request_timing.py", reason = "own module with resizable thread pools" }
 
 [verify]
 boot           = "tests/e2e/conftest.py::_autoboot_server"
