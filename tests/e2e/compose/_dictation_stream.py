@@ -12,6 +12,7 @@ at all and goes up whole at Stop.
 from __future__ import annotations
 
 import contextlib
+import re
 import time
 
 from playwright.sync_api import Error as PlaywrightError
@@ -135,8 +136,12 @@ def check_session_off_the_tap_path(page: Page, console: list, uploads: list) -> 
         # The capture starts a beat after the recording state, so allow that beat.
         assert seconds >= recorded - 0.6, \
             f"the audio recorded before the session opened was lost: {seconds:.2f}s of {recorded:.2f}s sent"
-        assert any("timing from tap:" in line and "streamed as PCM" in line for line in console), \
-            "the take logged no timing line"
+        timing = next((line for line in console if "timing from tap:" in line and "streamed" in line), None)
+        assert timing, "the take logged no timing line"
+        # The recorder starts at the mic grant, with the session create still unanswered.
+        steps = {name: int(ms) for name, ms in re.findall(r"(mic|recording) (\d+) ms", timing)}
+        assert steps.get("recording", 10**6) - steps.get("mic", 0) <= 25, \
+            f"recording did not start at the mic grant: {timing}"
 
         # Stopped while the create is still unanswered: one upload of the whole take.
         page.evaluate(_WATCH_MIC)
