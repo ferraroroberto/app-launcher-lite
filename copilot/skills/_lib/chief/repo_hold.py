@@ -13,16 +13,14 @@ crashed caller may have sent its start already, so its row is never reclaimed ea
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from active_issue import state_file, state_lock, write_rows
 
-from . import lite_stop, mailbox
+from . import lite_leftovers, lite_stop, mailbox
 
 LOGGER = logging.getLogger(__name__)
 
@@ -44,17 +42,6 @@ class Spawn:
 
     possible: bool = False
     sid: Optional[str] = None
-
-
-def _rows(path: Path) -> Dict[str, Any]:
-    """The hold file's rows, `{}` when absent; OSError or ValueError when it cannot be read."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        return {}
-    if not isinstance(data, dict):
-        raise ValueError("not a JSON object")
-    return data
 
 
 def _pending(row: Any, now: float) -> Optional[str]:
@@ -80,14 +67,14 @@ def take(repo: str, ref: str, token: str) -> Optional[str]:
     key = repo.lower()
     try:
         with state_lock(path):
-            rows = _rows(path)
+            rows = lite_leftovers.rows_checked(path)
             now = time.time()
             busy = _pending(rows[key], now) if key in rows else None
             if busy is not None:
                 return f"{_BUSY} another dispatch for {repo} is in flight: {busy}"
             rows[key] = {"at": now, "ref": ref, "sid": None, "token": token}
             write_rows(path, rows)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, lite_leftovers.Unreadable) as exc:
         return f"repo dispatch hold not confirmed: {path.name} ({type(exc).__name__}: {exc})"
     return None
 
@@ -103,7 +90,7 @@ def _rewrite(repo: str, token: str, row: Optional[Dict[str, Any]]) -> None:
     key = repo.lower()
     try:
         with state_lock(path):
-            rows = _rows(path)
+            rows = lite_leftovers.rows_checked(path)
             current = rows.get(key)
             if not isinstance(current, dict) or current.get("token") != token:
                 return
@@ -112,7 +99,7 @@ def _rewrite(repo: str, token: str, row: Optional[Dict[str, Any]]) -> None:
             else:
                 rows[key] = row
             write_rows(path, rows)
-    except (OSError, ValueError) as exc:
+    except (OSError, lite_leftovers.Unreadable) as exc:
         # The row stays and runs out by age: a skip too long, never a second lane.
         LOGGER.warning("⚠️ chief repo hold: %s not updated (%s)", path.name, type(exc).__name__)
 

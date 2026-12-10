@@ -87,7 +87,8 @@ Subcommands
       last looked" card (`chief/journal.py`).
 
   inbox [--count [--older-than SECS]] [--stale-after SECS]
-      Mailbox v2 reader (`chief/mailbox.py`): re-offers claims unacked for
+      Mailbox v2 reader (`chief/mailbox.py`; with Autopilot on or dry-run, worker events are
+      judged by `chief/autopilot.py` first): re-offers claims unacked for
       `--stale-after` (default 900 s), then claims every pending event into
       `chief-inbox/.claimed/` and prints the batch (`INBOX=events n=N ...`, one
       block per event, then `ACK=`), or `INBOX=empty`. Nothing is deleted until

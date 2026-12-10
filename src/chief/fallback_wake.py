@@ -15,7 +15,8 @@ doorbell's line and its ring path, when either holds:
   start (``check_rows``; :mod:`src.chief.startable` answers it with the chief's
   drain rule). None can, or an open ``slots-idle`` question covers the slot:
   no ring, and the next look waits N minutes. An answer that could not be
-  evaluated rings, since unknown is not "nothing to do".
+  evaluated rings, since unknown is not "nothing to do". With Autopilot on,
+  free slots wait for its pass to drain them first (``slots_held``).
 
 The doorbell's safety holds: never while the chief is not idle, never while
 its composer is dirty. A composer that reads unknown holds the ring until it

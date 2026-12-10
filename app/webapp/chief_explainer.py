@@ -23,7 +23,9 @@ STEPS = (
      "With Doorbell on, the launcher types one fixed line, with no data in it, into the idle "
      "chief to say mail is waiting; the fallback ring is the backup."),
     ("inbox", "Inbox",
-     "The chief claims the waiting events; one it never marks done is offered to it again."),
+     "The chief claims the waiting events; one it never marks done is offered to it again. With "
+     "Autopilot on, the launcher closes out a lane that finished clean itself, and does the next "
+     "three steps for it."),
     ("verify", "Verify",
      "When a lane says it shipped, the chief checks the merge before it trusts that."),
     ("stop-and-plan", "Stop and plan",
