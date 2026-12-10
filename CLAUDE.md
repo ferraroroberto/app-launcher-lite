@@ -23,6 +23,7 @@
   - `[runtime_write_ratchet]`: `docs/runtime-write-ratchet.md`.
   - `[usage_track_ratchet]`: `docs/usage-track-ratchet.md`. A feature counted on success calls `usage.track('<id>')` from `static/usage.js`.
   - `[ux_surface_ratchet]`: `docs/ux-surface-ratchet.md`.
+  - `[design_lint_ratchet]`: `docs/design-lint-ratchet.md`.
   - `[request_budget_ratchet]`: `docs/request-budget-ratchet.md`. Local: the timing middleware is `app/webapp/observability.py` on this repo's own `src/request_timing.py` (its pools resize from Settings > Performance, so it is not the vendored file); router directory scans read through `src/skill_repo/stat_cache.py`'s `DirListingCache`; a stoppable browser poll uses `_vendored/poll/` (`startPoll`), and `shared/poll.js` is the page-lifetime variant.
   - `[windows_only_ratchet]`: `docs/windows-only-ratchet.md`.
   - `[probe_fake_ratchet]`: `docs/probe-fake-ratchet.md`. A `MAC_NIGHTLY: unverified` gate line goes into the finish report and PR body.

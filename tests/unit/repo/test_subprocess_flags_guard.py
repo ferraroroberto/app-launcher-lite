@@ -83,6 +83,7 @@ _VENDORED_VERBATIM_EXEMPT = {
     "scripts/port_host_ratchet.py": "The scaffold's port host ratchet, vendored byte-for-byte; git spawn uses a local _NO_WINDOW.",
     "scripts/clean_tree_ratchet.py": "The scaffold's clean tree ratchet, vendored byte-for-byte; its git and smoke spawns use a local _NO_WINDOW.",
     "scripts/runtime_write_ratchet.py": "The scaffold's runtime write ratchet, vendored byte-for-byte; git spawn uses a local _NO_WINDOW.",
+    "scripts/design_lint_ratchet.py": "The scaffold's design lint ratchet, vendored byte-for-byte; its spawns use a local _NO_WINDOW.",
     "scripts/usage_track_ratchet.py": "The scaffold's usage track ratchet, vendored byte-for-byte; git spawn uses a local _NO_WINDOW.",
     "scripts/ux_surface_ratchet.py": "The scaffold's UX surface ratchet, vendored byte-for-byte; git spawn uses a local _NO_WINDOW.",
     "scripts/shot_baseline.py": (

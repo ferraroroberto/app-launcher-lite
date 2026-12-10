@@ -148,6 +148,8 @@ shared = ["app-launcher-lite"]
 extra_junctions = ["webapp/certificates"]
 
 [vendored]
+design_lint_ratchet = { src = "scripts/ratchets/design_lint_ratchet.py", sha = "9a69719c9234af0f8124d696fc8854c2f9cdcca3", dest = "scripts/design_lint_ratchet.py" }
+design_lint_ratchet_doc = { src = "docs/design-lint-ratchet.md", sha = "9a69719c9234af0f8124d696fc8854c2f9cdcca3", dest = "docs/design-lint-ratchet.md" }
 start_here_ratchet = { src = "scripts/ratchets/start_here_ratchet.py", sha = "ba5188e179daeb5032a0141cad6375731ed4fd5a", dest = "scripts/start_here_ratchet.py" }
 installer = { src = "src/installer.py", sha = "1dfb7afd31a2e7e536c91729c559438037b99ef0", dest = "src/installer.py" }
 installer_migrate = { src = "src/installer_migrate.py", sha = "48169b83d116d89d467338b6a70e048f0fe01ea9", dest = "src/installer_migrate.py" }
@@ -1471,8 +1473,8 @@ reason = "#screenView is the full-viewport Screen viewer (inset 0, 100dvh), not 
 [[design.accepted]]
 check  = "modal-header"
 target = "app/webapp/static/views/settings-sheets.html"
-detail = "editor-modal header contract violated (design.md modal wants a heading-lg title + square x close, never a footer Cancel): app/webapp/static/views/settings-sheets.html:8 footer Cancel button in its place"
-reason = "#copilotSheet carries the header close and one full-width Done; its only Cancel is #launchPresetCancel, an inline body button shown while a launch preset is being edited, which abandons that edit and leaves the sheet open"
+detail = "editor-modal header contract violated (design.md modal wants a heading-lg title + square x close, never a footer Cancel): app/webapp/static/views/settings-sheets.html:8 footer Cancel button in its place; app/webapp/static/views/settings-sheets.html:486 footer Cancel button in its place"
+reason = "#copilotSheet and #foldersSheet each carry the header close and one full-width Done; their only Cancels are #launchPresetCancel and #skillSourceCancel, inline body buttons shown while a row is being edited, which abandon that edit and leave the sheet open"
 
 # Declared state machines: the state rules never report a module listed here.
 [[state_machines]]
@@ -2134,3 +2136,6 @@ reason = "already present: surface_capture is already vendored at that scaffold 
 [[upstream.skipped]]
 sha = "9b8192626bd25017607ff9ab38848502a1cca3f4"
 reason = "already present: Lite fixed the same fault itself (create the run folder before a locked write on POSIX)"
+
+[design_lint_ratchet]
+enabled = true
