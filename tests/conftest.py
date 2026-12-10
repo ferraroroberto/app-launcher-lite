@@ -101,6 +101,11 @@ from tests._progress_log import (  # noqa: E402,F401
 # Tests read host identity (account name, home folder) only through this fixture (host-identity rule).
 from tests.host._synthetic_host import synthetic_host  # noqa: E402,F401
 
+# Directory listings come back shuffled while a test body runs (opt-in in
+# .fleet.toml [listing_shuffle]), so a sorted-order assumption fails here and
+# not on the Mac.
+pytest_plugins = ["tests.listing_shuffle._listing_shuffle"]
+
 # --- tests/ source-mutation guard (#822) -------------------------------------
 #
 # A test that silently rewrites a tracked source file and still reports green is
