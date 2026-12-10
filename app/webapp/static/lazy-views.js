@@ -208,8 +208,9 @@ const settingsPane = group(function () {
     import('./settings/serving.js'),
     import('./settings/data-structure.js'),
     import('./settings/web-push.js'),
+    import('./settings/photo-compression.js'),
   ]).then(function (m) {
-    const s = { sheets: m[0], performance: m[1], lid: m[2], speech: m[10], network: m[11], mirror: m[12], presets: m[13], serving: m[14] };
+    const s = { sheets: m[0], performance: m[1], lid: m[2], speech: m[10], network: m[11], mirror: m[12], presets: m[13], serving: m[14], photos: m[17] };
     const fetchConfig = m[9].fetchConfig;
     s.network.wireNetworkAccess(fetchConfig);
     s.presets.wireLaunchPresets(m[9].savePresets);
@@ -233,6 +234,7 @@ const settingsPane = group(function () {
       s.speech.renderSpeech(state.config);
       s.serving.renderServing(state.config);
       s.mirror.renderMirrorBrowser(state.config);
+      s.photos.renderPhotoCompression(state.config);
       s.network.renderNetworkAccess(state.config);
       s.presets.renderLaunchPresetsEditor();
     }
@@ -473,6 +475,11 @@ export function renderServing(cfg) {
 export function renderMirrorBrowser(body) {
   const s = settingsPane.loaded();
   if (s) s.mirror.renderMirrorBrowser(body);
+}
+
+export function renderPhotoCompression(body) {
+  const s = settingsPane.loaded();
+  if (s) s.photos.renderPhotoCompression(body);
 }
 
 export function renderNetworkAccess(body) {

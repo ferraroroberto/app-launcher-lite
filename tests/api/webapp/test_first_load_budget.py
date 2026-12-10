@@ -27,14 +27,14 @@ from typing import Dict, List
 MAX_RESPONSE_BYTES = 100 * 1024
 # The page and its one stylesheet block the first paint (55 KB together, gzipped).
 RENDER_BLOCKING_BYTES = 70 * 1024
-# Page, stylesheet, main.js's static graph and the Code tab's code (about 148 KB
+# Page, stylesheet, main.js's static graph and the Code tab's code (about 149 KB
 # now: the page carries every Settings sheet's markup, each new sheet or group adds
 # some (the Notifications group is about 250 bytes, the folder view's dialog,
 # icon and styles about 1 KB), and the vendored components grow with the
 # scaffold). The cap keeps about 0.5 KB of headroom: the page's asset
 # version stamps change with every commit and move the gzipped total by up to
 # about 60 bytes either way, so a tighter cap fails on commits that add nothing.
-FIRST_LOAD_BYTES = 149 * 1024
+FIRST_LOAD_BYTES = 150 * 1024
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal.js",
@@ -71,6 +71,7 @@ LAZY_VIEWS = (
     "/static/settings/speech-settings.js",
     "/static/settings/network-access.js",
     "/static/settings/mirror-browser.js",
+    "/static/settings/photo-compression.js",
     "/static/settings/launch-presets-settings.js",
     "/static/settings/serving.js",
     "/static/apps/apps-dialogs.js",

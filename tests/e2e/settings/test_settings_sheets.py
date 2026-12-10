@@ -49,7 +49,8 @@ from tests.e2e.settings._web_push import walk_urgent_switches
 pytestmark = pytest.mark.smoke
 
 _GROUPS = [
-    "Data structure", "Appearance", "Agents", "Sessions", "Board", "Performance", "Notifications", "Connections", "This PC",
+    "Data structure", "Appearance", "Agents", "Sessions", "Photo compression",
+    "Board", "Performance", "Notifications", "Connections", "This PC",
     "Updates",
 ]
 _SHEETS = [

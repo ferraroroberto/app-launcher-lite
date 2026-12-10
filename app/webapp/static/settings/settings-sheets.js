@@ -37,6 +37,7 @@ import { wireGitlabTest } from './gitlab-settings.js';
 import { renderHub, wireHub } from './hub-settings.js';
 import { performanceRowValue } from './performance.js';
 import { wireMirrorBrowser } from './mirror-browser.js';
+import { wirePhotoCompression } from './photo-compression.js';
 import { renderChiefExplainer } from './chief-explainer.js';
 import { renderSkillSources, wireSkillSources } from './skill-sources-settings.js';
 
@@ -604,6 +605,7 @@ export function wireSettingsSheets() {
   wireServing();
   wireChief();
   wireMirrorBrowser();
+  wirePhotoCompression();
   document.addEventListener('launcher:tab', function (e) {
     if (e.detail && e.detail.tab === 'settings') renderSettingsValues();
   });

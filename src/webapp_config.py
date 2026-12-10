@@ -59,6 +59,7 @@ from src.webapp_settings.values import (  # noqa: F401 — re-exported for webap
     DEFAULT_HOST,
     DEFAULT_LARGE_UPLOAD_MAX_MB,
     DEFAULT_MIRROR_BROWSER,
+    DEFAULT_PHOTO_COMPRESSION,
     DEFAULT_PORT,
     DEFAULT_SERVE_HTTP_PORT,
     DEFAULT_SERVE_OVER,
@@ -85,6 +86,7 @@ from src.webapp_settings.values import (  # noqa: F401 — re-exported for webap
     VALID_SERVE_OVER,
     WEBAPP_CONFIG_PATH_ENV,
     check_mirror_browser,
+    check_photo_compression,
 )
 
 logger = logging.getLogger(__name__)
@@ -383,6 +385,8 @@ class WebappConfig:
     desktop_browser: str = "chrome"
     # The browser a session's PC window opens in: "chrome", "edge" or "system" (the default browser).
     mirror_browser: str = DEFAULT_MIRROR_BROWSER
+    # How far the composer shrinks an attached photo: "off", "light" or "standard".
+    photo_compression: str = DEFAULT_PHOTO_COMPRESSION
     # Bounded scrollback: how many lines of a
     # full-screen (ratatui) agent's history the session-host retains and
     # replays on a (re)connect. See DEFAULT_TERMINAL_HISTORY_LINES for the
@@ -711,6 +715,7 @@ def _validate(cfg: WebappConfig) -> None:
     if cfg.session_host_port == cfg.port:
         raise ValueError("session_host_port must differ from the webapp port")
     check_mirror_browser(cfg.mirror_browser)
+    check_photo_compression(cfg.photo_compression)
     if not (1 <= cfg.serve_http_port <= 65535):
         raise ValueError(f"serve_http_port out of range: {cfg.serve_http_port}")
     # Only "both" binds it, so a clash matters only there.

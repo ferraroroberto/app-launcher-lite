@@ -134,6 +134,23 @@
       </div>
       <p id="openSessionsHelp" class="field-help settings-footnote">Open in a new window: terminals and new launches open in a separate PC window; off, no launch opens a window, they open in the page, and a session's menu still offers Open in new window. Window browser: the browser those windows open in; Chrome and Edge give a dedicated app window with their own profile, and fall back to the other one, then the default browser, when the one you chose is not installed. Open in Chat: a tapped session opens its Chat; off, its Terminal. A view you picked for a session stays.</p>
 
+      <!-- Photo compression: how far the composer shrinks an attached photo
+           before it uploads it (terminal/image-shrink.js). One segmented
+           track, saved as it changes. -->
+      <h2 class="settings-overline">Photo compression</h2>
+      <div class="card settings-group">
+        <div class="settings-row settings-row--inline photo-compression-row">
+          <svg class="icon settings-row-icon" aria-hidden="true" focusable="false"><use href="#i-image"></use></svg>
+          <span class="settings-row-label">Photos</span>
+          <div class="segmented" id="photoCompressionControl" role="group" aria-label="Photo compression" aria-describedby="photoCompressionHelp">
+            <button type="button" class="segmented-item" data-compression="off" data-track="settings.photo-compression.off" aria-pressed="false">Off</button>
+            <button type="button" class="segmented-item" data-compression="light" data-track="settings.photo-compression.light" aria-pressed="true">Light</button>
+            <button type="button" class="segmented-item" data-compression="standard" data-track="settings.photo-compression.standard" aria-pressed="false">Standard</button>
+          </div>
+        </div>
+      </div>
+      <p id="photoCompressionHelp" class="field-help settings-footnote">A photo or screenshot over 600 KB is shrunk before it uploads. Light keeps small text readable: up to 3072 px, and screenshots stay lossless. Standard uploads faster: up to 2048 px. Off sends the original.</p>
+
       <!-- Board: the GitLab group (and, self-hosted, host) the Board's
            issues and merge requests come from. -->
       <h2 class="settings-overline">Board</h2>
