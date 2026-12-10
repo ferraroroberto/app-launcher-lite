@@ -84,6 +84,8 @@
   "chief_effort": "",
   "_comment_chief_fallback_minutes": "The launcher's fallback wake for the chief, in minutes (0 = off, up to 1440): it rings the idle chief once when a mailbox event has waited that long, or worker slots are free while plan rows wait as queued. Works whether or not the doorbell is on. Also set from Settings > Chief.",
   "chief_fallback_minutes": 30,
+  "_comment_chief_autopilot": "The chief tick's close-out pass: off (default), dry-run (only writes to the Board journal what it would do) or on (the launcher closes out a finished lane and starts the next one without waking the chief). Also set from Settings > Chief.",
+  "chief_autopilot": "off",
   "_comment_chief_timings": "The chief's tunable timings, also set from Settings > Chief > Timings: chief_rering_seconds (doorbell re-ring, 30-600), chief_unread_alert_minutes (unread mail alert, 5-240), chief_reoffer_minutes (claimed mail offered again, 10-120) and chief_hold_minutes (turn-end hold window, 5-60).",
   "chief_rering_seconds": 60,
   "chief_unread_alert_minutes": 15,

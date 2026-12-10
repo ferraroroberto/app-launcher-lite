@@ -119,6 +119,7 @@ Settings > Chief, plus the chief's state files. The behaviour behind each switch
 | `chief_reoffer_minutes` | `15` | Claimed but unacknowledged mail is offered again after this long, 10–120. |
 | `chief_hold_minutes` | `10` | The turn-end hook holds the chief at most once per this window, 5–60. |
 | `chief_auto_drain` | `true` | Let the chief queue unattended audit fixes and start them when a worker slot frees. |
+| `chief_autopilot` | `"off"` | Close out finished chief lanes without a chief turn: `off`, `dry-run` (only journals what it would do) or `on`. Needs the `copilot/` folder installed ([rules](../copilot/docs/chief.md#autopilot)). |
 | `chief_trigger_label` | `false` | Queue trigger: lets the chief's drain queue an open, owner-authored issue that carries the label in `chief_trigger_label_name`. Served as `settings.trigger_label`. A trigger only adds a plan row, which names the trigger; auto-drain, the worker cap and the dispatch rails still decide when it starts. |
 | `chief_trigger_label_name` | `"chief-queue"` | The label the label trigger looks for, 1 to 50 characters. Served as `settings.trigger_label_name`. |
 | `chief_trigger_ci` | `false` | Queue trigger: one fix row per red streak of a project's default-branch pipeline that no red-main issue covers. Served as `settings.trigger_ci`. |

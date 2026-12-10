@@ -328,6 +328,15 @@
             <button data-track="chief.auto-drain" type="button" id="chiefAutoDrainToggle" class="toggle" role="switch" aria-checked="true" aria-label="Auto-drain queue" aria-describedby="chiefAutoDrainHelp" title="Let the chief start unattended audit fixes when a worker slot frees"><span class="knob"></span><span class="toggle-label">ON</span></button>
           </div>
           <p id="chiefAutoDrainHelp" class="field-help">The chief queues unattended audit fixes and starts them when a worker slot frees. Off, it leaves them for you to start.</p>
+          <label class="row">
+            <span>Autopilot</span>
+            <select data-track="chief.autopilot" id="chiefAutopilotSelect" class="select-native" aria-describedby="chiefAutopilotHelp">
+              <option value="off">Off</option>
+              <option value="dry-run">Dry run</option>
+              <option value="on">On</option>
+            </select>
+          </label>
+          <p id="chiefAutopilotHelp" class="field-help">Closes out a finished lane without waking the chief: when its issue is closed by a merged request and its report shows nothing missing, the lane is stopped, its plan row marked merged, its worktree swept and the next queued item started. Anything not confirmed stays with the chief. Dry run only writes to the journal what it would do.</p>
           <div class="row">
             <span>Auto-compact</span>
             <button data-track="chief.auto-compact" type="button" id="chiefAutoCompactToggle" class="toggle" role="switch" aria-checked="true" aria-label="Chief auto-compact" aria-describedby="chiefAutoCompactHelp" title="Let the chief compact itself when its context fills"><span class="knob"></span><span class="toggle-label">ON</span></button>

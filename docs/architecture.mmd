@@ -41,7 +41,7 @@ flowchart TB
     SHELLHTML["shell_html.py\nsplices static/views/*.html into index.html"]
     PRELOAD["module_preload.py\nmodulepreload links for the first-load module graph"]
     JSBUNDLE["src/static_bundles/js_bundle.py\nES modules bundled in the background after start\n(pinned esbuild via npx)"]
-    DOORBELL["chief_doorbell.py\nrings an idle chief with pending mail"]
+    DOORBELL["chief_doorbell.py\nrings an idle chief with pending mail;\nruns the autopilot close-out pass\n(src/chief/autopilot.py, copilot chief_ops.py)"]
     subgraph routers["routers/"]
       R_MISC["misc.py — /, /healthz, /api/version, /api/system/load, /api/system/health"]
       R_AUTH["auth.py — /api/login"]

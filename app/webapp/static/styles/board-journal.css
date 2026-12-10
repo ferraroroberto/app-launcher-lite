@@ -7,6 +7,8 @@
 .board-journal[hidden] { display: none; }
 .board-journal-list { list-style: none; margin: 0; padding: 0; }
 .board-journal-row .action-row-meta .chip { margin-left: auto; }
+/* The `auto` chip sits right after the kind chip, so only the first pushes to the end. */
+.board-journal-row .action-row-meta .chip + .chip { margin-left: 4px; }
 .board-journal-line { margin: 0; }
 
 /* A desktop column is narrow (about 200px of row): the entry is the content, so

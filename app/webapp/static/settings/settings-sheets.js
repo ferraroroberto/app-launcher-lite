@@ -565,6 +565,13 @@ function wireChiefDoorbell() {
     });
   });
   wireConfigSwitch(els.chiefAutoDrainToggle, 'chief_auto_drain', { label: 'Auto-drain queue' });
+  const autopilot = els.chiefAutopilotSelect;
+  if (autopilot) {
+    autopilot.addEventListener('change', function () {
+      saveConfigField(autopilot, { chief_autopilot: autopilot.value },
+        'Autopilot saved.', function () { return fetchConfig(); });
+    });
+  }
   wireConfigSwitch(els.chiefJobFailuresToggle, 'chief_job_failures', { label: 'Chief job failures' });
 }
 

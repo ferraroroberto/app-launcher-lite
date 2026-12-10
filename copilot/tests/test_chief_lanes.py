@@ -126,6 +126,7 @@ class StubbedLauncherCase(unittest.TestCase):
         self._td = tempfile.TemporaryDirectory()
         self.addCleanup(self._td.cleanup)
         self.state = Path(self._td.name)
+        self.enterContext(mock.patch.object(lite_lanes, "_board_lists", lambda *_: True))  # releases the repo hold
         env = {"COPILOT_HOOKS_STATE_DIR": str(self.state), "APP_LAUNCHER_SESSION_ID": "chief-sid"}
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
@@ -241,7 +242,7 @@ class DispatchTests(DispatchCase):
         hold.write_text(json.dumps({**row, "at": row["at"] - 600}), encoding="utf-8")
         self.assertIn("DISPATCH=unconfirmed", self._owner_asked("second")[1])
         hold.write_text("not json", encoding="utf-8")
-        self.assertIn("live chief lanes not confirmed: chief-owner-asked.json unreadable", self._owner_asked()[1])
+        self.assertIn("live chief lanes not confirmed: chief-owner-asked.json unreadable", self._owner_asked("new")[1])
         self.assertEqual(len(self.stub.posts), 3)
 
     def test_a_stale_board_copy_is_refused_at_every_cap(self) -> None:

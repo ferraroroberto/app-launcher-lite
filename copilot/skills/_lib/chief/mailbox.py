@@ -212,6 +212,45 @@ def claim_mailbox(inbox: Path, now_ms: Optional[int] = None,
     return collapse_incidents(events), reoffered, dropped
 
 
+def peek_events(inbox: Path) -> List[Tuple[Path, Dict[str, Any]]]:
+    """Every unclaimed root event, oldest first, read in place: nothing is claimed, moved or
+    deleted. A file that cannot be read or parsed is left for `claim_mailbox`."""
+    out: List[Tuple[Path, Dict[str, Any]]] = []
+    for path in _event_files(inbox):
+        try:
+            event = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(event, dict):
+            out.append((path, {**event, "id": _split_event_name(path.name)[1]}))
+    return out
+
+
+def claim_one(inbox: Path, path: Path, now_ms: Optional[int] = None) -> Optional[Path]:
+    """Claim one root event file by the rename `claim_mailbox` uses; the claim's path, or None
+    when another reader holds it."""
+    moment = _now_ms() if now_ms is None else now_ms
+    claimed = inbox / CLAIMED_DIRNAME
+    runtime_files.make_dirs(claimed, exist_ok=True)
+    held = claimed / f"{moment}-{_split_event_name(path.name)[1]}.json"
+    try:
+        # must-use-exempt: claims an event by renaming it; nothing is written
+        os.replace(path, held)
+    except OSError:
+        return None
+    outcome, _ = _read_claimed(held)
+    return held if outcome == "read" else None
+
+
+def release_claim(inbox: Path, held: Path, name: str) -> None:
+    """Put a claimed event back under its published name; a failure leaves it for the re-offer."""
+    try:
+        # must-use-exempt: returns a claimed event by renaming it; nothing is written
+        os.replace(held, inbox / name)
+    except OSError as exc:
+        LOGGER.warning("⚠️ claim: %s not released (%s); it is re-offered once stale", held.name, exc)
+
+
 def ack_events(inbox: Path, ids: List[str]) -> Tuple[List[str], List[str]]:
     """`(acked, missing)`: delete each id's file, claimed or already re-offered."""
     acked, missing = [], []
@@ -437,6 +476,21 @@ def format_mailbox_batch(events: List[Dict[str, Any]], reoffered: List[str], dro
 
 
 # ---- which reader wakes the chief ---------------------------------------------
+
+# The launcher's `chief_autopilot` values.
+AUTOPILOT_MODES = ("off", "dry-run", "on")
+
+
+def autopilot_line(config: Optional[Dict[str, Any]], unread_reason: str = "launcher unreachable") -> str:
+    """`AUTOPILOT=` for `wake`: whether the launcher closes out finished lanes itself. An unread
+    config or a value outside the modes is `unknown`, never `off`."""
+    if config is None:
+        return f"AUTOPILOT=unknown reason={unread_reason}"
+    value = config.get("chief_autopilot")
+    if value in AUTOPILOT_MODES:
+        return f"AUTOPILOT={value}"
+    return "AUTOPILOT=unknown reason=launcher config has no valid chief_autopilot"
+
 
 def resolve_wake_mode(
     config: Optional[Dict[str, Any]], unread_reason: str = "launcher unreachable",

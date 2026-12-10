@@ -63,11 +63,12 @@ def test_entries_are_newest_first_and_a_bad_line_is_skipped(tmp_path):
 def test_fields_are_cut_down_and_a_refless_entry_has_no_link(tmp_path):
     raw = json.dumps({
         "ts": "2026-11-14T09:00:00Z", "kind": "note", "ref": "", "text": "x" * 300,
-        "extra": "ignored",
+        "extra": "ignored", "actor": "autopilot",
     })
     out = chief_journal.read_journal(_write(tmp_path / "j.jsonl", raw), "me")
     entry = out["entries"][0]
-    assert set(entry) == {"ts", "kind", "ref", "text", "ref_url", "new"}
+    assert set(entry) == {"ts", "kind", "ref", "text", "actor", "ref_url", "new"}
+    assert entry["actor"] == "autopilot"
     assert len(entry["text"]) == chief_journal.MAX_TEXT
     assert entry["ref_url"] == ""
 

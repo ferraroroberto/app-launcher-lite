@@ -74,6 +74,7 @@ class TestChiefSettings:
         assert resp.json()["settings"] == {
             "model": "mai-code-2-flash",
             "model_problem": "",
+            "chief_autopilot": "off",
             "context": "",
             "effort": "",
             "worker_cap": 3,
@@ -172,6 +173,13 @@ class TestChiefSettings:
         ).json()["settings"]["auto_drain"] is False
         resp = client.put("/api/board/chief/settings", json={"worker_cap": 4})
         assert resp.json()["settings"]["auto_drain"] is False
+
+    def test_autopilot_saves_only_a_known_mode(self, webapp_client, _bypass_gate):
+        client, app, _ = webapp_client
+        assert client.post("/api/config", json={"chief_autopilot": "dry-run"}).status_code == 200
+        assert client.get("/api/board/chief/settings").json()["settings"]["chief_autopilot"] == "dry-run"
+        assert client.post("/api/config", json={"chief_autopilot": "sometimes"}).status_code == 400
+        assert app.state.webapp_config.chief_autopilot == "dry-run"
 
     def test_context_and_effort_persist_and_read_back(self, webapp_client, _bypass_gate):
         client, app, _ = webapp_client

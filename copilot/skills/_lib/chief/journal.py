@@ -57,7 +57,7 @@ def journal_for_plan(plan_path: Path) -> Path:
 
 
 def make_entry(kind: str, text: str, ref: Optional[str] = None,
-               now: Optional[datetime] = None) -> Dict[str, Any]:
+               now: Optional[datetime] = None, actor: Optional[str] = None) -> Dict[str, Any]:
     """One validated entry; ValueError names what is wrong with the input."""
     if kind not in KINDS:
         raise ValueError(f"--kind must be one of {', '.join(KINDS)}, got {kind!r}")
@@ -70,7 +70,10 @@ def make_entry(kind: str, text: str, ref: Optional[str] = None,
         raise ValueError(f"the journal text is longer than {MAX_TEXT} characters")
     if ref is not None and not _QUALIFIED_REF.fullmatch(ref):
         raise ValueError(f"--ref must be <repo>#<number>, got {ref!r}")
-    return {"ts": _iso_z(now or _now()), "kind": kind, "ref": ref or "", "text": text}
+    entry = {"ts": _iso_z(now or _now()), "kind": kind, "ref": ref or "", "text": text}
+    if actor:
+        entry["actor"] = actor
+    return entry
 
 
 def _parse_ts(value: Any) -> Optional[datetime]:
@@ -115,14 +118,14 @@ def _is_repeat(entries: List[Dict[str, Any]], entry: Dict[str, Any]) -> bool:
 
 
 def append(path: Path, kind: str, text: str, ref: Optional[str] = None,
-           now: Optional[datetime] = None) -> str:
+           now: Optional[datetime] = None, actor: Optional[str] = None) -> str:
     """Append one entry unless it repeats the newest one for its kind + ref.
 
     Returns `APPENDED` or `SKIPPED`. Raises ValueError for a bad input and
     OSError when the file cannot be written.
     """
     moment = now or _now()
-    entry = make_entry(kind, text, ref, moment)
+    entry = make_entry(kind, text, ref, moment, actor)
     with state_lock(path):
         entries = read_entries(path)
         if _is_repeat(entries, entry):
@@ -140,7 +143,8 @@ def fit(text: str) -> str:
     return line if len(line) <= MAX_TEXT else line[:MAX_TEXT - 1] + "…"
 
 
-def log_transition(path: Path, kind: str, text: str, ref: Optional[str] = None) -> Optional[str]:
+def log_transition(path: Path, kind: str, text: str, ref: Optional[str] = None,
+                   actor: Optional[str] = None) -> Optional[str]:
     """`append` for a plan transition: a journal failure is logged and never raised.
 
     The plan was already written when this runs, and the chief's next move
@@ -148,7 +152,7 @@ def log_transition(path: Path, kind: str, text: str, ref: Optional[str] = None) 
     good `plan` command into a failed one.
     """
     try:
-        return append(path, kind, fit(text), ref)
+        return append(path, kind, fit(text), ref, actor=actor)
     except Exception as exc:  # noqa: BLE001 -- any failure here must leave the plan command's result alone
         LOGGER.warning("⚠️ journal write skipped (%s %s): %s", kind, ref or "-", exc)
         return None

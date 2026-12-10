@@ -41,7 +41,7 @@ def serve_journal(page: Page) -> tuple:
     """Serve a journal of two new entries and an older one; a captured look
     stamp turns them all old, as the server's does. Returns ``(served, stamps)``."""
     served = {"body": _journal(
-        _entry(2, "merged", "demo-repo#12", "merged: made-up change", new=True),
+        {**_entry(2, "merged", "demo-repo#12", "merged: made-up change", new=True), "actor": "autopilot"},
         _entry(9, "asked", "", "waiting on a made-up answer", new=True),
         _entry(45, "dispatched", "demo-repo#11", "lane for an older item", new=False),
     )}
@@ -71,6 +71,9 @@ def assert_new_entries_then_clear_button(page: Page) -> None:
     expect(rows.nth(0).locator(".action-row-meta-text")).to_have_text("demo-repo#12")
     expect(rows.nth(0).locator(".action-row-meta-tail")).to_contain_text("min ago")
     expect(rows.nth(1).locator(".board-journal-kind")).to_have_text("asked")
+    # The autopilot's entry says so; the chief's own carries no such chip.
+    expect(rows.nth(0).locator(".board-journal-auto")).to_have_text("auto")
+    expect(rows.nth(1).locator(".board-journal-auto")).to_have_count(0)
     # A ref opens its issue; an entry with no ref reports and does nothing.
     expect(rows.nth(0)).to_have_class(re.compile(r"\bis-link\b"))
     expect(rows.nth(1)).not_to_have_class(re.compile(r"\bis-link\b"))

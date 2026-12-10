@@ -20,6 +20,8 @@ its terminal (:data:`DOORBELL_LINE`):
   rings;
 * its mailbox holds **pending** events, counted by file name alone per
   fleet-config ``docs/chief-mailbox.md``: root ``*.json`` plus stale claims.
+  With Settings > Chief > Autopilot ``on``, a worker event no close-out pass has
+  seen yet is not counted (:mod:`src.chief.autopilot`, run from this loop).
 
 The ring is level-triggered. The condition must hold for :data:`DEBOUNCE_SECONDS`
 first, so lanes that finish together become one ring. After a ring the bell
@@ -62,13 +64,14 @@ be ~29k lines a day).
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
 import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Awaitable, Callable, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from app.webapp.route_pools import (
     BOARD_FILES,
@@ -84,6 +87,7 @@ from src.board import card_status
 from src.chief import fallback_wake, startable
 from src.chief import plan as chief_plan
 from src.chief import timings as chief_timings
+from src.chief.autopilot import AutopilotCheck, autopilot_mode
 from src.chief_session_end import read_registry
 from src.clients import session as session_client
 from src.session_view.automatic_turns import (
@@ -186,20 +190,28 @@ def _oldest(stamps: List[Optional[int]]) -> Optional[int]:
     return min(known) if known else None
 
 
+#: Given the root's event names, those the bells leave to the autopilot pass for
+#: now (:meth:`src.chief.autopilot.AutopilotCheck.held_events`).
+Hold = Callable[[List[str]], FrozenSet[str]]
+
+
 def scan_pending(
-    inbox_dir: Path, now_ms: int, stale_ms: int = CLAIM_STALE_MS
+    inbox_dir: Path, now_ms: int, stale_ms: int = CLAIM_STALE_MS, hold: Optional[Hold] = None
 ) -> Optional[PendingScan]:
     """Pending events in ``inbox_dir`` by the mailbox contract's counting rule.
 
     ``R + S``: regular, non-dot ``*.json`` files in the root, plus those in
-    ``.claimed/`` whose claim is stale (or carries no readable time). Never
-    opens a file. A missing directory is ``0``; one present but not listable
-    is ``None`` (unknown), never ``0``. A stale claim's stamp is its claim
+    ``.claimed/`` whose claim is stale (or carries no readable time). Opens no
+    file unless ``hold`` (the autopilot, when on) reads a root event's kind;
+    the root events it holds are not counted. A missing directory is ``0``; one
+    present but not listable is ``None`` (unknown), never ``0``. A stale claim's stamp is its claim
     time, so the oldest age it gives is a lower bound.
     """
     try:
         with os.scandir(inbox_dir) as entries:
-            root = [_stamp(e.name) for e in entries if _is_counted_name(e)]
+            names = [e.name for e in entries if _is_counted_name(e)]
+        held = hold(names) if hold is not None and names else frozenset()
+        root = [_stamp(name) for name in names if name not in held]
     except FileNotFoundError:
         return PendingScan(0)
     except OSError:
@@ -285,7 +297,14 @@ def _output_age(stamp: Any, now_epoch: float) -> Optional[float]:
     return max(0.0, now_epoch - float(stamp))
 
 
-async def observe(cfg: Any) -> Observation:
+def autopilot_hold(cfg: Any, autopilot: Optional[AutopilotCheck], now_ms: int) -> Optional[Hold]:
+    """The root events ``autopilot`` keeps from the bells this tick, as a :data:`Hold`."""
+    if autopilot is None:
+        return None
+    return lambda names: autopilot.held_events(cfg, names, now_ms)
+
+
+async def observe(cfg: Any, autopilot: Optional[AutopilotCheck] = None) -> Observation:
     """Read the chief's facts, the file and session reads off the loop.
 
     The pending count runs first and an empty mailbox stops there, so the
@@ -295,7 +314,8 @@ async def observe(cfg: Any) -> Observation:
     """
     now_ms = int(time.time() * 1000)
     scan = await run_on(
-        BOARD_FILES, scan_pending, Path(cfg.chief_inbox_dir), now_ms, claim_stale_ms(cfg)
+        BOARD_FILES, scan_pending, Path(cfg.chief_inbox_dir), now_ms, claim_stale_ms(cfg),
+        autopilot_hold(cfg, autopilot, now_ms),
     )
     pending = None if scan is None else scan.count
     oldest_age = None if scan is None else scan.oldest_age(now_ms)
@@ -517,17 +537,32 @@ async def tick_forever(app: Any) -> None:
     skips = _SkipLog()
     fallback = fallback_wake.FallbackWake()
     fallback_skips = _SkipLog()
+    autopilot = AutopilotCheck()
+    observe_bell = functools.partial(observe, autopilot=autopilot)
+    observe_back = functools.partial(observe_fallback, autopilot=autopilot)
+    passing: Optional[asyncio.Task[None]] = None
     while True:
         cfg = getattr(app.state, "webapp_config", None)
         try:
-            await tick_once(cfg, bell, skips)
+            await tick_once(cfg, bell, skips, observe_fn=observe_bell)
         except Exception:  # noqa: BLE001 — never take the lifespan down
             logger.exception("❌ chief doorbell tick failed")
         try:
-            await fallback_tick_once(cfg, fallback, fallback_skips)
+            await fallback_tick_once(cfg, fallback, fallback_skips, observe_fn=observe_back)
         except Exception:  # noqa: BLE001 — never take the lifespan down
             logger.exception("❌ chief fallback tick failed")
+        # Its own task: a pass can run for minutes and must not hold the bells back.
+        if autopilot_mode(cfg) != "off" and (passing is None or passing.done()):
+            passing = asyncio.create_task(autopilot_pass(cfg, autopilot))
         await asyncio.sleep(TICK_SECONDS)
+
+
+async def autopilot_pass(cfg: Any, autopilot: AutopilotCheck) -> None:
+    """One autopilot check off the loop; a failure is logged and never takes the lifespan down."""
+    try:
+        await run_on(OUTBOUND, autopilot.step, cfg, logger)
+    except Exception:  # noqa: BLE001 — never take the lifespan down
+        logger.exception("❌ chief autopilot step failed")
 
 
 def fallback_minutes(cfg: object) -> int:
@@ -545,11 +580,15 @@ def _slot_inputs(cfg: Any) -> Tuple[Optional[int], Optional[Set[str]]]:
     return queued, (None if registry is None else set(registry))
 
 
-async def observe_fallback(cfg: Any) -> Tuple[Observation, fallback_wake.Facts]:
-    """The fallback's facts: the mailbox, the chief and the worker slots."""
+async def observe_fallback(
+    cfg: Any, autopilot: Optional[AutopilotCheck] = None
+) -> Tuple[Observation, fallback_wake.Facts]:
+    """The fallback's facts: the mailbox, the chief and the worker slots. ``autopilot``
+    keeps back what its pass has yet to see, and takes this slot reading for the next one."""
     now_ms = int(time.time() * 1000)
     scan = await run_on(
-        BOARD_FILES, scan_pending, Path(cfg.chief_inbox_dir), now_ms, claim_stale_ms(cfg)
+        BOARD_FILES, scan_pending, Path(cfg.chief_inbox_dir), now_ms, claim_stale_ms(cfg),
+        autopilot_hold(cfg, autopilot, now_ms),
     )
     pending = None if scan is None else scan.count
     oldest_age = None if scan is None else scan.oldest_age(now_ms)
@@ -563,9 +602,14 @@ async def observe_fallback(cfg: Any) -> Tuple[Observation, fallback_wake.Facts]:
             live, obs.chief_sid, int(cfg.chief_worker_cap),
             str(cfg.chief_worker_cap_scope), managed,
         )
+    slots_held = False
+    if autopilot is not None:
+        reading = None if free is None or queued is None else (free, queued)
+        autopilot.note_reading(reading, obs.chief_sid)
+        slots_held = autopilot.holds_slot_ring(cfg, reading)
     facts = fallback_wake.Facts(
         oldest_age=oldest_age, free_slots=free, queued=queued,
-        idle=obs.idle, dirty=obs.dirty, blocked=obs.blocked,
+        idle=obs.idle, dirty=obs.dirty, blocked=obs.blocked, slots_held=slots_held,
     )
     return obs, facts
 

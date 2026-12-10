@@ -226,6 +226,12 @@ def pr_body(repo: str, pr: int) -> str:
     return str((data or {}).get("description") or "") if isinstance(data, dict) else ""
 
 
+def mr_state(repo: str, pr: int) -> str:
+    """Merge request `pr`'s state (`opened`, `merged`, `closed`...), "" when GitLab names none."""
+    data = _json(["api", _api(repo, f"merge_requests/{pr}")])
+    return str((data or {}).get("state") or "") if isinstance(data, dict) else ""
+
+
 def pr_url(repo: str, pr: int) -> str:
     target = host()
     base = target if "://" in target else f"https://{target}"
