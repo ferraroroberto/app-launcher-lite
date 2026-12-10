@@ -15,6 +15,7 @@ import { els, state } from '../state.js';
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import {
   renderLaunchPresetsEditor, renderMirrorBrowser, renderNetworkAccess, renderPerformance,
+  renderPhotoCompression,
   renderServing, renderSettingsValues, renderSpeech, setTeamOsModelOptions,
 } from '../lazy-views.js';
 import { setSwitch } from '../_vendored/switch/switch.js';
@@ -80,6 +81,7 @@ export async function fetchConfig(shouldApply) {
     setSwitch(els.preventLockToggle, body.prevent_lock === true);
   }
   renderMirrorBrowser(body);
+  renderPhotoCompression(body);
   renderNetworkAccess(body);
   renderPerformance(body);
   renderClaudeOptions();

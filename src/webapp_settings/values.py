@@ -32,6 +32,20 @@ def check_mirror_browser(choice: object) -> None:
         )
 
 
+# How far the composer shrinks a photo or screenshot before it uploads it; the sizes each level
+# stands for live in app/webapp/static/terminal/image-shrink.js.
+VALID_PHOTO_COMPRESSIONS = ("off", "light", "standard")
+DEFAULT_PHOTO_COMPRESSION = "light"
+
+
+def check_photo_compression(level: object) -> None:
+    """Raise ValueError unless ``level`` is one of the photo-compression levels."""
+    if level not in VALID_PHOTO_COMPRESSIONS:
+        raise ValueError(
+            f"photo_compression must be one of {VALID_PHOTO_COMPRESSIONS}; got {level!r}"
+        )
+
+
 # Env override for the session-host port. Set ONLY by the e2e pre-ship gate's
 # autoboot so a disposable webapp can be pointed at a disposable, free-port
 # session-host instead of the live :8466 a running tray owns. This is what

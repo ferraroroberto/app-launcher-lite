@@ -166,6 +166,7 @@ async def get_config(request: Request) -> Dict[str, Any]:
         "open_sessions_in_chat": cfg.open_sessions_in_chat,
         # Settings > Sessions > Window browser: where the PC window opens.
         "mirror_browser": cfg.mirror_browser,
+        "photo_compression": cfg.photo_compression,
         # Settings > This PC > Prevent lock: the stored switch (off by default).
         "prevent_lock": cfg.prevent_lock,
         # Settings › Terminal: trust the private network for the terminal-grade
@@ -326,6 +327,7 @@ _PATCH_KEYS = frozenset({
     "open_sessions_in_window",
     "open_sessions_in_chat",
     "mirror_browser",
+    "photo_compression",
     "prevent_lock",
     *PRIVATE_NETWORK_KEYS,
     "apps_scan_root",
