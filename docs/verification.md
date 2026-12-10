@@ -14,6 +14,8 @@ Every `glab` call and every session-host call is mocked at the client seams, so 
 
 Runtimes live in `CLAUDE.md` and only there: they are a property of the machine measuring them, and a copy here would go stale unnoticed. `-m "not smoke"` excludes the live-tray Playwright suite below.
 
+Windows lists a directory's names sorted and macOS does not, so every test body runs with listings in a seeded, never-sorted order: a sorted-order assumption then fails here and not in the Mac nightly. A failing test prints a `listing shuffle` section; `LISTING_SHUFFLE_SEED=<n>` replays it and `LISTING_SHUFFLE=0` compares with the real order. Fix the code under test (sort where order matters, compare as a set where it does not). The plugin is vendored, so a change to it goes to project-scaffolding (`docs/listing-shuffle.md` there). It does not reach a child interpreter, including the one that runs the `copilot/` suite.
+
 ## Playwright suite
 
 A `pytest-playwright` suite under `tests/e2e/` holds a boot smoke test and one focused regression test per behaviour worth pinning, in one folder per tab (`apps/`, `board/`, `chat/`, `coding/`, `jobs/`, `session/`, `settings/`, `terminal/`, ...). Every test runs on Chromium-desktop; tests whose outcome depends on the engine or the phone shape also run on WebKit projected onto an iPhone viewport (the `iphone` marker). Real Android Chrome is checked on a device, not here: see [android.md](android.md). Playwright's WebKit build for Windows has no Web Audio, so there the Settings speech walk skips its two browser-conversion steps with a warning and runs the rest.

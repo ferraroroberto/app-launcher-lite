@@ -256,6 +256,7 @@ personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", sha
 fleet_glossary = { src = "docs/fleet-glossary.md", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "docs/fleet-glossary.md" }
 glossary_ratchet = { src = "scripts/ratchets/glossary_ratchet.py", sha = "ba5188e179daeb5032a0141cad6375731ed4fd5a", dest = "scripts/glossary_ratchet.py" }
 conventions_hub = { src = "scripts/ratchets/conventions_hub.py", sha = "ba5188e179daeb5032a0141cad6375731ed4fd5a", dest = "scripts/conventions_hub.py" }
+listing_shuffle = { src = "tests/listing_shuffle/_listing_shuffle.py", sha = "664b8614e3277c6bc93a4bc44dedbf7afe990338", dest = "tests/listing_shuffle/_listing_shuffle.py" }
 
 # ---------------------------------------------------------------------------
 # [vendored_forks] -- a copy kept different from the scaffold on purpose (project-scaffolding
@@ -434,6 +435,15 @@ enabled = true
 # Exit 3 is "not confirmed", never clean. Mechanism: project-scaffolding
 # docs/personal-data-ratchet.md.
 [personal_data_ratchet]
+enabled = true
+
+# ---------------------------------------------------------------------------
+# [listing_shuffle] -- tests/listing_shuffle/_listing_shuffle.py, registered by
+# tests/conftest.py, returns directory listings in a seeded, never-sorted order
+# while a test body runs, so code that assumes NTFS's sorted order fails on
+# Windows instead of in the Mac nightly. LISTING_SHUFFLE_SEED=<n> replays a run.
+# Mechanism: project-scaffolding docs/listing-shuffle.md.
+[listing_shuffle]
 enabled = true
 
 # ---------------------------------------------------------------------------
