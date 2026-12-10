@@ -718,7 +718,7 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** a session row, a project launch, the Board drawer's Terminal or Chat, a ?session= link
 - **Holds:**
-  - a bar with Back, the session title, the model chip, the context ring, the Terminal and Chat toggle and the session menu
+  - a bar with Back, the session title, the model chip, the context ring, the Terminal and Chat toggle and the session menu; on a phone the title has its own line above the rest and wraps
   - the terminal host and its composer
   - a status strip
 - **Does:**
