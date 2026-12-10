@@ -47,6 +47,7 @@ from src.webapp_settings.migrations import migrate_legacy_keys
 from src.webapp_settings.values import (  # noqa: F401 — re-exported for webapp_config.<name> callers
     CREDENTIAL_KEYS,
     DEFAULT_CHIEF_AUTO_COMPACT_THRESHOLD,
+    DEFAULT_CHIEF_AUTOPILOT,
     DEFAULT_CHIEF_FALLBACK_MINUTES,
     DEFAULT_CHIEF_MODEL,
     DEFAULT_CHIEF_WORKER_CAP,
@@ -297,6 +298,10 @@ class WebappConfig:
     # Settings > Chief turns it off; readers take auto_drain from the
     # chief settings payload.
     chief_auto_drain: bool = True
+    # The chief tick's close-out pass (src.chief.autopilot): off, dry-run or on.
+    # Checked on save only, so a hand-edited value reads as off instead of
+    # failing the load.
+    chief_autopilot: str = DEFAULT_CHIEF_AUTOPILOT
     # The model an auto-drained audit lane runs on: tier ("easy" | "hard") to one
     # of copilot_models. A tier left out, or naming an id not offered, runs with
     # "default" (Copilot's own pick).

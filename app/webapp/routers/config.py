@@ -30,6 +30,7 @@ from src.auth import tls_certificate
 from src.chief import skills_preflight
 from src.chief import timings as chief_timings
 from src.chief import triggers as chief_triggers
+from src.chief.autopilot import autopilot_mode, checked_mode
 from src.chief.launch_settings import chief_model_problem
 from src.clients import gitlab_check, hub_endpoint, hub_health
 from src.desktop import lid_keep_awake, prevent_lock
@@ -114,6 +115,8 @@ def _chief_config_payload(cfg: WebappConfig) -> Dict[str, Any]:
         # The same panel's loop, live values and asks and never lists.
         "chief_explainer": explainer_payload(cfg),
         "chief_auto_drain": cfg.chief_auto_drain,
+        # The chief tick's close-out pass: off (default), dry-run or on.
+        "chief_autopilot": autopilot_mode(cfg),
         "chief_job_failures": cfg.chief_job_failures,
         # The queue triggers, all off by default; schedules as the lines typed.
         **chief_triggers.config_payload(cfg),
@@ -354,6 +357,7 @@ _PATCH_KEYS = frozenset({
     *chief_timings.TUNABLE_KEYS,
     "chief_doorbell",
     "chief_auto_drain",
+    "chief_autopilot",
     "chief_job_failures",
     "chief_trigger_label",
     "chief_trigger_label_name",
@@ -434,6 +438,15 @@ async def gitlab_test(request: Request) -> Dict[str, str]:
     request, so a token cannot be pointed at another server."""
     cfg: WebappConfig = request.app.state.webapp_config
     return await run_on(OUTBOUND, gitlab_check.check_connection, cfg.gitlab_group, cfg.gitlab_host)
+
+
+def _checked_autopilot_input(patch: Dict[str, Any]) -> None:
+    """Answer a 400 for an autopilot mode that is not one of the three: an unknown one is never stored."""
+    if "chief_autopilot" in patch:
+        try:
+            patch["chief_autopilot"] = checked_mode(patch["chief_autopilot"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _checked_trigger_inputs(patch: Dict[str, Any]) -> None:
@@ -517,6 +530,7 @@ async def patch_config(request: Request) -> Any:
     _checked_whole_number(patch, "copilot_monthly_credits", "a whole number of AI credits")
     _checked_whole_number(patch, "serve_http_port", "a whole port number")
     _checked_trigger_inputs(patch)
+    _checked_autopilot_input(patch)
     for key in performance.KEYS:
         problem = performance.type_problem(key, patch[key]) if key in patch else None
         if problem:

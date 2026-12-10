@@ -462,6 +462,16 @@ def _assert_chief_switches_save_flip_and_reload(page: Page, base_url: str, posts
     for toggle, _key, _label, _help, default in _CHIEF_SWITCHES:
         expect(page.locator(f"#{toggle}Toggle")).to_have_attribute("aria-checked", _state(default))
 
+    # Autopilot is a three-way choice saved the same way: off by default, kept
+    # across a reload, then put back.
+    autopilot = page.locator("#chiefAutopilotSelect")
+    expect(autopilot).to_have_value("off")
+    saving(lambda: autopilot.select_option("dry-run"))
+    assert posts[-1] == {"chief_autopilot": "dry-run"}, posts
+    _open_chief_sheet(page, base_url)
+    expect(autopilot).to_have_value("dry-run")
+    saving(lambda: autopilot.select_option("off"))
+
 
 def test_chief_sheet_switches_and_auto_compact_threshold_save_and_reload(
     authed_page: Page, base_url: str

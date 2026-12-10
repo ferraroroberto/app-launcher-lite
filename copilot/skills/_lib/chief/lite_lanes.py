@@ -19,6 +19,7 @@ import time
 import urllib.error
 import uuid
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -50,6 +51,7 @@ from . import (
     owner_hold,
     plan_gate,
     rails,
+    repo_hold,
 )
 from .lite_rails import (
     board_refusal,
@@ -306,7 +308,35 @@ def _http_refusal(exc: Exception) -> Optional[str]:
     return f"launcher refused the start (http-{exc.code}): {detail or exc.reason}"
 
 
+def _board_lists(base_url: str, sid: str) -> Optional[bool]:
+    """Whether the Board lists `sid` as a live lane; None when the Board could not be read."""
+    try:
+        board = launcher._request(base_url, "/api/board")
+    except (OSError, ValueError):
+        return None
+    return rails.session_holds_live_pty(board.get("columns") or {}, sid)
+
+
 def cmd_dispatch(args: argparse.Namespace) -> int:
+    """One dispatch behind the repo's hold, taken before the occupancy read so a second dispatch
+    path cannot read the repo as free before this lane is on the Board."""
+    ref = f"{args.repo}#{args.number}"
+    token = uuid.uuid4().hex
+    reason = repo_hold.take(args.repo, ref, token)
+    if reason is not None:
+        print(f"REFUSED={reason}")
+        if repo_hold.is_busy_refusal(reason):
+            print(f"{repo_hold.SKIP_LINE} repo={args.repo} issue={args.number}")
+        return 1
+    spawn = repo_hold.Spawn()
+    try:
+        return _dispatch_held(args, spawn)
+    finally:
+        repo_hold.settle(args.repo, ref, token, spawn, partial(_board_lists, args.base_url))
+
+
+def _dispatch_held(args: argparse.Namespace, spawn: repo_hold.Spawn) -> int:
+    """The rails, the start POST and its report; `spawn` says whether a lane may have started."""
     brief = None
     if args.brief_file is not None:
         try:
@@ -359,11 +389,14 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         if reason is not None:
             print(f"REFUSED={reason}")
             return 1
+    # From the POST on, a failure that does not rule a spawn out keeps the repo held.
+    spawn.possible = True
     try:
         result = launcher._request(args.base_url, "/api/board/issues/start", method="POST", body=body,
                                    timeout=DISPATCH_TIMEOUT)
     except (TimeoutError, urllib.error.URLError) as exc:
         unconfirmed = _unconfirmed_dispatch_reason(exc)
+        spawn.possible = unconfirmed is not None
         if held:
             owner_hold.release() if unconfirmed is None else owner_hold.keep(ref, None)
         if unconfirmed is None:
@@ -376,8 +409,9 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         print(_unconfirmed_dispatch_text(args.repo, args.number, unconfirmed))
         return 1
     sid = (result.get("session") or {}).get("session_id")
+    spawn.sid = str(sid) if sid else None
     if held:
-        owner_hold.keep(ref, str(sid) if sid else None)
+        owner_hold.keep(ref, spawn.sid)
     # One handle per dispatch, carried by every mailbox event the worker
     # writes, so a re-dispatch of the same issue is told apart.
     dispatch_id = uuid.uuid4().hex
@@ -739,8 +773,8 @@ def fallback_wake_line(config: Optional[Dict[str, Any]]) -> str:
 
 
 def cmd_wake(args: argparse.Namespace) -> int:
-    """How the chief wakes next: the launcher's doorbell switch, then its fallback
-    wake. Exit 1 when the doorbell switch is unknown."""
+    """How the chief wakes next: the launcher's doorbell switch, its fallback wake, then whether
+    it closes out finished lanes itself. Exit 1 when the doorbell switch is unknown."""
     config: Optional[Dict[str, Any]] = None
     reason = "launcher unreachable"
     try:
@@ -754,6 +788,7 @@ def cmd_wake(args: argparse.Namespace) -> int:
     line, known = mailbox.resolve_wake_mode(config, reason)
     print(line)
     print(fallback_wake_line(config))
+    print(mailbox.autopilot_line(config, reason))
     return 0 if known else 1
 
 

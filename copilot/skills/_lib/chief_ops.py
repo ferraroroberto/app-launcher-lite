@@ -70,6 +70,10 @@ Subcommands
       app-launcher-lite's Board (`chief/lite_leftovers.py`): session rows on stdin,
       `--apply` removes `finished` only, `--check` says what holds one tree.
 
+  autopilot [--dry-run]   close out finished chief lanes without the chief model, then `drain`
+      (`chief/autopilot.py`; the launcher's chief tick runs it behind Settings > Chief >
+      Autopilot): `AUTOPILOT_EVENT ...` per worker event, `AUTOPILOT=done|dry-run ...`.
+
   startable [--plan-file PATH]   whether any queued plan row could start now (the launcher
       fallback wake's read): `STARTABLE=yes|no|unknown`; writes nothing.
 
@@ -118,6 +122,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chief_handover  # noqa: E402
 
 from chief import (  # noqa: E402
+    autopilot,
     doctor,
     drain,
     journal,
@@ -143,6 +148,9 @@ def build_parser() -> argparse.ArgumentParser:
     journal.add_parser(sub)
     plan_cli.add_cli(sub.add_parser("plan", help="read or change the chief's plan"))
     lite_commands.add_mailbox_parsers(sub)
+    # `inbox` judges worker events for the autopilot before it claims them.
+    sub.choices["inbox"].set_defaults(func=autopilot.cmd_judged_inbox)
+    autopilot.add_parser(sub)
     lite_lanes.add_lane_parsers(sub)
     lite_open.add_parser(sub)
     lite_file.add_parser(sub)

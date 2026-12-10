@@ -1672,6 +1672,7 @@ flowchart LR
 - **Reach:** a card above Chief's plan
 - **Holds:**
   - the chief's journal entries, new ones first
+  - an auto chip on an entry the autopilot wrote, auto · dry run on one that only says what it would do; the chief's own entries wear none
   - Clear
 - **Does:** Clear stamps the last look on the server, so every device agrees
 - **States:**
@@ -2108,7 +2109,7 @@ flowchart LR
   - a line naming a saved chief model the Copilot list no longer offers
   - a switch for counting only chief-dispatched sessions
   - a Skills folder field, with a line saying whether each issue skill is found, missing or unknown
-  - Automations - Doorbell, Fallback check in minutes, Auto-drain queue, Auto-compact with its threshold and Job failures
+  - Automations - Doorbell, Fallback check in minutes, Auto-drain queue, Autopilot (Off, Dry run or On), Auto-compact with its threshold and Job failures
   - Queue triggers, each off by default - Label (with its label name), Red CI and Schedule (with its entries, one per line: daily or a weekday, a time, the issue, an optional brief)
   - Timings - Doorbell re-ring in seconds, Unread mail alert, Re-offer claimed mail and Turn-end hold in minutes
   - How the chief works, read-only - the loop strip (Lane ends, Doorbell, Inbox, Verify, Stop and plan, Drain next)
@@ -2121,6 +2122,7 @@ flowchart LR
 - **Does:**
   - each switch saves when tapped and no restart is needed
   - Fallback check saves on change; 0 turns it off
+  - Autopilot saves on change; On closes out finished lanes without the chief, Dry run only writes what it would do to the journal
   - the trigger label and schedule entries save on change; a schedule line that cannot be read is refused and named
   - each Timings field saves on change within its range and applies without a restart
   - model, context and effort apply when the chief next starts; Same as Coding agent follows that sheet

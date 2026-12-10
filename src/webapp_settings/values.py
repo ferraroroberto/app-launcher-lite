@@ -164,6 +164,11 @@ MAX_CHIEF_AUTO_COMPACT_THRESHOLD = 90
 DEFAULT_CHIEF_FALLBACK_MINUTES = 30
 MAX_CHIEF_FALLBACK_MINUTES = 1440
 
+# The chief tick's close-out pass (src.chief.autopilot). Off by default: it
+# stops lanes and starts the next one with no chief turn, so the owner opts in.
+VALID_CHIEF_AUTOPILOT_MODES = ("off", "dry-run", "on")
+DEFAULT_CHIEF_AUTOPILOT = "off"
+
 # Copilot CLI launch values. The model ids are a starting list for a fresh
 # install: which ids an account may use depends on its plan, so the list is
 # edited per install in Settings. "" (or "default") omits `--model`.

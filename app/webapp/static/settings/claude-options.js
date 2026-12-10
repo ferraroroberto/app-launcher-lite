@@ -65,6 +65,9 @@ export async function fetchConfig(shouldApply) {
   }
   renderChiefTimings(body);
   renderChiefTriggers(body);
+  if (els.chiefAutopilotSelect) {
+    setFieldValue(els.chiefAutopilotSelect, body.chief_autopilot || 'off');
+  }
   if (els.chiefAutoDrainToggle) {
     setSwitch(els.chiefAutoDrainToggle, body.chief_auto_drain !== false);
   }

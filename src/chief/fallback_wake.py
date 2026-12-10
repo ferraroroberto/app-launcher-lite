@@ -105,6 +105,8 @@ class Facts:
     dirty: Optional[bool]
     #: Set when the chief cannot be rung at all (no live chief, host down).
     blocked: Optional[str] = None
+    #: The free slots wait for an autopilot pass to drain them before they ring.
+    slots_held: bool = False
 
     @property
     def slots_idle(self) -> bool:
@@ -162,7 +164,7 @@ class FallbackWake:
             if self._slots_since is None:
                 self._slots_since = now
             held = self._held is not None and now - self._held[0] < window
-            if now - self._slots_since >= window and not held:
+            if now - self._slots_since >= window and not held and not facts.slots_held:
                 reasons.append(
                     f"{REASON_SLOTS} ({facts.free_slots} free, {facts.queued} queued "
                     f"for {int((now - self._slots_since) // 60)} min)"

@@ -493,6 +493,7 @@ export const els = {
   chiefDoorbellToggle: document.getElementById('chiefDoorbellToggle'),
   chiefFallbackMinutes: document.getElementById('chiefFallbackMinutes'),
   chiefAutoDrainToggle: document.getElementById('chiefAutoDrainToggle'),
+  chiefAutopilotSelect: document.getElementById('chiefAutopilotSelect'),
   chiefJobFailuresToggle: document.getElementById('chiefJobFailuresToggle'),
   chiefTriggerLabelToggle: document.getElementById('chiefTriggerLabelToggle'),
   chiefTriggerLabelName: document.getElementById('chiefTriggerLabelName'),

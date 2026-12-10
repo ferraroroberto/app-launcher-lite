@@ -36,7 +36,9 @@ judgment (verifying each merge, closing each lane) with the chief:
    validation or ledger label; each hand row left out prints why. A pass
    dispatches at most the free slots it measured at its start (a fresh spawn is
    not on the board for a while, so dispatch's own live count would read one
-   lane too few). The first refusal or unconfirmed dispatch ends the drain for
+   lane too few). A repo another dispatch path is starting a lane in is skipped
+   (`reason=repo-dispatch-in-flight`, `repo_hold.py`) and the rows behind it still
+   dispatch; any other refusal or an unconfirmed dispatch ends the drain for
    this turn.
 
 Drain's ledger (`chief-drain.json` in the hooks state dir) lists every ref it
@@ -87,7 +89,7 @@ from fleet_core.hooks_state import state_dir
 from issue_host import _MARKER_RE
 from owner_check import github as forge
 
-from . import launcher, lite_lanes, lite_rails, rails, triggers
+from . import journal, launcher, lite_lanes, lite_rails, rails, repo_hold, triggers
 
 logger = logging.getLogger(__name__)
 
@@ -479,6 +481,17 @@ def _dispatch_one(args: argparse.Namespace, row: Dict[str, Any], brief_file: str
     return sid, buf.getvalue()
 
 
+def _start_lane(args: argparse.Namespace, plan_path: Path, row: Dict[str, Any], sid: str) -> Dict[str, Any]:
+    """Record a dispatched lane in the plan and journal it; the updated plan. The Board's journal
+    is where a lane that started without the owner shows; `args.actor` names who drained."""
+    doc = chief_plan.update(
+        plan_path, lambda d: record_lane(d, row["repo"], row["ref"], sid, row.get("model")))
+    ref = f"{row['repo']}{row['ref']}"
+    journal.log_transition(journal.journal_for_plan(plan_path), "dispatched", f"lane started on {ref}",
+                           ref, actor=getattr(args, "actor", None))
+    return doc
+
+
 def _free_slots(args: argparse.Namespace, columns: Dict[str, Any], reply: Dict[str, Any]) -> Optional[int]:
     cap, managed, scope_error = lite_rails.worker_cap_inputs(reply.get("settings") or {})
     if scope_error:
@@ -610,13 +623,18 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
         print(f"DRAIN_BRIEF={brief_file} source={source}")
         sid, output = _dispatch_one(args, row, brief_file)
         print(output, end="" if output.endswith("\n") or not output else "\n")
+        if sid is None and repo_hold.SKIP_LINE in output:
+            # Another dispatch path is starting a lane in this repo: skip it, other repos still fill.
+            print(f"DRAIN_SKIPPED={ref} reason=repo-dispatch-in-flight")
+            note_skip("repo-dispatch-in-flight", row, doc, busy, reasons, blockers)
+            busy.add(row["repo"].lower())
+            continue
         if sid is None:
             reason = "unconfirmed" if "DISPATCH=unconfirmed" in output else "refused"
             print(f"DRAIN_STOPPED={ref} reason={reason}")
             stopped = True
             break
-        doc = chief_plan.update(
-            plan_path, lambda d, row=row, sid=sid: record_lane(d, row["repo"], row["ref"], sid, row.get("model")))
+        doc = _start_lane(args, plan_path, row, sid)
         busy.add(row["repo"].lower())
         dispatched += 1
         print(f"DRAIN_DISPATCHED={ref} session={sid} model={model}")

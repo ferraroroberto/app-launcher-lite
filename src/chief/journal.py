@@ -6,7 +6,7 @@ is ``chief_ops.py``). This module is the app's reader and, like
 :mod:`src.chief.plan`, tolerant by contract: a missing or empty file is
 ``empty``, a file that cannot be read or holds no line it can trust is
 ``unreadable``, a line that does not parse is skipped, an unknown field is
-dropped and an unknown ``kind`` passes through for the card's neutral chip.
+dropped (``actor``, who wrote the entry when it was not the chief, is kept) and an unknown ``kind`` passes through for the card's neutral chip.
 Never an exception.
 
 "Last look" is the moment the owner last sent the chief a message from the Board
@@ -67,7 +67,9 @@ def _entry(raw: Any, link: Callable[[str, str], str]) -> Optional[Dict[str, Any]
     text, ref = raw.get("text"), raw.get("ref")
     text = " ".join(text.split())[:MAX_TEXT] if isinstance(text, str) else ""
     ref = ref.strip() if isinstance(ref, str) else ""
-    return {"ts": ts, "kind": kind, "ref": ref, "text": text, "ref_url": link(ref, "")}
+    actor = raw.get("actor")
+    actor = actor if isinstance(actor, str) and _KIND.fullmatch(actor) else ""
+    return {"ts": ts, "kind": kind, "ref": ref, "text": text, "actor": actor, "ref_url": link(ref, "")}
 
 
 def read_last_look(path: Optional[Path] = None) -> str:

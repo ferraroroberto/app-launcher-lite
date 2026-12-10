@@ -126,6 +126,11 @@ class StubbedLauncherCase(unittest.TestCase):
         self._td = tempfile.TemporaryDirectory()
         self.addCleanup(self._td.cleanup)
         self.state = Path(self._td.name)
+        # The stub Board never lists a spawned lane: read as listed, so the repo hold is released
+        # at once instead of waiting for it. `test_chief_autopilot.py` drives the hold itself.
+        listed = mock.patch.object(lite_lanes, "_board_lists", lambda *_args: True)
+        listed.start()
+        self.addCleanup(listed.stop)
         env = {"COPILOT_HOOKS_STATE_DIR": str(self.state), "APP_LAUNCHER_SESSION_ID": "chief-sid"}
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
@@ -241,6 +246,8 @@ class DispatchTests(DispatchCase):
         hold.write_text(json.dumps({**row, "at": row["at"] - 600}), encoding="utf-8")
         self.assertIn("DISPATCH=unconfirmed", self._owner_asked("second")[1])
         hold.write_text("not json", encoding="utf-8")
+        # The unconfirmed start also holds its repo; this call is about the cap-0 hold behind it.
+        (self.state / "chief-dispatch-holds.json").unlink()
         self.assertIn("live chief lanes not confirmed: chief-owner-asked.json unreadable", self._owner_asked()[1])
         self.assertEqual(len(self.stub.posts), 3)
 
