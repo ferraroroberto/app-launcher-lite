@@ -48,7 +48,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
-import json
 import re
 import time
 import urllib.error
@@ -60,7 +59,15 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import chief_managed
 import chief_plan
-from active_issue import _iso_z, _now, prune_rows, read_rows, state_file, state_lock, write_rows
+from active_issue import (
+    _iso_z,
+    _now,
+    prune_rows,
+    read_rows,
+    state_file,
+    state_lock,
+    write_rows,
+)
 from owner_check import github as forge
 
 from . import (

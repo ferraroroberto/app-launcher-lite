@@ -492,6 +492,18 @@ def _start_lane(args: argparse.Namespace, plan_path: Path, row: Dict[str, Any], 
     return doc
 
 
+def _skipped_held(ref: str, output: str, row: Dict[str, Any], doc: Dict[str, Any], busy: Set[str],
+                  reasons: List[str], blockers: Set[str]) -> bool:
+    """Whether a dispatch did not start because another path is starting a lane in the repo: that
+    row is skipped and the other repos still fill."""
+    if repo_hold.SKIP_LINE not in output:
+        return False
+    print(f"DRAIN_SKIPPED={ref} reason=repo-dispatch-in-flight")
+    note_skip("repo-dispatch-in-flight", row, doc, busy, reasons, blockers)
+    busy.add(row["repo"].lower())
+    return True
+
+
 def _free_slots(args: argparse.Namespace, columns: Dict[str, Any], reply: Dict[str, Any]) -> Optional[int]:
     cap, managed, scope_error = lite_rails.worker_cap_inputs(reply.get("settings") or {})
     if scope_error:
@@ -623,11 +635,7 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
         print(f"DRAIN_BRIEF={brief_file} source={source}")
         sid, output = _dispatch_one(args, row, brief_file)
         print(output, end="" if output.endswith("\n") or not output else "\n")
-        if sid is None and repo_hold.SKIP_LINE in output:
-            # Another dispatch path is starting a lane in this repo: skip it, other repos still fill.
-            print(f"DRAIN_SKIPPED={ref} reason=repo-dispatch-in-flight")
-            note_skip("repo-dispatch-in-flight", row, doc, busy, reasons, blockers)
-            busy.add(row["repo"].lower())
+        if sid is None and _skipped_held(ref, output, row, doc, busy, reasons, blockers):
             continue
         if sid is None:
             reason = "unconfirmed" if "DISPATCH=unconfirmed" in output else "refused"

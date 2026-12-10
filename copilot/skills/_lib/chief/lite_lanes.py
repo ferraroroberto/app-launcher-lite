@@ -308,6 +308,20 @@ def _http_refusal(exc: Exception) -> Optional[str]:
     return f"launcher refused the start (http-{exc.code}): {detail or exc.reason}"
 
 
+def _fleet_job_refused(args: argparse.Namespace, fleet_wide: bool) -> bool:
+    """Print the fleet-job refusal or warnings; True when the dispatch must not go on."""
+    running, jobs_error = launcher.fetch_running_fleet_jobs(args.base_url)
+    reason = rails.fleet_job_refusal(running, jobs_error, fleet_wide, args.allow_during_fleet_job)
+    if reason is not None:
+        print(f"REFUSED={reason}")
+        return True
+    if running is None:
+        print(f"WARNING=fleet-jobs-unknown reason={jobs_error}")
+    for job_id in running or []:
+        print(f"WARNING=fleet-job-running job={job_id}")
+    return False
+
+
 def _board_lists(base_url: str, sid: str) -> Optional[bool]:
     """Whether the Board lists `sid` as a live lane; None when the Board could not be read."""
     try:
@@ -364,16 +378,8 @@ def _dispatch_held(args: argparse.Namespace, spawn: repo_hold.Spawn) -> int:
         print(f"REFUSED={reason}")
         return 1
 
-    running, jobs_error = launcher.fetch_running_fleet_jobs(args.base_url)
-    reason = rails.fleet_job_refusal(running, jobs_error, fleet_wide,
-                                     args.allow_during_fleet_job)
-    if reason is not None:
-        print(f"REFUSED={reason}")
+    if _fleet_job_refused(args, fleet_wide):
         return 1
-    if running is None:
-        print(f"WARNING=fleet-jobs-unknown reason={jobs_error}")
-    for job_id in running or []:
-        print(f"WARNING=fleet-job-running job={job_id}")
 
     body = {"repo": args.repo, "number": args.number, "mode": args.mode}
     if model:

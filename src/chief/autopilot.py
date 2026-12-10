@@ -40,7 +40,10 @@ from src._fleet_contract import fleet_python
 from src.board import owner_checks
 from src.clients import gitlab as forge
 from src.subprocess_flags import NO_WINDOW
-from src.webapp_settings.values import DEFAULT_CHIEF_AUTOPILOT, VALID_CHIEF_AUTOPILOT_MODES
+from src.webapp_settings.values import (
+    DEFAULT_CHIEF_AUTOPILOT,
+    VALID_CHIEF_AUTOPILOT_MODES,
+)
 
 logger = logging.getLogger(__name__)
 
