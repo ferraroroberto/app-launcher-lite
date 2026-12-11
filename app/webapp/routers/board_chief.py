@@ -559,9 +559,10 @@ async def get_chief_journal(request: Request) -> Dict[str, Any]:
 
 @router.post("/api/board/chief/journal/looked")
 async def post_chief_journal_looked(request: Request) -> Dict[str, Any]:
-    """Stamp "the owner looked just now": the Board sent the chief a message or
-    submitted the answer sheet (Tailscale + passkey, as every
-    ``/api/board/chief/`` route). Entries after the stamp read as new.
+    """Stamp "the owner looked just now": the Board's journal card was seen, or
+    the Board sent the chief a message or submitted the answer sheet (Tailscale +
+    passkey, as every ``/api/board/chief/`` route). Entries after the stamp read
+    as new.
     """
     try:
         at = await run_on(BOARD_FILES, chief_journal.record_look)

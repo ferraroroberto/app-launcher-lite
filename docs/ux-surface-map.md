@@ -1673,8 +1673,9 @@ flowchart LR
 - **Holds:**
   - the chief's journal entries, new ones first
   - an auto chip on an entry the autopilot wrote, auto · dry run on one that only says what it would do; the chief's own entries wear none
-  - Clear
-- **Does:** Clear stamps the last look on the server, so every device agrees
+- **Does:**
+  - on screen for a few seconds, the card stamps the last look on the server by itself and keeps its entries until the Board tab is left
+  - a message to the chief or a submitted answer sheet stamps it too and clears the card at once
 - **States:**
   - hidden when there is no journal file
   - a journal that cannot be read is one muted line, never a toast

@@ -9,8 +9,8 @@ is ``chief_ops.py``). This module is the app's reader and, like
 dropped (``actor``, who wrote the entry when it was not the chief, is kept) and an unknown ``kind`` passes through for the card's neutral chip.
 Never an exception.
 
-"Last look" is the moment the owner last sent the chief a message from the Board
-or submitted the answer sheet. It is kept here, once per machine, so every
+"Last look" is the moment the owner last saw the Board's journal card, sent the
+chief a message from the Board or submitted the answer sheet. It is kept here, once per machine, so every
 device counts the same entries as new: ``webapp/chief-journal-look.json``,
 gitignored, atomically replaced. Unlike the journal, the app writes it.
 """

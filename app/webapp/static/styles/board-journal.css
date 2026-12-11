@@ -1,8 +1,7 @@
 /* The Board's "Since you last looked" card (board/chief-journal.js). Its rows
    are the shared action-row, as every Board row: the entry's text on line 1,
    `time · repo#N` and the kind chip on line 2, a chevron on a row that opens
-   its issue. The Clear button under them
-   stamps the look. */
+   its issue. */
 
 .board-journal[hidden] { display: none; }
 .board-journal-list { list-style: none; margin: 0; padding: 0; }
