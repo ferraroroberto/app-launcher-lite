@@ -320,9 +320,9 @@ def test_route_a_stale_cache_answers_at_once_and_refreshes_behind_it(webapp_clie
     assert len(scanned) == 2
 
 
-def test_route_fresh_param_and_an_expired_cache_wait_for_a_new_scan(webapp_client, monkeypatch):
-    """#1926: ``?fresh=true`` (the toolbar refresh) and a cache past its stated
-    bound both read git again before answering."""
+def test_route_an_hour_old_cache_answers_at_once_with_its_age(webapp_client, monkeypatch):
+    """#1174: after idle the cache is old; the Coding tab still gets the last
+    scan at once, labelled stale with its age, and one background scan."""
     import asyncio
 
     import httpx
@@ -336,14 +336,45 @@ def test_route_fresh_param_and_an_expired_cache_wait_for_a_new_scan(webapp_clien
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             await client.get("/api/claude-code/git-status")
+            cache = app.state.git_status_cache
+            (key, (stamp, payload)), = cache.items()
+            cache[key] = (stamp - 3600.0, payload)    # an hour of idle
+            repo["branch"] = "feat/x"
+            old = await client.get("/api/claude-code/git-status")
+            again = await client.get("/api/claude-code/git-status")
+            while claude_code._GIT_STATUS_RUNNING:
+                await asyncio.sleep(0.01)
+            refreshed = await client.get("/api/claude-code/git-status")
+            return old.json(), again.json(), refreshed.json()
+
+    old, again, refreshed = asyncio.run(run())
+    assert old["projects"][0]["branch"] == "main", "the old answer waited for a scan"
+    assert old["freshness"] == "stale" and old["age_seconds"] >= 3600.0
+    assert again["freshness"] == "stale", "a second call during the refresh still answers at once"
+    assert refreshed["projects"][0]["branch"] == "feat/x", "the background scan never landed"
+    assert refreshed["freshness"] == "fresh"
+    assert len(scanned) == 2, f"{len(scanned)} scans, wanted the first plus one background scan"
+
+
+def test_route_fresh_param_and_a_cold_cache_wait_for_a_new_scan(webapp_client, monkeypatch):
+    """#1926: with no scan yet the call waits for one, and ``?fresh=true``
+    (the toolbar refresh) reads git again before answering."""
+    import asyncio
+
+    import httpx
+
+    _, app, _ = webapp_client
+    scanned, repo = _git_status_scan_counter(monkeypatch)
+
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            cold = await client.get("/api/claude-code/git-status")
             repo["branch"] = "feat/x"
             forced = await client.get("/api/claude-code/git-status", params={"fresh": "true"})
-            monkeypatch.setattr(claude_code, "GIT_STATUS_STALE_MAX_S", 0.0)
-            repo["branch"] = "feat/y"
-            expired = await client.get("/api/claude-code/git-status")
-            return forced.json(), expired.json()
+            return cold.json(), forced.json()
 
-    forced, expired = asyncio.run(run())
-    assert forced["projects"][0]["branch"] == "feat/x"
-    assert expired["projects"][0]["branch"] == "feat/y"
-    assert len(scanned) == 3
+    cold, forced = asyncio.run(run())
+    assert cold["projects"][0]["branch"] == "main" and cold["age_seconds"] == 0.0
+    assert forced["projects"][0]["branch"] == "feat/x" and forced["freshness"] == "fresh"
+    assert len(scanned) == 2

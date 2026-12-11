@@ -234,13 +234,11 @@ _GIT_STATUS_RUNNING: Dict[Tuple[str, Tuple[str, ...]], "asyncio.Future[Dict[str,
 _GIT_STATUS_NEXT: Dict[Tuple[str, Tuple[str, ...]], "asyncio.Future[Dict[str, Any]]"] = {}
 
 
-# Served from memory while younger than the config's ``git_status_ttl_s``
-# (default 10 s); the SPA's ~45 s poll and every page-load boot read it without
-# spawning git. 120 s is several polls, so a phone that keeps polling never
-# meets a blocking scan.
-GIT_STATUS_STALE_MAX_S = 120.0
-# ``freshness`` on every answer: ``fresh`` inside the TTL window or just scanned,
-# ``stale`` when it is served as it was while a scan refreshes it.
+# ``freshness`` on every answer: ``fresh`` inside the config's
+# ``git_status_ttl_s`` window or just scanned, ``stale`` when it is served as it
+# was, at any age, while one scan refreshes it. A scan is the slowest server
+# path, so a page opened after idle never waits on one: the answer's age says
+# how old the git state is.
 FRESH = "fresh"
 STALE = "stale"
 # A scan this slow leaves a breadcrumb in slow-requests.log (the live app's
@@ -351,10 +349,9 @@ async def claude_git_status(request: Request, fresh: bool = False) -> Dict[str, 
     Runs ``git`` once per project (branch + clean/dirty + default
     branch) — fanned out across worker threads. That is ~700 ms of process
     spawns for a fleet of repos, so the last scan is kept in memory: younger
-    than the config's ``git_status_ttl_s`` it is served as is; up to
-    :data:`GIT_STATUS_STALE_MAX_S` it is served at once while one scan
-    refreshes it behind the response; older (or none yet) the call waits for
-    a scan. Every answer carries ``age_seconds``, so the SPA states how old
+    than the config's ``git_status_ttl_s`` it is served as is; older, at any
+    age, it is served at once while one scan refreshes it behind the
+    response. Only a process with no scan yet waits for one. Every answer carries ``age_seconds``, so the SPA states how old
     the git state it shows is. A commit or branch switch therefore shows by
     the next poll after the refresh it triggered, about one ~45 s poll
     interval; ``?fresh=true`` (the Projects toolbar's refresh) always waits
@@ -374,12 +371,11 @@ async def claude_git_status(request: Request, fresh: bool = False) -> Dict[str, 
     cached = None if fresh else cache.get(key)
     if cached is not None:
         age = time.monotonic() - cached[0]
-        if age < GIT_STATUS_STALE_MAX_S:
-            running = _GIT_STATUS_RUNNING.get(key)
-            past_ttl = age >= cfg.git_status_ttl_s
-            if past_ttl and (running is None or running.done()):
-                start_or_join(key, _GIT_STATUS_RUNNING, _GIT_STATUS_NEXT, scan).add_done_callback(_consume)
-            return {**cached[1], "age_seconds": round(age, 1), "freshness": STALE if past_ttl else FRESH}
+        running = _GIT_STATUS_RUNNING.get(key)
+        past_ttl = age >= cfg.git_status_ttl_s
+        if past_ttl and (running is None or running.done()):
+            start_or_join(key, _GIT_STATUS_RUNNING, _GIT_STATUS_NEXT, scan).add_done_callback(_consume)
+        return {**cached[1], "age_seconds": round(age, 1), "freshness": STALE if past_ttl else FRESH}
     future = start_or_join(key, _GIT_STATUS_RUNNING, _GIT_STATUS_NEXT, scan)
     return {**await asyncio.shield(future), "age_seconds": 0.0, "freshness": FRESH}
 
