@@ -219,7 +219,7 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
     served_journal, journal_stamps = journal.serve_journal(authed_page)
     with authed_page.expect_response(re.compile(r".*/api/status$")):
         _open_board(authed_page, base_url)
-    journal.assert_new_entries_then_clear_button(authed_page)
+    journal.assert_new_entries(authed_page)
 
     authed_page.locator("#boardChiefPlan .board-plan-answer").click()
     dialog = authed_page.locator("#chiefAnswersDialog")
@@ -257,6 +257,7 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
     _assert_ref_link_targets(authed_page, dialog)
     _assert_urls_are_tappable_links(authed_page, dialog)
 
+    stamped = len(journal_stamps)
     done.click()
     expect(authed_page.locator("#toast")).to_contain_text("Received")
     _expect_received(dialog, 1)
@@ -276,8 +277,8 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
 
     _assert_chief_plan_rows_marked_answered(authed_page)
     # Answering is a look at the Board: the journal's new entries are now seen.
-    journal.assert_a_look_quiets_the_card(authed_page, journal_stamps)
-    journal.assert_clear_stamps_the_look(authed_page, base_url, served_journal, journal_stamps)
+    journal.assert_a_look_quiets_the_card(authed_page, journal_stamps, stamped)
+    journal.assert_a_seen_card_clears_itself(authed_page, base_url, served_journal, journal_stamps)
     journal.assert_unreadable_then_missing(authed_page, base_url, served_journal)
 
 
