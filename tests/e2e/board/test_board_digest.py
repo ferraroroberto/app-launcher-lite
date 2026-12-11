@@ -1,4 +1,4 @@
-"""The Board's morning digest card: its counts and their lists, Answer, an unread source, and being read.
+"""The Board's morning digest card: its counts and their lists, Answer, an unread source, being read, and counted as shown.
 
 Hermetic: /api/board is a made-up payload with a ``digest`` section, and the
 read stamp and the answer sheet's send are captured.
@@ -21,6 +21,7 @@ from tests.e2e.board._chief_support import (
     _route_plan_from,
 )
 from tests.e2e.board._support import _open_board, _route_board_from
+from tests.e2e.fixtures.usage_events import capture_taps
 
 pytestmark = pytest.mark.smoke
 
@@ -69,6 +70,7 @@ def test_digest_counts_open_their_lists_and_a_read_card_stays_gone(
     _route_plan_from(page, {"plan": _plan_with(tmp_path, _QUESTIONS)})
     _capture_chief_input(page)
     reads = _serve_reads(page)
+    sent = capture_taps(page)
     _open_board(page, base_url)
 
     card = page.locator("#boardDigest")
@@ -114,6 +116,11 @@ def test_digest_counts_open_their_lists_and_a_read_card_stays_gone(
     current["body"] = _payload("2026-11-15")
     page.locator("#tabBoard").click()
     expect(card).to_be_visible()
+    # Shown is counted once a morning, through every repaint and a reload.
+    assert sent("board.digest-shown") == ["board.digest-shown"] * 2
+    page.reload(wait_until="domcontentloaded")
+    expect(card).to_be_visible()
+    assert sent("board.digest-shown") == ["board.digest-shown"] * 2
     card.get_by_role("button", name="Dismiss").click()
     expect(card).to_be_hidden()
     assert reads == ["POST", "POST"], reads

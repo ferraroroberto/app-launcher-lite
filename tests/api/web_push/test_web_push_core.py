@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -183,3 +185,11 @@ async def test_a_beat_reads_the_forge_snapshot_only_while_a_device_has_job_faile
     await web_push_watch.tick_once(cfg, watch)
     await web_push_watch.tick_once(cfg, watch)
     assert sent == [(web_push.KIND_FAILED, "pipeline:7", "Board: pipeline failed", "api: pipeline failed", "/?board=other")]
+
+
+def test_every_kind_has_its_own_push_open_usage_id():
+    """The page counts a notification open by kind; a kind it does not name
+    would be counted without one."""
+    source = (Path(__file__).resolve().parents[3] / "app/webapp/static/push/push-open.js").read_text(encoding="utf-8")
+    named = dict(re.findall(r"case '(\w+)': usage\.track\('push\.open\.(\w+)'\)", source))
+    assert named == {kind: kind for kind in web_push.KIND_DEFAULTS}

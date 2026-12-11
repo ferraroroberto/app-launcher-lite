@@ -90,6 +90,7 @@ import { syncFoldAll, wireFoldAll } from './board/fold-all.js';
 import { pollWorktrees } from './board/worktrees-card.js';
 import { openPlaybookStart, playbookCount, pollPlaybooks, wirePlaybooks } from './board/playbooks/playbooks.js';
 import { renderDigest } from './board/morning-digest.js';
+import { countShown } from './board/shown-events.js';
 import {
   bucketChipEls, bucketNodes, hasBuckets, notPlannedCount,
 } from './board/backlog-buckets.js';
@@ -838,6 +839,7 @@ export function renderBoard() {
   // Keep the lane toolbar's project list in step with a project list that
   // may land after the first render (/api/apps).
   syncDispatchBar();
+  countShown(els.boardColumns);
 }
 
 // ----------------------------------------------------------------- fetch

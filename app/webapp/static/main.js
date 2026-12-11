@@ -176,6 +176,7 @@ function wireBuildRestartAndUpdates() {
 
 async function boot() {
   if (screenWindow === null) screenWindow = consumeUrlParam('screen') !== null;
+  consumePushMarker();
   const { mirrorSid, sharedSessionSid } = consumeSessionParams();
 
   if (!(await fetchConfigForBoot())) return;
@@ -272,6 +273,16 @@ function loadAfterList(status) {
   import('./copilot-usage.js')
     .then(function (mod) { mod.wireCopilotUsage(); })
     .catch(function (exc) { console.warn('usage card did not load', exc); });
+}
+
+// A tapped notification opened this page (push-sw.js): strip its marker at once,
+// so a reload cannot count it again, and load the counter only then.
+function consumePushMarker() {
+  if (consumeUrlParam('from') !== 'push') return;
+  const kind = consumeUrlParam('kind');
+  import('./push/push-open.js')
+    .then(function (m) { m.trackPushOpen(kind); })
+    .catch(function (exc) { console.warn('push open not counted', exc); });
 }
 
 // Cache the URL's tokens and read its session links: ?terminal=<sid> (the
