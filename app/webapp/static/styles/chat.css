@@ -133,7 +133,7 @@
   text-overflow: ellipsis;
 }
 /* Context ring: the session's context-window use, just before the
-   toggle. A real 44×44 term-btn (the bar is a cluster, so no expanded hit
+   toggle. A real term-btn, at least 44×44 (the bar is a cluster, so no expanded hit
    area), holding an 18px SVG ring — the toggle's own glyph size. The track
    is the hairline; the fill is accent, stepping to attention / danger at
    the app's 60 / 80 usage tiers (context-ring.js sets data-tier). SVG
@@ -160,24 +160,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   flex: none;
-  width: 44px;
-  padding: 0;
+  width: auto;
+  min-width: 44px;
+  padding: 0 6px;
   color: var(--accent);
 }
+.context-ring[data-state="unknown"] { color: var(--muted); }
+.context-ring[data-state="stale"] .context-ring-svg { opacity: 0.45; }
 .context-ring[data-tier="warn"] { color: var(--attention); }
 .context-ring[data-tier="danger"] { color: var(--danger); }
 .context-ring-svg { width: 18px; height: 18px; pointer-events: none; }
-/* With credits the ring button grows a quiet "9% · 5.6 AIC" label; without
-   them it stays the 44px ring alone. The label is muted whatever the tier. */
-.context-ring[data-credits] { width: auto; gap: 6px; padding: 0 6px; }
+/* The quiet label: "9%", "–", or "9% · 5.6 AIC" with credits. Muted
+   whatever the tier. */
 .context-ring-label {
   color: var(--muted);
   font-size: var(--font-caption);
   white-space: nowrap;
   pointer-events: none;
 }
-.context-ring-label[hidden] { display: none; }
 /* At 360px the bar has no room for the percent beside the credits. */
 @media (max-width: 380px) { .context-ring-pct { display: none; } }
 .context-sheet-list { margin: 0 0 12px; padding: 0; }

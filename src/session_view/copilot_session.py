@@ -20,8 +20,10 @@ Probed live on Copilot CLI 1.0.114:
 
   ``(10%)`` matches ``/context``'s ``28k/272k tokens (10%)``. A narrow PTY
   cuts that line short (``MAI Code 2 Flash · M…`` at 46 columns), and then
-  there is no figure to show: nothing else Copilot writes states it, so the
-  ring stays hidden rather than showing a computed guess.
+  there is no figure on screen: none is computed in its place, so the ring
+  shows the last one read, marked stale, or unknown.
+* A compaction writes ``session.compaction_complete`` to ``events.jsonl``; a
+  figure read before it no longer describes the window.
 * While a turn runs the status line starts with ``Working``, and a ``/model``
   typed then is queued (``Queued (1)``) until the turn ends, so the switch is
   refused until Copilot is back at an empty prompt.
@@ -35,8 +37,9 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from datetime import datetime
 from pathlib import Path
-from typing import Any, List, Mapping, Optional, Tuple
+from typing import Any, List, Mapping, NamedTuple, Optional, Tuple
 
 from src.session_view import transcript_locate
 from src.session_view.copilot_footer import footer, is_rule
@@ -51,7 +54,8 @@ _MODEL_EVENTS = {
 }
 # ``data.source`` of a ``session.model_change`` that subagent routing wrote.
 _SUBAGENT_SOURCE = "agent"
-_PREFILTER = tuple(f'"{name}"' for name in _MODEL_EVENTS)
+_COMPACTION_EVENT = "session.compaction_complete"
+_PREFILTER = tuple(f'"{name}"' for name in (*_MODEL_EVENTS, _COMPACTION_EVENT))
 
 # Copilot's own context-window percentage, ``(10%)`` closing a footer cell
 # (``(76% used)`` is the plan's, not the window's).
@@ -61,11 +65,22 @@ _CONTEXT_RE = re.compile(r"\((\d{1,3})%\)(?=\s*(?:$|[·|•]))")
 _UNBOXED_CONTEXT_RE = re.compile(r"·\s*\((\d{1,3})%\)\s*$")
 _WORKING_RE = re.compile(r"^\s*\S?\s*Working\b")
 
-# Event logs read so far, by path: (bytes consumed, model). A poll reads only
-# what was appended since, so a long session's log is read once in full.
-_MODELS_MAX = 128
-_models: "OrderedDict[str, Tuple[int, Optional[str]]]" = OrderedDict()
-_models_lock = threading.Lock()
+
+
+class _LogFacts(NamedTuple):
+    """What an event log has said, up to ``offset`` bytes of it."""
+
+    offset: int = 0
+    model: Optional[str] = None
+    # Epoch seconds of the last compaction that succeeded.
+    compacted_at: Optional[float] = None
+
+
+# Event logs read so far, by path. A poll reads only what was appended since,
+# so a long session's log is read once in full.
+_FACTS_MAX = 128
+_facts: "OrderedDict[str, _LogFacts]" = OrderedDict()
+_facts_lock = threading.Lock()
 
 # Event-log lookups by launcher session id. A found log never moves; a miss is
 # retried after the TTL (Copilot creates the log at the first prompt), and the
@@ -99,7 +114,8 @@ def event_log(session: Mapping[str, Any], fresh: bool = False) -> Optional[Path]
     return path
 
 
-def _model_in(line: bytes) -> Optional[str]:
+def _event_in(line: bytes) -> Optional[dict]:
+    """The line's event, when it is one of the kinds read here."""
     text = line.decode("utf-8", errors="replace")
     if not any(marker in text for marker in _PREFILTER):
         return None
@@ -107,11 +123,15 @@ def _model_in(line: bytes) -> Optional[str]:
         event = json.loads(text)
     except ValueError:
         return None
-    if not isinstance(event, dict):
+    if not isinstance(event, dict) or not isinstance(event.get("data"), dict):
         return None
+    return event
+
+
+def _model_in(event: dict) -> Optional[str]:
     field = _MODEL_EVENTS.get(str(event.get("type")))
-    data = event.get("data")
-    if not field or not isinstance(data, dict):
+    data = event["data"]
+    if not field:
         return None
     if event.get("type") == "session.model_change" and data.get("source") == _SUBAGENT_SOURCE:
         # A subagent routed to another model; the parent session never moved.
@@ -120,39 +140,63 @@ def _model_in(line: bytes) -> Optional[str]:
     return model.strip() if isinstance(model, str) and model.strip() else None
 
 
-def current_model(path: Any) -> Optional[str]:
-    """The model id the event log says the session runs now, or ``None``
-    when no record names one or the file can't be read. Blocking file IO;
-    only bytes appended since the last call are read."""
-    if not path:
+def _compaction_in(event: dict) -> Optional[float]:
+    if event.get("type") != _COMPACTION_EVENT or event["data"].get("success") is False:
         return None
+    try:
+        return datetime.fromisoformat(str(event.get("timestamp")).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _read_log(path: Any) -> _LogFacts:
+    """The log's facts, reading only the bytes appended since the last call.
+    Empty when there is no log or it can't be read. Blocking file IO."""
+    if not path:
+        return _LogFacts()
     key = str(path)
-    with _models_lock:
-        offset, model = _models.get(key, (0, None))
+    with _facts_lock:
+        facts = _facts.get(key, _LogFacts())
     try:
         with open(key, "rb") as fh:
             fh.seek(0, 2)
             size = fh.tell()
-            if size < offset:
+            if size < facts.offset:
                 # A shorter file is a rewritten one: read it again from the top.
-                offset, model = 0, None
-            fh.seek(offset)
-            chunk = fh.read(size - offset)
+                facts = _LogFacts()
+            fh.seek(facts.offset)
+            chunk = fh.read(size - facts.offset)
     except OSError as exc:
         logger.info("ℹ️ copilot event log %s unreadable: %s", Path(key).parent.name[:8], exc)
-        return None
+        return _LogFacts()
     # A torn last line is left for the next read to finish.
     complete = chunk[: chunk.rfind(b"\n") + 1]
+    model, compacted_at = facts.model, facts.compacted_at
     for line in complete.splitlines():
-        found = _model_in(line)
-        if found:
-            model = found
-    with _models_lock:
-        _models[key] = (offset + len(complete), model)
-        _models.move_to_end(key)
-        while len(_models) > _MODELS_MAX:
-            _models.popitem(last=False)
-    return model
+        event = _event_in(line)
+        if event:
+            model = _model_in(event) or model
+            compacted_at = _compaction_in(event) or compacted_at
+    facts = _LogFacts(facts.offset + len(complete), model, compacted_at)
+    with _facts_lock:
+        _facts[key] = facts
+        _facts.move_to_end(key)
+        while len(_facts) > _FACTS_MAX:
+            _facts.popitem(last=False)
+    return facts
+
+
+def current_model(path: Any) -> Optional[str]:
+    """The model id the event log says the session runs now, or ``None``
+    when no record names one or the file can't be read. Blocking file IO."""
+    return _read_log(path).model
+
+
+def last_compaction(path: Any) -> Optional[float]:
+    """When the session's context was last compacted (epoch seconds), or
+    ``None`` when the log records no compaction or can't be read. Blocking
+    file IO."""
+    return _read_log(path).compacted_at
 
 
 def _status_line(lines: List[str]) -> Optional[str]:

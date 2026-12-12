@@ -728,9 +728,9 @@ flowchart LR
 - **States:**
   - a session with no transcript reader offers no Chat
   - the model chip hides when the model is not known
-  - the context ring hides when the agent's screen shows no context figure, as on a Copilot session too narrow for its status line
-  - a Copilot session whose footer shows its AI credits gets a label beside the ring, such as 9% · 5.6 AIC
-  - the ring and the credits stay for one minute past a screen that shows no figure, then hide as unknown
+  - the context ring always shows, with the percentage beside it; an unknown value is an empty muted ring labelled "–" whose tooltip says why (not reported yet, not since a compaction, a detached session)
+  - a percentage the screen no longer shows stays for the session, drawn faded, until a compaction
+  - a Copilot session whose footer shows its AI credits gets them in the label, such as 9% · 5.6 AIC; the credits drop one minute past a screen that shows none
 - **Phone:** covers the page
 - **Desktop:** docks beside the session list in the wide layout
 - **Leads to:**
@@ -783,7 +783,8 @@ flowchart LR
 - **Root:** `data-surface`
 - **Reach:** the context ring in the session view's bar
 - **Holds:**
-  - the context window used, as a percentage
+  - the context window used, as a percentage or "–"
+  - a note saying why the value is unknown, or that it is the last one seen
   - the AI credits used this session, only when a Copilot footer shows them
 - **Does:** Done closes
 

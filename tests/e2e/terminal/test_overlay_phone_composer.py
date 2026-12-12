@@ -103,7 +103,8 @@ class _BarStubs:
     """The context ring's percentage and every session's ``model``, switched per leg."""
 
     def __init__(self, page: Page) -> None:
-        self.percent = 42
+        self.percent: Optional[int] = 42
+        self.stale = False
         self.model: Optional[str] = None
         self.agent: Optional[str] = None
         self.credits: Optional[float] = None
@@ -116,7 +117,8 @@ class _BarStubs:
         route.fulfill(
             status=200, content_type="application/json",
             body=json.dumps({"available": True, "percent": self.percent,
-                             "ai_credits": self.credits, "reason": None}),
+                             "percent_stale": self.stale, "ai_credits": self.credits,
+                             "reason": None if self.percent is not None else "compacted"}),
         )
 
     def _sessions(self, route) -> None:
@@ -359,6 +361,34 @@ def _leg_credits_label_and_sheet(
         stubs.credits, stubs.agent = None, None
 
 
+def _leg_unknown_and_stale_figures_keep_the_ring(
+    page: Page, base_url: str, sid: str, stubs: _BarStubs
+) -> None:
+    """#1194: the ring is never hidden. No figure reads "–" and says why; a
+    figure the screen no longer shows stays, marked stale."""
+    page.set_viewport_size(_PILL_PHONE)
+    ring, label = page.locator("#contextRing"), page.locator("#contextRingLabel")
+    why = "not reported since the last compaction"
+    stubs.model, stubs.percent = None, None
+    try:
+        _open_by_row(page, base_url, sid)
+        expect(ring).to_have_attribute("title", f"Context use unknown: {why}")
+        expect(ring).to_have_attribute("data-state", "unknown")
+        expect(label).to_have_text("–")
+        ring.click()
+        expect(page.locator("#contextSheetContext dd")).to_have_text("–")
+        expect(page.locator("#contextSheetNote")).to_have_text(f"Unknown: {why}.")
+        page.locator("#contextSheetDone").click()
+
+        stubs.percent, stubs.stale = 42, True
+        _open_by_row(page, base_url, sid)
+        expect(ring).to_have_attribute("data-state", "stale")
+        expect(ring).to_have_attribute("aria-label", "Context window 42% used, last seen")
+        expect(label).to_have_text("42%")
+    finally:
+        stubs.stale = False
+
+
 def _leg_no_pill_when_the_model_is_unknown(
     page: Page, base_url: str, sid: str, stubs: _BarStubs
 ) -> None:
@@ -501,7 +531,8 @@ def _leg_terminal_bar_buttons_stay_within_viewport(
     expect(sheet).to_be_visible()
     expect(page.locator("#contextSheetContext dd")).to_have_text("42%")
     expect(page.locator("#contextSheetCredits")).to_be_hidden()
-    expect(page.locator("#contextRingLabel")).to_be_hidden()
+    expect(page.locator("#contextSheetNote")).to_be_hidden()
+    expect(page.locator("#contextRingLabel")).to_have_text("42%")
     page.locator("#contextSheetDone").click()
     expect(sheet).to_be_hidden()
 
@@ -529,13 +560,13 @@ def _leg_terminal_bar_fits_at_once_on_default_phone(
     expect(ring).to_have_attribute("data-tier", "danger")
 
     # Equal-size contract: the Back button is the same 44px target as every
-    # other bar button (the #496 64px widening is what tipped the row over),
-    # the ring included.
+    # other bar button (the #496 64px widening is what tipped the row over);
+    # the ring grows with its percentage label and is never narrower.
     widths = page.evaluate(
-        "() => ['#terminalBack', '#contextRing', '#terminalMenu']"
+        "() => ['#terminalBack', '#terminalMenu', '#contextRing']"
         ".map(s => document.querySelector(s).getBoundingClientRect().width)"
     )
-    assert max(widths) - min(widths) <= 1, f"bar buttons unequal widths: {widths}"
+    assert abs(widths[0] - widths[1]) <= 1, f"bar buttons unequal widths: {widths}"
     assert min(widths) >= 44, f"a bar button under the 44px target: {widths}"
     # The toggle and the ring are the same 44px tall as their neighbours
     # (#982, #1223); the ring leads the group, then the toggle.
@@ -612,6 +643,7 @@ def test_overlay_keeps_composer_reachable_on_a_phone(
     _leg_model_pill_sits_left_of_the_ring_and_the_header_still_fits(page, base_url, sid, stubs)
     _leg_credits_label_and_sheet(page, base_url, sid, stubs)
     _leg_long_title_is_one_line_and_the_bar_lints_clean(page, base_url, sid, stubs)
+    _leg_unknown_and_stale_figures_keep_the_ring(page, base_url, sid, stubs)
     _leg_no_pill_when_the_model_is_unknown(page, base_url, sid, stubs)
     _leg_model_chip_switches_through_the_sheet(page, base_url, sid, stubs)
     if browser_name == "webkit":
