@@ -309,6 +309,10 @@ def test_compose_attach_appends_at_end_with_blank_line(
         " ta.selectionStart = ta.selectionEnd = 0; }"
     )
 
+    # A clean attach raises no toast, which would sit on the mic (#1193).
+    toast = authed_page.locator("#toast")
+    toast.evaluate("el => { el.textContent = ''; }")
+
     # First attach: a plain-text file through the attach input.
     authed_page.locator(ATTACH_INPUT).set_input_files(
         files=[{"name": "e2e-stub-notes.txt", "mimeType": "text/plain",
@@ -318,6 +322,8 @@ def test_compose_attach_appends_at_end_with_blank_line(
         re.compile(r"^look at this file\n\n.*\.launcher-tmp.*notes\.txt$"),
         timeout=10_000,
     )
+    # The run settles in the tick that appends the last path.
+    expect(toast).to_have_text("")
 
     # Second attach stacks below the first, blank-line separated.
     authed_page.locator(ATTACH_INPUT).set_input_files(
