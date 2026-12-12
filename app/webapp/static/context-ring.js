@@ -12,7 +12,7 @@
  * The ring is never hidden: the chat sits beside it, and a missing ring says
  * nothing. An unknown value is an empty muted ring labelled "–", and its
  * title says why; a value the screen no longer shows is drawn faded
- * (data-state: known | stale | unknown). A detached session has no screen to
+ * (data-state: ready | stale | empty, the design system's words). A detached session has no screen to
  * read and is never asked.
  *
  * Polled on its own route, never the transcript, so a window sitting on
@@ -86,7 +86,7 @@ function render(reading) {
   const dash = (RING_LENGTH * filled / 100).toFixed(2);
   btn.querySelector('.context-ring-fill')
     .setAttribute('stroke-dasharray', dash + ' ' + RING_LENGTH.toFixed(2));
-  btn.dataset.state = !known ? 'unknown' : reading.stale ? 'stale' : 'known';
+  btn.dataset.state = !known ? 'empty' : reading.stale ? 'stale' : 'ready';
   // Same 60/80 tiers as every other usage figure in the app.
   const tier = known ? usageTier(percent) : '';
   btn.dataset.tier = tier === 'warn' || tier === 'danger' ? tier : 'normal';

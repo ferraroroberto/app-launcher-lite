@@ -261,7 +261,7 @@ def test_toggle_keeps_terminal_scrollback_and_socket(
     assert all(f"/sessions/{sid}/context" in u for u in context_calls), context_calls
     ring = authed_page.locator("#contextRing")
     expect(ring).to_be_visible()
-    expect(ring).to_have_attribute("data-state", "unknown")
+    expect(ring).to_have_attribute("data-state", "empty")
     expect(authed_page.locator("#contextRingLabel")).to_have_text("–")
 
 

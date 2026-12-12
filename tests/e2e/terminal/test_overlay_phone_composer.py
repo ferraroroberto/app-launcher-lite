@@ -373,7 +373,7 @@ def _leg_unknown_and_stale_figures_keep_the_ring(
     try:
         _open_by_row(page, base_url, sid)
         expect(ring).to_have_attribute("title", f"Context use unknown: {why}")
-        expect(ring).to_have_attribute("data-state", "unknown")
+        expect(ring).to_have_attribute("data-state", "empty")
         expect(label).to_have_text("–")
         ring.click()
         expect(page.locator("#contextSheetContext dd")).to_have_text("–")

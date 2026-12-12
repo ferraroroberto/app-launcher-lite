@@ -167,7 +167,7 @@
   padding: 0 6px;
   color: var(--accent);
 }
-.context-ring[data-state="unknown"] { color: var(--muted); }
+.context-ring[data-state="empty"] { color: var(--muted); }
 .context-ring[data-state="stale"] .context-ring-svg { opacity: 0.45; }
 .context-ring[data-tier="warn"] { color: var(--attention); }
 .context-ring[data-tier="danger"] { color: var(--danger); }
