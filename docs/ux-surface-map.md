@@ -843,6 +843,7 @@ flowchart LR
 - **Does:**
   - an upload stores the file on the PC and puts its path in the message
   - several picks queue behind each other and show N of M
+  - an attach that works adds its path to the message and shows no toast; a failed or cancelled one says so in a toast
 - **Why:** the composer is shared by the terminal, Chat, the Board drawer and the answer sheet
 
 ## Chat
