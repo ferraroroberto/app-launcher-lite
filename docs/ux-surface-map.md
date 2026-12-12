@@ -887,10 +887,13 @@ flowchart LR
   - Open in Chat
 - **Holds:**
   - the transcript, newest page first, with Load older
+  - each message's time, the clock today, Yesterday and the clock, else the date
   - a Latest button once scrolled up
   - the queued-messages chip
   - the composer
-- **Does:** the agent's replies and the user's prompts show expanded and everything else folds into one step line per run
+- **Does:**
+  - the agent's replies and the user's prompts show expanded and everything else folds into one step line per run
+  - hover or long-press a message's time shows its full date and time
 - **States:**
   - empty, loading and error lines in the transcript state strip
   - a detached session has no terminal, so a note says delivery is typed into the PC console and not confirmed

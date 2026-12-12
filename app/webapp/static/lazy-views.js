@@ -617,7 +617,7 @@ function terminalUnreachable() {
 // page; the open applies it. A terminal this origin cannot reach never opens,
 // so it gets no stack. A failed load is left for the open to retry.
 function warmSessionOpen() {
-  const loads = [import('./chat/transcript-text.js').then(function (m) { m.warmTimeFormat(); })];
+  const loads = [import('./shared/time-stamp.js').then(function (m) { m.warmTimeFormat(); })];
   if (!terminalUnreachable()) {
     loads.push(import('./terminal/xterm-loader.js').then(function (m) { return m.loadXtermScripts(); }));
   }

@@ -11,6 +11,7 @@
 
 import { el } from '../dom-utils.js';
 import { appendEntries } from './transcript-render.js';
+import { fullStamp } from '../shared/time-stamp.js';
 import { foldGroups, itemOf } from './automatic-fold.js';
 import {
   CUT_NOTE, askStatus, conversationSpan, probeSelector, splitSelectors,
@@ -56,6 +57,8 @@ function stripControls(list) {
   list.querySelectorAll('[data-track]').forEach(function (node) { node.removeAttribute('data-track'); });
   list.querySelectorAll('[data-surface]').forEach(function (node) { node.removeAttribute('data-surface'); });
   list.querySelectorAll('.tr-trunc').forEach(function (node) { node.textContent = CUT_NOTE; });
+  // A file is read on a later day than it was made: "today" would turn false.
+  list.querySelectorAll('time.tr-stamp').forEach(function (node) { node.textContent = fullStamp(node.dateTime); });
   list.querySelectorAll('.tr-ask-item').forEach(function (li) {
     li.querySelector('.tr-ask-status').textContent = askStatus(li._trAsk);
   });

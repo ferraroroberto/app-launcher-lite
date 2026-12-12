@@ -28,6 +28,7 @@
  */
 
 import { els } from '../state.js';
+import { timeEl } from '../shared/time-stamp.js';
 import { apiFailToast, escapeHtml, jsonApi, sessionRoute, toast, writeClipboard } from '../api.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { diffTint, renderHunks } from './diff-view.js';
@@ -184,10 +185,13 @@ function drawUnifiedDiff(text, res, path, body) {
   body.innerHTML = html;
 }
 
-function stepTime(ts) {
-  const d = ts ? new Date(ts) : null;
-  if (!d || isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function stepHead(text, ts) {
+  const el = document.createElement('div');
+  el.className = 'chg-step muted small';
+  el.textContent = text;
+  const when = timeEl(ts);
+  if (when) el.append(' · ', when);
+  return el;
 }
 
 // A session file's diff: each of its edits in order, under a quiet
@@ -218,12 +222,10 @@ async function loadSessionDiff(file, body) {
   }
   body.innerHTML = '';
   steps.forEach(function (step, i) {
-    const label = document.createElement('div');
-    label.className = 'chg-step muted small';
-    const when = stepTime(step.timestamp);
-    label.textContent = (step.deleted ? 'Deleted' : step.created ? 'Created' : 'Edit ' + (i + 1) + ' of ' + file.steps) +
-      (when ? ' · ' + when : '');
-    body.appendChild(label);
+    body.appendChild(stepHead(
+      step.deleted ? 'Deleted' : step.created ? 'Created' : 'Edit ' + (i + 1) + ' of ' + file.steps,
+      step.timestamp
+    ));
     if (!step.deleted) body.appendChild(renderHunks(step.diff, file.path));
   });
   noteLargeDiff(body);
@@ -242,12 +244,10 @@ function renderTurnDiff(file, body) {
   const n = file.edits.length;
   file.edits.forEach(function (e, i) {
     const a = e.action;
-    const label = document.createElement('div');
-    label.className = 'chg-step muted small';
-    const when = stepTime(e.timestamp);
-    label.textContent = (a.verb === 'deleted' ? 'Deleted' : a.created ? 'Created' : 'Edit ' + (i + 1) + ' of ' + n) +
-      (when ? ' · ' + when : '');
-    body.appendChild(label);
+    body.appendChild(stepHead(
+      a.verb === 'deleted' ? 'Deleted' : a.created ? 'Created' : 'Edit ' + (i + 1) + ' of ' + n,
+      e.timestamp
+    ));
     if (a.verb === 'deleted') return;
     const diff = view.turn.renderStep(e);
     if (diff) body.appendChild(diff);
