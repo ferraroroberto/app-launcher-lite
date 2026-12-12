@@ -346,6 +346,7 @@ class _Terminal:
         self.accepted: Any = None
         self.writes: List[str] = []
         self.keys_dropped = False
+        self.enters_dropped = 0  # Enters the form takes no notice of
         self.window = 0  # list rows that fit; 0 = all of them
         self.rows = 0  # screen rows, the bottom ones kept; 0 = all of them
         self.cursor, self.ticked, self.box = [], [], []
@@ -390,7 +391,9 @@ class _Terminal:
     def _key(self, key: str) -> None:
         f, i = self.form.fields[self.at], self.at
         on_box = not f.labels or self.cursor[i] == len(f.labels)
-        if key == "\r":
+        if key == "\r" and self.enters_dropped:
+            self.enters_dropped -= 1
+        elif key == "\r":
             self._enter(f, i)
         elif key == "\x0e":
             self.cursor[i] = min(len(f.labels), self.cursor[i] + 1)
@@ -439,6 +442,8 @@ def answer(webapp_client, monkeypatch, tmp_path):
         reason = None
         terminal: Any = None
         shown: Any = None
+        closes = False  # the log records the answer once the form takes it
+        shrinks_to = 0  # rows another viewer sets after the first write
 
         def __call__(self, message: str, answers: Any, call_id: Any = None, settled: bool = False):
             events = [e for e in [*_events(), _NINE] if e["type"] == "tool.execution_start"
@@ -468,6 +473,12 @@ def answer(webapp_client, monkeypatch, tmp_path):
     async def type_(port, sid, keys):
         for text, _enter in keys:
             h.terminal.type(text)
+        if h.shrinks_to and len(h.terminal.writes) == 1:
+            h.rows = h.terminal.rows = h.shrinks_to
+        if h.closes and h.terminal.accepted is not None:
+            call = json.loads(log.read_text(encoding="utf-8").splitlines()[0])["data"]["toolCallId"]
+            log.write_text(_tail(*(json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()), {
+                "type": "tool.execution_complete", "data": {"toolCallId": call}}), encoding="utf-8")
 
     monkeypatch.setattr(router, "resolve_source", source)
     monkeypatch.setattr(router, "_copilot_screen", screen)
@@ -580,8 +591,65 @@ def test_enter_never_follows_a_write_the_screen_did_not_show(answer):
     answer.terminal = _Terminal(_form("Pick a fruit"))
     answer.terminal.keys_dropped = True
     res = answer("Pick a fruit", [{"options": [2]}])
-    assert res.status_code == 502 and "partly sent" in res.json()["detail"]
+    assert res.status_code == 502 and "Enter was not pressed" in res.json()["detail"]
     assert answer.terminal.writes == [ask_form.CURSOR_DOWN]
+
+
+@pytest.mark.parametrize("dropped, status", [(0, 200), (1, 200), (2, 502)])
+def test_an_enter_the_form_ignores_is_pressed_once_more(answer, dropped, status):
+    answer.terminal = _Terminal(_form("Pick a fruit"))
+    answer.terminal.enters_dropped, answer.closes = dropped, True
+    res = answer("Pick a fruit", [{"options": [3]}])
+    assert res.status_code == status, res.text
+    enters = [w for w in answer.terminal.writes if w == ask_form.ENTER]
+    assert len(enters) == min(dropped + 1, 2)
+    if status == 200:
+        assert res.json()["delivered"] == "confirmed"
+        assert answer.terminal.accepted == {"fruit": "cherry"}
+    else:
+        assert "did not accept Enter" in res.json()["detail"]
+
+
+def test_a_terminal_shrunk_mid_answer_is_given_room_again(answer):
+    """The Terminal view or another device takes the PTY's size back while
+    the answer is typed (#1185): without the field's title nothing reads."""
+    answer.terminal = _Terminal(_form("Pick a fruit"))
+    answer.shrinks_to = 5
+    res = answer("Pick a fruit", [{"options": [3]}])
+    assert res.status_code == 200, res.text
+    assert answer.terminal.accepted == {"fruit": "cherry"}
+    assert answer.rows == 5
+
+
+# Copilot 1.0.125 on 12x45 with the cursor on the last of three wrapped options:
+# one list row, holding only that option's first line.
+_CUT_CURSOR_ROW = [
+    " and the review found nothing that blocks",
+    " it. How should this lane finish the work",
+    " from here?",
+    "",
+    " Next step:",
+    " ❯ Close the pull request without merging",
+    "",
+    " ↑/↓ select · enter accept · ctrl+d decline",
+    " · esc cancel",
+]
+
+
+@pytest.mark.parametrize("other, cursor", [
+    ("Keep the branch open and wait for another review round", 2),
+    ("Close the pull request without merging it", None),  # two options it could be
+])
+def test_a_cursor_row_cut_to_its_first_line_is_read_when_it_can_only_be_one(other, cursor):
+    form = ask.form_from_arguments({
+        "message": "The review found nothing that blocks it. How should this lane finish the work from here?",
+        "requestedSchema": {"properties": {"next": {"type": "string", "title": "Next step", "enum": [
+            "Merge the pull request now and restart", other,
+            "Close the pull request without merging and file a follow-up issue",
+        ]}}},
+    })
+    screen = ask_form.read_form(_CUT_CURSOR_ROW, form, 0)
+    assert (screen.cursor if screen else None) == cursor
 
 
 def test_two_answers_at_once_are_refused(answer):
