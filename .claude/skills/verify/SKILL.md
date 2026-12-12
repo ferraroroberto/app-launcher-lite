@@ -44,7 +44,8 @@ past all of that) is usually less friction for a UI-only check.
   invocation outside `scripts/run-e2e.ps1` — a bare run without it (and
   without `LAUNCHER_E2E_LIVE=1`) exits with a guard message rather than
   hitting the live phone-facing webapp by accident.
-- This app is Android-only — the suite drives `chromium` exclusively, no
-  WebKit engine. A test still runs twice — desktop viewport and a phone
-  (`playwright.devices["Pixel 8 Pro"]`) projection, via the `phone_projection`
-  fixture, not `--browser`. Target one leg with `-k desktop` or `-k phone`.
+- Browser tests run on Chromium; tests marked `iphone` also run on the
+  WebKit/iPhone projection when `--browser webkit` is passed (pass
+  `--browser chromium` too to keep both legs). Without `--browser` a run is
+  Chromium only, the gate's browser slice included: its one WebKit step is the
+  request-budget tests (`scripts/tools/webkit_budget_check.py`).
