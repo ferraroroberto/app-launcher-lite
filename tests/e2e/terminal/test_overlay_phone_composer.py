@@ -68,7 +68,7 @@ _GEOMETRIES = [(430, 932), (390, 844), (375, 667)]
 _BUTTONS = ("composer-mic", "composer-keys", "composer-image", "composer-send")
 
 # Longer than any one-line title on a phone, within the 60 a rename allows.
-_LONG_TITLE = "Refactor the garden planner seed order export and tests"
+_LONG_TITLE = "Rewrite the summer vegetable bed watering schedule summaries"
 
 # The model pill's narrow phone, and the bar's narrowest one (iPhone SE 1st-gen).
 _PILL_PHONE = {"width": 360, "height": 740}
