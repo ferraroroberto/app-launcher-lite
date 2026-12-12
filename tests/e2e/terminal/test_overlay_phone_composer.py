@@ -20,8 +20,8 @@ same page and PTY, each leg a former test kept as a named helper:
 * the model pill (#1383), formerly ``test_terminal_model_pill.py``: left of the
   context ring and level with it, absent (not blank) with no model, and at
   360px the title sits on its own line while the bar does not overflow;
-* a long title (#1167): all of it on screen, and the layout lint finds nothing
-  in the bar;
+* a long title (#1184): one ellipsized line under the desktop bar's padding,
+  and the layout lint finds nothing in the bar;
 * the model chip of a Copilot session opens Switch model, and a pick
   changes the chip only on the server's confirmation;
 * the bar's row fit (#514, #981), formerly ``test_terminal_bar_overflow.py``:
@@ -68,7 +68,7 @@ _GEOMETRIES = [(430, 932), (390, 844), (375, 667)]
 _BUTTONS = ("composer-mic", "composer-keys", "composer-image", "composer-send")
 
 # Longer than any one-line title on a phone, within the 60 a rename allows.
-_LONG_TITLE = "Refactor the garden planner seed order export and tests"
+_LONG_TITLE = "Rewrite the summer vegetable bed watering schedule summaries"
 
 # The model pill's narrow phone, and the bar's narrowest one (iPhone SE 1st-gen).
 _PILL_PHONE = {"width": 360, "height": 740}
@@ -272,12 +272,18 @@ def _leg_model_pill_sits_left_of_the_ring_and_the_header_still_fits(
     assert abs(geo["back"]["top"] - geo["menu"]["top"]) <= 2, geo
 
 
-def _leg_long_title_reads_in_full_and_the_bar_lints_clean(
+def _leg_long_title_is_one_line_and_the_bar_lints_clean(
     page: Page, base_url: str, sid: str, stubs: _BarStubs
 ) -> None:
-    """#1167: a long title is all on screen, and the layout lint (clipped text,
-    44px targets, overlap, spill) finds nothing in the bar, light and dark, with
-    the model chip and the credits label both showing."""
+    """#1184: a long title is one ellipsized line in a row as tall as the
+    controls', under the desktop bar's padding, and the layout lint (clipped
+    text, 44px targets, overlap, spill) finds nothing in the bar, light and dark,
+    with the model chip and the credits label both showing."""
+    bar_padding = "el => getComputedStyle(el).padding"
+    bar = page.locator("#terminalOverlay .terminal-bar")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    _open_by_row(page, base_url, sid)
+    desktop_padding = bar.evaluate(bar_padding)
     page.set_viewport_size({"width": 390, "height": 844})
     stubs.model, stubs.percent, stubs.credits = "gpt-5.6-luna", 42, 5.62
     stubs.agent, stubs.title = "copilot", _LONG_TITLE
@@ -289,7 +295,11 @@ def _leg_long_title_reads_in_full_and_the_bar_lints_clean(
         expect(page.locator("#contextRingLabel")).to_be_visible()
         for theme in ("light", "dark"):
             page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
-            assert title.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), f"{theme}: title cut"
+            assert bar.evaluate(bar_padding) == desktop_padding, f"{theme}: not the desktop padding"
+            height, cut = title.evaluate(
+                "el => [el.getBoundingClientRect().height, el.scrollWidth > el.clientWidth]"
+            )
+            assert cut and abs(height - 44) <= 1, f"{theme}: not one ellipsized line: {height}px"
             in_bar = [
                 f.line()
                 for f in lint_layout(page)
@@ -601,7 +611,7 @@ def test_overlay_keeps_composer_reachable_on_a_phone(
 
     _leg_model_pill_sits_left_of_the_ring_and_the_header_still_fits(page, base_url, sid, stubs)
     _leg_credits_label_and_sheet(page, base_url, sid, stubs)
-    _leg_long_title_reads_in_full_and_the_bar_lints_clean(page, base_url, sid, stubs)
+    _leg_long_title_is_one_line_and_the_bar_lints_clean(page, base_url, sid, stubs)
     _leg_no_pill_when_the_model_is_unknown(page, base_url, sid, stubs)
     _leg_model_chip_switches_through_the_sheet(page, base_url, sid, stubs)
     if browser_name == "webkit":

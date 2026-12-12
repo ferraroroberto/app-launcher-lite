@@ -697,7 +697,7 @@ surfaces:
     reach:
       - a session row, a project launch, the Board drawer's Terminal or Chat, a ?session= link
     holds:
-      - a bar with Back, the session title, the model chip, the context ring, the Terminal and Chat toggle and the session menu; on a phone the title has its own line above the rest and wraps
+      - a bar with Back, the session title, the model chip, the context ring, the Terminal and Chat toggle and the session menu; on a phone the title has its own row above the rest, one line, ellipsized when long
       - the terminal host and its composer
       - a status strip
     does:
