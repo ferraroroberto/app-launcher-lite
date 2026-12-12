@@ -24,6 +24,7 @@ from app.webapp.routers import misc
 from src import app_links, diagnostics, private_network
 from src.diagnostics import PortOwner
 from src.ports_scan import Listener
+from tests._auth import AUTH_HEADER
 
 PRIVATE = "192.0.2.10"
 STALE = "other-pc.example-tailnet.ts.net"
@@ -221,7 +222,7 @@ def test_a_loopback_only_app_is_linked_only_for_this_pc(
 ) -> None:
     _, app, _ = webapp_client
     _fake_machine(monkeypatch, app, bound)
-    client = TestClient(app, client=(caller, 50000))
+    client = TestClient(app, client=(caller, 50000), headers=AUTH_HEADER)
     headers = {"host": f"{page}:8465"}
 
     rows = [

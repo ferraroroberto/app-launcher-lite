@@ -501,10 +501,11 @@ class TestMirrorSession:
 
         assert resp.status_code == 200
         assert resp.json() == {"mirrored": True, "action": "opened"}
-        # Called with the loopback mirror URL (no cert in tests → http) + sid.
+        # Called with the loopback mirror URL (no cert in tests → http) + sid;
+        # the configured token rides along after the terminal id.
         url, sid = mock_open.call_args.args
         assert sid == "abc-123"
-        assert url.startswith("http") and url.endswith("/?terminal=abc-123")
+        assert url.startswith("http") and "/?terminal=abc-123&token=" in url
 
     def test_focus_reports_focused(self, webapp_client, monkeypatch):
         client, app, _ = webapp_client

@@ -9,7 +9,11 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from src.auth import api_tokens
 from src.auth.api_tokens import constant_time_equals
 from src.middleware import trust
-from src.middleware.credentials import credential_required, presented_credential
+from src.middleware.credentials import (
+    NO_CREDENTIAL_DETAIL,
+    credential_required,
+    presented_credential,
+)
 from src.middleware.routes import (
     AUTH_EXEMPT_EXACT,
     AUTH_EXEMPT_PREFIXES,
@@ -20,6 +24,9 @@ from src.middleware.terminal_gate import terminal_http_gate
 
 class BearerTokenMiddleware(BaseHTTPMiddleware):
     """Require Authorization: Bearer <token> on API endpoints (non-loopback only).
+
+    Fails closed: with no credential configured, a caller that is not the PC
+    itself is refused rather than let through.
 
     Two credential classes: the legacy ``auth_token`` (full
     access, unchanged) and minted ``api_tokens`` records — full-scope
@@ -52,18 +59,24 @@ class BearerTokenMiddleware(BaseHTTPMiddleware):
 
         token = (getattr(cfg, "auth_token", "") or "").strip()
         minted = getattr(cfg, "api_tokens", None) or []
-        # Auth is enforced when EITHER credential class is configured —
-        # a config with only minted tokens must not be an open gate.
-        # The accept rule below is the reporting form of
-        # `credential_accepted`, which the WS gate uses; changing one means
-        # changing both.
-        if not credential_required(cfg) or is_loopback:
+        if is_loopback:
             return await call_next(request)
 
         if path in AUTH_EXEMPT_EXACT or any(
             path.startswith(p) for p in AUTH_EXEMPT_PREFIXES
         ):
             return await call_next(request)
+
+        # The webapp listens on every interface, so a missing credential
+        # must refuse, never open the API to the network. The accept rule
+        # below is the reporting form of `credential_accepted`, which the WS
+        # gate uses; changing one means changing both.
+        if not credential_required(cfg):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": NO_CREDENTIAL_DETAIL},
+                headers={"WWW-Authenticate": 'Bearer realm="launcher"'},
+            )
 
         presented = presented_credential(request)
         if presented and token and constant_time_equals(presented, token):

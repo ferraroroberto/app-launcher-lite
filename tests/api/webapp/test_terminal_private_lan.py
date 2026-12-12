@@ -18,6 +18,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from src.middleware import terminal_gate
+from tests._auth import AUTH_HEADER, FIXTURE_AUTH_TOKEN
 
 _LAN = ("192.168.1.50", 50000)
 _PUBLIC = ("203.0.113.9", 5000)
@@ -28,7 +29,7 @@ _INPUT = "/api/claude-code/sessions/some-sid/input"
 def _client(webapp_client, peer, *, private_lan):
     _client_, app, _overrides = webapp_client
     app.state.webapp_config.terminal_allow_private_lan = private_lan
-    return TestClient(app, client=peer)
+    return TestClient(app, client=peer, headers=AUTH_HEADER)
 
 
 @pytest.mark.parametrize("route", [_TRANSCRIPT, _INPUT])
@@ -74,12 +75,12 @@ def test_the_passkey_is_still_required_when_configured(webapp_client, monkeypatc
 def _ws(peer, private_lan):
     cfg = SimpleNamespace(
         tailnet_allowlist=[], terminal_allow_private_lan=private_lan,
-        auth_token="", api_tokens=[], webauthn_rp_id="", webauthn_origin="",
+        auth_token=FIXTURE_AUTH_TOKEN, api_tokens=[], webauthn_rp_id="", webauthn_origin="",
     )
     return SimpleNamespace(
         app=SimpleNamespace(state=SimpleNamespace(webapp_config=cfg)),
         client=SimpleNamespace(host=peer[0]),
-        headers={}, query_params={}, url=SimpleNamespace(path="/ws"),
+        headers={}, query_params={"token": FIXTURE_AUTH_TOKEN}, url=SimpleNamespace(path="/ws"),
     )
 
 
@@ -101,7 +102,7 @@ def _screen_client(webapp_client, monkeypatch, *, terminal, screen):
     _c, app, _o = webapp_client
     app.state.webapp_config.terminal_allow_private_lan = terminal
     app.state.webapp_config.screen_allow_private_lan = screen
-    return TestClient(app, client=_LAN)
+    return TestClient(app, client=_LAN, headers=AUTH_HEADER)
 
 
 @pytest.mark.parametrize(("terminal", "screen"), [(False, False), (False, True), (True, False)])
@@ -124,7 +125,7 @@ def test_main_switch_alone_still_opens_the_transcript(webapp_client, monkeypatch
 def test_screen_public_address_is_refused_with_both_switches_on(webapp_client, monkeypatch) -> None:
     _screen_client(webapp_client, monkeypatch, terminal=True, screen=True)
     _c, app, _o = webapp_client
-    assert TestClient(app, client=_PUBLIC).get(_SCREEN).status_code == 403
+    assert TestClient(app, client=_PUBLIC, headers=AUTH_HEADER).get(_SCREEN).status_code == 403
 
 
 def _ws_screen(peer, terminal, screen):
@@ -156,7 +157,7 @@ def test_the_screen_socket_asks_the_screen_gate() -> None:
 def test_tailnet_reaches_the_screen_with_no_switch(webapp_client, monkeypatch) -> None:
     _screen_client(webapp_client, monkeypatch, terminal=False, screen=False)
     _c, app, _o = webapp_client
-    assert TestClient(app, client=_TAILNET).get(_SCREEN).status_code == 200
+    assert TestClient(app, client=_TAILNET, headers=AUTH_HEADER).get(_SCREEN).status_code == 200
 
 
 # --- who may flip the switches: POST /api/config ---------------------------
@@ -164,7 +165,7 @@ def test_tailnet_reaches_the_screen_with_no_switch(webapp_client, monkeypatch) -
 
 def _post(webapp_client, peer, body, headers=None):
     _c, app, _o = webapp_client
-    return TestClient(app, client=peer).post("/api/config", json=body, headers=headers or {})
+    return TestClient(app, client=peer, headers=AUTH_HEADER).post("/api/config", json=body, headers=headers or {})
 
 
 def test_the_pc_turns_the_switches_on_and_they_reach_disk(webapp_client) -> None:

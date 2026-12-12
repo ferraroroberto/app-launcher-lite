@@ -9,6 +9,12 @@ from fastapi import Request
 from src.auth import api_tokens
 from src.auth.api_tokens import constant_time_equals
 
+# What a caller from the network is told while the PC has no credential set:
+# the fix is on the PC, so the message says where.
+NO_CREDENTIAL_DETAIL = (
+    "auth not configured: run scripts/gen_token.py on the PC, then restart the launcher"
+)
+
 
 def credential_accepted(cfg: Any, presented: str, method: str, path: str) -> bool:
     """Does ``presented`` satisfy either credential class *for this request*?

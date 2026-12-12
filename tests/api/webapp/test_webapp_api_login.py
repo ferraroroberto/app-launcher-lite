@@ -22,7 +22,7 @@ class TestLogin:
     def test_503_when_password_set_but_no_token(self, webapp_client):
         client, app, _ = webapp_client
         app.state.webapp_config.auth_password = "hunter2"
-        # auth_token deliberately left empty.
+        app.state.webapp_config.auth_token = ""
         resp = client.post("/api/login", json={"password": "hunter2"})
         assert resp.status_code == 503
 
@@ -79,7 +79,8 @@ class TestBearerGate:
     def test_authed_endpoint_ok_with_token_query_param(self, webapp_client):
         client, app, _ = webapp_client
         app.state.webapp_config.auth_token = "secret-token"
-        resp = client.get("/api/config?token=secret-token")
+        # An empty header leaves the query parameter as the only credential.
+        resp = client.get("/api/config?token=secret-token", headers={"Authorization": ""})
         assert resp.status_code == 200
 
     def test_healthz_always_exempt(self, webapp_client):

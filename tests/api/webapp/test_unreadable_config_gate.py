@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from src.webapp_config import load_webapp_config
+from tests._auth import AUTH_HEADER, FIXTURE_AUTH_TOKEN
 
 BROKEN = b'{"auth_token": "owner-token",}'
 LOOPBACK = ("127.0.0.1", 50000)
@@ -70,19 +71,22 @@ def test_the_log_names_the_file_and_the_error_once(webapp_client, caplog):
 def test_a_missing_file_starts_on_defaults(webapp_client):
     app = _build(webapp_client[2]["tmp_webapp_cfg_path"], None)
 
-    response = TestClient(app, client=REMOTE).get("/api/status")
+    response = TestClient(app, client=LOOPBACK).get("/api/status")
 
     assert response.status_code == 200
     assert response.json()["config_error"] is None
+    # Defaults set no credential: a remote caller meets the ordinary gate's
+    # refusal, not the unreadable-file lockout.
+    assert TestClient(app, client=REMOTE).get("/api/status").status_code == 401
 
 
 def test_an_unusable_retention_value_is_bannered_and_locks_nobody_out(webapp_client):
     app = _build(
         webapp_client[2]["tmp_webapp_cfg_path"],
-        b'{"session_retention_days": "forever"}',
+        b'{"session_retention_days": "forever", "auth_token": "%s"}' % FIXTURE_AUTH_TOKEN.encode(),
     )
 
-    response = TestClient(app, client=REMOTE).get("/api/status")
+    response = TestClient(app, client=REMOTE, headers=AUTH_HEADER).get("/api/status")
 
     assert response.status_code == 200
     assert "session_retention_days must be" in response.json()["config_error"]

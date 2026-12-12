@@ -507,13 +507,14 @@ class TestPatchConfig:
         not error'd. Confirms the whitelist isn't accidentally loosened."""
         client, app, _ = webapp_client
         before = app.state.webapp_config.copilot_model
+        token_before = app.state.webapp_config.auth_token
         resp = client.post(
             "/api/config",
             json={"auth_token": "should-be-ignored", "copilot_model": before},
         )
         assert resp.status_code == 200
         # auth_token is NOT in the allow-list and must not be patched here.
-        assert app.state.webapp_config.auth_token == ""
+        assert app.state.webapp_config.auth_token == token_before
 
 
 class TestPreventLockSwitch:

@@ -9,10 +9,11 @@ trigger a launch.
 
 Behaviour
 ---------
-- With no ``auth_token`` set (the default): the gate is **off**. Every
-  caller reaches the API freely.
-- After running this script: the gate is **on**. Loopback callers
-  still bypass — remote (tunnel) callers must present the token.
+- With no ``auth_token`` set (the default): only the PC itself reaches
+  the API. Every other device is refused: the gate fails closed.
+- After running this script: other devices that present the token are
+  let in. Loopback callers still bypass, unless a reverse proxy
+  forwarded the request.
 
 How the phone gets the token
 ----------------------------
@@ -84,7 +85,7 @@ def main() -> int:
     parser.add_argument(
         "--clear",
         action="store_true",
-        help="clear auth_token (disables the auth gate)",
+        help="clear auth_token (other devices are then refused)",
     )
     parser.add_argument(
         "--show",
@@ -103,7 +104,7 @@ def main() -> int:
         cfg.auth_token = ""
         save_webapp_config(cfg)
         print(f"🧹 Cleared auth_token in {DEFAULT_CONFIG_PATH}")
-        print("   The webapp's auth gate is now OFF.")
+        print("   Only the PC itself reaches the webapp now; other devices are refused.")
         return 0
 
     if cfg.auth_token and not args.force:
