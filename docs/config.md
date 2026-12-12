@@ -169,7 +169,7 @@ The endpoint itself only transcribes whole files, so streaming needs no streamin
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `auth_token` | `""` | Bearer token required from non-loopback callers. Empty turns the gate off. Generate with `scripts/gen_token.py`. |
+| `auth_token` | `""` | Bearer token required from every caller but the PC itself. Empty refuses every other device: the gate fails closed. Generate with `scripts/gen_token.py`. |
 | `auth_password` | `""` | Legacy plaintext sign-in password, checked only until `python -m src.password set` stores a salted hash in `config/app_password.json`; the hash then wins and this can be deleted. |
 | `tailnet_allowlist` | `[]` | Extra IPs and CIDRs allowed on terminal routes beyond loopback and the Tailscale CGNAT range `100.64.0.0/10` — how a non-Tailscale VPN enables the terminal. |
 | `terminal_allow_private_lan` | `false` | Trust the private network (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, link-local, IPv6 unique-local) on terminal routes, for a PC with no Tailscale whose phone joins over a trusted LAN. The bearer token and passkey still apply. Prefer `tailnet_allowlist` with one subnet when the LAN is shared. Settings › Terminal has the switch (**Allow private network without Tailscale**, with a warning before it turns on); it applies at once, with no restart, and can be changed only on the PC itself or over Tailscale. |

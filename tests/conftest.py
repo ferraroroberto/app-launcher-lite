@@ -79,6 +79,7 @@ os.environ["FLEET_LOCAL_LLM_HUB_LITE_URL"] = "off"
 
 # And no test may write the live chief mailbox or plan, whatever led it there.
 from tests import _live_state_guard  # noqa: E402
+from tests._auth import AUTH_HEADER, FIXTURE_AUTH_TOKEN  # noqa: E402
 
 _live_state_guard.install()
 
@@ -561,7 +562,7 @@ def _isolate_webapp_files(tmp_path: Path, monkeypatch) -> Dict[str, Path]:
                 "claude_model_efforts": {},
                 "claude_verbose": True,
                 "claude_debug": False,
-                "auth_token": "",
+                "auth_token": FIXTURE_AUTH_TOKEN,
                 "auth_password": "",
                 "session_host_port": 8466,
                 # Board tab (issue #300): point the sessions-state file at a
@@ -659,8 +660,9 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
       - ``overrides`` — dict of the mocks, so tests can configure return
         values / assert call args.
 
-    Auth is disabled by default (``auth_token = ""``, ``auth_password = ""``).
-    Auth tests opt back in by setting these on ``app.state.webapp_config``.
+    The client sends ``FIXTURE_AUTH_TOKEN``, the configured ``auth_token``;
+    ``auth_password`` is empty. An auth test sets its own ``auth_token`` (the
+    default header then no longer matches) or sends its own header.
     """
     paths = _isolate_webapp_files(tmp_path, monkeypatch)
 
@@ -718,14 +720,12 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
     # load_app_config / load_registry — all redirected above.
     app = server_mod.create_app()
 
-    # Auth off by default. Tests that want it on do:
-    #     app.state.webapp_config.auth_token = "secret"
-    #     app.state.webapp_config.auth_password = "hunter2"
-    app.state.webapp_config.auth_token = ""
+    # The TestClient is not loopback and the gate fails closed: see the docstring.
+    app.state.webapp_config.auth_token = FIXTURE_AUTH_TOKEN
     app.state.webapp_config.auth_password = ""
 
     from fastapi.testclient import TestClient
-    client = TestClient(app)
+    client = TestClient(app, headers=AUTH_HEADER)
 
     overrides = {
         "session": session_mock,

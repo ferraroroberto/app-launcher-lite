@@ -12,6 +12,7 @@ from app.webapp.route_pools import JOBS_FILES, run_on
 from app.webapp.routers._helpers import known_run_dir, maybe_json
 from src import jobs as jobs_mod
 from src.middleware import (
+    NO_CREDENTIAL_DETAIL,
     credential_accepted,
     credential_required,
     is_pc_itself,
@@ -73,15 +74,15 @@ async def stream_job_run(websocket: WebSocket, job_id: str, run_id: str) -> None
     # on top; this one is not, so the shape it owes is the HTTP choke point's.
     # The shared contract is pinned by tests/api/webapp/test_ws_gate_contract.py.
     if not is_pc_itself(client_host, websocket.headers):
-        if credential_required(cfg):
-            presented = websocket.query_params.get("token", "").strip()
-            if not credential_accepted(
-                cfg, presented, "GET", websocket.url.path
-            ):
-                await websocket.close(
-                    code=4401, reason="missing or invalid bearer token"
-                )
-                return
+        if not credential_required(cfg):
+            await websocket.close(code=4401, reason=NO_CREDENTIAL_DETAIL)
+            return
+        presented = websocket.query_params.get("token", "").strip()
+        if not credential_accepted(cfg, presented, "GET", websocket.url.path):
+            await websocket.close(
+                code=4401, reason="missing or invalid bearer token"
+            )
+            return
     run_dir = known_run_dir(job_id, run_id)
     if run_dir is None:
         await websocket.close(code=4404, reason="unknown job or run")

@@ -1,8 +1,9 @@
 """Auth middleware + terminal-gate helpers for the launcher webapp.
 
 The bearer-token middleware is the single auth choke point for the HTTP
-surface. Loopback callers (PC itself) bypass the token; non-loopback
-callers must present it, and terminal endpoints additionally require
+surface. Loopback callers (PC itself, with no proxy header) bypass the
+token; every other caller must present it, and is refused while none is
+configured, and terminal endpoints additionally require
 Tailscale (+ a passkey terminal token for interactive ones).
 
 WebSocket auth is re-applied by each terminal-grade router (``sessions``'s
@@ -18,7 +19,11 @@ that patches a trust name patches it on ``middleware.trust``.
 
 from src.middleware import trust
 from src.middleware.bearer import BearerTokenMiddleware
-from src.middleware.credentials import credential_accepted, credential_required
+from src.middleware.credentials import (
+    NO_CREDENTIAL_DETAIL,
+    credential_accepted,
+    credential_required,
+)
 from src.middleware.routes import (
     AUTH_EXEMPT_EXACT,
     AUTH_EXEMPT_PREFIXES,
@@ -44,6 +49,7 @@ _terminal_guard_level = terminal_guard_level
 
 __all__ = [
     "AUTH_EXEMPT_EXACT",
+    "NO_CREDENTIAL_DETAIL",
     "AUTH_EXEMPT_PREFIXES",
     "BearerTokenMiddleware",
     "LOOPBACK_HOSTS",

@@ -39,8 +39,20 @@ _PRIVATE_LAN = tuple(
 _CLOUDFLARE_HEADERS = ("cf-ray", "cf-connecting-ip")
 
 
+# Headers a reverse proxy sets on what it forwards (tailscale serve and Funnel,
+# a VPN gateway, any local forwarder). A proxy on this PC dials the webapp over
+# loopback, so the socket address alone would make every caller it forwards
+# look like the PC; one of these headers says the caller is someone else.
+_PROXY_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip", "tailscale-funnel-request")
+
+
 def via_cloudflare(headers: Mapping[str, str]) -> bool:
     return any(h in headers for h in _CLOUDFLARE_HEADERS)
+
+
+def via_proxy(headers: Mapping[str, str]) -> bool:
+    """Did a reverse proxy forward this request (the public edge included)?"""
+    return via_cloudflare(headers) or any(h in headers for h in _PROXY_HEADERS)
 
 
 def is_pc_itself(client_host: str, headers: Mapping[str, str]) -> bool:
@@ -56,12 +68,12 @@ def is_pc_itself(client_host: str, headers: Mapping[str, str]) -> bool:
     not apply at all when the webapp is bound dual-stack and cloudflared
     resolves ``::1``.
 
-    The edge stamps its own headers on every request it forwards and a
+    A proxy stamps its own headers on every request it forwards and a
     caller cannot remove them, so they are the one signal that survives
-    however the client address resolves. A request carrying them is never
-    the PC, whatever it claims to be.
+    however the client address resolves. A request carrying any of them is
+    never the PC, whatever address it arrives from: trust fails closed.
     """
-    return client_host in LOOPBACK_HOSTS and not via_cloudflare(headers)
+    return client_host in LOOPBACK_HOSTS and not via_proxy(headers)
 
 
 def is_browser_on_this_pc(client_host: str, headers: Mapping[str, str]) -> bool:
@@ -74,6 +86,8 @@ def is_browser_on_this_pc(client_host: str, headers: Mapping[str, str]) -> bool:
     """
     if is_pc_itself(client_host, headers):
         return True
+    # A browser on this PC opening its own Tailscale name arrives through
+    # tailscale serve, so only the public edge rules it out here.
     if not client_host or via_cloudflare(headers):
         return False
     try:
