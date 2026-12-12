@@ -916,6 +916,7 @@ flowchart LR
 - **Does:**
   - tapping an option answers a lone single-choice question at once
   - the answer is typed into Copilot's form in the terminal, and Enter goes in only once the screen shows it
+  - an Enter the form ignores is pressed once more, and a failure says whether the answer was partly sent or not accepted
   - the card locks until the agent's answer lands in the transcript, then shows what was picked
 - **States:**
   - answered, declined and cancelled questions are plain history with nothing to tap

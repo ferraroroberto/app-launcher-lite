@@ -34,6 +34,13 @@ Probed on 1.0.121:
 - A question too long for the screen pushes the heading and its own first lines
   off the top; its end stays above the field.
 
+Probed on 1.0.125:
+
+- A short terminal shows only the first line of a wrapped option, the cursor's
+  own row included.
+- A question too long for its share of the screen is clipped above the field
+  (``↓ 3 more lines below · pgdn to scroll``).
+
 Nothing is assumed about where the cursor or the ticks are: each write is
 worked out from the screen, a row scrolled out of sight is walked to before its
 tick counts as known, and Enter follows only once the screen has shown the
@@ -176,7 +183,9 @@ def _rows_of(top: List[str], title: str) -> List[List[str]]:
 
 def _row_ticked(f: AskField, row: int, mark: str, text: str, cut: bool) -> Optional[bool]:
     """Whether a screen row that is option ``row`` is ticked; ``None`` when it
-    is not that option. ``cut``: the window may end part-way through it."""
+    is not that option. ``cut``: the window may end part-way through it. A cut
+    cursor row counts only when its text can be no other option, since Enter
+    takes the row it is read as."""
     ticked = False
     if f.kind == MULTI:
         m = _TICK_RE.match(text)
@@ -184,7 +193,9 @@ def _row_ticked(f: AskField, row: int, mark: str, text: str, cut: bool) -> Optio
             return None
         ticked, text = m.group(1) == "✓", m.group(2)
     seen = squash(text)
-    cut = cut and mark != "❯" and bool(seen)
+    cut = cut and bool(seen)
+    if cut and mark == "❯" and sum(squash(x).startswith(seen) for x in f.labels) > 1:
+        return None
     if row == len(f.labels):
         same = seen.startswith(_OTHER) or (cut and _OTHER.startswith(seen))
     else:
