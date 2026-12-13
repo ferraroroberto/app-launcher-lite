@@ -11,6 +11,7 @@ import os
 from src.git_utils import run_git
 from src.team_mirror import forge
 from tests._fake_glab import FakeGlab
+from tests._git_helper import git
 
 _MR = "https://gitlab.team.test/grp/sub/app/-/merge_requests/7"
 
@@ -18,8 +19,8 @@ _MR = "https://gitlab.team.test/grp/sub/app/-/merge_requests/7"
 def test_publish_opens_and_merges_from_a_github_checkout(tmp_path, monkeypatch):
     checkout = tmp_path / "checkout"
     checkout.mkdir()
-    assert run_git(checkout, ["init", "-q"]) is not None
-    assert run_git(checkout, ["remote", "add", "origin", "https://github.com/someone/app.git"]) is not None
+    git(checkout, "init", "-q")
+    git(checkout, "remote", "add", "origin", "https://github.com/someone/app.git")
     monkeypatch.chdir(checkout)
 
     def answer(args):

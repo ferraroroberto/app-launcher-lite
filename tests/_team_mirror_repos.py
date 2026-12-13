@@ -8,12 +8,15 @@ name, address and file is invented.
 
 from __future__ import annotations
 
+import shutil
+import tempfile
+from functools import partial
 from pathlib import Path
 from typing import Dict, Optional
 
 import pytest
 
-from src.git_utils import run_git_proc
+from tests._git_helper import git
 
 LEAVE_OUT = ("private", "local.cfg")
 WORK_NAME, WORK_EMAIL = "Work Robot", "robot@team-host.test"
@@ -21,11 +24,7 @@ PERSONAL_NAME, PERSONAL_EMAIL = "Quillon Brask", "quillon@brask-home.test"
 TERM = "Zorblatt"  # the term list's one private app name
 
 
-def g(repo: Path, *args: str, author: tuple = (PERSONAL_NAME, PERSONAL_EMAIL)) -> str:
-    proc = run_git_proc(repo, ["-c", f"user.name={author[0]}", "-c", f"user.email={author[1]}",
-                               "-c", "commit.gpgSign=false", "-c", "core.autocrlf=false", *args], timeout=60)
-    assert proc is not None and proc.returncode == 0, (args, proc and proc.stderr)
-    return proc.stdout.strip()
+g = partial(git, author=(PERSONAL_NAME, PERSONAL_EMAIL))
 
 
 def write(repo: Path, rel: str, data: bytes) -> None:
@@ -60,7 +59,22 @@ def make_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, personal: Option
     monkeypatch.setenv("PERSONAL_DATA_TERMS", str(terms))
 
     personal = personal or tmp_path / "personal"
-    personal.mkdir(parents=True)
+    team, seed = tmp_path / "team.git", tmp_path / "seed"
+    template = _template(tmp_path.parent)
+    for name, target in (("personal", personal), ("team.git", team), ("seed", seed)):
+        shutil.copytree(template / name, target)
+
+    return {"personal": personal, "team": team, "seed": seed, "tmp": tmp_path}
+
+
+def _template(basetemp: Path) -> Path:
+    """The repo pair, built once per pytest process: copying it starts no git."""
+    built = basetemp / "team-mirror-template"
+    if built.is_dir():
+        return built
+    staging = Path(tempfile.mkdtemp(dir=basetemp))
+    personal = staging / "personal"
+    personal.mkdir()
     g(personal, "init", "-q", "-b", "main")
     write(personal, "README.md", b"# Shared app\n")
     write(personal, "app/main.py", b"print('hi')\r\n")  # CRLF kept byte for byte
@@ -71,15 +85,14 @@ def make_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, personal: Option
     write(personal, "app/util.py", b"X = 1\n")
     commit_all(personal, "feat: add util")
 
-    seed = tmp_path / "seed"
+    seed = staging / "seed"
     seed.mkdir()
     g(seed, "init", "-q", "-b", "main")
     write(seed, "README.md", b"# Team copy\n")
     commit_all(seed, "Initial commit", author=("Team Lead", "lead@team-host.test"))
-    team = tmp_path / "team.git"
-    g(tmp_path, "clone", "-q", "--bare", str(seed), str(team))
-
-    return {"personal": personal, "team": team, "seed": seed, "tmp": tmp_path}
+    g(staging, "clone", "-q", "--bare", str(seed), str(staging / "team.git"))
+    staging.rename(built)
+    return built
 
 
 def expected_files(personal: Path) -> Dict[str, str]:

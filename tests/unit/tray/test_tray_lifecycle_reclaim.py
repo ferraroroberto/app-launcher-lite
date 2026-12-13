@@ -21,8 +21,8 @@ from typing import List, Optional, Tuple
 
 import pytest
 
-from src.git_utils import run_git
 from src.subprocess_flags import NO_WINDOW
+from tests._git_helper import git
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell + CIM")
 
@@ -221,13 +221,12 @@ class TestWorktreeListing:
     def test_only_registered_sibling_worktrees_are_listed(self, tmp_path: Path) -> None:
         repo = tmp_path / "app-launcher-lite"
         repo.mkdir()
-        assert run_git(repo, ["init", "-q", "-b", "main"]) is not None
-        ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-        assert run_git(repo, [*ident, "commit", "-q", "--no-verify", "--allow-empty", "-m", "x"]) is not None
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "commit", "-q", "--no-verify", "--allow-empty", "-m", "x")
         sibling = tmp_path / "app-launcher-lite-wt-7"
         elsewhere = tmp_path / "scratch-tree"
-        assert run_git(repo, ["worktree", "add", "-q", "-b", "b7", str(sibling)]) is not None
-        assert run_git(repo, ["worktree", "add", "-q", "-b", "bx", str(elsewhere)]) is not None
+        git(repo, "worktree", "add", "-q", "-b", "b7", str(sibling))
+        git(repo, "worktree", "add", "-q", "-b", "bx", str(elsewhere))
         (tmp_path / "app-launcher-lite-wt-9").mkdir()  # looks like one, git does not know it
 
         out = _run_ps(tmp_path, {
