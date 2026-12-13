@@ -12,7 +12,10 @@ import pytest
 
 from src.team_mirror import publish
 from src.team_mirror.links import MirrorLink
+from tests._git_helper import GIT_HEAVY
 from tests._team_mirror_repos import LEAVE_OUT, TERM, commit_all, g, make_world, write
+
+pytestmark = GIT_HEAVY
 
 
 @pytest.fixture
@@ -39,6 +42,13 @@ def _fix_upstream(world) -> None:
     (other / "docs" / "guide.md").unlink()
     commit_all(other, "docs: drop the guide")
     g(other, "push", "-q", "origin", "main")
+
+
+_UNREAD = {"state": "unknown", "behind": 0, "can_pull": False, "reason": "its origin could not be fetched"}
+
+
+def _lose_the_origin(world) -> None:
+    g(world["personal"], "remote", "set-url", "origin", str(world["tmp"] / "gone.git"))
 
 
 def _head(repo: Path) -> str:
@@ -90,22 +100,25 @@ def test_a_copy_that_is_not_a_clean_fast_forward_only_gets_the_hint(world, how):
 
 
 def test_a_failed_fetch_is_unknown_never_current(world):
-    personal, ctx = world["personal"], world["ctx"]
+    ctx = world["ctx"]
     assert publish.publish(ctx, confirm_team_changes=True, publish_anyway=publish.preview(ctx)["scan"]["review"])[
         "result"] == "merged"
-    g(personal, "remote", "set-url", "origin", str(world["tmp"] / "gone.git"))
-    unread = {"state": "unknown", "behind": 0, "can_pull": False, "reason": "its origin could not be fetched"}
+    _lose_the_origin(world)
 
     preview = publish.preview(ctx)
-    assert preview["up_to_date"] and preview["origin"] == unread
-    assert publish.publish(ctx) == {"result": "up_to_date", "origin": unread}
+    assert preview["up_to_date"] and preview["origin"] == _UNREAD
+    assert publish.publish(ctx) == {"result": "up_to_date", "origin": _UNREAD}
     assert publish.pull(ctx)["reason"] == "fetch failed"
 
-    # A lag the refs already showed stays reported, still as unknown and with no pull.
+
+def test_a_lag_already_seen_stays_reported_when_the_fetch_fails(world):
+    """Still as unknown, and with no pull."""
+    personal, ctx = world["personal"], world["ctx"]
+    _lose_the_origin(world)
     g(world["other"], "commit", "-q", "--allow-empty", "-m", "chore: later")
     g(world["other"], "push", "-q", "origin", "main")
     g(personal, "fetch", "-q", str(world["remote"]), "+refs/heads/main:refs/remotes/origin/main")
-    assert publish.preview(ctx)["origin"] == {**unread, "behind": 1}
+    assert publish.preview(ctx)["origin"] == {**_UNREAD, "behind": 1}
 
 
 def test_a_folder_with_no_origin_has_nothing_to_lag(world):

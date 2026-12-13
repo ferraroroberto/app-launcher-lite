@@ -21,6 +21,7 @@ from src.team_mirror.links import (
     with_link,
 )
 from tests._fake_glab import FakeGlab
+from tests._git_helper import GIT_HEAVY
 from tests._team_mirror_repos import (
     LEAVE_OUT,
     PERSONAL_EMAIL,
@@ -35,6 +36,8 @@ from tests._team_mirror_repos import (
     make_world,
     write,
 )
+
+pytestmark = GIT_HEAVY
 
 
 @pytest.fixture
