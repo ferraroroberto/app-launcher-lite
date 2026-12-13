@@ -55,6 +55,7 @@ _VENDORED_VERBATIM_EXEMPT = {
         "derived _NO_WINDOW."
     ),
     "scripts/glossary_ratchet.py": "The scaffold's glossary ratchet, vendored byte-for-byte; git spawn uses a local _NO_WINDOW.",
+    "scripts/security_ratchet.py": "The scaffold's security ratchet, vendored byte-for-byte; scanner spawns use a local _NO_WINDOW.",
     "scripts/classify_e2e.py": (
         "The scaffold's e2e classifier (#955), hash-verified by fleet-config's "
         "e2e_route.py bootstrap; it spawns git with creationflags=_NO_WINDOW."
