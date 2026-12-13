@@ -30,7 +30,7 @@ Auto-retrying `expect()` assertions re-resolve and are immune: prefer `expect(..
 
 ## Self-naming hangs
 
-The suite caps the **default Playwright action + navigation timeout** at 15s (`tests/e2e/fixtures/waits.py`, `E2E_DEFAULT_TIMEOUT_MS`-tunable) vs Playwright's 30s default, so a single auto-waiting `.click()`/`goto`/`wait_for_selector` with no explicit `timeout=` fails fast with a `TimeoutError` that *names the locator*, instead of stacking opaque 30s waits toward the 120s `pytest-timeout` black box. `expect()` assertions keep their own 5s default. A red here is still a flake on a loaded box — but a diagnosable, named one.
+The suite has **one default wait** of 15s, for actions, navigation, `expect()` and `wait_until` (`tests/e2e/fixtures/waits.py`, `E2E_DEFAULT_TIMEOUT_MS`-tunable) vs Playwright's 30s action default and 5s `expect` default, so a single auto-waiting `.click()`/`goto`/`wait_for_selector` with no explicit `timeout=` fails fast with a `TimeoutError` that *names the locator*, instead of stacking opaque 30s waits toward the 120s `pytest-timeout` black box. 5s is shorter than a loaded box needs for a page that works. A red here is still a flake on a loaded box — but a diagnosable, named one.
 
 ## A `route.fetch()` handler goes through `fulfill_edited_json`
 
@@ -42,7 +42,7 @@ The served page loads the ES-module bundle, so `import('/static/state.js')` from
 
 ## Open a tab through `open_tab`, which checks the tap reached it
 
-Under full-suite load a WebKit tap on a nav tab has come back done while no `click` reached the tab: the default tab stayed selected and the next `to_be_visible` waited out its 5s for nothing. `tests/e2e/fixtures/ui.py::open_tab` loads the app, taps the tab and reads whether a trusted `click` reached it, which `click()` has settled by the time it returns. A lost tap is sent once more and named in an `e2e input lost` warning, with the events the page did see; two lost taps fail as lost input, and a tap that reached the tab while its pane stayed hidden fails as the app's fault. `tests/e2e/board/test_board_tab_tap.py` drops taps at the window to pin all three. Widening the wait would not help: a tap that never landed never switches the tab.
+Under full-suite load a WebKit tap on a nav tab has come back done while no `click` reached the tab: the default tab stayed selected and the next `to_be_visible` waited out its whole timeout for nothing. `tests/e2e/fixtures/ui.py::open_tab` loads the app, taps the tab and reads whether a trusted `click` reached it, which `click()` has settled by the time it returns. A lost tap is sent once more and named in an `e2e input lost` warning, with the events the page did see; two lost taps fail as lost input, and a tap that reached the tab while its pane stayed hidden fails as the app's fault. `tests/e2e/board/test_board_tab_tap.py` drops taps at the window to pin all three. Widening the wait would not help: a tap that never landed never switches the tab.
 
 ## Keep the harness off the loopback port pool; a drained pool names itself
 
