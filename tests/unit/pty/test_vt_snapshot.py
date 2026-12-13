@@ -23,7 +23,9 @@ the current frame.
 from __future__ import annotations
 
 import pyte
+import pytest
 
+from src.session_view.capture_screen import screen_lines
 from src.vt_snapshot import _HISTORY_LINES, VtSnapshot
 
 
@@ -224,7 +226,7 @@ def test_feed_survives_private_device_status_query(caplog):
 
 def test_feed_swallows_unexpected_parser_error_and_logs_breadcrumb(caplog):
     """The private-DSR trigger above is now handled cleanly (no exception at
-    all) by ``_MutedQueryScreen`` — this pins the *generic* safety net in
+    all) by ``MutedHistoryScreen`` — this pins the *generic* safety net in
     ``feed()`` itself, for whatever pyte parser error isn't specifically
     muted. A real reader thread must never die from this; a breadcrumb is
     the only observable trace."""
@@ -288,3 +290,33 @@ def test_a_reconnect_renders_only_the_history_rows_added_since_the_last(monkeypa
     for mirror in (vt, fresh):
         mirror.feed("\x1b[3J")
     assert vt.render() == fresh.render()
+
+
+# Each holds a code point pyte gives no width and no combining class.
+@pytest.mark.parametrize("run", [
+    "⚠️ Wait",
+    "\U0001f468‍\U0001f469 Wait",
+    "1️⃣ Wait",
+])
+def test_a_zero_width_code_point_keeps_the_text_after_it(run):
+    """The mirrored text equals what was written, and the reconnect frame
+    carries it too: the Chat routes render that frame to read the screen."""
+    vt = VtSnapshot(3, 40)
+    vt.feed(run)
+    assert vt.screen_text().splitlines()[0].rstrip() == run
+    assert screen_lines(vt.render(), 3, 40)[0] == run
+
+
+def test_a_zero_width_code_point_arriving_alone_joins_the_cell_before_it():
+    """PTY chunks split anywhere, including between an emoji and its selector,
+    and at the last column the cursor waits past the edge."""
+    vt = VtSnapshot(3, 6)
+    for chunk in ("abcde⚠", "️", "next"):
+        vt.feed(chunk)
+    assert vt.screen_text().splitlines()[:2] == ["abcde⚠️", "next  "]
+
+
+def test_a_zero_width_code_point_with_no_cell_before_it_is_dropped():
+    vt = VtSnapshot(3, 20)
+    vt.feed("️start")
+    assert vt.screen_text().splitlines()[0].rstrip() == "start"

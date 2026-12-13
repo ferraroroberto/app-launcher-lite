@@ -42,6 +42,16 @@ def test_an_unchanged_capture_is_rendered_once_and_a_changed_one_again(tmp_path:
     assert len(renders) == 2
 
 
+def test_a_variation_selector_keeps_the_text_after_it():
+    lines = capture_screen.screen_lines("⚠️ Wait for review", 5, 40)
+    assert lines[0] == "⚠️ Wait for review"
+
+
+def test_a_private_status_query_is_ignored_whatever_its_parameters():
+    lines = capture_screen.screen_lines("\x1b[?996n\x1b[?6;1nanswer", 5, 40)
+    assert lines[0] == "answer"
+
+
 def test_a_capture_that_cannot_be_read_is_unknown(tmp_path: Path, renders):
     assert capture_screen.read_screen(tmp_path / "missing.transcript", 10, 40) is None
     assert renders == []

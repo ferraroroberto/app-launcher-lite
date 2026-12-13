@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 import threading
 import time
 from collections import OrderedDict
@@ -19,6 +18,8 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 import pyte
+
+from src.vt_snapshot import MutedScreen
 
 logger = logging.getLogger(__name__)
 
@@ -56,16 +57,10 @@ def read_capture_tail(path: Path, n_bytes: int = CAPTURE_TAIL_BYTES) -> Optional
     return text
 
 
-# Copilot's TUI asks ``CSI ? Ps n`` (private-mode device status); pyte's
-# ``report_device_status`` takes no ``private`` argument and raises, and a
-# replay has no terminal to answer, so the query is dropped before feeding.
-_PRIVATE_DSR = re.compile(r"\x1b\[\?[0-9;]*n")
-
-
 def screen_lines(text: str, rows: int, cols: int) -> List[str]:
     """``text`` rendered on a ``cols`` x ``rows`` screen, one string a row."""
-    screen = pyte.Screen(max(20, int(cols)), max(5, int(rows)))
-    pyte.Stream(screen).feed(_PRIVATE_DSR.sub("", text))
+    screen = MutedScreen(max(20, int(cols)), max(5, int(rows)))
+    pyte.Stream(screen).feed(text)
     return [line.rstrip() for line in screen.display]
 
 
