@@ -611,6 +611,11 @@ def _isolate_webapp_files(tmp_path: Path, monkeypatch) -> Dict[str, Path]:
     if hasattr(app_cfg_mod, "DEFAULT_CONFIG_PATH"):
         monkeypatch.setattr(app_cfg_mod, "DEFAULT_CONFIG_PATH", tmp_app_cfg)
 
+    # The TLS pair decides the URL a PC window opens, so the host's own
+    # certificate stays out of every test: they all see a cert-less computer.
+    from app.webapp.routers import _helpers
+    monkeypatch.setattr(_helpers, "PROJECT_ROOT", tmp_path)
+
     return {
         "registry": tmp_registry,
         "apps_scan_root": tmp_apps_root,
