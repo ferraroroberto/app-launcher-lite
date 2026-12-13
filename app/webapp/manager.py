@@ -45,6 +45,7 @@ from src.app_config import DEFAULT_WEBAPP_PORT, webapp_port
 from src.diagnostics import listener_pids
 from src.launching.process_checkout import FOREIGN, OURS, port_owner
 from src.subprocess_flags import NO_WINDOW, NO_WINDOW_NEW_GROUP
+from src.webapp_settings.values import ALL_INTERFACES, DEFAULT_HOST
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ class WebappManagerConfig:
     """Runtime knobs read from config/config.json's `webapp` section."""
 
     enabled: bool = True
-    host: str = "0.0.0.0"
+    host: str = DEFAULT_HOST
     port: int = DEFAULT_WEBAPP_PORT
     startup_timeout_seconds: float = 15.0
     request_timeout_seconds: float = 1.0
@@ -105,7 +106,7 @@ def load_config(raw: Optional[Dict[str, Any]] = None) -> WebappManagerConfig:
         )
     return WebappManagerConfig(
         enabled=bool(raw.get("enabled", True)),
-        host=str(raw.get("host", "0.0.0.0")),
+        host=str(raw.get("host", DEFAULT_HOST)),
         port=webapp_port(raw),
         startup_timeout_seconds=float(raw.get("startup_timeout_seconds", 15.0)),
         request_timeout_seconds=float(raw.get("request_timeout_seconds", 1.0)),
@@ -131,8 +132,13 @@ def current_serve_plan() -> ServePlan:
     return serve_plan(cfg.serve_over, cfg.serve_http_port, cert_paths())
 
 
-def _probe_url(scheme: str, host: str, port: int) -> str:
-    return f"{scheme}://{host if host != '0.0.0.0' else '127.0.0.1'}:{port}"
+def probe_host(host: str) -> str:
+    """The address this PC dials to reach a webapp bound to ``host``."""
+    return "127.0.0.1" if host == ALL_INTERFACES else host
+
+
+def probe_url(scheme: str, host: str, port: int) -> str:
+    return f"{scheme}://{probe_host(host)}:{port}"
 
 
 def check_tailscale_cert() -> None:
@@ -182,11 +188,11 @@ class WebappManager:
 
     @property
     def base_url(self) -> str:
-        return _probe_url(self.scheme, self.config.host, self.config.port)
+        return probe_url(self.scheme, self.config.host, self.config.port)
 
     def is_reachable(self) -> bool:
         for scheme in ("https", "http"):
-            url = _probe_url(scheme, self.config.host, self.config.port) + "/healthz"
+            url = probe_url(scheme, self.config.host, self.config.port) + "/healthz"
             try:
                 r = self._session.get(url, timeout=self.config.request_timeout_seconds)
                 if r.status_code == 200:
@@ -215,8 +221,7 @@ class WebappManager:
     def is_port_in_use(self) -> bool:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.settimeout(_PORT_PROBE_TIMEOUT_S)
-            host = self.config.host if self.config.host != "0.0.0.0" else "127.0.0.1"
-            return s.connect_ex((host, self.config.port)) == 0
+            return s.connect_ex((probe_host(self.config.host), self.config.port)) == 0
 
     def probe_health(self) -> str:
         """What a probe can establish right now - never more than that.

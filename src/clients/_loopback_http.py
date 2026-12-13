@@ -50,6 +50,8 @@ _POOL_SIZE = 20
 
 SESSION = requests.Session()
 _adapter = HTTPAdapter(pool_connections=_POOL_SIZE, pool_maxsize=_POOL_SIZE)
+# security-exempt: only sizes the pool for http:// URLs callers already use (the loopback
+# session-host serves no TLS); it never turns an https:// request into a plain one.
 SESSION.mount("http://", _adapter)
 SESSION.mount("https://", _adapter)
 

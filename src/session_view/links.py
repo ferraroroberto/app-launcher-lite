@@ -85,6 +85,7 @@ GROUPS: Tuple[Tuple[str, str], ...] = (
 
 
 def _host_is_local(host: str) -> bool:
+    # security-exempt: classifies the host of a link found in a transcript; nothing binds here.
     if host in ("localhost", "0.0.0.0") or host.endswith(".localhost") or host.endswith(_TAILNET_SUFFIX):
         return True
     try:

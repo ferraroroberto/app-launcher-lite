@@ -24,16 +24,23 @@ import statistics
 import sys
 import time
 from typing import Dict, List, Optional
+from urllib.parse import urlsplit
 
 import httpx
 
 from src.app_config import resolve_webapp_port
+from src.middleware.trust import LOOPBACK_HOSTS
 
 logger = logging.getLogger(__name__)
 
 ENDPOINTS = ("/api/jobs", "/api/board", "/")
 # The acceptance budgets, for the PASS/OVER column.
 BUDGET_P95_MS = {"/api/jobs": 100.0, "/api/board": 100.0, "/": 50.0}
+
+
+def verify_tls(base: str) -> bool:
+    """Certificate checks are skipped only for loopback, where the webapp's certificate does not verify."""
+    return urlsplit(base).hostname not in LOOPBACK_HOSTS
 
 
 def _percentile(values: List[float], pct: float) -> float:
@@ -45,7 +52,7 @@ def _percentile(values: List[float], pct: float) -> float:
 def probe(base: str, samples: int, interval_s: float) -> Dict[str, Dict[str, object]]:
     """Time each endpoint ``samples`` times; return per-endpoint stats."""
     results: Dict[str, Dict[str, object]] = {}
-    with httpx.Client(base_url=base, verify=False, timeout=60.0) as client:
+    with httpx.Client(base_url=base, verify=verify_tls(base), timeout=60.0) as client:
         for path in ENDPOINTS:
             timings: List[float] = []
             cold: Optional[float] = None

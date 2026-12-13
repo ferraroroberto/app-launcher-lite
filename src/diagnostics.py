@@ -80,6 +80,7 @@ def _bare_ip(address: str) -> str:
 
 def _bound_to(address: str, addresses: Collection[str]) -> bool:
     """Whether a scanned address is one of ``addresses``; ``*`` is both wildcards."""
+    # security-exempt: the wildcard addresses a scanned listener is matched against; nothing binds here.
     ips = ("0.0.0.0", "::") if address == "*" else (_bare_ip(address),)
     return any(ip in addresses for ip in ips)
 
@@ -160,6 +161,8 @@ def detect_local_scheme(port: int, timeout: float = 1.0) -> str:
     it completing means HTTPS, failing means HTTP. Falls back to
     ``"http"`` when the port can't be reached on loopback at all.
     """
+    # security-exempt: a loopback handshake that only tells HTTPS from HTTP; no request or
+    # credential is sent over it, and the sibling apps' certificates do not verify for 127.0.0.1.
     ctx = ssl._create_unverified_context()
     try:
         with socket.create_connection(

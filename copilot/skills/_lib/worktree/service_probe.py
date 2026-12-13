@@ -220,7 +220,9 @@ def probe_service(port: Optional[int], api_path: Optional[str]) -> Tuple[str, Op
     return SERVICE_LIVE, running_sha(port, api_path), ""
 
 
-_INSECURE_CTX = ssl._create_unverified_context()  # self-signed certs are normal in our fleet
+# security-exempt: used only for a 127.0.0.1 GET of a sibling app's build sha; no credential is
+# sent, and its self-signed certificate does not verify for that address.
+_INSECURE_CTX = ssl._create_unverified_context()
 
 
 def running_sha(port: int, api_path: Optional[str]) -> Optional[str]:

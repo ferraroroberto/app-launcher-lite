@@ -113,6 +113,7 @@ def create_self_signed(cert_dir: Path, names: Iterable[str]) -> CertificateStatu
     if cert_path.exists() or key_path.exists():
         raise CertificateExists(f"{cert_dir} already holds a certificate or key")
     names = list(names)
+    # security-exempt: P-256 is a 256-bit curve (128-bit strength) that phone browsers accept.
     key = ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, COMMON_NAME)])
     now = datetime.datetime.now(datetime.timezone.utc)

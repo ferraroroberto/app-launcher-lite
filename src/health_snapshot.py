@@ -78,6 +78,8 @@ def fetch_request_stats(port: int) -> Tuple[Optional[Dict[str, Any]], str]:
             resp = httpx.get(
                 f"{scheme}://127.0.0.1:{port}/api/request-stats",
                 params={"window_s": 300},
+                # security-exempt: a 127.0.0.1 GET of this webapp with no credential; the certificate
+                # it serves does not verify for that address.
                 verify=False,
                 timeout=STATS_TIMEOUT_S,
             )

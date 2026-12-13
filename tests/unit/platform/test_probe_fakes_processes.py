@@ -177,3 +177,18 @@ def test_the_resource_sampler_skips_an_unreadable_child_by_platform(
     monkeypatch.setattr(sampler._stop, "wait", lambda _timeout: True)  # one tick
     sampler._loop()
     assert (sampler.peak_rss_bytes, sampler.cpu_seconds) == (2048, 1.25)
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_request_stats_are_read_over_loopback_without_a_credential_by_platform(monkeypatch, platform: str) -> None:
+    calls: list = []
+
+    def refused(url: str, **kwargs: Any) -> Any:
+        calls.append((url, sorted(kwargs)))
+        raise health_snapshot.httpx.ConnectError(f"refused on {platform}")
+
+    monkeypatch.setattr(health_snapshot.httpx, "get", refused)
+    stats, reason = health_snapshot.fetch_request_stats(4242)
+    assert stats is None and reason
+    assert [url.split("/api/")[0] for url, _ in calls] == ["https://127.0.0.1:4242", "http://127.0.0.1:4242"]
+    assert all(sent == ["params", "timeout", "verify"] for _, sent in calls)

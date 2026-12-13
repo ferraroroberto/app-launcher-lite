@@ -196,3 +196,22 @@ def test_connect_probes_by_platform(monkeypatch, platform: str) -> None:
             (("127.0.0.1", PORT), manager._PORT_PROBE_TIMEOUT_S),
             (("127.0.0.1", PORT), registered_trays._PORT_PROBE_TIMEOUT_S),
         ]
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_a_bound_address_is_dialled_as_itself_by_platform(platform: str) -> None:
+    assert manager.probe_url("https", manager.ALL_INTERFACES, PORT) == f"https://127.0.0.1:{PORT}"
+    assert manager.probe_url("http", "192.0.2.10", PORT) == f"http://192.0.2.10:{PORT}"
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_the_scheme_handshake_dials_loopback_only_by_platform(monkeypatch, platform: str) -> None:
+    dialled: list = []
+
+    def refused(address: tuple, timeout: float) -> Any:
+        dialled.append(address)
+        raise ConnectionRefusedError(ECONNREFUSED[platform], "refused")
+
+    monkeypatch.setattr(diagnostics.socket, "create_connection", refused)
+    assert diagnostics.detect_local_scheme(PORT) == "http"
+    assert dialled == [("127.0.0.1", PORT)]

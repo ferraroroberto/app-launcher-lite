@@ -106,6 +106,7 @@ def _create_schema(conn: sqlite3.Connection) -> None:
         CREATE VIRTUAL TABLE output_fts USING fts5(content);
         """
     )
+    # security-exempt: PRAGMA takes no bound parameter; SCHEMA_VERSION is this module's integer constant.
     conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
 

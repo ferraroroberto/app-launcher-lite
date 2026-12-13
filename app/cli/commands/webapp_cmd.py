@@ -24,7 +24,7 @@ class WebappCommand(BaseCommand):
         # Lazy imports so a plain `webapp` subcommand doesn't drag pystray in.
         from app.webapp import serve
         from app.webapp.event_loop import selector_loop_factory
-        from app.webapp.manager import current_serve_plan
+        from app.webapp.manager import current_serve_plan, probe_url
         from app.webapp.serve_modes import add_http_port
         from src.webapp_config import load_webapp_config
 
@@ -45,7 +45,7 @@ class WebappCommand(BaseCommand):
             logger.info(f"ℹ️ plain HTTP also on port {plan.http_port}")
 
         logger.info(
-            f"🚀 launcher webapp on {plan.scheme}://{host if host != '0.0.0.0' else '127.0.0.1'}:{port}"
+            f"🚀 launcher webapp on {probe_url(plan.scheme, host, port)}"
         )
         serve.run(host, port, **kwargs)
         return 0

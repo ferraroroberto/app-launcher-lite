@@ -50,19 +50,19 @@ _STREAMLIT_DEP = re.compile(r"\bstreamlit\b", re.IGNORECASE)
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 
-def _sha1(path: Path) -> Optional[str]:
+def _sha256(path: Path) -> Optional[str]:
     try:
-        return hashlib.sha1(path.read_bytes()).hexdigest()
+        return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
         return None
 
 
 def classifier_state(repo: Path, source: Path) -> Tuple[str, str]:
     """`(CLASSIFIER, CLASSIFIER_MATCHES_BUNDLED)` for the probe output."""
-    own = _sha1(repo / CLASSIFIER_REL)
+    own = _sha256(repo / CLASSIFIER_REL)
     if own is None:
         return "absent", "n/a"
-    ref = _sha1(source)
+    ref = _sha256(source)
     if ref is None:
         return "present", "n/a"
     return "present", "yes" if own == ref else "no"
@@ -133,7 +133,7 @@ def detect_web_surface(repo: Path) -> Tuple[str, str, str]:
 
 
 def files_identical(a: Path, b: Path) -> bool:
-    ha, hb = _sha1(a), _sha1(b)
+    ha, hb = _sha256(a), _sha256(b)
     return ha is not None and ha == hb
 
 
@@ -206,7 +206,7 @@ def cmd_bootstrap(repo: Path, source: Path, force: bool) -> int:
         return 1
     print("BOOTSTRAP=copied")
     print(f"DEST={dest}")
-    print(f"SHA={_sha1(dest)}")
+    print(f"SHA={_sha256(dest)}")
     return 0
 
 

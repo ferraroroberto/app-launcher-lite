@@ -12,7 +12,10 @@ from typing import Tuple
 
 from src import app_config
 
-DEFAULT_HOST = "0.0.0.0"
+# security-exempt: the LAN/tailnet bind; the webapp refuses any caller but this PC that presents
+# no credential, outside the public paths listed in src/middleware/routes.py.
+ALL_INTERFACES = "0.0.0.0"
+DEFAULT_HOST = ALL_INTERFACES
 # The port defaults are owned by ``src.app_config``; the settings catalog only names them.
 DEFAULT_PORT = app_config.DEFAULT_WEBAPP_PORT
 # Loopback port the PTY session-host binds. Never network-reachable.

@@ -9,6 +9,12 @@ from __future__ import annotations
 from scripts import bench_requests as br
 
 
+def test_certificate_checks_are_skipped_on_loopback_only():
+    assert not br.verify_tls("https://127.0.0.1:8839")
+    assert not br.verify_tls("https://[::1]:8839")
+    assert br.verify_tls("https://example.invalid:8839")
+
+
 def test_server_parts_reads_queue_worker_and_app():
     header = 'queue;dur=12.5;desc="hot-poll", worker;dur=3.0;desc="hot-poll", app;dur=20.0'
     assert br.server_parts(header) == {"queue": 12.5, "worker": 3.0, "app": 20.0}
