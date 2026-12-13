@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 import pytest
@@ -255,7 +256,26 @@ def test_a_screen_without_the_figures_keeps_the_ring_the_session_had(copilot_cli
     assert client.get("/api/claude-code/sessions/s1/context").json()["percent"] is None
 
 
-def test_an_unrecognised_footer_turns_unknown_and_logs_what_was_seen(copilot_client, monkeypatch, caplog):
+def _compaction(at: datetime) -> str:
+    return json.dumps({"type": "session.compaction_complete", "data": {"success": True},
+                       "timestamp": at.isoformat()}) + "\n"
+
+
+def test_a_compaction_drops_the_percent_read_before_it(copilot_client):
+    client, _, state = copilot_client
+    url = "/api/claude-code/sessions/s1/context"
+    assert client.get(url).json()["percent"] == 3
+    state["screen"] = NARROW
+    with state["log"].open("a", encoding="utf-8") as fh:
+        fh.write(_compaction(datetime.now(timezone.utc) - timedelta(hours=1)))
+    assert client.get(url).json()["percent"] == 3, "a compaction before the read changes nothing"
+    with state["log"].open("a", encoding="utf-8") as fh:
+        fh.write(_compaction(datetime.now(timezone.utc) + timedelta(seconds=1)))
+    got = client.get(url).json()
+    assert (got["percent"], got["reason"]) == (None, "compacted")
+
+
+def test_an_unrecognised_footer_turns_stale_and_logs_what_was_seen(copilot_client, monkeypatch, caplog):
     client, _, state = copilot_client
     real, later = time.monotonic, [0.0]
     monkeypatch.setattr(time, "monotonic", lambda: real() + later[0])
@@ -265,7 +285,8 @@ def test_an_unrecognised_footer_turns_unknown_and_logs_what_was_seen(copilot_cli
     later[0] = 600.0
     with caplog.at_level(logging.INFO):
         got = [client.get(url).json() for _ in range(2)][-1]
-    assert (got["percent"], got["ai_credits"], got["reason"]) == (None, None, "not_showing")
+    # The percent is the session's last one, marked stale; the credits are unknown.
+    assert (got["percent"], got["percent_stale"], got["ai_credits"]) == (3, True, None)
     seen = [r.getMessage() for r in caplog.records if "context 9 percent full" in r.getMessage()]
     assert len(seen) == 1 and "context" in seen[0]
 

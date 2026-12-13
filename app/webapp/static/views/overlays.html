@@ -14,12 +14,12 @@
              a tap toasts that the model is set in Settings.
              Driven by terminal/model-chip.js. -->
         <button data-track="session.model" id="terminalModel" type="button" class="terminal-model" hidden><span id="terminalModelLabel" class="terminal-model-label"></span></button>
-        <!-- Context ring (#1223): how full the session's context window is,
-             read off the terminal's statusline by the server. Hidden, not
-             drawn at 0%, whenever the number isn't known; a tap opens the context
-             sheet. A Copilot session that shows its AI credits gets them as a
-             label beside the ring. Driven by context-ring.js. -->
-        <button data-track="session.context-ring" id="contextRing" type="button" class="icon-button term-btn context-ring" title="Context used" aria-label="Context used" hidden><svg class="context-ring-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="context-ring-track" cx="12" cy="12" r="9"></circle><circle class="context-ring-fill" cx="12" cy="12" r="9" transform="rotate(-90 12 12)"></circle></svg><span id="contextRingLabel" class="context-ring-label" hidden></span></button>
+        <!-- Context ring: how full the session's context window is, read off
+             Copilot's footer by the server, with the percentage beside it.
+             Always shown: an unknown value is an empty ring labelled "–",
+             never 0%. A tap opens the context sheet; a session showing its AI
+             credits adds them to the label. Driven by context-ring.js. -->
+        <button data-track="session.context-ring" id="contextRing" type="button" class="icon-button term-btn context-ring" data-state="empty" title="Context use unknown" aria-label="Context use unknown"><svg class="context-ring-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle class="context-ring-track" cx="12" cy="12" r="9"></circle><circle class="context-ring-fill" cx="12" cy="12" r="9" transform="rotate(-90 12 12)"></circle></svg><span id="contextRingLabel" class="context-ring-label">–</span></button>
         <!-- Icon-only Terminal / Chat segmented toggle (#982). A segment the
              session can't offer (a detached session has no terminal; an
              agent without a transcript reader has no chat) is aria-disabled
@@ -138,6 +138,7 @@
         <div id="contextSheetContext" class="context-sheet-row"><dt>Context used</dt><dd></dd></div>
         <div id="contextSheetCredits" class="context-sheet-row" hidden><dt>AI credits used this session</dt><dd></dd></div>
       </dl>
+      <p id="contextSheetNote" class="model-switch-note" hidden></p>
       <div class="detail-actions">
         <button data-track="context-sheet.done" type="button" id="contextSheetDone" class="button-primary detail-save-btn">Done</button>
       </div>

@@ -1,20 +1,19 @@
 /* Context ring in the session overlay's bar.
  *
  * How full the open session's context window is, as a ring whose border
- * fills with the percentage, just before the Terminal ⇄ Chat toggle. A tap
- * opens the context sheet. A Copilot session whose footer shows the AI
- * credits it has spent gets them in a quiet label beside the ring
+ * fills with the percentage and a label beside it, just before the
+ * Terminal ⇄ Chat toggle. A tap opens the context sheet. A Copilot session
+ * whose footer shows the AI credits it has spent gets them in the same label
  * ("9% · 5.6 AIC") and as a second line on the sheet; without the figure,
- * nothing is drawn for it, never a zero. The value is the one Claude Code itself reports: the
- * server reads the fleet statusline's `NN%c` off the session's terminal
- * screen (GET /api/claude-code/sessions/{sid}/context, the same screen read
- * as Chat's plan picker). Nothing on disk names a context-window size, so
- * there is no second source to fall back on.
+ * nothing is drawn for it, never a zero. The value is Copilot's own: the
+ * server reads it off the footer on the session's terminal screen
+ * (GET /api/claude-code/sessions/{sid}/context).
  *
- * Shown only while the number is known. A detached session
- * has no screen to read and is never asked; an answer without a number
- * (no statusline on screen, Claude Code's null early on and right after
- * /compact) or a failed request hides the ring rather than drawing 0%.
+ * The ring is never hidden: the chat sits beside it, and a missing ring says
+ * nothing. An unknown value is an empty muted ring labelled "–", and its
+ * title says why; a value the screen no longer shows is drawn faded
+ * (data-state: ready | stale | empty, the design system's words). A detached session has no screen to
+ * read and is never asked.
  *
  * Polled on its own route, never the transcript, so a window sitting on
  * Terminal still fetches no chat: once on open and on every mode
@@ -34,11 +33,23 @@ const CONTEXT_POLL_MS = 10000;
 // stroke-dasharray.
 const RING_RADIUS = 9;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+// Why there is no figure, by the route's `reason`; any other is NOT_REPORTED.
+const NOT_REPORTED = 'not reported yet';
+const UNREADABLE = 'the terminal can’t be read';
+const UNKNOWN_WHY = {
+  compacted: 'not reported since the last compaction',
+  detached: 'a detached session has no terminal to read',
+  session_not_found: 'the session has ended',
+  session_host_unreachable: UNREADABLE,
+  no_screen: UNREADABLE,
+};
 
 // The viewed session's poll, and the session it reads. The id also keeps a
 // number read for one session from showing over another.
 let poll = null;
 let pollSid = null;
+// What the ring last drew: {percent, credits, stale, why}.
+let drawn = {};
 
 // The open session as the list knows it (kind / agent), falling back to the
 // object the overlay was opened with — the same resolution as the ⋮ menu.
@@ -60,47 +71,45 @@ function ringTarget() {
   return ringAllowed(s) ? s.session_id : null;
 }
 
-function render(percent, credits) {
+function num(value) {
+  return typeof value === 'number' && isFinite(value) ? value : null;
+}
+
+function render(reading) {
   const btn = els.contextRing;
   if (!btn) return;
-  if (typeof percent !== 'number' || !isFinite(percent)) {
-    btn.hidden = true;
-    delete btn.dataset.percent;
-    delete btn.dataset.credits;
-    if (els.contextRingLabel) els.contextRingLabel.hidden = true;
-    return;
-  }
-  const hasCredits = typeof credits === 'number' && isFinite(credits);
-  const filled = Math.max(0, Math.min(100, percent));
+  drawn = reading;
+  const percent = num(reading.percent);
+  const credits = num(reading.credits);
+  const known = percent != null;
+  const filled = known ? Math.max(0, Math.min(100, percent)) : 0;
   const dash = (RING_LENGTH * filled / 100).toFixed(2);
   btn.querySelector('.context-ring-fill')
     .setAttribute('stroke-dasharray', dash + ' ' + RING_LENGTH.toFixed(2));
+  btn.dataset.state = !known ? 'empty' : reading.stale ? 'stale' : 'ready';
   // Same 60/80 tiers as every other usage figure in the app.
-  const tier = usageTier(percent);
+  const tier = known ? usageTier(percent) : '';
   btn.dataset.tier = tier === 'warn' || tier === 'danger' ? tier : 'normal';
-  btn.dataset.percent = String(percent);
-  let label = 'Context window ' + percent + '% used';
-  if (hasCredits) {
-    btn.dataset.credits = String(credits);
-    label += ', ' + fmtCredits(credits, 2) + ' AI credits used';
-  } else {
-    delete btn.dataset.credits;
-  }
+  let label = known ? 'Context window ' + percent + '% used'
+    : 'Context use unknown: ' + (reading.why || NOT_REPORTED);
+  if (known && reading.stale) label += ', last seen';
+  if (credits != null) label += ', ' + fmtCredits(credits, 2) + ' AI credits used';
   if (els.contextRingLabel) {
-    els.contextRingLabel.hidden = !hasCredits;
-    // The percent part drops on the narrowest phones (CSS): the ring and the
-    // sheet still carry it, and the credits are the part the bar has no other way to show.
+    const shown = known ? percent + '%' : '–';
     els.contextRingLabel.replaceChildren();
-    if (hasCredits) {
+    if (credits == null) {
+      els.contextRingLabel.append(shown);
+    } else {
+      // The percent part drops on the narrowest phones (CSS): the ring and the
+      // sheet still carry it, and the credits are the part the bar has no other way to show.
       const pct = document.createElement('span');
       pct.className = 'context-ring-pct';
-      pct.textContent = percent + '% · ';
+      pct.textContent = shown + ' · ';
       els.contextRingLabel.append(pct, fmtCredits(credits) + ' AIC');
     }
   }
   btn.title = label;
   btn.setAttribute('aria-label', label);
-  btn.hidden = false;
 }
 
 function dropPoll() {
@@ -114,12 +123,22 @@ async function readContext(sid) {
   try {
     body = await jsonApi(sessionRoute(sid, '/context'));
   } catch (_) {
-    body = null;   // unknown is not 0%: the ring hides, the next tick asks again
+    body = null;
   }
   if (sid !== pollSid || sid !== ringTarget()) return;   // the overlay moved on meanwhile
-  render(body && typeof body.percent === 'number' ? body.percent : null, body ? body.ai_credits : null);
+  if (!body) {
+    // A failed request says nothing new: what was read stays, as last seen.
+    render(num(drawn.percent) == null ? { why: UNREADABLE } : Object.assign({}, drawn, { stale: true }));
+    return;
+  }
+  render({
+    percent: body.percent,
+    credits: body.ai_credits,
+    stale: body.percent_stale || body.stale || !body.available,
+    why: UNKNOWN_WHY[body.reason],
+  });
   // A session that is gone won't come back: stop asking until it is reopened.
-  if (body && body.reason === 'session_not_found') dropPoll();
+  if (body.reason === 'session_not_found') dropPoll();
 }
 
 // Called whenever the answer to "should the ring be polling, and for which
@@ -128,7 +147,7 @@ export function syncContextRing() {
   const sid = ringTarget();
   if (sid !== pollSid) {
     dropPoll();
-    render(null);
+    render({});
     if (sid) {
       pollSid = sid;
       // A session that stops having a screen to read while it is open (it
@@ -138,20 +157,25 @@ export function syncContextRing() {
       });
     }
   }
+  const s = viewSession();
+  if (s && !ringAllowed(s)) render({ why: UNKNOWN_WHY.detached });
   if (poll) poll.kick();
 }
 
 // The sheet reads what the ring last drew, so the two never disagree.
 function openContextSheet() {
-  const pct = els.contextRing.dataset.percent;
-  if (pct == null) return;
   const sheet = document.getElementById('contextSheet');
   if (!sheet) return;
-  sheet.querySelector('#contextSheetContext dd').textContent = pct + '%';
-  const credits = els.contextRing.dataset.credits;
+  const percent = num(drawn.percent);
+  const credits = num(drawn.credits);
+  sheet.querySelector('#contextSheetContext dd').textContent = percent == null ? '–' : percent + '%';
   const row = document.getElementById('contextSheetCredits');
   row.hidden = credits == null;
-  row.querySelector('dd').textContent = credits == null ? '' : fmtCredits(Number(credits), 2) + ' AIC';
+  row.querySelector('dd').textContent = credits == null ? '' : fmtCredits(credits, 2) + ' AIC';
+  const note = document.getElementById('contextSheetNote');
+  note.hidden = percent != null && !drawn.stale;
+  note.textContent = percent == null ? 'Unknown: ' + (drawn.why || NOT_REPORTED) + '.'
+    : 'Last seen value: there is no current reading.';
   if (!sheet.open) sheet.showModal();
 }
 

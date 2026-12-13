@@ -445,15 +445,16 @@ def test_transcript_shows_turns_folds_tools_and_loads_older(
     expect(authed_page.locator(".session-menu")).to_be_hidden()
     # The shared bar: the model chip's slot, the context ring's (#1223), then the Terminal /
     # Chat segments, ⋮ after them, ⋮ last (#981/#982); no chat-only
-    # bar buttons. The ring stays hidden here: this session's context use is
-    # unknown (the host has no such session), and unknown is never drawn.
+    # bar buttons. This session's context use is unknown (the host has no such
+    # session): the ring stays, labelled "–".
     bar_ids = authed_page.locator("#terminalOverlay .terminal-bar-actions button").evaluate_all(
         "els => els.map(e => e.id)"
     )
     assert bar_ids == [
         "terminalModel", "contextRing", "sessionModeTerminal", "sessionModeChat", "terminalMenu",
     ], bar_ids
-    expect(authed_page.locator("#contextRing")).to_be_hidden()
+    expect(authed_page.locator("#contextRing")).to_be_visible()
+    expect(authed_page.locator("#contextRingLabel")).to_have_text("–")
     expect(authed_page.locator("#sessionModeChat")).to_have_attribute("aria-pressed", "true")
     # A full-control session has no detached note.
     expect(authed_page.locator("#chatNote")).to_be_hidden()
