@@ -200,6 +200,13 @@ def test_private_dsr_query_does_not_break_the_replay(tmp_path: Path):
     assert result["assistant"]["text"] == "A reply."
 
 
+def test_a_reply_keeps_the_text_after_a_variation_selector(tmp_path: Path):
+    capture = tmp_path / "emoji.transcript"
+    capture.write_text("● ⚠️ Wait for review.\r\n", encoding="utf-8")
+    result = board_exchange.launcher_last_exchange(capture, rows=20, cols=80)
+    assert result["assistant"]["text"] == "⚠️ Wait for review."
+
+
 def test_capture_with_only_a_private_dsr_query_names_a_reason(tmp_path: Path):
     capture = tmp_path / "query-only.transcript"
     capture.write_text("\x1b[?6n\r\n", encoding="utf-8")

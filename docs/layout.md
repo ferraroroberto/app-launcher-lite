@@ -48,7 +48,7 @@ app-launcher-lite/
 │   ├── session_host_*.py       # PTY-protocol scanning, composer state, input delivery, declared-path parsing
 │   ├── session_hosting/        # session kinds + stop modes, child env, detached console sessions, deferred submit, request-body field reads
 │   ├── supervisor/             # each moving part of a session: ok | down | unknown probes, the restart-once-then-flag engine, chief mailbox incidents
-│   ├── vt_snapshot.py          # headless VT mirror per fullscreen session (reconnect snapshot)
+│   ├── vt_snapshot.py          # headless VT mirror per fullscreen session (reconnect snapshot); the pyte screens every capture replay uses
 │   ├── audit.py                # terminal audit + per-session logs; session_retention.py is its daily sweep
 │   ├── diagnostics.py          # log ring buffer + port-owner introspection
 │   ├── ports_scan.py           # vendored: who listens on a TCP port; a refused or partial scan is unknown, never empty (diagnostics.py reads it)

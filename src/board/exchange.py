@@ -32,6 +32,7 @@ from src.board.transcript_exchange import last_exchange
 from src.session_host_scan import _cook_input_line
 from src.session_view import capture_screen, transcript_locate
 from src.transcript_flavors.copilot import copilot_entries, copilot_hook_hold
+from src.vt_snapshot import MutedHistoryScreen
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +48,6 @@ _CAPTURE_TAIL_BYTES = 512 * 1024
 # the window falls back to the session's prompt title.
 _INPUT_TAIL_BYTES = 256 * 1024
 _CAPTURE_HISTORY_LINES = 2500
-# Copilot's TUI asks ``CSI ? Ps n`` (private-mode device status); pyte's
-# ``report_device_status`` takes no ``private`` argument and raises, and a
-# replay has no terminal to answer, so the query is dropped before feeding.
-_PRIVATE_DSR = re.compile(r"\x1b\[\?[0-9;]*n")
 _EVENTS_TAIL_BYTES = 4 * 1024 * 1024
 _ASSISTANT_TEXT_CAP = 6000
 _USER_TEXT_CAP = 1500
@@ -343,8 +340,8 @@ def _store_rows(
 
 
 def _terminal_rows(raw: str, *, rows: int, cols: int) -> List[Tuple[str, str]]:
-    screen = pyte.HistoryScreen(cols, rows, history=_CAPTURE_HISTORY_LINES)
-    pyte.Stream(screen).feed(_PRIVATE_DSR.sub("", raw))
+    screen = MutedHistoryScreen(cols, rows, history=_CAPTURE_HISTORY_LINES)
+    pyte.Stream(screen).feed(raw)
     all_rows: Iterable[Any] = list(screen.history.top) + [
         screen.buffer[y] for y in range(screen.lines)
     ]

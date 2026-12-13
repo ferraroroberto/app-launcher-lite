@@ -35,10 +35,11 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import unicodedata
 from typing import Optional
 
 import pyte
-from wcwidth import wcswidth
+from wcwidth import wcwidth
 
 logger = logging.getLogger(__name__)
 
@@ -79,27 +80,61 @@ _HISTORY_LINES = 10_000
 _FEED_ERROR_LOG_INTERVAL = 30.0
 
 
-class _MutedQueryScreen(pyte.HistoryScreen):
-    """A ``pyte.HistoryScreen`` that never answers terminal queries.
+class _MutedQueries:
+    """Makes a pyte screen ignore private device-status queries.
 
-    :class:`VtSnapshot` is a passive mirror with no reply channel — the same
+    Every pyte screen here is a passive mirror with no reply channel: the same
     principle behind the session-host's OSC 10/11/12 colour-reply stripping
-    (``_strip_color_osc``). ``report_device_status`` is the CSI
-    analogue: pyte dispatches *any* private CSI as
+    (``_strip_color_osc``). pyte dispatches *any* private CSI as
     ``csi_dispatch[char](*params, private=True)`` (``pyte/streams.py``), but
     upstream ``Screen.report_device_status(self, mode)`` doesn't accept that
     keyword and raises ``TypeError``. A real terminal answers a private DSR
-    (e.g. Copilot CLI 1.0.77's ``ESC[?996n`` light/dark colour-scheme query)
-    over its PTY input; this mirror has no such channel, so the only correct
-    behaviour is to no-op rather than crash or answer. Non-private DSRs
-    (``mode`` without ``private=True``) still delegate to the real
-    implementation, matching pyte's own default behaviour.
+    (e.g. Copilot CLI's ``ESC[?996n`` light/dark colour-scheme query) over its
+    PTY input; a mirror cannot, so it no-ops. Non-private DSRs still delegate
+    to pyte's own implementation.
     """
 
-    def report_device_status(self, mode: int = 0, **kwargs) -> None:
+    def report_device_status(self, mode: int = 0, *params: int, **kwargs) -> None:
         if kwargs.get("private"):
             return
         super().report_device_status(mode)
+
+
+class _KeepsZeroWidth:
+    """Keeps the text after a zero-width code point that is not a combining mark.
+
+    pyte's ``draw`` stops at the first character of width 0 whose combining
+    class is 0 (``U+FE0F``, ``U+200D``, ``U+20E3``) and drops the rest of the
+    run. Such a code point joins the cell before it instead, so the mirrored
+    text stays equal to what was written.
+    """
+
+    def draw(self, data: str) -> None:
+        start = 0
+        for i, char in enumerate(data):
+            if wcwidth(char) == 0 and not unicodedata.combining(char):
+                super().draw(data[start:i])
+                self._join_previous_cell(char)
+                start = i + 1
+        super().draw(data[start:])
+
+    def _join_previous_cell(self, char: str) -> None:
+        x = self.cursor.x - 1
+        if x < 0:
+            return
+        line = self.buffer[self.cursor.y]
+        if x and not line[x].data:  # the second half of a wide character
+            x -= 1
+        line[x] = line[x]._replace(data=line[x].data + char)
+        self.dirty.add(self.cursor.y)
+
+
+class MutedScreen(_MutedQueries, _KeepsZeroWidth, pyte.Screen):
+    """A ``pyte.Screen`` for mirroring a terminal's output."""
+
+
+class MutedHistoryScreen(_MutedQueries, _KeepsZeroWidth, pyte.HistoryScreen):
+    """A ``pyte.HistoryScreen`` for mirroring a terminal's output."""
 
 
 class VtSnapshot:
@@ -107,7 +142,7 @@ class VtSnapshot:
 
     def __init__(self, rows: int, cols: int, history: int = _HISTORY_LINES) -> None:
         self._lock = threading.Lock()
-        self._screen = _MutedQueryScreen(cols, rows, history=history)
+        self._screen = MutedHistoryScreen(cols, rows, history=history)
         self._stream = pyte.Stream(self._screen)
         self._last_feed_error_at = 0.0
         # Rendered history rows from the last render, by row identity. A row
@@ -262,9 +297,9 @@ def _render_row(row, cols: int) -> str:
         # wcwidth-aware cursor advance already skips it once we've emitted
         # the wide char, so we must not also write to it (that shifted
         # everything after it by one column — caught by the vt_snapshot
-        # round-trip probe).
-        width = wcswidth(data)
-        x += width if width and width > 0 else 1
+        # round-trip probe). The cell's width is its first code point's, as
+        # pyte laid it out: a selector joined to it does not widen it.
+        x += 2 if wcwidth(data[0]) == 2 else 1
     return "".join(out)
 
 

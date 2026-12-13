@@ -16,7 +16,9 @@ import pytest
 
 from src.session_view import ask_form
 from src.session_view import transcript as st
+from src.session_view.capture_screen import screen_lines
 from src.transcript_flavors import ask_user_question as ask
+from src.vt_snapshot import VtSnapshot
 
 CAPTURE = Path(__file__).resolve().parents[2] / "fixtures" / "copilot_ask_user.jsonl"
 
@@ -650,6 +652,28 @@ def test_a_cursor_row_cut_to_its_first_line_is_read_when_it_can_only_be_one(othe
     })
     screen = ask_form.read_form(_CUT_CURSOR_ROW, form, 0)
     assert (screen.cursor if screen else None) == cursor
+
+
+def test_an_option_label_with_an_emoji_is_read_off_the_screen():
+    """The route's own path: the session-host's mirror renders its frame, the
+    frame is rendered again, and the form is read from those lines."""
+    label = "⚠️ Wait for review"
+    form = _field_form(ask.AskField(
+        "n", "Next step", "", ask.SINGLE, (label, "Ship now"), ("wait", "ship")))
+    vt = VtSnapshot(12, 80)
+    vt.feed("\r\n".join((
+        " Copilot needs information.",
+        " What next?",
+        "",
+        " Next step:",
+        f" ❯ {label}",
+        "   Ship now",
+        "   Other (type your answer)",
+        "",
+        " ↑/↓ select · enter accept · esc cancel",
+    )))
+    lines = screen_lines(vt.render(), 12, 80)
+    assert ask_form.read_form(lines, form, 0) == ask_form.Screen(cursor=0)
 
 
 def test_two_answers_at_once_are_refused(answer):
