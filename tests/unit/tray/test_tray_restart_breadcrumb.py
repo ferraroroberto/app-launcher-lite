@@ -21,8 +21,8 @@ from typing import List, Tuple
 
 import pytest
 
-from src.git_utils import run_git
 from src.subprocess_flags import NO_WINDOW
+from tests._git_helper import git
 
 pytestmark = [
     pytest.mark.windows_only,
@@ -70,9 +70,8 @@ def _launch(repo: Path, *extra: str, restart: bool = True) -> Tuple["subprocess.
 
 def _git_repo(repo: Path) -> None:
     repo.mkdir(parents=True, exist_ok=True)
-    assert run_git(repo, ["init", "-q", "-b", "main"]) is not None
-    ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-    assert run_git(repo, [*ident, "commit", "-q", "--no-verify", "--allow-empty", "-m", "x"]) is not None
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "commit", "-q", "--no-verify", "--allow-empty", "-m", "x")
 
 
 def test_a_missing_app_name_is_a_helper_phase_failure(tmp_path: Path) -> None:

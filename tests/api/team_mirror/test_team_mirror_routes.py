@@ -10,6 +10,7 @@ import pytest
 from src.middleware.routes import terminal_guard_level
 from src.team_mirror import snapshot
 from src.webapp_config import update_webapp_config
+from tests._git_helper import GIT_HEAVY
 from tests._team_mirror_repos import (
     TERM,
     commit_all,
@@ -18,6 +19,8 @@ from tests._team_mirror_repos import (
     make_world,
     write,
 )
+
+pytestmark = GIT_HEAVY
 
 
 @pytest.fixture
