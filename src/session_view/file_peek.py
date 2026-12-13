@@ -174,6 +174,8 @@ def machine_tmp_root() -> str:
     reports there, outside every project."""
     if sys.platform == "win32":
         return "%SystemDrive%/tmp"
+    # security-exempt: a read-only root; nothing is created or written there, and a path is
+    # resolved and checked to be inside it before the file is served.
     return "/tmp"
 
 

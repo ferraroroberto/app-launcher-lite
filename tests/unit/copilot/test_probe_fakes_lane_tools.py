@@ -146,3 +146,19 @@ def test_a_worktree_port_is_free_only_when_refused_by_platform(monkeypatch, plat
             AF_INET=2, SOCK_STREAM=1, socket=lambda *_a: Sock(),
         ))
         assert worktree_config._port_is_free(PORT) is free
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_the_build_sha_read_stays_on_loopback_by_platform(monkeypatch, platform: str) -> None:
+    calls: list = []
+
+    def refused(url: str, **kwargs: object) -> object:
+        calls.append((url, kwargs["context"]))
+        raise ConnectionRefusedError(f"refused on {platform}")
+
+    monkeypatch.setattr(service_probe.urllib.request, "urlopen", refused)
+    assert service_probe.running_sha(4242, "/api/version") is None
+    assert calls == [
+        ("https://127.0.0.1:4242/api/version", service_probe._INSECURE_CTX),
+        ("http://127.0.0.1:4242/api/version", None),
+    ]

@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
-from scripts.probe_endpoint_timing import _percentile
+from scripts.probe_endpoint_timing import _percentile, verify_tls
 from src import runtime_files
 from src.app_config import resolve_webapp_port
 
@@ -95,7 +95,7 @@ def run(base: str, count: int, interval_s: float, session: Optional[str],
     """Time every probe ``count`` times; a probe that cannot run is reported with why."""
     started = time.monotonic()
     results: Dict[str, Any] = {}
-    with httpx.Client(base_url=base, verify=False, timeout=60.0) as client:
+    with httpx.Client(base_url=base, verify=verify_tls(base), timeout=60.0) as client:
         for name, path in (("board", "/api/board"), ("session-list", "/api/claude-code/sessions"),
                            ("git-status", "/api/claude-code/git-status")):
             _timed(client, "GET", path)  # warm: the first request builds what the rest read
