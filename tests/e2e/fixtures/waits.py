@@ -9,9 +9,18 @@ from typing import Callable, List
 
 from playwright.sync_api import Locator, Page, expect
 
+# The suite's one default wait: actions, navigation, ``expect()`` and
+# ``wait_until`` (issue #186). Playwright's own 30 s for an action is an opaque
+# wait that stacks toward the 120 s ``pytest-timeout`` (#184) without naming
+# which one hung; its 5 s for ``expect()`` is shorter than a loaded computer
+# needs for a page that works. An explicit per-call ``timeout=`` still wins.
+# Env-tunable like E2E_LOG_POLL_DEADLINE_MS so a slow runner can widen it
+# without a code change.
+DEFAULT_TIMEOUT_MS = int(os.environ.get("E2E_DEFAULT_TIMEOUT_MS", "15000"))
+
 
 def wait_until(page: Page, predicate: Callable[[], bool], what: str,
-               timeout_ms: int = 5_000, interval_ms: int = 20) -> None:
+               timeout_ms: int = DEFAULT_TIMEOUT_MS, interval_ms: int = 20) -> None:
     """Wait until ``predicate()`` holds, or fail naming ``what`` (#1376).
 
     The event-driven replacement for ``page.wait_for_timeout(N)`` followed by
@@ -201,20 +210,6 @@ def assert_unpainted_at_rest(page: Page, verb: Locator) -> None:
         expect(verb).to_have_css("border-bottom-width", "0px")
         expect(verb).to_have_css("box-shadow", "none")
 
-
-# Bound the default Playwright action + navigation timeout (issue #186).
-# Playwright defaults both to 30 s, so a single auto-waiting action whose
-# target never settles on a loaded host — a `.click()` / `goto` /
-# `wait_for_selector` with no explicit `timeout=` — blocks the full 30 s as an
-# *opaque* wait, and a few stacking inside one test reach the 120 s
-# `pytest-timeout` (#184) as a black box that never names which wait hung.
-# Capping them well under that deadline turns any such hang into a fast,
-# self-naming `TimeoutError: ... waiting for <locator>` instead — diagnosable
-# from the run page without a `-v` archaeology dig. `expect()` web-first
-# assertions keep their own 5 s default, and any explicit per-call `timeout=`
-# still overrides this. Env-tunable like E2E_LOG_POLL_DEADLINE_MS so a slow
-# runner can widen it without a code change.
-DEFAULT_TIMEOUT_MS = int(os.environ.get("E2E_DEFAULT_TIMEOUT_MS", "15000"))
 
 # Opening the terminal overlay is the single slowest UI operation the suite
 # performs (issue #887), and ~19 test modules open it before they can assert
