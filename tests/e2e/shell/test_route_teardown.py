@@ -17,6 +17,7 @@ from playwright.sync_api import Browser, BrowserContext, Error
 
 from tests.e2e.fixtures.routes import fulfill_edited_json
 from tests.e2e.fixtures.waits import wait_until
+from tests.e2e.shell._default_waits import check_default_waits
 
 pytestmark = pytest.mark.smoke
 
@@ -82,6 +83,7 @@ def test_a_handler_mid_fetch_at_close_does_not_fail_the_next_api_call(
         for _ in range(3):
             _pump(later)
             time.sleep(0.1)
+        check_default_waits(later.new_page())
     finally:
         later.close()
 

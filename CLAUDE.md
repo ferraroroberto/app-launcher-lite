@@ -80,7 +80,7 @@ Reasoning and examples: [`docs/e2e-conventions.md`](docs/e2e-conventions.md).
 - **Poll with the fake clock** (`tests/e2e/_fake_clock.py`) and wait on requests (`wait_until`, `flush_requests`); never sleep on a guess (#1376).
 - **Assert on a polled-re-render surface** only through auto-retrying `expect()` or `stable_read` / `stable_eval`, never a raw `evaluate()` / `bounding_box()` read (#680, #1346).
 - **A test that opens the terminal overlay uses `E2E_OVERLAY_OPEN_MS` (#887), never a literal.**
-- **The default Playwright action + navigation timeout is capped at 15s** (`E2E_DEFAULT_TIMEOUT_MS`, #186) so a hang names its locator.
+- **One default wait, 15s: actions, navigation, `expect()`, `wait_until`** (`E2E_DEFAULT_TIMEOUT_MS`, #186), so a hang names its locator.
 
 ## Naming
 

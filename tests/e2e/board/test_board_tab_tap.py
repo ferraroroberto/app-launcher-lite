@@ -2,7 +2,7 @@
 
 Under full-suite load a WebKit tap on the Board tab came back done while no
 ``click`` reached the tab: the Code tab stayed selected and ``#paneBoard``
-hidden, so the next ``to_be_visible`` waited out its 5 s. The app has no part
+hidden, so the next ``to_be_visible`` waited out its timeout. The app has no part
 in it; nothing switched the tab back. These tests drop the click at the window
 before the page sees it, the same state the failures left, and pin what the
 shared tab helper does with it: re-tap once and say so, fail when no tap ever

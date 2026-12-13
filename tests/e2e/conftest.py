@@ -35,6 +35,7 @@ from typing import Iterator
 
 import pytest
 import requests
+from playwright.sync_api import expect
 
 from tests._credential_hygiene import disposable_token, register_secret
 from tests.e2e._browser_sweep import sweep_browser_helpers
@@ -77,6 +78,7 @@ from tests.e2e.fixtures.sessions import (
     session_log_path,
     wait_for_session_log,
 )
+from tests.e2e.fixtures.waits import DEFAULT_TIMEOUT_MS
 
 __all__ = [
     "_bound_default_timeouts",
@@ -97,6 +99,9 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
+
+# ``expect()`` takes the suite's one default wait, as actions and ``wait_until`` do.
+expect.set_options(timeout=DEFAULT_TIMEOUT_MS)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
