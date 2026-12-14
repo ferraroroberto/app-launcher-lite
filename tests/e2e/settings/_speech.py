@@ -54,8 +54,8 @@ def walk_recent_recordings(page: Page, base_url: str, auth_token: str) -> None:
     expect(row.locator(".speech-recording-status")).to_have_text("Recording")
     row.get_by_role("button", name="Play").click()
     expect(row.locator("audio")).to_have_attribute("src", re.compile(r"^blob:"))
-    # Port 9 refuses: the retry fails and says so. The server tries a refused
-    # connect twice, about 4 s on Windows, so wait for its answer, not the row.
+    # Port 9 refuses: the retry fails and says so. A refused connect takes about
+    # 2 s on Windows, so wait for the server's answer, not the row.
     with page.expect_response(lambda r: r.url.endswith(f"/{take_id}/transcribe")) as refused:
         row.get_by_role("button", name="Transcribe").click()
     assert refused.value.status == 503

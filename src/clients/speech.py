@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Tuple
 
 import requests
 
@@ -85,7 +85,8 @@ def transcribe(
     """Transcribe one audio file and return ``{"transcript", "silent"}``.
 
     ``model`` and ``api_key`` are sent only when set. Each failure raises its
-    own message: unreachable (503), no answer in time (504), the key rejected
+    own message: the connection refused, timed out while connecting or otherwise
+    unreachable (503), no answer in time (504), the key rejected
     (the upstream 401/403), the audio refused (:class:`AudioRefusedError`,
     502, with the backend's detail) or a reply that is not the OpenAI
     ``{"text": ...}`` shape (502).
@@ -102,7 +103,11 @@ def transcribe(
         )
     except requests.exceptions.ReadTimeout as exc:
         raise SpeechError(f"The speech backend did not answer within {timeout:.0f}s.", status=504) from exc
+    except requests.exceptions.ConnectTimeout as exc:
+        raise SpeechError(f"The speech backend at {url} timed out while connecting.", status=503) from exc
     except requests.RequestException as exc:
+        if _loopback_http.was_refused(exc):
+            raise SpeechError(_refused_detail(url), status=503) from exc
         raise SpeechError(f"Speech backend unreachable at {url} ({type(exc).__name__}).", status=503) from exc
     code = resp.status_code
     if code >= 400:
@@ -158,16 +163,8 @@ def transcribe_upload(
                           status=415) from exc
 
 
-def _was_refused(exc: BaseException) -> bool:
-    """True when a ConnectionRefusedError sits anywhere in the exception chain."""
-    seen = set()
-    cur: Optional[BaseException] = exc
-    while cur is not None and id(cur) not in seen:
-        if isinstance(cur, ConnectionRefusedError):
-            return True
-        seen.add(id(cur))
-        cur = cur.__cause__ or cur.__context__
-    return False
+def _refused_detail(url: str) -> str:
+    return f"Connection refused at {url}: nothing is listening there."
 
 
 def _probe_server(base_url: str, api_key: str) -> Dict[str, str]:
@@ -178,8 +175,8 @@ def _probe_server(base_url: str, api_key: str) -> Dict[str, str]:
             "GET", url, timeout=_PROBE_TIMEOUT, headers=_headers(api_key)
         )
     except requests.RequestException as exc:
-        if _was_refused(exc):
-            return {"state": STATE_REFUSED, "detail": f"Connection refused at {url}: nothing is listening there."}
+        if _loopback_http.was_refused(exc):
+            return {"state": STATE_REFUSED, "detail": _refused_detail(url)}
         logger.warning("⚠️ speech endpoint probe at %s failed: %s", url, exc)
         return {"state": STATE_UNKNOWN, "detail": f"No answer from {url} ({type(exc).__name__})."}
     code = resp.status_code
