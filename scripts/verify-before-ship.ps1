@@ -194,10 +194,10 @@ $ratchetStages = @(
     @{ Name = "usage track"; Argv = @("scripts/usage_track_ratchet.py")
        NotConfirmed = "a web file could not be read or its JS never closed, so it was not checked"
        Failed = "a rule's hits rose above .usage-track-ratchet-baseline.json, or the usage log is not wired; see the named control above." }
-    # The UX surface map and the code name the same surfaces: a surface root with no data-surface id, an id with no entry, an entry no element carries or a stale generated page fails the ship.
+    # The UX surface map and the code name the same surfaces: a surface root with no data-surface id, an id with no entry, an entry no element carries, a map that does not render or a committed generated page fails the ship.
     @{ Name = "ux surface"; Argv = @("scripts/ux_surface_ratchet.py")
        NotConfirmed = "git was unusable, or a web file or the map could not be read, so the surfaces were not checked"
-       Failed = "a rule's hits rose above .ux-surface-ratchet-baseline.json, or docs/ux-surface-map.md is not what scripts/ux_surface_map.py generates from docs/ux-surfaces.yaml; see the named surface above." }
+       Failed = "a rule's hits rose above .ratchets/ux-surface.json, docs/ux-surfaces.yaml does not render, or the change commits the generated map page; see the named surface above." }
     # Design lint: a new design-system contract finding, or a vendored UI file edited here, fails the ship; exit 3 (not confirmed) fails too.
     @{ Name = "design lint"; Argv = @("scripts/design_lint_ratchet.py")
        NotConfirmed = "fleet-config, the scaffold checkout, the lint, the spec or git could not answer, so the design was not checked"

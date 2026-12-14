@@ -117,4 +117,6 @@ webapp/e2e-failures.jsonl
 tmp/
 # Visual-proof store (fleet-config ui_proof): screenshots of a running app, never tracked
 .proof/
+# The readable UX surface map, generated from docs/ux-surfaces.yaml — build output, never committed
+docs/ux-surface-map.md
 webapp/progress-totals.json
