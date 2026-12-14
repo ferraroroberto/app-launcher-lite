@@ -623,6 +623,41 @@ def _config_unreadable(_request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
+def _mount_routers(app: FastAPI) -> None:
+    app.include_router(misc.router)
+    app.include_router(auth.router)
+    # Settings > Security: the Password row's route.
+    app.include_router(auth.build_security_router(app))
+    app.include_router(config.router)
+    app.include_router(copilot_usage.router)
+    app.include_router(documents.router)
+    app.include_router(data_structure.router)
+    app.include_router(diagnostics.router)
+    app.include_router(tokens.router)
+    app.include_router(apps.router)
+    app.include_router(jobs.router)
+    app.include_router(sessions.router)
+    app.include_router(claude_code.router)
+    app.include_router(session_transcript.router)
+    app.include_router(session_screen.router)
+    app.include_router(session_answer.router)
+    app.include_router(session_folder_trust.router)
+    app.include_router(session_restart.router)
+    app.include_router(desktop_screen.router)
+    app.include_router(board.router)
+    app.include_router(progress.router)
+    app.include_router(team_mirror.router)
+    app.include_router(team_os.router)
+    app.include_router(speech.router)
+    app.include_router(webauthn.router)
+    app.include_router(web_push.router)
+    app.include_router(build_restart_router(app))
+    # Local-only view/tap log. Behind the bearer-token middleware like
+    # every /api route; static/usage.js hands the vendored client the bearer
+    # header through its `headers` option.
+    app.include_router(build_usage_router())
+
+
 def create_app() -> FastAPI:
     app_config = load_app_config()
     webapp_cfg = load_webapp_config()
@@ -680,36 +715,7 @@ def create_app() -> FastAPI:
             name="static",
         )
 
-    app.include_router(misc.router)
-    app.include_router(auth.router)
-    app.include_router(config.router)
-    app.include_router(copilot_usage.router)
-    app.include_router(documents.router)
-    app.include_router(data_structure.router)
-    app.include_router(diagnostics.router)
-    app.include_router(tokens.router)
-    app.include_router(apps.router)
-    app.include_router(jobs.router)
-    app.include_router(sessions.router)
-    app.include_router(claude_code.router)
-    app.include_router(session_transcript.router)
-    app.include_router(session_screen.router)
-    app.include_router(session_answer.router)
-    app.include_router(session_folder_trust.router)
-    app.include_router(session_restart.router)
-    app.include_router(desktop_screen.router)
-    app.include_router(board.router)
-    app.include_router(progress.router)
-    app.include_router(team_mirror.router)
-    app.include_router(team_os.router)
-    app.include_router(speech.router)
-    app.include_router(webauthn.router)
-    app.include_router(web_push.router)
-    app.include_router(build_restart_router(app))
-    # Local-only view/tap log. Behind the bearer-token middleware like
-    # every /api route; static/usage.js hands the vendored client the bearer
-    # header through its `headers` option.
-    app.include_router(build_usage_router())
+    _mount_routers(app)
 
     return app
 

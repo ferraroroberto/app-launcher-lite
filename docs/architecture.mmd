@@ -44,7 +44,7 @@ flowchart TB
     DOORBELL["chief_doorbell.py\nrings an idle chief with pending mail;\nruns the autopilot close-out pass\n(src/chief/autopilot.py, copilot chief_ops.py)"]
     subgraph routers["routers/"]
       R_MISC["misc.py — /, /healthz, /api/version, /api/system/load, /api/system/health"]
-      R_AUTH["auth.py — /api/login"]
+      R_AUTH["auth.py — /api/login, /api/security/password"]
       R_CONFIG["config.py — /api/config, /api/status\nCopilot, GitLab and Team OS settings"]
       R_COPILOTUSAGE["copilot_usage.py — /api/copilot-usage\nUsage card, answered from memory; src/copilot_usage.py reads the Copilot CLI log in a worker thread"]
       R_DATASTRUCT["data_structure/ — /api/schema\nSettings > Data structure: the app's own SQLite tables and links, never a row\n(src/data_structure on the vendored src/schema_routes.py)"]

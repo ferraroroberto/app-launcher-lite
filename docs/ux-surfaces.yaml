@@ -190,6 +190,38 @@ surfaces:
     states:
       - only one sheet is open however many requests fail at once
 
+  - id: shared.security
+    area: settings
+    title: Security group
+    root: data-surface
+    reach:
+      - Security in Settings
+    holds:
+      - the Password row, reading Set, Not set (attention tone) or Unknown when it could not be read
+      - the Passkeys and API tokens rows
+    links:
+      - to: shared.set-password
+        via: Password
+      - to: settings.passkeys
+        via: Passkeys
+      - to: settings.tokens
+        via: API tokens
+    why: the fleet's vendored Security group
+
+  - id: shared.set-password
+    area: settings
+    title: Set password sheet
+    root: data-surface
+    reach:
+      - Password in Security
+    holds:
+      - New password and Confirm fields, one error line and Save
+    does:
+      - Save stores the new password; every later sign-in uses it
+    states:
+      - the two entries differ, saving, saved (Done), saved and waiting for a restart (Restart now, Later)
+    why: the fleet's vendored security-settings; this app never needs the restart
+
   - id: chrome.confirm-dialog
     area: chrome
     title: Confirm dialog
@@ -2016,7 +2048,7 @@ surfaces:
     reach:
       - the gear in any tab header
     holds:
-      - Documents, Data structure, Appearance, Agents, Sessions, Board, Performance, Connections and This PC groups
+      - Documents, Data structure, Appearance, Agents, Sessions, Board, Performance, Connections, Security and This PC groups
     does:
       - a tab switch leaves it
     states:
@@ -2042,6 +2074,8 @@ surfaces:
         via: Speech to text
       - to: settings.hub
         via: Local hub
+      - to: shared.set-password
+        via: Password
       - to: settings.tokens
         via: API tokens
       - to: settings.folders
@@ -2298,7 +2332,7 @@ surfaces:
     title: API tokens sheet
     root: data-surface
     reach:
-      - API tokens in Connections
+      - API tokens in Security
     holds:
       - the tokens that each run one job from a link
       - a label, a job and Create token, with the value shown once beside Copy
@@ -2349,7 +2383,7 @@ surfaces:
     title: Passkeys sheet
     root: data-surface
     reach:
-      - Passkeys in This PC
+      - Passkeys in Security
     holds:
       - the enrollment status
       - Enroll this device

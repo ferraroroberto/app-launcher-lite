@@ -1,7 +1,7 @@
 """Settings as inset groups (#1435, step 3 of #1432).
 
 Settings is groups of rows (Appearance, Agents, Sessions, Board,
-Connections, This PC). Each row shows its current value and a chevron and
+Connections, Security, This PC). Each row shows its current value and a chevron and
 opens a sheet on the vendored modal shell: a header back + ✕ and one
 full-width primary, Done. Contract:
 
@@ -50,7 +50,7 @@ pytestmark = pytest.mark.smoke
 
 _GROUPS = [
     "Data structure", "Appearance", "Agents", "Sessions", "Photo compression",
-    "Board", "Performance", "Notifications", "Connections", "This PC",
+    "Board", "Performance", "Notifications", "Connections", "Security", "This PC",
     "Updates",
 ]
 _SHEETS = [
@@ -117,10 +117,53 @@ def _assert_groups_render_with_values_matching_the_saved_config(authed_page: Pag
     expect(toggle).to_have_class("toggle" if toggle.get_attribute("aria-checked") != "true" else "toggle on")
 
 
+def _route_password(page: Page) -> list:
+    """Answer ``/api/security/password`` from memory (the route itself, set then
+    sign in, is ``tests/api/webapp/test_webapp_api_login.py``). The second save
+    says a restart is needed. Returns the posted bodies."""
+    posted: list = []
+
+    def _answer(route):
+        if route.request.method != "POST":
+            route.fulfill(json={"configured": False})
+            return
+        posted.append(route.request.post_data_json)
+        route.fulfill(json={"restart_needed": len(posted) > 1})
+
+    page.route(re.compile(r".*/api/security/password$"), _answer)
+    return posted
+
+
+def _assert_password_is_set_from_the_security_group(page: Page, posted: list) -> None:
+    """Settings > Security: the authorized POST, the outcome with and without a
+    restart, and Restart now reaching the app's own restart sheet."""
+    group = page.locator('[data-surface="shared.security"]')
+    expect(group.locator(".settings-row-label")).to_have_text(["Password", "Passkeys", "API tokens"])
+    value = group.locator("[data-security-password-state]")
+    expect(value).to_have_text("Not set")
+    sheet = page.locator('[data-surface="shared.set-password"]')
+    restart = sheet.locator(".security-password-restart")
+    for restart_needed in (False, True):
+        group.locator("#securityPasswordRow").click()
+        sheet.locator(".security-password-new").fill("4821 test")
+        sheet.locator(".security-password-confirm").fill("4821 test")
+        sheet.locator(".security-password-save").click()
+        expect(sheet.locator(".security-password-title")).to_have_text("Password saved")
+        expect(value).to_have_text("Set")
+        if not restart_needed:
+            expect(restart).to_be_hidden()
+            sheet.locator(".security-password-done").click()
+            expect(sheet).to_be_hidden()
+    assert posted == [{"password": "4821 test"}] * 2
+    restart.click()
+    expect(page.locator('[data-surface="app.restart-sheet"]')).to_be_visible()
+
+
 @pytest.mark.iphone
 def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_token: str) -> None:
     """The groups and rows render with the saved config's values, then every
-    sheet opens and closes on the same page."""
+    sheet opens and closes on the same page, then the Set password sheet is
+    used."""
     cfg = _config(base_url, auth_token)
     # The Voice group shows only in a Remote Desktop session; pin this PC's
     # session so the group list does not depend on how the box is reached.
@@ -131,6 +174,7 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
         ),
     )
     schema_asks = mock_schema(authed_page)
+    posted = _route_password(authed_page)
     authed_page.goto(base_url, wait_until="domcontentloaded")
     open_settings(authed_page)
     _assert_groups_render_with_values_matching_the_saved_config(authed_page, cfg)
@@ -161,6 +205,8 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
     walk_speech_sheet(authed_page, base_url, auth_token)
     walk_hub_sheet(authed_page, base_url, auth_token)
     walk_performance_sheet(authed_page, base_url, auth_token)
+    _assert_password_is_set_from_the_security_group(authed_page, posted)
+    # Last: it reloads the page and leaves the Settings pane.
     walk_urgent_switches(authed_page, base_url)
 
 

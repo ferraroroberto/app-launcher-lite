@@ -134,7 +134,7 @@ On the Coding tab, launch a Copilot session in a small project. To prove a lane 
 Each of these needs the person, an account or a device of theirs:
 
 1. **HTTPS certificate.** Tailscale installed and signed in on the computer and the phone, **DNS → HTTPS Certificates** switched on in the Tailscale admin console, then `.\.venv\Scripts\python.exe scripts\gen_tailscale_cert.py`. Restart with `.\tray.bat --restart`; the address becomes `https://<host>.<tailnet>.ts.net:8465`. Without Tailscale, Settings › Connections can create a self-signed pair.
-2. **Sign-in password.** `.\.venv\Scripts\python.exe -m src.password set` prompts twice for a password the person chooses. Until then a phone cannot swap a password for the token.
+2. **Sign-in password.** `.\.venv\Scripts\python.exe -m src.password set` prompts twice for a password the person chooses; Settings › Security › Password sets the same one in the app. Until then a phone cannot swap a password for the token.
 3. **Add to the home screen.** Open the address from the tray menu's **Copy Tailscale URL** in the phone's browser and use Share → Add to Home Screen.
 4. **Passkeys.** The live terminal and the Documents text are passkey-gated. Enrol one from the tray menu's **Enroll device (5 min)** on the device that will use it; only the person can complete the prompt.
 5. **Start at log on.** `.\setup.bat -Startup`, or the switch in Settings.
