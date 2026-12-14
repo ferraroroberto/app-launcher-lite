@@ -47,7 +47,7 @@ flowchart LR
   s77(["Team OS tab · Team OS"])
   s55(["Apps tab · Apps"])
   s67(["Jobs tab · Jobs"])
-  s110(["Settings · Settings"])
+  s110(["Settings page · Settings"])
   s51(["Screen view · Screen"])
   s19(["Session menu · Code"])
   s32(["Project changed file menu · Code"])
@@ -127,7 +127,7 @@ flowchart LR
 - **States:** the gear is the only way into Settings; Settings itself shows no gear
 - **Leads to:**
   - [PC load sheet](#chromecpu-sheet-pc-load-sheet) (CPU reading)
-  - [Settings](#settingspane-settings) (gear)
+  - [Settings page](#settingspane-settings-page) (gear)
 
 ### `chrome.cpu-sheet` PC load sheet
 
@@ -1944,7 +1944,7 @@ A group list in a pane; every row that holds more than a switch opens a sheet wi
 flowchart LR
   s7["Security group"]
   s8["Set password sheet"]
-  s110["Settings"]
+  s110["Settings page"]
   s111["Settings rows"]
   s112["Data structure group"]
   s113["Data structure sheet"]
@@ -2026,13 +2026,17 @@ flowchart LR
 - **States:** the two entries differ, saving, saved (Done), saved and waiting for a restart (Restart now, Later)
 - **Why:** the fleet's vendored security-settings; this app never needs the restart
 
-### `settings.pane` Settings
+### `settings.pane` Settings page
 
 - **Root:** `data-surface`
 - **Reach:** the gear in any tab header
-- **Holds:** Documents, Data structure, Appearance, Agents, Sessions, Board, Performance, Connections, Security and This PC groups
-- **Does:** a tab switch leaves it
-- **States:** the Documents group is hidden until the server lists documents; its rows sit under named sections (Start here, This app, Chief, Fleet, Other) with the Chief section folded and showing its count; an unreadable list shows Couldn't read the documents list with Retry
+- **Holds:**
+  - Header: the title and Close; under it the build
+  - Documents, Data structure, Appearance, Agents, Sessions, Photo compression, Board, Performance, Notifications, Connections, Security, This PC and Updates groups
+- **Does:**
+  - a row that shows a value opens its sheet; a switch saves when you tap anywhere on its row
+  - Close or Escape returns to the tab underneath
+- **States:** the Documents group is hidden until the server lists documents; each section is its own group labelled Documents and its name (Start here, This app, Chief, Fleet, Other), with the Chief section folded and showing its count; an unreadable list shows Couldn't read the documents list with Retry
 - **Leads to:**
   - [Settings rows](#settingsgroups-settings-rows) (the groups)
   - [Document sheet](#settingsdocument-document-sheet) (a document row)
@@ -2053,8 +2057,8 @@ flowchart LR
 
 ### `settings.groups` Settings rows
 
-- **Root:** none — rows inside the Settings pane, which has one root for all of them.
-- **Reach:** the Settings pane
+- **Root:** none — rows inside the Settings page, which has one root for all of them.
+- **Reach:** the Settings page
 - **Holds:**
   - Appearance - a Text size choice of Small, Default and Large; a Full screen on Edge switch with a hint line, shown only in Edge; an Install as app row that says whether this browser can install Lite and why not
   - Sessions - the Open in a new window switch, Window browser (Chrome, Edge, Default) and the Open in Chat switch, with a help line that explains all three
@@ -2445,7 +2449,7 @@ flowchart LR
 | [Primary navigation](#chromenav-primary-navigation) | Apps | [Apps tab](#appstab-apps-tab) |
 | [Primary navigation](#chromenav-primary-navigation) | Jobs | [Jobs tab](#jobstab-jobs-tab) |
 | [Tab header](#chromehome-head-tab-header) | CPU reading | [PC load sheet](#chromecpu-sheet-pc-load-sheet) |
-| [Tab header](#chromehome-head-tab-header) | gear | [Settings](#settingspane-settings) |
+| [Tab header](#chromehome-head-tab-header) | gear | [Settings page](#settingspane-settings-page) |
 | [PC load sheet](#chromecpu-sheet-pc-load-sheet) | Screen View live | [Screen view](#screenview-screen-view) |
 | [Security group](#sharedsecurity-security-group) | Password | [Set password sheet](#sharedset-password-set-password-sheet) |
 | [Security group](#sharedsecurity-security-group) | Passkeys | [Passkeys sheet](#settingspasskeys-passkeys-sheet) |
@@ -2585,22 +2589,22 @@ flowchart LR
 | [Drawer steer row](#boarddrawer-steer-drawer-steer-row) | Restart | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Drawer menu](#boarddrawer-menu-drawer-menu) | Stop | [Confirm dialog](#chromeconfirm-dialog-confirm-dialog) |
 | [Done today](#boarddone-done-today) | File a fix | [File a fix sheet](#boardproof-fix-sheet-file-a-fix-sheet) |
-| [Settings](#settingspane-settings) | the groups | [Settings rows](#settingsgroups-settings-rows) |
-| [Settings](#settingspane-settings) | a document row | [Document sheet](#settingsdocument-document-sheet) |
-| [Settings](#settingspane-settings) | the Data structure group | [Data structure group](#settingsdata-structure-data-structure-group) |
-| [Settings](#settingspane-settings) | Coding agent | [GitHub Copilot sheet](#settingscopilot-github-copilot-sheet) |
-| [Settings](#settingspane-settings) | Chief | [Chief sheet](#settingschief-chief-sheet) |
-| [Settings](#settingspane-settings) | GitLab | [GitLab sheet](#settingsgitlab-gitlab-sheet) |
-| [Settings](#settingspane-settings) | Speed limits | [Performance sheet](#settingsperformance-performance-sheet) |
-| [Settings](#settingspane-settings) | Serve over | [Serve over sheet](#settingsserving-serve-over-sheet) |
-| [Settings](#settingspane-settings) | Speech to text | [Speech to text sheet](#settingsspeech-speech-to-text-sheet) |
-| [Settings](#settingspane-settings) | Local hub | [Local hub sheet](#settingshub-local-hub-sheet) |
-| [Settings](#settingspane-settings) | Password | [Set password sheet](#sharedset-password-set-password-sheet) |
-| [Settings](#settingspane-settings) | API tokens | [API tokens sheet](#settingstokens-api-tokens-sheet) |
-| [Settings](#settingspane-settings) | Folders | [Folders sheet](#settingsfolders-folders-sheet) |
-| [Settings](#settingspane-settings) | Passkeys | [Passkeys sheet](#settingspasskeys-passkeys-sheet) |
-| [Settings](#settingspane-settings) | Terminal | [Terminal sheet](#settingsterminal-terminal-sheet) |
-| [Settings](#settingspane-settings) | Diagnostics | [Diagnostics sheet](#settingsdiagnostics-diagnostics-sheet) |
+| [Settings page](#settingspane-settings-page) | the groups | [Settings rows](#settingsgroups-settings-rows) |
+| [Settings page](#settingspane-settings-page) | a document row | [Document sheet](#settingsdocument-document-sheet) |
+| [Settings page](#settingspane-settings-page) | the Data structure group | [Data structure group](#settingsdata-structure-data-structure-group) |
+| [Settings page](#settingspane-settings-page) | Coding agent | [GitHub Copilot sheet](#settingscopilot-github-copilot-sheet) |
+| [Settings page](#settingspane-settings-page) | Chief | [Chief sheet](#settingschief-chief-sheet) |
+| [Settings page](#settingspane-settings-page) | GitLab | [GitLab sheet](#settingsgitlab-gitlab-sheet) |
+| [Settings page](#settingspane-settings-page) | Speed limits | [Performance sheet](#settingsperformance-performance-sheet) |
+| [Settings page](#settingspane-settings-page) | Serve over | [Serve over sheet](#settingsserving-serve-over-sheet) |
+| [Settings page](#settingspane-settings-page) | Speech to text | [Speech to text sheet](#settingsspeech-speech-to-text-sheet) |
+| [Settings page](#settingspane-settings-page) | Local hub | [Local hub sheet](#settingshub-local-hub-sheet) |
+| [Settings page](#settingspane-settings-page) | Password | [Set password sheet](#sharedset-password-set-password-sheet) |
+| [Settings page](#settingspane-settings-page) | API tokens | [API tokens sheet](#settingstokens-api-tokens-sheet) |
+| [Settings page](#settingspane-settings-page) | Folders | [Folders sheet](#settingsfolders-folders-sheet) |
+| [Settings page](#settingspane-settings-page) | Passkeys | [Passkeys sheet](#settingspasskeys-passkeys-sheet) |
+| [Settings page](#settingspane-settings-page) | Terminal | [Terminal sheet](#settingsterminal-terminal-sheet) |
+| [Settings page](#settingspane-settings-page) | Diagnostics | [Diagnostics sheet](#settingsdiagnostics-diagnostics-sheet) |
 | [Data structure group](#settingsdata-structure-data-structure-group) | a database row | [Data structure sheet](#settingsdata-structure-sheet-data-structure-sheet) |
 | [GitHub Copilot sheet](#settingscopilot-github-copilot-sheet) | preset kebab | [Launch preset menu](#settingspreset-menu-launch-preset-menu) |
 | [Chief sheet](#settingschief-chief-sheet) | model | [Chief model menu](#settingschief-model-menu-chief-model-menu) |

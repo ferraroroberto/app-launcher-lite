@@ -2043,16 +2043,18 @@ surfaces:
   # ---------------------------------------------------------------- settings
   - id: settings.pane
     area: settings
-    title: Settings
+    title: Settings page
     root: data-surface
     reach:
       - the gear in any tab header
     holds:
-      - Documents, Data structure, Appearance, Agents, Sessions, Board, Performance, Connections, Security and This PC groups
+      - "Header: the title and Close; under it the build"
+      - Documents, Data structure, Appearance, Agents, Sessions, Photo compression, Board, Performance, Notifications, Connections, Security, This PC and Updates groups
     does:
-      - a tab switch leaves it
+      - a row that shows a value opens its sheet; a switch saves when you tap anywhere on its row
+      - Close or Escape returns to the tab underneath
     states:
-      - the Documents group is hidden until the server lists documents; its rows sit under named sections (Start here, This app, Chief, Fleet, Other) with the Chief section folded and showing its count; an unreadable list shows Couldn't read the documents list with Retry
+      - the Documents group is hidden until the server lists documents; each section is its own group labelled Documents and its name (Start here, This app, Chief, Fleet, Other), with the Chief section folded and showing its count; an unreadable list shows Couldn't read the documents list with Retry
     links:
       - to: settings.groups
         via: the groups
@@ -2091,9 +2093,9 @@ surfaces:
     area: settings
     title: Settings rows
     root:
-      none: rows inside the Settings pane, which has one root for all of them.
+      none: rows inside the Settings page, which has one root for all of them.
     reach:
-      - the Settings pane
+      - the Settings page
     holds:
       - Appearance - a Text size choice of Small, Default and Large; a Full screen on Edge switch with a hint line, shown only in Edge; an Install as app row that says whether this browser can install Lite and why not
       - Sessions - the Open in a new window switch, Window browser (Chrome, Edge, Default) and the Open in Chat switch, with a help line that explains all three

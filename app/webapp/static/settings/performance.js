@@ -148,7 +148,7 @@ function draw(perf) {
     if (knob.group !== group) {
       group = knob.group;
       const title = document.createElement('h3');
-      title.className = 'settings-overline';
+      title.className = 'performance-group-title';
       title.textContent = GROUP_TITLES[group] || group;
       host.appendChild(title);
     }
