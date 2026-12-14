@@ -14,6 +14,11 @@ judges one PR after another, because each judge is a model call with images
 that can take minutes; it runs on its own named thread so it never holds a
 route pool's worker for that long.
 
+A lane can also ask for one merge request's verdict before merge
+(``POST /api/board/proof/{repo}/{pr}/judge``, :func:`judge_on_demand`), so a
+doubt blocks its own merge. The verdict it stores is the one the Done card
+shows; the refresh never judges an MR with an ``ok`` or ``doubt`` on file.
+
 Which model reads the screenshots: the local-llm-hub when one is saved or found
 (``llm_hub_url`` empty detects it) and is
 set and it answers (its Anthropic-shape ``/v1/messages`` route is the only
@@ -28,6 +33,7 @@ read that failed) is stored as ``not_judged`` with its reason, never as
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
@@ -378,6 +384,45 @@ def due_jobs(cards: Sequence[Dict[str, Any]], projects_dir: str,
 def annotate(items: List[Dict[str, Any]], projects_dir: str) -> List[Dict[str, Any]]:
     """Done cards with their proof state and judge verdict, less those whose doubt is handled."""
     return proof_verdicts.attach(proof_reports.annotate(items, projects_dir))
+
+
+def judge_now(cfg: Any, repo: str, issue: int, pr: int) -> Dict[str, Any]:
+    """Judge ``repo#pr`` now and store the verdict; returns the stored row.
+
+    Always judges, whatever is on file: a lane that fixed a doubt asks again.
+    A failed store raises :class:`OSError`.
+    """
+    logger.info("ℹ️ proof judge: judging %s#%s (issue #%s) on demand", repo, pr, issue)
+    return proof_verdicts.put(repo, pr, judge(cfg, repo, issue, pr))
+
+
+async def judge_on_demand(cfg: Any, repo: str, issue: int, pr: int) -> Dict[str, Any]:
+    """:func:`judge_now` on a thread of its own.
+
+    A judge is a model call with images that can take minutes, so it never
+    holds a route pool's worker; the caller awaits its result.
+    """
+    loop = asyncio.get_running_loop()
+    done: asyncio.Future = loop.create_future()
+
+    def settle(result: Any, exc: Optional[BaseException]) -> None:
+        if done.cancelled():
+            return
+        if exc is not None:
+            done.set_exception(exc)
+        else:
+            done.set_result(result)
+
+    def run() -> None:
+        try:
+            result: Any = judge_now(cfg, repo, issue, pr)
+        except BaseException as exc:  # noqa: BLE001 — handed to the awaiting route
+            loop.call_soon_threadsafe(settle, None, exc)
+            return
+        loop.call_soon_threadsafe(settle, result, None)
+
+    threading.Thread(target=run, name="board-proof-judge-now", daemon=True).start()
+    return await done
 
 
 def start(cfg: Any, cards: Sequence[Dict[str, Any]]) -> None:
