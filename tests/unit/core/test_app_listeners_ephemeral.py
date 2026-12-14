@@ -47,7 +47,7 @@ def fake_scan(monkeypatch):
             net_connections=lambda kind: [],
         )
         monkeypatch.setattr(diagnostics, "psutil", fake)
-        monkeypatch.setattr(diagnostics, "_psutil_ppid", lambda pid: None)
+        monkeypatch.setattr(diagnostics, "_parent_map", dict)
 
     return install
 
