@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import socket
 import threading
 import wave
 
@@ -128,6 +129,34 @@ def test_check_connection_refused_versus_unknown(monkeypatch):
 
     _stub(monkeypatch, requests.ConnectTimeout("slow"))
     assert speech.check_connection("http://h:1/v1", "", "")["state"] == "unknown"
+
+
+def test_a_refused_connect_is_tried_once_and_said_to_be_refused(monkeypatch):
+    # A real socket: the retry rule reads the exception chain requests and urllib3 build.
+    calls, real = [], _loopback_http.SESSION.request
+
+    def counting(method, url, **kw):
+        calls.append(url)
+        return real(method, url, **kw)
+
+    monkeypatch.setattr(_loopback_http.SESSION, "request", counting)
+    with socket.socket() as closed:  # bound, never listening: every connect is refused
+        closed.bind(("127.0.0.1", 0))
+        with pytest.raises(speech.SpeechError) as exc:
+            _send(base_url=f"http://127.0.0.1:{closed.getsockname()[1]}/v1")
+    assert len(calls) == 1 and "Connection refused" in str(exc.value)
+
+
+def test_a_connect_timeout_is_tried_once_and_a_dropped_connection_twice(monkeypatch):
+    calls = _stub(monkeypatch, requests.ConnectTimeout("slow"))
+    with pytest.raises(speech.SpeechError) as exc:
+        _send()
+    assert len(calls) == 1 and "timed out while connecting" in str(exc.value)
+
+    calls = _stub(monkeypatch, requests.ConnectionError(ConnectionResetError(10054, "reset")))
+    with pytest.raises(speech.SpeechError, match="unreachable"):
+        _send()
+    assert len(calls) == 2
 
 
 @pytest.fixture

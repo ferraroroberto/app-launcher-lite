@@ -56,6 +56,18 @@ SESSION.mount("http://", _adapter)
 SESSION.mount("https://", _adapter)
 
 
+def was_refused(exc: BaseException) -> bool:
+    """True when a ConnectionRefusedError sits anywhere in the exception chain."""
+    seen = set()
+    cur: Optional[BaseException] = exc
+    while cur is not None and id(cur) not in seen:
+        if isinstance(cur, ConnectionRefusedError):
+            return True
+        seen.add(id(cur))
+        cur = cur.__cause__ or cur.__context__
+    return False
+
+
 def pooled_request(
     method: str, url: str, *, timeout: float, verify: bool = True,
     retry_dropped: bool = True, **kwargs: Any
@@ -73,14 +85,19 @@ def pooled_request(
     session-host restart surfaces as a clean reconnect rather than a spurious
     error on the next poll.
 
+    A connection that was never made (refused, or the connect timed out) is
+    not retried: the second attempt fails the same way and only doubles the
+    wait, about 2 s for each refused connect on Windows.
+
     ``retry_dropped=False`` is for a call that must never run twice: a
     connection the peer drops after reading the body raises the same error,
     and a second message send would type the text again.
     """
     try:
         return SESSION.request(method, url, timeout=timeout, verify=verify, **kwargs)
-    except requests.exceptions.ConnectionError:
-        if not retry_dropped:
+    except requests.exceptions.ConnectionError as exc:
+        never_made = isinstance(exc, requests.exceptions.ConnectTimeout) or was_refused(exc)
+        if never_made or not retry_dropped:
             raise
         return SESSION.request(method, url, timeout=timeout, verify=verify, **kwargs)
 
