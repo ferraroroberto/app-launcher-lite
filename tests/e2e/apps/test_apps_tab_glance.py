@@ -96,11 +96,11 @@ def _open_apps(page: Page, base_url: str, apps: dict = _APPS) -> None:
     _json(page, r".*/api/ports/probe$", _PROBE)
     page.goto(f"{base_url}/", wait_until="domcontentloaded")
     page.locator("#tabApps").click()
-    expect(page.locator("#runningAppsList li.action-row")).to_have_count(1, timeout=10_000)
+    expect(page.locator("#runningAppsList li.action-row")).to_have_count(1)
     # The registry renders on its own fetch, chained behind the real
     # /api/agents: on a loaded box it lands after the running list, and a raw
     # measurement taken before it reads the still-hidden scan row as 0px (#1512).
-    expect(page.locator("#appsList li.action-row").first).to_be_attached(timeout=10_000)
+    expect(page.locator("#appsList li.action-row").first).to_be_attached()
 
 
 def _app_row(page: Page, app_id: str):
@@ -258,7 +258,7 @@ def _assert_mini_apps_group(page: Page) -> None:
     page.locator("#tabApps").click()
 
     rows = page.locator("#miniAppsList li.action-row")
-    expect(rows).to_have_count(2, timeout=10_000)
+    expect(rows).to_have_count(2)
     expect(page.locator("#miniAppsSummaryMeta")).to_have_text("2 · 1 autostart")
     expect(page.locator("#miniAppsEmpty")).to_be_hidden()
     # Their own group: not in the Apps list, not counted as apps in the header.

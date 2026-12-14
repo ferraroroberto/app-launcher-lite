@@ -68,7 +68,7 @@ def test_a_failed_take_transcribes_once_the_endpoint_works(webapp_client):
     resp = client.post(f"{BASE}/{take_id}/transcribe")
     assert resp.status_code == 503
     (row,) = client.get(BASE).json()["recordings"]
-    assert row["status"] == "failed" and "unreachable" in row["error"]
+    assert row["status"] == "failed" and "Connection refused" in row["error"]
 
     serve = fake_speech_backend.serve()
     fake_url, uploads = next(serve)
