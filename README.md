@@ -221,7 +221,7 @@ app-launcher keeps growing. This repo tracks it through the `[upstream]` waterma
 | [docs/run-troubleshooting.md](docs/run-troubleshooting.md) | Run-time troubleshooting. |
 | [docs/job-run-state.md](docs/job-run-state.md) | The job run-state model. |
 | [docs/e2e-conventions.md](docs/e2e-conventions.md) | Browser-test conventions. |
-| [docs/ux-surface-map.md](docs/ux-surface-map.md) | Every screen, menu, sheet, dialog, Settings row, gesture and key the app has, with how each is reached; generated from `docs/ux-surfaces.yaml`. |
+| [docs/ux-surfaces.yaml](docs/ux-surfaces.yaml) | Every screen, menu, sheet, dialog, Settings row, gesture and key the app has, with how each is reached; `python scripts/ux_surface_map.py` writes a readable page from it, locally and never committed. |
 | [docs/layout.md](docs/layout.md) | Where code goes: folders, subpackages and the declared root exceptions. |
 | [docs/verification.md](docs/verification.md) | The pre-ship gate and the dev-loop commands. |
 | [docs/architecture.mmd](docs/architecture.mmd) | Hand-authored Mermaid diagram of the internal structure. |
