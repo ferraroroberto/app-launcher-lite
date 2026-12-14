@@ -54,8 +54,11 @@ def walk_recent_recordings(page: Page, base_url: str, auth_token: str) -> None:
     expect(row.locator(".speech-recording-status")).to_have_text("Recording")
     row.get_by_role("button", name="Play").click()
     expect(row.locator("audio")).to_have_attribute("src", re.compile(r"^blob:"))
-    # Port 9 refuses: the retry fails and says so.
-    row.get_by_role("button", name="Transcribe").click()
+    # Port 9 refuses: the retry fails and says so. The server tries a refused
+    # connect twice, about 4 s on Windows, so wait for its answer, not the row.
+    with page.expect_response(lambda r: r.url.endswith(f"/{take_id}/transcribe")) as refused:
+        row.get_by_role("button", name="Transcribe").click()
+    assert refused.value.status == 503
     expect(row.locator(".speech-recording-status")).to_have_text("Failed")
     page.route(f"**/api/transcribe/recordings/{take_id}/transcribe", lambda route: route.fulfill(
         status=200, content_type="application/json",
@@ -177,8 +180,10 @@ def walk_speech_sheet(page: Page, base_url: str, auth_token: str) -> None:
         page.locator("#speechEnabledToggle").click()
         expect(page.locator("#speechEnabledToggle")).to_have_attribute("aria-checked", "true")
 
-        # Port 9 has no listener: the real server answers "refused".
-        page.locator("#speechTest").click()
+        # Port 9 has no listener: the real server answers "refused", as slowly
+        # as the transcribe retry does.
+        with page.expect_response(lambda r: r.url.endswith("/api/speech/test")):
+            page.locator("#speechTest").click()
         expect(page.locator("#speechTestResult")).to_contain_text("Refused")
 
         for state in ("reachable", "unknown"):
