@@ -9,6 +9,8 @@
     POST /api/board/answers/{key}/dismiss → drop a not-confirmed or failed row
     POST /api/board/proof/{repo}/{pr}/accept → the owner's "Looks fine" on the
                               proof judge's doubt on a Done row
+    POST /api/board/proof/{repo}/{pr}/judge → judge one MR's proof now, before
+                              merge, and store the verdict (this PC only)
     (File a fix on that doubt files through ``POST /api/board/issues/file``,
     which then calls :func:`answer_doubt_with_fix` here.)
 
@@ -47,6 +49,7 @@ from src.board import (
     answer_landed,
     morning_digest,
     owner_checks,
+    proof_judge,
     proof_verdicts,
 )
 from src.chief import answers as chief_answers
@@ -54,6 +57,7 @@ from src.chief import fix_filed
 from src.chief import identity as chief_identity
 from src.clients import gitlab as forge
 from src.clients import session as session_client
+from src.middleware import is_pc_itself
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
@@ -416,6 +420,32 @@ async def accept_proof_doubt(repo: str, pr: int) -> Dict[str, Any]:
     if row is None:
         raise HTTPException(status_code=404, detail="no judged doubt for that merge request")
     return {"repo": repo, "pr": pr, "verdict": proof_verdicts.public(row)}
+
+
+@router.post("/api/board/proof/{repo}/{pr}/judge")
+async def judge_proof(request: Request, repo: str, pr: int) -> Dict[str, Any]:
+    """Judge one MR's stored proof now and store the verdict (this PC only).
+
+    Body ``{"issue": N}``. A lane calls it before merge so a doubt blocks the
+    merge; the reply's ``state`` is ``ok``, ``doubt`` (its ``verdict`` lists
+    ``doubts``) or ``not_judged`` (its ``verdict`` says the ``reason``). The
+    judge runs on its own thread and may take minutes.
+    """
+    client_host = request.client.host if request.client else ""
+    if not is_pc_itself(client_host, request.headers):
+        logger.info("ℹ️ proof judge %s!%s refused: not this PC", repo, pr)
+        raise HTTPException(status_code=403, detail="the judge route takes calls from this PC only")
+    body = await maybe_json(request)
+    issue = body.get("issue")
+    if not isinstance(issue, int) or isinstance(issue, bool) or issue <= 0 or pr <= 0:
+        raise HTTPException(status_code=400, detail="issue and pr must be positive integers")
+    cfg: WebappConfig = request.app.state.webapp_config
+    try:
+        row = await proof_judge.judge_on_demand(cfg, repo, issue, pr)
+    except OSError as exc:
+        logger.warning("⚠️ proof verdict %s#%s not saved: %s", repo, pr, exc)
+        raise HTTPException(status_code=500, detail="the verdict could not be saved")
+    return {"repo": repo, "pr": pr, "state": row.get("state"), "verdict": proof_verdicts.public(row)}
 
 
 # A fix filed from a Done row follows the fleet's issue-title style and type label.
