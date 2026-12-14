@@ -26,7 +26,7 @@ It then offers the Copilot hooks and skills ([copilot/docs/install.md](../copilo
 
 The optional features, each needed only for what it unlocks:
 
-- **Sign-in password** (remote sign-in): `.venv\Scripts\python.exe -m src.password set`.
+- **Sign-in password** (remote sign-in): Settings → Security → Password on this PC, or `.venv\Scripts\python.exe -m src.password set`.
 - **HTTPS certificate** (phone access): `.venv\Scripts\python.exe scripts\gen_tailscale_cert.py` (see the README's HTTPS section).
 - **Copilot CLI** and **GitLab CLI (glab)** (Copilot sessions, the Board's GitLab data): [installing-agent-clis.md](installing-agent-clis.md).
 - **Start at log on:** run `.\setup.bat -Startup`, or turn it on in Settings.

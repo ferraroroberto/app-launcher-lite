@@ -209,6 +209,11 @@ const settingsPane = group(function () {
     import('./settings/data-structure.js'),
     import('./settings/web-push.js'),
     import('./settings/photo-compression.js'),
+    // Bound before the pane counts as loaded, so a held tap on the Password
+    // row finds its listener.
+    import('./settings/security.js').then(function (security) {
+      return security.wireSecurity(document.getElementById('securityPasswordRow'));
+    }),
   ]).then(function (m) {
     const s = { sheets: m[0], performance: m[1], lid: m[2], speech: m[10], network: m[11], mirror: m[12], presets: m[13], serving: m[14], photos: m[17] };
     const fetchConfig = m[9].fetchConfig;
