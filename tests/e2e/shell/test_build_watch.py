@@ -61,6 +61,8 @@ def test_a_newer_build_raises_a_reload_and_unknown_never_does(
         "() => new URL(document.querySelector('script[src*=\"main.js\"]').src).searchParams.get('v')"
     )
     assert booted, "the served page carries no ?v= stamp, so there is no build to compare"
+    # The watch is a deferred import: an event fired before it listens reads nothing.
+    _fake_clock.wait_for_interval(page, 5 * 60_000, "shouldCheck")
     prompt = page.locator(_PROMPT)
     expect(prompt).to_have_count(0)
 
