@@ -22,6 +22,7 @@ from tests.e2e.board._chief_support import (
 )
 from tests.e2e.board._support import _open_board, _route_board_from
 from tests.e2e.fixtures.usage_events import capture_taps
+from tests.e2e.fixtures.waits import wait_until
 
 pytestmark = pytest.mark.smoke
 
@@ -110,6 +111,8 @@ def test_digest_counts_open_their_lists_and_a_read_card_stays_gone(
     page.locator("#tabBoard").click()
     expect(card).to_be_hidden()
     expect(merged).to_have_count(0)
+    # The card hides before the stamp is sent, so a hidden card is no proof of it.
+    wait_until(page, lambda: len(reads) >= 1, "the answered card's read stamp")
     assert reads == ["POST"], reads
 
     # The next morning's card is offered again, and Dismiss reads it.
@@ -123,4 +126,5 @@ def test_digest_counts_open_their_lists_and_a_read_card_stays_gone(
     assert sent("board.digest-shown") == ["board.digest-shown"] * 2
     card.get_by_role("button", name="Dismiss").click()
     expect(card).to_be_hidden()
+    wait_until(page, lambda: len(reads) >= 2, "the dismissed card's read stamp")
     assert reads == ["POST", "POST"], reads
