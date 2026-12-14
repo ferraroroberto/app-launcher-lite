@@ -552,7 +552,7 @@ flowchart LR
 - **Reach:** an unlinked row in Team mirrors, or a linked row's kebab
 - **Holds:**
   - the team repo URL, the branch, and the leave-out paths, one per line, a new link starting with LICENSE
-  - the commit author, read from this computer's git config
+  - the commit author, read from this computer's git config, or that it is not set, or that it could not be read and why
   - Test access and its result, Remove link for a saved link, Save link
 - **Does:**
   - Test access reads the team repo without writing and names a wrong URL, a refused sign-in, an unreachable host or a missing branch
@@ -588,6 +588,7 @@ flowchart LR
   - blocked - the scan found personal data; publishing stays off until Publish anyway is on, or a match in the PR text is edited out
   - unknown - the scan could not run; publishing stays off, with no override
   - team changed - publishing stays off until the replace switch is on
+  - identity unread - the git identity could not be read; the reason is shown and publishing stays off until a new preview reads it
 
 ### `code.history-sheet` History sheet
 
