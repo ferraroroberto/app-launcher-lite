@@ -369,10 +369,10 @@ def preview(ctx: Context, *, now: Optional[datetime] = None) -> Dict[str, Any]:
 
 def _preview(ctx: Context, moment: datetime) -> Dict[str, Any]:
     prep = _prepare(ctx, "preview")
-    identity = work_identity(prep.repo)
+    identity, identity_error = work_identity(prep.repo)
     base = {"project": ctx.project, "host": forge.remote_of(ctx.link.team_url).kind,
-            "identity": identity.__dict__ if identity else None, "left_out": list(ctx.link.leave_out),
-            "origin": prep.copy.as_dict()}
+            "identity": identity.__dict__ if identity else None, "identity_error": identity_error,
+            "left_out": list(ctx.link.leave_out), "origin": prep.copy.as_dict()}
     if prep.up_to_date:
         return {**base, "up_to_date": True, "changes": [], "can_publish": False}
     title = _title(moment)
@@ -411,7 +411,7 @@ def publish(
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Publish one snapshot. ``result`` is one of ``up_to_date``, ``blocked``, ``no_identity``,
-    ``needs_confirmation``, ``merged``, ``pr_opened``, ``merge_queued``, ``merge_unconfirmed``
+    ``identity_unknown``, ``needs_confirmation``, ``merged``, ``pr_opened``, ``merge_queued``, ``merge_unconfirmed``
     or ``branch_pushed``; of the request results only ``merged`` is recorded as published,
     while every one of them moves where the next PR text starts. ``publish_anyway`` is the scan ``review`` the owner chose to publish over;
     empty is the switch off.
@@ -455,7 +455,9 @@ def _publish(ctx: Context, mode: str, confirm: bool, pr_body: Optional[str], any
     prep = _prepare(ctx, "publish")
     if prep.up_to_date:
         return {"result": "up_to_date", "origin": prep.copy.as_dict()}
-    identity = work_identity(prep.repo)
+    identity, identity_error = work_identity(prep.repo)
+    if identity_error:
+        return {"result": "identity_unknown", "error": identity_error}
     if identity is None:
         return {"result": "no_identity", "error": "set git's global user.name and user.email on this computer"}
     title = _title(now)

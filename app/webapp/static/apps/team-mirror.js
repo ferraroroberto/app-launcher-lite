@@ -37,7 +37,7 @@ const TERM_LIST_DOC = 'https://github.com/ferraroroberto/app-launcher-lite/blob/
 
 const SOURCE_NAMES = { gitlab: 'GitLab', github: 'GitHub' };
 
-const view = { rows: [], identity: null, refreshMinutes: 30, defaultLeaveOut: [], loaded: false };
+const view = { rows: [], identity: null, identityError: '', refreshMinutes: 30, defaultLeaveOut: [], loaded: false };
 // project -> its queued or running check; `failed` names the rows whose last
 // check request got no answer.
 const checks = new Map();
@@ -200,6 +200,7 @@ async function load() {
     const body = await jsonApi(LIST_PATH);
     view.rows = body.projects || [];
     view.identity = body.identity;
+    view.identityError = body.identity_error || '';
     view.refreshMinutes = body.refresh_minutes || 30;
     view.defaultLeaveOut = body.default_leave_out || [];
     view.loaded = true;
@@ -224,6 +225,14 @@ async function refreshAll() {
 
 let linkRow = null;
 
+// An unread identity is unknown, never "not set".
+function authorLine() {
+  const who = view.identity;
+  if (who) return 'Commit author: ' + who.name + ' <' + who.email + '>, from this computer\'s git config';
+  if (view.identityError) return 'Commit author: unknown, ' + view.identityError + '.';
+  return 'Commit author: not set. Set git\'s global user.name and user.email on this computer first.';
+}
+
 function openLink(row) {
   linkRow = row;
   const link = row.link || {};
@@ -233,9 +242,7 @@ function openLink(row) {
   // A new link starts on the server's default; a saved one shows what it holds.
   const leaveOut = row.link ? link.leave_out || [] : view.defaultLeaveOut;
   document.getElementById('teamMirrorLeaveOutInput').value = leaveOut.join('\n');
-  document.getElementById('teamMirrorAuthor').textContent = view.identity
-    ? 'Commit author: ' + view.identity.name + ' <' + view.identity.email + '>, from this computer\'s git config'
-    : 'Commit author: not set. Set git\'s global user.name and user.email on this computer first.';
+  document.getElementById('teamMirrorAuthor').textContent = authorLine();
   document.getElementById('teamMirrorAccessResult').textContent = '';
   document.getElementById('teamMirrorRemove').hidden = !row.link;
   document.getElementById('teamMirrorLinkSheet').showModal();
@@ -432,7 +439,8 @@ function blockedReason() {
     why.push('the PR text has a match to edit out');
   }
   if (Object.keys(p.scan.unknown || {}).length) why.push('the privacy scan could not run in full');
-  if (!p.identity) why.push('no commit author is set on this computer');
+  if (p.identity_error) why.push(p.identity_error + ', preview again');
+  else if (!p.identity) why.push('no commit author is set on this computer');
   if (p.needs_confirmation && !pub.confirm) why.push('the team\'s changes are not confirmed');
   if (!why.length && !p.can_publish && !p.scan.findings.length) why.push('the preview did not allow it');
   return why.join(' · ');
@@ -532,7 +540,7 @@ function renderPreview(p) {
     return;
   }
   summary.textContent = plural(p.changes.length, 'file changes', 'files change') + ' · ' + sinceWords(p) +
-    (p.identity ? ' · as ' + p.identity.name : ' · no commit author set on this computer');
+    (p.identity ? ' · as ' + p.identity.name : ' · ' + (p.identity_error || 'no commit author set on this computer'));
   const files = document.getElementById('teamMirrorFiles');
   files.replaceChildren();
   p.changes.forEach(function (c) { files.appendChild(fileLine(c)); });

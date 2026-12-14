@@ -1,6 +1,6 @@
 """Team Mirror: publish a project to its team repo as one snapshot commit.
 
-``GET    /api/team-mirror``                     -> ``{identity, default_leave_out, projects: [{project, link,
+``GET    /api/team-mirror``                     -> ``{identity, identity_error, default_leave_out, projects: [{project, link,
                                                  source, status}]}``
 ``GET    /api/team-mirror-status/{project}``    -> one linked project's status row (``?refresh=1``)
 ``PUT    /api/team-mirror/links/{project}``     -> save the link (``team_url``, ``branch``, ``leave_out``)
@@ -90,9 +90,10 @@ async def list_mirrors(request: Request) -> Dict[str, Any]:
     cfg: WebappConfig = request.app.state.webapp_config
     dirs = await run_on(OUTBOUND, _project_dirs, cfg)
     rows = await run_on(OUTBOUND, _rows, cfg, dirs)
-    identity = await run_on(OUTBOUND, links.work_identity, Path(cfg.projects_dir))
+    identity, identity_error = await run_on(OUTBOUND, links.work_identity, Path(cfg.projects_dir))
     return {
         "identity": identity.__dict__ if identity else None,
+        "identity_error": identity_error,
         "refresh_minutes": publish.STATUS_TTL_SECONDS // 60,
         "default_leave_out": list(links.DEFAULT_LEAVE_OUT),
         "projects": rows,

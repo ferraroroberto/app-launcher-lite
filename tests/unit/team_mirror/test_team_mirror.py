@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import subprocess
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -557,6 +558,31 @@ def test_preview_lists_changes_and_the_drafted_text(world):
     assert out["scan"]["state"] == "clear" and out["can_publish"] and out["needs_confirmation"]
     assert out["identity"] == {"name": WORK_NAME, "email": WORK_EMAIL}
     assert out["left_out"] == list(LEAVE_OUT)
+
+
+def test_an_identity_read_that_times_out_is_not_reported_as_unset(world, monkeypatch, caplog):
+    real = subprocess.run
+
+    def slow(cmd, **kwargs):
+        if "--global" in cmd:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        return real(cmd, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", slow)
+    caplog.set_level(logging.INFO, "src.team_mirror.links")
+    message = "could not read git identity: timed out"
+    assert publish.publish(world["ctx"], confirm_team_changes=True) == {"result": "identity_unknown", "error": message}
+    seen = publish.preview(world["ctx"])
+    assert (seen["identity"], seen["identity_error"], seen["can_publish"]) == (None, message, False)
+    assert message in caplog.text
+
+
+def test_an_identity_that_is_not_set_still_says_so(world, monkeypatch):
+    empty = world["tmp"] / "empty-gitconfig"
+    empty.write_text("", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    assert publish.publish(world["ctx"], confirm_team_changes=True)["result"] == "no_identity"
+    assert publish.preview(world["ctx"])["identity_error"] == ""
 
 
 def test_check_access_names_each_problem(world):

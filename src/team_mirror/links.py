@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import logging
 import re
+import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional, Tuple
 
-from src.git_utils import run_git
+from src.git_utils import run_git_proc
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,8 @@ DEFAULT_BRANCH = "main"
 # Left out unless the owner removes it: a personal repo's licence names its
 # owner and grants rights that a team repo must not receive.
 DEFAULT_LEAVE_OUT: Tuple[str, ...] = ("LICENSE",)
+# Longer than the git runner's default: a busy PC can be slow to start git.
+_IDENTITY_TIMEOUT_SECONDS = 15.0
 
 # git's own ref-name rules, narrowed to what a team main branch is ever called.
 _BRANCH_RE = re.compile(r"^(?!.*\.\.)(?!/)(?!.*//)[A-Za-z0-9._/-]{1,100}(?<![./])$")
@@ -141,14 +144,32 @@ def without_link(raw: Any, project: str) -> List[Dict[str, Any]]:
     return [l.as_row() for l in parse_links(raw).values() if l.project != project]
 
 
-def work_identity(any_dir: Path) -> Optional[Identity]:
-    """This computer's global git identity, the author of every mirror commit; None when unset.
+def work_identity(any_dir: Path) -> Tuple[Optional[Identity], str]:
+    """This computer's global git identity, the author of every mirror commit.
 
+    ``(identity, "")`` when set, ``(None, "")`` when not set, and ``(None,
+    why)`` when git did not answer, which says nothing about whether it is set.
     Only the global config counts: a personal repo's own ``user.email`` must
     never become the team commit's author.
     """
-    name = run_git(any_dir, ["config", "--global", "--get", "user.name"]) or ""
-    email = run_git(any_dir, ["config", "--global", "--get", "user.email"]) or ""
-    if not name.strip() or not email.strip():
-        return None
-    return Identity(name.strip(), email.strip())
+    values: List[str] = []
+    for key in ("user.name", "user.email"):
+        try:
+            proc = run_git_proc(any_dir, ["config", "--global", "--get", key],
+                                timeout=_IDENTITY_TIMEOUT_SECONDS, raise_on_timeout=True)
+        except subprocess.TimeoutExpired:
+            return None, _unread("timed out")
+        if proc is None:
+            return None, _unread("git could not be run")
+        # Exit 1 is git's "no such key"; anything else but 0 is a failed read.
+        if proc.returncode not in (0, 1):
+            return None, _unread(f"git exited {proc.returncode}")
+        values.append(proc.stdout.strip() if proc.returncode == 0 else "")
+    name, email = values
+    return (Identity(name, email) if name and email else None), ""
+
+
+def _unread(why: str) -> str:
+    message = f"could not read git identity: {why}"
+    logger.info("ℹ️ team mirror: %s", message)
+    return message
