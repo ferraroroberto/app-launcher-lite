@@ -29,6 +29,10 @@ on loopback, and only a restart opens it to the phone. ``restart_needed`` is
 read after each save and returned as ``{"restart_needed": bool}``; the sheet
 words its result from it and offers the app's own restart.
 
+**A write must be declared JSON.** A ``POST`` whose ``Content-Type`` is not
+``application/json`` is refused with 415 before its body is read, so the route
+accepts only what the sheet sends, whatever ``guard`` lets through.
+
 **The password is never logged or echoed.** A refusal names the problem, never
 the value; ``src/password.py`` logs only that a hash was stored.
 
@@ -52,6 +56,12 @@ if TYPE_CHECKING:
 PATH = "/api/security/password"
 # Long enough for any passphrase; the cap keeps a request from buying a long hash.
 MAX_LENGTH = 1024
+JSON_MEDIA_TYPE = "application/json"
+
+
+def is_json_request(content_type: Optional[str]) -> bool:
+    """Whether a ``Content-Type`` header names exactly ``application/json`` (parameters allowed)."""
+    return (content_type or "").split(";", 1)[0].strip().lower() == JSON_MEDIA_TYPE
 
 
 def validation_error(body: Any) -> Optional[str]:
@@ -89,6 +99,8 @@ def security_router(
 
     @router.post(PATH)
     async def set_app_password(request: Request, response: Response) -> dict[str, bool]:
+        if not is_json_request(request.headers.get("content-type")):
+            raise HTTPException(status_code=415, detail=f"send {JSON_MEDIA_TYPE}")
         try:
             body = await request.json()
         except ValueError:
