@@ -7,11 +7,12 @@ deterministic and needs no real processes.
 
 from __future__ import annotations
 
+import os
 from typing import Dict
 
 import pytest
 
-from src.diagnostics import PortOwner, _assign_parents
+from src.diagnostics import PortOwner, _assign_parents, _parent_map
 
 
 def _lookup(ppids: Dict[int, int]):
@@ -121,3 +122,10 @@ def test_ancestry_wins_over_cwd_fallback() -> None:
     assert child.parent_pid == 150  # ancestry kept, not re-pointed to hub
     assert mid.parent_pid == 100  # mid still nests under hub by cwd
     assert hub.parent_pid is None
+
+
+def test_one_parent_map_names_this_processes_parent():
+    """The scan reads every parent from one snapshot: a ``ppid()`` per listener
+    and ancestor rebuilds that snapshot on Windows each time, seconds per scan
+    on a busy box."""
+    assert _parent_map()[os.getpid()] == os.getppid()

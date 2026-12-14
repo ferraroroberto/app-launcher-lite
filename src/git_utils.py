@@ -116,13 +116,16 @@ def run_git_proc(
     *,
     timeout: float = _DEFAULT_TIMEOUT_SECONDS,
     no_prompt: bool = False,
+    raise_on_timeout: bool = False,
     log: Callable[..., None] = logger.debug,
 ) -> Optional["subprocess.CompletedProcess[str]"]:
     """Run ``git -C <repo> <args>`` and return the finished process, or ``None``.
 
     For a caller that needs the exit code itself (``check-ignore`` answers
     with 0 or 1) or the stderr of a refused write. ``None`` only when git
-    could not be run at all (missing binary, timeout). ``no_prompt`` is for a
+    could not be run at all (missing binary, timeout); ``raise_on_timeout``
+    raises :class:`subprocess.TimeoutExpired` instead, for a caller that must
+    say which of the two it was. ``no_prompt`` is for a
     network call (``fetch``): the webapp has no one to answer a credential
     prompt, so git and Git Credential Manager fail instead of waiting on one.
     """
@@ -145,6 +148,8 @@ def run_git_proc(
             env=env,
         )
     except (OSError, subprocess.SubprocessError) as exc:
+        if raise_on_timeout and isinstance(exc, subprocess.TimeoutExpired):
+            raise
         log("⚠️ run_git: %s raised %s: %s", " ".join(cmd), type(exc).__name__, exc)
         return None
 
