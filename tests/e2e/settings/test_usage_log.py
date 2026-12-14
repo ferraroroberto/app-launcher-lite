@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e.fixtures.ui import close_settings
 from tests.e2e.fixtures.waits import flush_requests, wait_until
 
 pytestmark = pytest.mark.smoke
@@ -127,6 +128,7 @@ def _assert_a_tracked_sheet_and_its_controls_reach_the_summary(
         _hide(page)
         return read()
 
+    close_settings(page)
     before = read()["events"]
     use_the_sort_sheet()
     with page.expect_response(_USAGE):
