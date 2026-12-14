@@ -1,7 +1,7 @@
 """Settings as inset groups (#1435, step 3 of #1432).
 
 Settings is groups of rows (Appearance, Agents, Sessions, Board,
-Connections, This PC). Each row shows its current value and a chevron and
+Connections, Security, This PC). Each row shows its current value and a chevron and
 opens a sheet on the vendored modal shell: a header back + ✕ and one
 full-width primary, Done. Contract:
 

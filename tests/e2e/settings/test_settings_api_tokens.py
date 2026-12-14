@@ -2,7 +2,7 @@
 
 Browser-side contract for the mint/list/revoke panel:
 
-  * The panel lives in the API tokens sheet (#1435: Settings > Connections);
+  * The panel lives in the API tokens sheet (Settings > Security);
     opening Settings lazily fetches the token list and the job choices for
     the scope <select>.
   * Mint POSTs ``{label, jobs: [<selected job>]}`` and surfaces the
