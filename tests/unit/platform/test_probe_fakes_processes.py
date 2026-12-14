@@ -28,9 +28,13 @@ CpuTimes = namedtuple("CpuTimes", "user system")
 
 def _table(monkeypatch, *rows: Dict[str, Any]) -> None:
     """Answer ``psutil.process_iter`` with processes carrying ``rows`` as their ``info``."""
-    monkeypatch.setattr(
-        psutil, "process_iter",
-        lambda *_a, **_k: iter([SimpleNamespace(pid=row["pid"], info=row) for row in rows]),
+    monkeypatch.setattr(psutil, "process_iter", lambda *_a, **_k: iter([_process(row) for row in rows]))
+
+
+def _process(row: Dict[str, Any]) -> SimpleNamespace:
+    return SimpleNamespace(
+        pid=row["pid"], info=row,
+        ppid=lambda: row.get("ppid"), create_time=lambda: row.get("create_time"),
     )
 
 
@@ -85,6 +89,36 @@ def test_a_child_is_found_by_its_parent_pid_by_platform(monkeypatch, platform: s
 
     monkeypatch.setattr(psutil, "Process", denied)
     assert app_runtime._create_time(8) is None
+
+
+def test_age_and_parent_are_read_only_of_processes_matching_by_name(monkeypatch) -> None:
+    """Windows psutil snapshots the whole machine per ``ppid()``, and per
+    ``create_time()`` of a process it may not open, so reading them of every
+    process takes minutes on a busy box. Only the name matches pay for the age,
+    and only one of the right age for the parent."""
+    asked: Dict[str, List[int]] = {"ppid": [], "create_time": []}
+
+    def counting(row: Dict[str, Any]) -> SimpleNamespace:
+        proc = _process(row)
+        for attr in asked:
+            real = getattr(proc, attr)
+            setattr(proc, attr, lambda _attr=attr, _real=real: asked[_attr].append(row["pid"]) or _real())
+        return proc
+
+    others = [{"pid": pid, "ppid": 7, "name": "svchost.exe", "create_time": 100.0} for pid in range(20, 60)]
+    older = {"pid": 11, "ppid": 7, "name": "cmd.exe", "create_time": 10.0}
+    child = {"pid": 12, "ppid": 7, "name": "cmd.exe", "create_time": 100.0}
+
+    def process_iter(attrs=None, *_a, **_k):
+        for row in [*others, older, child]:
+            proc = counting(row)
+            # psutil reads the requested attributes of every process it yields.
+            proc.info = {a: getattr(proc, a)() if a in asked else row[a] for a in attrs or []}
+            yield proc
+
+    monkeypatch.setattr(psutil, "process_iter", process_iter)
+    assert app_runtime.find_child_process(7, "cmd.exe", created_after=100.0) == 12
+    assert asked == {"ppid": [12], "create_time": [11, 12]}
 
 
 # ---------------------------------------------------------------- system_load

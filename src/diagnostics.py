@@ -234,18 +234,18 @@ def list_app_listeners() -> List[PortOwner]:
         found[port] = owner
 
     owners = [found[p] for p in sorted(found)]
-    _assign_parents(owners, _psutil_ppid)
+    _assign_parents(owners, _parent_map().get)
     return owners
 
 
-def _psutil_ppid(pid: int) -> Optional[int]:
-    """Parent PID of ``pid`` via psutil, or ``None`` if unknown/denied."""
-    if psutil is None:
-        return None
-    try:
-        return int(psutil.Process(pid).ppid())
-    except (psutil.NoSuchProcess, psutil.AccessDenied, ValueError):
-        return None
+def _parent_map() -> Dict[int, int]:
+    """``{pid: parent pid}`` of every process, from one snapshot.
+
+    On Windows ``Process.ppid()`` builds this whole map on each call, so
+    asking per listener and ancestor cost seconds on a busy box. psutil has no
+    public name for it; a test fails the gate if this one goes away.
+    """
+    return psutil._ppid_map() if psutil is not None else {}
 
 
 def _assign_parents(
