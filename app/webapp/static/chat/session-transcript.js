@@ -86,7 +86,7 @@ import { detachedSendRefused } from '../sessions.js';
 import { mountComposer } from '../composer.js';
 import { voiceDictationAvailable } from '../voice.js';
 import { mountScrollerPill, scrollerIsAway } from '../latest-pill.js';
-import { syncDecisionCards } from './transcript-decisions.js';
+import { disposeQuestionMics, syncDecisionCards } from './transcript-decisions.js';
 import {
   appendEntries, isAgentTurn, isTurn, openLinksOnThePc, syncTurnHead,
 } from './transcript-render.js';
@@ -893,6 +893,7 @@ export function closeChatPane() {
   renderStripLine();
   if (!els.chatPane) return;
   els.transcriptList.innerHTML = '';
+  disposeQuestionMics();
   els.chatNote.hidden = true;
   closePendingSheet();
   if (chatComposer) chatComposer.reset();

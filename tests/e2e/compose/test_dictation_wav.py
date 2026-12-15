@@ -22,6 +22,7 @@ from playwright.sync_api import Page, expect
 
 from src.clients.speech_audio import find_ffmpeg
 from tests import fake_speech_backend
+from tests.e2e.chat._question_card_dictation import check_each_question_dictates_into_its_own_field
 from tests.e2e.compose._dictation_stream import check_streamed_dictation
 from tests.e2e.fixtures.waits import wait_until
 from tests.e2e.settings._speech import set_speech
@@ -174,6 +175,9 @@ def test_dictation_uploads_wav_a_strict_backend_transcribes(
         page.evaluate("() => window.__dictation.toggle()")
         expect(page.locator("#toast")).to_contain_text("browser step that failed: Web Audio is missing")
         page.unroute("**/api/transcribe")
+
+        # The same dictation answers an agent's question in Chat, per question.
+        check_each_question_dictates_into_its_own_field(page, base_url)
 
         # Loopback is a secure origin, so the page is told it is not one, as
         # when a phone opens Lite over plain HTTP: a tap says HTTPS is needed.

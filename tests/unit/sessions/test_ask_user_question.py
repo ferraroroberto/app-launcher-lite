@@ -697,3 +697,10 @@ def test_a_socket_that_fails_first_says_nothing_was_sent(answer, monkeypatch):
     monkeypatch.setattr(router, "_type_into_pty", broken)
     res = answer("Pick a fruit", [{"options": [2]}])
     assert res.status_code == 502 and "nothing reached" in res.json()["detail"]
+
+
+def test_the_card_field_limit_and_the_route_limit_are_one_number() -> None:
+    import re
+    src = Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "chat" / "transcript-decisions.js"
+    found = re.search(r"const FREE_TEXT_MAX = (\d+);", src.read_text(encoding="utf-8"))
+    assert found and int(found.group(1)) == ask.FREE_TEXT_MAX
