@@ -195,7 +195,7 @@ def check_root(raw: str, others: Iterable[str] = (), *, forgive_missing: bool = 
 NETWORK_MESSAGE = "network and device paths are not accepted"
 OUTSIDE_MESSAGE = "the file is outside the session's folder and every declared scratch root"
 # What the refusal says while the setting that would open the file is off.
-ANYWHERE_HINT = "Turn on “Open files anywhere” in Settings › Folders to open it"
+ANYWHERE_HINT = "turn on “Open files anywhere” in Settings › Folders to open it"
 # GetDriveTypeW answers naming a drive on this PC: removable, fixed, CD, RAM.
 # A network drive and an unestablished one are not on the list.
 _LOCAL_DRIVE_TYPES = (2, 3, 5, 6)
@@ -366,7 +366,7 @@ def resolve_inside(path: str, base_dir: Optional[str], roots: List[Path]) -> Pat
     message = OUTSIDE_MESSAGE
     # Named only where turning it on would open the file.
     if on_local_drive(resolved) and reach.never_opened(resolved) is None:
-        message = f"{OUTSIDE_MESSAGE}. {ANYWHERE_HINT}"
+        message = f"{OUTSIDE_MESSAGE}; {ANYWHERE_HINT}"
     raise OutboxRefusal("out_of_root", message)
 
 

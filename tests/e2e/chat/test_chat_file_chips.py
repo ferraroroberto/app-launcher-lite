@@ -87,7 +87,7 @@ class _ProbeStub(_Stub):
             "docs/notes.md": {"ok": True, "path": "/proj/docs/notes.md", "name": "notes.md",
                               "kind": "markdown", "size": 6},
             "out/keys.txt": {"ok": False, "reason": "out_of_root",
-                             "message": f"{OUTSIDE_MESSAGE}. {ANYWHERE_HINT}"},
+                             "message": f"{OUTSIDE_MESSAGE}; {ANYWHERE_HINT}"},
             "C:/tmp/shots/": _folder_view.PROBE,
         }
         self.raw = {"C:/tmp/report.md": ("text/plain", _MD)}
@@ -185,7 +185,7 @@ def _probed_chips_open_download_or_say_why(page: Page, stub: _ProbeStub) -> None
     off.click()
     menu = page.locator('[data-surface="chat.file-menu"]')
     expect(menu).to_contain_text("outside the session's folder")
-    expect(menu).to_contain_text("Turn on “Open files anywhere” in Settings")
+    expect(menu).to_contain_text("turn on “Open files anywhere” in Settings")
     expect(menu.get_by_role("menuitem", name="Open")).to_have_attribute("aria-disabled", "true")
     expect(menu.get_by_role("menuitem", name="Download")).to_have_attribute("aria-disabled", "true")
     expect(menu.get_by_role("menuitem", name="Show changes")).to_have_count(0)
