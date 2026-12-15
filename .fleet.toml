@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "64389a56d254c141fea826376b71a7a8782e44b5"
+synced_sha = "34ae33a47dc2089b586a68f9de437603b9c9d2d7"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
