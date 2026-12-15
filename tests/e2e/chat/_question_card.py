@@ -64,6 +64,8 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     expect(card("call_typed").locator(".tr-ask-typed")).to_have_text("Typed answer: “kiwi”")
     expect(card("call_declined").locator(".tr-ask-status")).to_contain_text("Declined")
     expect(page.locator("#transcriptList .tr-ask-opt:enabled")).to_have_count(2)
+    # No dictation: no mic, and typing still answers.
+    expect(page.locator("#transcriptList .tr-ask-mic")).to_have_count(0)
     send = live.locator(".tr-ask-send")
     expect(send).to_be_disabled()
     # The text field keeps its width beside Send.
