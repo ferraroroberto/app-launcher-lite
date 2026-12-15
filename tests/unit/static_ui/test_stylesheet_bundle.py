@@ -10,6 +10,7 @@ from src.stylesheet_bundle import (
     build_bundle,
     link_bundle,
     linked_stylesheets,
+    squeeze_css,
     trim_css,
 )
 from tests._css import STATIC
@@ -102,3 +103,27 @@ def test_trimming_the_apps_sheets_removes_only_comments() -> None:
         assert "/*" not in trimmed, name
         stripped = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
         assert re.sub(r"\s+", "", trimmed) == re.sub(r"\s+", "", stripped), name
+
+
+def test_squeeze_css_drops_indentation_and_the_space_around_braces_and_semicolons() -> None:
+    source = ".a,\n.b {\n  color: red;\n  margin: 0 auto;\n}\n\n@media (min-width: 1px) {\n  .c { top: 0 }\n}\n"
+    assert squeeze_css(source) == ".a,\n.b{color: red;margin: 0 auto;}@media (min-width: 1px){.c{top: 0}}\n"
+
+
+def test_squeeze_css_keeps_strings_and_the_space_inside_values() -> None:
+    source = 'a::before {\n  content: " { ; } ";\n  width: calc(100% - 2px);\n  font: 12px / 1.4 x;\n}\n'
+    assert squeeze_css(source) == 'a::before{content: " { ; } ";width: calc(100% - 2px);font: 12px / 1.4 x;}\n'
+
+
+def test_squeeze_css_returns_the_source_when_a_string_never_ends() -> None:
+    source = 'a {\n  content: "oops;\n}\n'
+    assert squeeze_css(source) == source
+
+
+def test_squeezing_the_apps_sheets_changes_no_token() -> None:
+    """Whitespace is the only thing that goes: every non-space character survives in order."""
+    for name in linked_stylesheets((STATIC / "index.html").read_text(encoding="utf-8")):
+        trimmed = trim_css((STATIC / name).read_text(encoding="utf-8"))
+        squeezed = squeeze_css(trimmed)
+        assert len(squeezed) < len(trimmed), name
+        assert re.sub(r"\s+", "", squeezed) == re.sub(r"\s+", "", trimmed), name
