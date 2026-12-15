@@ -8,8 +8,8 @@
  *
  * - the lane toolbar's project combo, the kanban's card filter
  *   (`boardRepoFilter` / `matchesRepoFilter`, read by `renderBoard`);
- * - the Backlog lane's "Start with" model combo, which only feeds the issue
- *   rows' Start and YOLO;
+ * - the Backlog lane's "Start with" model combo, which feeds the issue
+ *   rows' Start and YOLO and is saved when picked (`board_dispatch_model`);
  * - the fleet chief's send path (`sendToChief`), used by the Board's answer
  *   sheet; its lifecycle (`ensureChief`, `runChiefAction`) is
  *   `chief-actions.js`, which the Code tab's chief row reaches without
@@ -33,6 +33,7 @@ import { sendSessionMessage } from '../sessions.js';
 import { wireModelCombo } from '../shared/model-combo.js';
 import { isChiefSession } from '../shared/session-kinds.js';
 import { renderBoard } from '../board.js';
+import { patchConfig } from '../settings/claude-options.js';
 import { ensureChief } from './chief-actions.js';
 
 // ---------------------------------------------------- fleet chief
@@ -66,6 +67,20 @@ function syncDispatchModels() {
   dispatchModelSig = sig;
   dispatchModelCombo.setOptions([{ value: '', label: 'Default' }].concat(
     ids.map(function (id) { return { value: 'copilot:' + id, label: id }; })));
+  dispatchModelCombo.setValue(savedDispatchModel());
+}
+
+// The pick saved as `board_dispatch_model`; '' when none is (or the config
+// has not landed yet).
+function savedDispatchModel() {
+  return (state.config && state.config.board_dispatch_model) || '';
+}
+
+// A refused save puts the combo back on the pick that is still saved.
+function saveDispatchModel(model) {
+  patchConfig({ board_dispatch_model: model }).then(function (saved) {
+    if (!saved && dispatchModelCombo) dispatchModelCombo.setValue(savedDispatchModel());
+  });
 }
 
 function findChiefCard() {
@@ -356,10 +371,10 @@ function wireRepoCombo() {
 export function wireDispatch() {
   if (!els.boardDispatchModel) return;
   wireRepoCombo();
-  // The Backlog lane's "Start with": a
-  // plain client-side control — no server config, read
-  // when an issue row's Start or YOLO is tapped.
-  dispatchModelCombo = wireModelCombo(els.boardDispatchModel, function () {
+  // The Backlog lane's "Start with": read when an issue row's Start or YOLO
+  // is tapped, and saved when picked, so a reload reopens on the same pick.
+  dispatchModelCombo = wireModelCombo(els.boardDispatchModel, function (model) {
+    saveDispatchModel(model);
     els.boardDispatchModel.dispatchEvent(new Event('change'));
   });
   syncDispatchBar();
