@@ -16,7 +16,7 @@ _HAND_ROLLED = re.compile(r"json\.loads\([^\n]*\.read_text\([^\n]*\n(?:[^\n]*\n)
 _STATIC = _ROOT / "app" / "webapp" / "static"
 _TIMER_POLL = re.compile(r"setTimeout\([^;]*POLL[A-Z_]*_MS")
 # Loops that predate this gate. The set only shrinks.
-_TIMER_POLL_OK = {"progress/progress-sheet.js"}
+_TIMER_POLL_OK: set[str] = set()
 _RUN_TRACKER = "src/progress/run_tracker.py"
 
 

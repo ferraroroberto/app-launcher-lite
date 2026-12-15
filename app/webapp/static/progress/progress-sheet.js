@@ -6,7 +6,8 @@
  * says how old each source is. Only the Refresh button asks the server to
  * re-read (?refresh=true), and opening the sheet never does: a refresh makes one
  * read per project. While it runs a neutral toast on the sheet's footer counts
- * the projects ("Checking 3 of 26") and the sheet polls the cache, then updates
+ * the projects ("Checking 3 of 26") and the sheet polls the cache (never while
+ * the tab is hidden), then updates
  * in place and ends on a summary. A project with no remote is a skip in that
  * summary; only a read that failed turns it into an error. Changing the bucket
  * or the range re-reads the cache only.
@@ -20,6 +21,7 @@ import { AuthRequiredError, jsonApi, logPollFailure, toast } from '../api.js';
 import { staleMessage, setAsyncState } from '../async-state.js';
 import { el } from '../dom-utils.js';
 import { icon } from '../_vendored/icons/icons.js';
+import { startPoll } from '../_vendored/poll/poll.js';
 import { chip } from '../glance.js';
 import { drawChart } from './progress-charts.js';
 import {
@@ -46,7 +48,8 @@ const view = {
   fetchedAt: null,
   seq: 0,
   failed: false,
-  timer: null,
+  follow: null,
+  generation: 0,
   refreshing: false,
 };
 // Redraw callbacks for the charts, run again on every resize of their host.
@@ -68,9 +71,11 @@ async function read(refresh) {
   return jsonApi(progressUrl(view.bucket, range.from, range.to, refresh));
 }
 
+// The generation moves too, so a refresh still waiting on a read gives up.
 function stopPolling() {
-  clearTimeout(view.timer);
-  view.timer = null;
+  view.generation += 1;
+  if (view.follow) view.follow.stop();
+  view.follow = null;
 }
 
 function hideToast() {
@@ -129,15 +134,35 @@ async function refresh() {
   syncRefreshButton();
   showToast(refreshProgressText(null));
   stopPolling();
+  const generation = view.generation;
   await load(true);
-  // A read the user's own change superseded still updates view.data, so the
-  // loop follows the sheet's latest answer, not one call's return value.
-  for (let n = 0; view.data && view.data.refreshing && !view.failed && n < MAX_POLLS && isOpen(); n += 1) {
-    showProgress();
-    await new Promise(function (resolve) { view.timer = setTimeout(resolve, POLL_MS); });
-    if (!isOpen()) break;
+  // Closed meanwhile: the close handler has already reset the sheet.
+  if (generation !== view.generation) return;
+  let polls = 0;
+  // Counts the projects, or ends the refresh. A read the user's own change
+  // superseded still updates view.data, so this follows the sheet's latest
+  // answer, not one call's return value.
+  const report = function () {
+    if (view.data && view.data.refreshing && !view.failed && polls < MAX_POLLS && isOpen()) {
+      showProgress();
+      return true;
+    }
+    finishRefresh();
+    return false;
+  };
+  if (!report()) return;
+  // No activeWhile on view.data: a bucket change can read the finished refresh
+  // between ticks, and the next tick must still run to sum it up. A hidden tab
+  // arms nothing and reads once on the way back.
+  view.follow = startPoll(async function () {
     await load(false);
-  }
+    polls += 1;
+    if (generation === view.generation) report();
+  }, POLL_MS);
+}
+
+function finishRefresh() {
+  stopPolling();
   view.refreshing = false;
   syncRefreshButton();
   if (!isOpen()) return;
