@@ -78,6 +78,8 @@
   "copilot_effort": "xhigh",
   "_comment_copilot_monthly_credits": "The Code tab's Usage card: a fallback allowance in AI credits (300 is the published Pro and Business figure). The card takes the used credits and allowance from your Copilot plan as the Copilot CLI last cached it (%LOCALAPPDATA%/copilot/copilot-user-cache.json) and shows unknown, naming this value, when that cannot be read. Its footnote counts this machine's credits today from ~/.copilot/session-store.db.",
   "copilot_monthly_credits": 300,
+  "_comment_board_dispatch_model": "The Board's Start with pick, saved when picked: copilot:<id> for an id in copilot_models, or empty for none saved (a Board start then takes copilot_model).",
+  "board_dispatch_model": "",
   "chief_model": "mai-code-2-flash",
   "_comment_chief_lane_models": "The model an auto-drained audit lane runs on, per tier: {\"easy\": \"<id>\", \"hard\": \"<id>\"}, each id one of copilot_models. perf-review and prompt-drift audits are hard, every other kind easy. A tier left out, or naming an id not offered, runs with Copilot's own pick (default).",
   "chief_lane_models": {},

@@ -1675,7 +1675,7 @@ surfaces:
     reach:
       - the Start with picker in the Backlog
     holds:
-      - Default and every model Settings offers
+      - Default and every model Settings offers; a pick is saved and reopens after a reload
 
   - id: board.issue-menu
     area: board

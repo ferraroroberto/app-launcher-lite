@@ -86,6 +86,7 @@ from src.webapp_settings.values import (  # noqa: F401 — re-exported for webap
     VALID_COPILOT_EFFORTS,
     VALID_SERVE_OVER,
     WEBAPP_CONFIG_PATH_ENV,
+    board_dispatch_problem,
     check_mirror_browser,
     check_photo_compression,
 )
@@ -258,6 +259,10 @@ class WebappConfig:
     # The Usage card's fallback allowance in AI credits, named as such when the
     # plan's own allowance cannot be read (`src.copilot_usage`).
     copilot_monthly_credits: int = DEFAULT_COPILOT_MONTHLY_CREDITS
+    # The Board's "Start with" model, saved when picked: `copilot:<id>` for an
+    # id in `copilot_models`, "" for none saved (a Board start then takes the
+    # saved Copilot default), so "nothing chosen" stays distinct from a pick.
+    board_dispatch_model: str = ""
     # --- Fleet chief ----------------------------------------
     # Settings for the standing conversational orchestrator (Board chat
     # mode). Editable from the Board's chief-settings dialog; the worker
@@ -794,6 +799,12 @@ def _validate(cfg: WebappConfig) -> None:
             cfg.copilot_model,
         )
         cfg.copilot_model = ""
+    if cfg.board_dispatch_model and board_dispatch_problem(cfg.board_dispatch_model, cfg.copilot_models):
+        logger.warning(
+            "⚠️ board_dispatch_model %r is not offered by copilot_models; the Board starts on Default",
+            cfg.board_dispatch_model,
+        )
+        cfg.board_dispatch_model = ""
     _validate_chief_timers(cfg)
     check_chief_triggers(cfg)
 

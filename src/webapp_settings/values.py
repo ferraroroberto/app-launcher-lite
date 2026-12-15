@@ -8,7 +8,8 @@ them from there.
 
 from __future__ import annotations
 
-from typing import Tuple
+from collections.abc import Sequence
+from typing import Optional, Tuple
 
 from src import app_config
 
@@ -186,3 +187,20 @@ DEFAULT_COPILOT_CONTEXT = "long_context"
 # rejects any effort, so the flag goes out only beside an explicit model.
 VALID_COPILOT_EFFORTS = ("", "none", "minimal", "low", "medium", "high", "xhigh", "max")
 DEFAULT_COPILOT_EFFORT = "xhigh"
+
+# The Board's saved "Start with" model (`board_dispatch_model`): "" for none
+# saved, else the `copilot:<id>` a Board start sends for one listed model id.
+BOARD_DISPATCH_PREFIX = "copilot:"
+
+
+def board_dispatch_problem(value: object, models: Sequence[str]) -> Optional[str]:
+    """Why ``value`` cannot be saved as ``board_dispatch_model``, or None when it can."""
+    if value == "":
+        return None
+    offered = [f"{BOARD_DISPATCH_PREFIX}{m}" for m in models if m and m != "default"]
+    if value in offered:
+        return None
+    return (
+        f"board_dispatch_model must be empty or {BOARD_DISPATCH_PREFIX}<id> "
+        f"for an id in copilot_models; got {value!r}"
+    )
