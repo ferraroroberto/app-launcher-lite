@@ -22,7 +22,9 @@ from playwright.sync_api import Page, expect
 
 from src.clients.speech_audio import find_ffmpeg
 from tests import fake_speech_backend
-from tests.e2e.chat._question_card_dictation import check_each_question_dictates_into_its_own_field
+from tests.e2e.chat._question_card_dictation import (
+    check_each_question_dictates_into_its_own_field,
+)
 from tests.e2e.compose._dictation_stream import check_streamed_dictation
 from tests.e2e.fixtures.waits import wait_until
 from tests.e2e.settings._speech import set_speech
