@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "68beef28281ad2aeefa529edb02b42e181c8171a"
+synced_sha = "8e32037f4c0c8b560dcdc84f2f26009d871d06a3"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2657,3 +2657,167 @@ reason = "not applicable: Lite's terminal snapshot never draws that connector ch
 [[upstream.skipped]]
 sha = "85cf2f19456932ac7829acfdcd6e6f1fea540abb"
 reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "e151151302d023d887234cf9ee8c69edda868a14"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "678b91fa15fc9ee53578084086d1ee1e790c43c8"
+reason = "not carried: Life OS is not part of Lite"
+
+[[upstream.skipped]]
+sha = "1cc105f4570b61b421f8898981da33eea789d102"
+reason = "already present: the last git scan is served at any age with its age while one scan refreshes it"
+
+[[upstream.skipped]]
+sha = "4721ee4c41a49890a086659b12504483fd2c2cdc"
+reason = "already present: git status is read at boot only on the Code tab; Lite has no Life OS reads"
+
+[[upstream.skipped]]
+sha = "0f286fdbbf0879853a07b6fda42d3823c551ef2c"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "ca591ef62f4e4601afb80fac97591f86b65dce8f"
+reason = "already present: the Board journal card clears itself once seen"
+
+[[upstream.skipped]]
+sha = "bb443f6e30e6443ef8dff2b58955e07c097afb8b"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "33cb1cf17d6722d4357231b1686a8033fe3bdace"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "6d692ffdb30b70ab0bfe38c97e3f17109399f21b"
+reason = "already present: push, digest and proof outcomes are already counted in the usage log"
+
+[[upstream.skipped]]
+sha = "f7be4d8815588d10118cbdaf42777b82528d389d"
+reason = "not applicable: a sample Job for a Claude Code skill Lite does not ship"
+
+[[upstream.skipped]]
+sha = "5d721801f027bf9363155acb0eabd75e3938990f"
+reason = "not carried: the process supervisor is not part of Lite"
+
+[[upstream.skipped]]
+sha = "b0438596ee472d3b71dfed1461d6c9161b395273"
+reason = "already present: chat times show Yesterday or the date when not from today"
+
+[[upstream.skipped]]
+sha = "b45c69bb25e5e36518bbff53c84ebb7706ab5e91"
+reason = "already present: the phone session header keeps the desktop padding and one ellipsized title line"
+
+[[upstream.skipped]]
+sha = "acac0021e1b9c6e46081f53a4214db8ac0178549"
+reason = "already present: auth fails closed and loopback trust skips proxied requests"
+
+[[upstream.skipped]]
+sha = "6a8151844c2dbd566e5e555c6142ad7d6635b5a7"
+reason = "already present: a clean composer attach raises no toast"
+
+[[upstream.skipped]]
+sha = "064236417952f03cb02cfcfeee60d48db39ba102"
+reason = "already present: the context ring stays on screen with its percentage"
+
+[[upstream.skipped]]
+sha = "d7c316e37a40d8f7444ff1df3d948c03d254f2b3"
+reason = "already present: Lite built answering Copilot CLI ask_user from Chat first"
+
+[[upstream.skipped]]
+sha = "3f15c790a3350407db29309e952e9b7b06fbf6e0"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "6ea19008cabcc9c766b82986edfa5d877c4c07f5"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "c90e362f056aa4db41c50773e55cefc33b889c70"
+reason = "already present: every pyte screen mutes private device-status queries"
+
+[[upstream.skipped]]
+sha = "fb3e086b0b1252f4e9b8b2963f40cd13d4ae8367"
+reason = "already present: the security ratchet is already vendored"
+
+[[upstream.skipped]]
+sha = "db9ff43ee6d7f5bc8290edcfaef4a03bed33578b"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "54c3cc7f8b719e0e77340b303846416d5a987751"
+reason = "already present: the security baseline is already empty"
+
+[[upstream.skipped]]
+sha = "fb4608761b4e24fa92fd1ab1550c44174c056e7b"
+reason = "not carried: Antigravity's file: link shape; Copilot CLI's link shape is not proven"
+
+[[upstream.skipped]]
+sha = "733c7dc6eebd6f43f70cd62c612dd4a83a89e064"
+reason = "already present: Settings already uses the vendored settings-group page"
+
+[[upstream.skipped]]
+sha = "6b0cb5bcf445bc0fcea7b45e96b182f36aebad6d"
+reason = "already present: a PR's proof can already be judged on demand before merge"
+
+[[upstream.skipped]]
+sha = "248e120719f23adfbe89e6dfb925796d10a07a99"
+reason = "already present: Settings already sets the password in its Security group"
+
+[[upstream.skipped]]
+sha = "50b8a40f48a5aa6b7dffddfc9a7a57046f4559e4"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "a5078e945c506cc84e820acb355cb865ecaf8441"
+reason = "already present: an unreadable session uptime is already hidden"
+
+[[upstream.skipped]]
+sha = "9b7e8cfef3d16252205fab65ae3ae04e5edd69d3"
+reason = "already present: a spawned bat's child is found reading only names first"
+
+[[upstream.skipped]]
+sha = "689568a98c8642e0b70d116dff35d0b5832c1897"
+reason = "not carried: channel health belongs to the Telegram channel, which Lite does not carry"
+
+[[upstream.skipped]]
+sha = "c0c93b80983f10eb2d4e0189c3693eddde7d25da"
+reason = "not carried: Antigravity is not one of Lite's agents"
+
+[[upstream.skipped]]
+sha = "8a1226b5d7956433f45758c4cdd25e39b9f62abc"
+reason = "not carried: the voice connector rides Cloudflare Access, which Lite does not run"
+
+[[upstream.skipped]]
+sha = "012cd85750da5e2e2c27031ce405a84e4a345b0c"
+reason = "already present: one process-table snapshot per listener scan; Lite has no agy or grok PATH lookups"
+
+[[upstream.skipped]]
+sha = "2edf590b1aaf342a2740afe868b353a3e00f5f14"
+reason = "already present: Lite built opening a file anywhere on this computer first"
+
+[[upstream.skipped]]
+sha = "65776f863577565d46365a26caaa448e9a2b5742"
+reason = "re-vendor of scaffold components: a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "965bd52ed143a2add8f1d80fd7e0b8bd1051082b"
+reason = "re-vendor of scaffold components: a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "16cbdb068daa9612417e01e52d87df0148188b29"
+reason = "already present: the first Settings password already creates the access token"
+
+[[upstream.skipped]]
+sha = "5468e5515b24a279e290d8bfc404d1a98bf1522b"
+reason = "not carried: Lite's chief has no admission rule or free-slot ring"
+
+[[upstream.skipped]]
+sha = "6ce7fd48a934bb878ecef014185f5e6a7e662b1c"
+reason = "not carried: Lite's chief has no admission rule to show"
+
+[[upstream.skipped]]
+sha = "8e32037f4c0c8b560dcdc84f2f26009d871d06a3"
+reason = "already present: Lite has no hosted e2e workflow; the Mac nightly covers it"
