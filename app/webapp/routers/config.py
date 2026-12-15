@@ -67,6 +67,7 @@ from src.webapp_config import (
     VALID_COPILOT_EFFORTS,
     VALID_SERVE_OVER,
     WebappConfig,
+    board_dispatch_problem,
     update_webapp_config,
 )
 from src.webapp_settings import performance
@@ -227,6 +228,7 @@ async def get_config(request: Request) -> Dict[str, Any]:
         "large_upload_max_mb_max": MAX_LARGE_UPLOAD_MAX_MB,
         **_chief_config_payload(cfg),
         "copilot": copilot_payload(cfg),
+        "board_dispatch_model": cfg.board_dispatch_model,
         "auth_password_set": password.is_configured(legacy=cfg.auth_password),
         # Boot-autostart toggle: live-queried, not stored in
         # webapp_config.json — the Startup-folder wrapper bat's presence
@@ -295,6 +297,20 @@ def _checked_model_list(raw: Any) -> List[str]:
         raise HTTPException(status_code=400, detail="copilot_models needs at least one model id")
     return models
 
+
+
+def _checked_board_dispatch_model(patch: Dict[str, Any], cfg: WebappConfig) -> None:
+    """A 400 for a Board "Start with" pick the (patched) model list does not offer.
+
+    Refused here, not only in ``_validate``: that also runs on load, where a pick
+    an edited model list dropped falls back to Default instead."""
+    if "board_dispatch_model" not in patch:
+        return
+    problem = board_dispatch_problem(
+        patch["board_dispatch_model"], patch.get("copilot_models", cfg.copilot_models)
+    )
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
 
 # The two switches that widen who reaches the terminal-grade routes; changing
 # either is gated on the caller (private_network_switch_gate).
@@ -371,6 +387,7 @@ _PATCH_KEYS = frozenset({
     "copilot_skip_permissions",
     "copilot_models",
     "copilot_model",
+    "board_dispatch_model",
     "copilot_autopilot",
     "copilot_remote_session",
     "copilot_context",
@@ -512,6 +529,7 @@ async def patch_config(request: Request) -> Any:
             return refusal
     if "copilot_models" in patch:
         patch["copilot_models"] = _checked_model_list(patch["copilot_models"])
+    _checked_board_dispatch_model(patch, cfg)
     for key in (
         "skills_dir", "gitlab_group", "gitlab_host", "copilot_model", "copilot_context", "copilot_effort",
         "speech_base_url", "speech_model", "speech_api_key", "serve_over",

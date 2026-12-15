@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "5fcb3ebd18f16d0667a1ead7b24439aa4120d1b1"
+synced_sha = "68beef28281ad2aeefa529edb02b42e181c8171a"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2629,3 +2629,31 @@ reason = "already present in Lite's own form: boot reads the config before any s
 [[upstream.skipped]]
 sha = "5fcb3ebd18f16d0667a1ead7b24439aa4120d1b1"
 reason = "Lite keeps a long session title on one ellipsized line by its own decision, pinned by its overlay test"
+
+[[upstream.skipped]]
+sha = "8b25fd5de292822448d79c23ef3b6cfabaad2b5b"
+reason = "re-vendor of scaffold components: a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "894cb0da98aee5a6518223b3da93376e97cd6b59"
+reason = "re-vendor of scaffold components: a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "c1a575594b0f704c696a4c53278dc9acd9774e96"
+reason = "already present: Settings already offers photo compression (off, light, standard)"
+
+[[upstream.skipped]]
+sha = "1ee62c0fcfb48bc9d06b20e33702a10d6abaf525"
+reason = "already present: the design lint already runs in the gate"
+
+[[upstream.skipped]]
+sha = "512ada661fdd3598b02d110cab3f45882f221b47"
+reason = "already present: the listing shuffle plugin is already adopted"
+
+[[upstream.skipped]]
+sha = "43d3038838efa12682e27e8e8469e43441b08db7"
+reason = "not applicable: Lite's terminal snapshot never draws that connector character"
+
+[[upstream.skipped]]
+sha = "85cf2f19456932ac7829acfdcd6e6f1fea540abb"
+reason = "not carried: Antigravity is not one of Lite's agents"

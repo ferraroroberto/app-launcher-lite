@@ -50,10 +50,17 @@ def test_backlog_start_button_posts_issue_start(
     )
     _mock_board(authed_page)
 
+    saved: dict = {}
+
     def _with_copilot_models(route) -> None:
+        if route.request.method != "GET":  # the pick's save, kept for the reload
+            saved.update(route.request.post_data_json or {})
+            route.fulfill(json={"ok": True})
+            return
         resp = route.fetch()
         body = resp.json()
         body.setdefault("copilot", {})["models_available"] = ["demo-model-a", "demo-model-b"]
+        body["board_dispatch_model"] = saved.get("board_dispatch_model", "")
         route.fulfill(response=resp, json=body)
 
     authed_page.route(re.compile(r".*/api/config$"), _with_copilot_models)
@@ -83,7 +90,8 @@ def test_backlog_start_button_posts_issue_start(
     model_b = authed_page.locator("#boardDispatchModelMenu [data-value='copilot:demo-model-b']")
     expect(model_b).to_be_attached()
     authed_page.locator("#boardDispatchModel .model-combo-trigger").click()
-    model_b.click()
+    with authed_page.expect_request(lambda r: r.url.endswith("/api/config") and r.method == "POST"):
+        model_b.click()
     expect(
         authed_page.locator("#boardColBacklog .board-lane-toolbar #boardDispatchModel")
     ).to_have_count(1)
@@ -105,6 +113,15 @@ def test_backlog_start_button_posts_issue_start(
     assert body.get("number") == 301
     assert body.get("mode") == "start"
     assert body.get("model") == "copilot:demo-model-b"
+    _assert_start_with_pick_survives_a_reload(authed_page, base_url, saved)
+
+
+def _assert_start_with_pick_survives_a_reload(page: Page, base_url: str, saved: dict) -> None:
+    """A "Start with" pick is saved as ``board_dispatch_model``, so a reload opens on it."""
+    assert saved.get("board_dispatch_model") == "copilot:demo-model-b", saved
+    _open_board(page, base_url)
+    _unfold(page, "boardColBacklog")
+    expect(page.locator("#boardDispatchModel .model-combo-trigger")).to_have_text("demo-model-b")
 
 
 @pytest.mark.iphone
