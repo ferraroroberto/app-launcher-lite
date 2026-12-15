@@ -2,7 +2,7 @@
 
 ``board/board-read.js``'s ``budgetedJsonApi`` fails a hung Board read at its
 budget rather than holding the single-flight poll forever. Pinned without a
-browser by shelling out to plain Node (``tests/js/board_read_budget.test.mjs``,
+browser by shelling out to plain Node (``tests/js/board/board_read_budget.test.mjs``,
 same pattern as ``test_card_stamp``). Machines without Node skip cleanly.
 """
 
@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "board_read_budget.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "board" / "board_read_budget.test.mjs"
 
 
 def test_board_read_budget():

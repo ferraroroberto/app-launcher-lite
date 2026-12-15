@@ -5,7 +5,7 @@
 // stubbed first. Invoked by tests/unit/board/test_board_read_budget.py.
 
 import assert from 'node:assert/strict';
-import './_browser_stubs.mjs';
+import '../_browser_stubs.mjs';
 
 let runBudget = null;
 const fetches = [];
@@ -23,7 +23,7 @@ globalThis.fetch = (path, opts) => {
   });
 };
 
-const { budgetedJsonApi } = await import('../../app/webapp/static/board/board-read.js');
+const { budgetedJsonApi } = await import('../../../app/webapp/static/board/board-read.js');
 
 // A read that answers in time resolves and leaves no budget timer behind.
 assert.deepEqual(await budgetedJsonApi('/api/ok'), { lanes: 5 });
