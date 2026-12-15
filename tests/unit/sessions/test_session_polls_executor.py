@@ -8,7 +8,14 @@ for as long as their read stalled, so a few open Chat panes filled the pool,
 and ``POST /input`` (the phone's message send) queued behind them. Each test
 here hangs one endpoint's read (a fake stalled file), polls it more times
 than the default executor has threads, and asserts that a trivial
-``asyncio.to_thread`` call and a message send still answer at once.
+``asyncio.to_thread`` call and a message send still answer while the read is
+held.
+
+No assertion measures how fast something answered: a saturated CPU stretches
+any wall-clock bound without a pool leaking. A stall holds until the test
+releases it, far longer than :data:`_CEILING_S`, so "answered while the read
+was still held" is the proof, and the ceiling is only how long a leaking pool
+is waited on before the test fails.
 """
 
 from __future__ import annotations
@@ -24,13 +31,15 @@ import pytest
 
 from app.webapp import hot_poll
 
-_HANG_S = 6.0
-_FREE_S = 0.2
-_SEND_BOUND_S = 1.0
+# A stall outlives the ceiling, so an answer inside the ceiling arrived while
+# the read was still held, however slow the box is.
+_HANG_S = 60.0
+_CEILING_S = 15.0
 # More polls than the default executor gets threads below, so pre-#1605 code
 # fills it with stalled reads.
 _POLLS = 4
 _DEFAULT_WORKERS = 2
+_DEFAULT_PREFIX = "default-exec"
 
 _LIVE = {
     "session_id": "s1", "kind": "pty", "agent": "copilot", "alive": True,
@@ -45,8 +54,10 @@ class _Stall:
         self.answer = answer
         self.entered = threading.Event()
         self.release = threading.Event()
+        self.threads: set = set()
 
     def __call__(self, *_args: Any, **_kwargs: Any) -> Any:
+        self.threads.add(threading.current_thread().name)
         self.entered.set()
         self.release.wait(_HANG_S)
         return self.answer
@@ -117,6 +128,20 @@ def chat_app(webapp_client, monkeypatch):
     return app
 
 
+async def _while_held(what: str, awaitable: Any) -> Any:
+    """Await ``awaitable``; fail naming ``what`` when it is still waiting after
+    :data:`_CEILING_S`. The stalled reads outlive that, so a call that only
+    finishes once they release was queued behind them."""
+    try:
+        return await asyncio.wait_for(awaitable, _CEILING_S)
+    except asyncio.TimeoutError:
+        raise AssertionError(f"{what} was still queued after {_CEILING_S:.0f}s: a pool is exhausted") from None
+
+
+def _default_executor() -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(max_workers=_DEFAULT_WORKERS, thread_name_prefix=_DEFAULT_PREFIX)
+
+
 async def _until(check: Callable[[], bool], timeout: float = 3.0) -> None:
     end = time.monotonic() + timeout
     while not check():
@@ -133,40 +158,39 @@ def test_a_stalled_poll_leaves_the_default_executor_and_sends_free(
 
     async def run():
         loop = asyncio.get_running_loop()
-        loop.set_default_executor(ThreadPoolExecutor(max_workers=_DEFAULT_WORKERS))
+        loop.set_default_executor(_default_executor())
         transport = httpx.ASGITransport(app=chat_app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             polls = [asyncio.create_task(client.get(path)) for _ in range(_POLLS)]
             try:
                 await _until(stall.entered.is_set)
                 await asyncio.sleep(0.1)  # the other polls queue behind the stall
-                started = time.perf_counter()
-                await asyncio.to_thread(lambda: None)
-                free_s = time.perf_counter() - started
-                started = time.perf_counter()
-                sent = await client.post(
-                    "/api/claude-code/sessions/s1/input", json={"data": "hi", "submit": True}
+                await _while_held(
+                    f"a to_thread call behind stalled {name} polls", asyncio.to_thread(lambda: None)
                 )
-                send_s = time.perf_counter() - started
+                sent = await _while_held(
+                    f"a message send behind stalled {name} polls",
+                    client.post("/api/claude-code/sessions/s1/input", json={"data": "hi", "submit": True}),
+                )
             finally:
                 stall.release.set()
                 await asyncio.gather(*polls, return_exceptions=True)
-        return free_s, send_s, sent.status_code
+        return sent.status_code
 
-    free_s, send_s, status = asyncio.run(run())
-    assert free_s < _FREE_S, (
-        f"a to_thread call waited {free_s:.2f}s behind stalled {name} polls: "
-        "they are holding the shared default thread pool"
-    )
+    status = asyncio.run(run())
     assert status == 200
-    assert send_s < _SEND_BOUND_S, f"a message send took {send_s:.2f}s behind stalled {name} polls"
+    assert stall.threads, "the stalled read never ran on a thread"
+    assert not any(t.startswith(_DEFAULT_PREFIX) for t in stall.threads), (
+        f"the {name} poll's read ran on the default executor: {sorted(stall.threads)}"
+    )
 
 
 def test_a_stalled_context_poll_answers_stale_and_a_fresh_one_is_unchanged(
     chat_app, monkeypatch, tmp_path
 ):
     """The first answer is the route's payload exactly; once the read hangs,
-    the next poll gets that answer back within the bound, marked stale."""
+    the next poll gets that answer back, marked stale, while the read is still
+    held."""
     from app.webapp.routers import session_screen
 
     _no_vt_screen(monkeypatch)
@@ -183,16 +207,15 @@ def test_a_stalled_context_poll_answers_stale_and_a_fresh_one_is_unchanged(
         transport = httpx.ASGITransport(app=chat_app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             first = (await client.get("/api/claude-code/sessions/s1/context")).json()
-            started = time.perf_counter()
-            second = (await client.get("/api/claude-code/sessions/s1/context")).json()
-            elapsed = time.perf_counter() - started
+            second = (await _while_held(
+                "the context poll behind a hung read", client.get("/api/claude-code/sessions/s1/context")
+            )).json()
             stall.release.set()
-        return first, second, elapsed
+        return first, second
 
-    first, second, elapsed = asyncio.run(run())
+    first, second = asyncio.run(run())
     assert first == {"available": False, "percent": None, "percent_stale": False,
                      "ai_credits": None, "reason": "no_screen"}
-    assert elapsed < 2.0, f"the context poll took {elapsed:.1f}s behind a hung read"
     assert second["stale"] is True
     assert second["age_seconds"] >= 0
     assert {k: second[k] for k in first} == first
@@ -240,7 +263,7 @@ def test_a_failed_build_logs_its_cause(caplog):
     assert "GET /api/board build failed: RuntimeError: state file unreadable" in caplog.text
 
 
-def test_mixed_concurrent_polls_exhaust_no_pool_and_answer_in_bound(
+def test_mixed_concurrent_polls_exhaust_no_pool_and_still_answer(
     chat_app, monkeypatch, tmp_path
 ):
     """18 polls at once: three each of the Board, the session list and the four
@@ -254,36 +277,34 @@ def test_mixed_concurrent_polls_exhaust_no_pool_and_answer_in_bound(
 
     async def run():
         loop = asyncio.get_running_loop()
-        loop.set_default_executor(ThreadPoolExecutor(max_workers=_DEFAULT_WORKERS))
+        loop.set_default_executor(_default_executor())
         transport = httpx.ASGITransport(app=chat_app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            started = time.perf_counter()
             polls = {
                 path: [asyncio.create_task(client.get(path)) for _ in range(3)] for path in paths
             }
             try:
                 for stall in stalls:
                     await _until(stall.entered.is_set)
-                hot = await asyncio.gather(
-                    *polls["/api/board"], *polls["/api/claude-code/sessions"]
+                hot = await _while_held(
+                    "the Board and session list behind stalled Chat reads",
+                    asyncio.gather(*polls["/api/board"], *polls["/api/claude-code/sessions"]),
                 )
-                hot_s = time.perf_counter() - started
-                started = time.perf_counter()
-                await asyncio.to_thread(lambda: None)
-                free_s = time.perf_counter() - started
-                sent = await client.post(
-                    "/api/claude-code/sessions/s1/input", json={"data": "hi", "submit": True}
+                await _while_held(
+                    "a to_thread call behind stalled Chat reads", asyncio.to_thread(lambda: None)
+                )
+                sent = await _while_held(
+                    "a message send behind stalled Chat reads",
+                    client.post("/api/claude-code/sessions/s1/input", json={"data": "hi", "submit": True}),
                 )
             finally:
                 for stall in stalls:
                     stall.release.set()
                 await asyncio.gather(*(t for ts in polls.values() for t in ts), return_exceptions=True)
-        return [r.status_code for r in hot], hot_s, free_s, sent.status_code
+        return [r.status_code for r in hot], sent.status_code
 
-    hot_codes, hot_s, free_s, sent_status = asyncio.run(run())
+    hot_codes, sent_status = asyncio.run(run())
     assert hot_codes == [200] * 6
-    assert hot_s < _HANG_S / 2, f"the Board and session list took {hot_s:.1f}s behind stalled Chat reads"
-    assert free_s < _FREE_S, f"a to_thread call waited {free_s:.2f}s: a pool is exhausted"
     assert sent_status == 200
 
 
@@ -316,10 +337,11 @@ def test_twenty_stalled_hot_polls_leave_sends_healthz_and_static_unaffected(
     paths += [f"/api/claude-code/sessions/s1/transcript?after=0&size=0&limit={n}" for n in range(1, 17)]
     stalls = (board_stall, list_stall, tail_stall)
 
-    async def timed(client, method: str, path: str, **kwargs: Any) -> tuple:
-        started = time.perf_counter()
-        resp = await client.request(method, path, **kwargs)
-        return resp.status_code, time.perf_counter() - started
+    async def answered(client, name: str, method: str, path: str, **kwargs: Any) -> int:
+        resp = await _while_held(
+            f"{name} behind 20 stalled hot polls", client.request(method, path, **kwargs)
+        )
+        return resp.status_code
 
     async def run():
         transport = httpx.ASGITransport(app=chat_app)
@@ -331,10 +353,10 @@ def test_twenty_stalled_hot_polls_leave_sends_healthz_and_static_unaffected(
                 await _until(lambda: request_timing.pool_snapshot()["session-reads"]["waiting"] > 0)
                 pools = request_timing.pool_snapshot()
                 answers = {
-                    "send": await timed(client, "POST", "/api/claude-code/sessions/s1/input",
-                                        json={"data": "hi", "submit": True}),
-                    "healthz": await timed(client, "GET", "/healthz"),
-                    "static": await timed(client, "GET", "/static/api.js"),
+                    "send": await answered(client, "send", "POST", "/api/claude-code/sessions/s1/input",
+                                           json={"data": "hi", "submit": True}),
+                    "healthz": await answered(client, "healthz", "GET", "/healthz"),
+                    "static": await answered(client, "static", "GET", "/static/api.js"),
                 }
                 still_polling = sum(not p.done() for p in polls)
             finally:
@@ -344,9 +366,8 @@ def test_twenty_stalled_hot_polls_leave_sends_healthz_and_static_unaffected(
         return pools, answers, still_polling
 
     pools, answers, still_polling = asyncio.run(run())
-    for name, (status, elapsed) in answers.items():
+    for name, status in answers.items():
         assert status == 200, f"{name} answered {status} behind stalled polls"
-        assert elapsed < _SEND_BOUND_S, f"{name} took {elapsed:.2f}s behind 20 stalled hot polls"
     assert still_polling == len(paths), "a poll finished early, so the pools were never full"
     assert pools["session-reads"]["running"] == pools["session-reads"]["limit"] == 4
     assert pools["hot-poll"]["running"] >= 2
