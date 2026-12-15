@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "34ae33a47dc2089b586a68f9de437603b9c9d2d7"
+synced_sha = "8273b3d0675fa850e4de2b5e4e05e932d1ee6062"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2225,3 +2225,75 @@ reason = "Lite's chief has no free-slot reminder or fallback wake"
 [[upstream.skipped]]
 sha = "0ba94c6c17a3e35bb84067fad7d59e06cb524c5d"
 reason = "already present: the Discard all menu is already wired once"
+
+[[upstream.skipped]]
+sha = "6d062eecbbad3086804c55016ea9da60a813c7e9"
+reason = "already present: Board answers are stored as jobs and finished in the background, with a row per answer"
+
+[[upstream.skipped]]
+sha = "88b2eaa4916d35a1d6e348e2ad5caabff0ba2e79"
+reason = "already present: file paths in a Chat reply are probed and become chips with Open, Download, Show changes and Copy path"
+
+[[upstream.skipped]]
+sha = "50c35ec46653e4588591a49063ccd95651035765"
+reason = "already present: the Answer button reads Sending or Not confirmed while its answers are in flight"
+
+[[upstream.skipped]]
+sha = "66b9a4d0d039f47941c9d7348c8a1985670d5f11"
+reason = "already present: an edited file named by a short name is probed by its own path and a refused one says why"
+
+[[upstream.skipped]]
+sha = "f97c72f201b5252b1b89767d251eb0a6fa9b7339"
+reason = "already present: the file chip menu closes only once its own chip leaves the page"
+
+[[upstream.skipped]]
+sha = "86f666044dc2f913759b116889dee89130be45bf"
+reason = "already present: the file probe refuses secret files by name, a repo's declared secrets included"
+
+[[upstream.skipped]]
+sha = "91562b8c63d6a764e1934e819b8366924726acf8"
+reason = "already present in its own form: an unconfirmed chief message turns Done once the chief's Copilot log shows it, and the row can be dismissed"
+
+[[upstream.skipped]]
+sha = "133f6d6cd05a33dadc8bcb1ed0c35cf973802633"
+reason = "already present: Done cards carry the proof chip and the proof verdict judged against the acceptance criteria"
+
+[[upstream.skipped]]
+sha = "2a5e2b7a56c2c0c559abd35a562f650ef3c83005"
+reason = "not applicable: a Codex-only probe test and Lite runs Copilot"
+
+[[upstream.skipped]]
+sha = "a8671ddddfa34da500de476f43148895c280e76a"
+reason = "already present: .env is ignored"
+
+[[upstream.skipped]]
+sha = "e4f0ebe03a3d8eb70ef179878b7d7fab14c4d7f6"
+reason = "already present: the Done row's actions wrap under the title and the File a fix body does not resize"
+
+[[upstream.skipped]]
+sha = "6f1ad6ac169243458bbc3bfc608a462f5f905105"
+reason = "already present: .env is in [install.migrate]"
+
+[[upstream.skipped]]
+sha = "8fc9fec0dce1f1faaa21418f6419454d8423cc2b"
+reason = "already present: the worktree sweep and its Board card exist here"
+
+[[upstream.skipped]]
+sha = "d6fe75a9aafafb7ef8b4fdcc7b447c11d42e335e"
+reason = "already present: Remove is offered on every <repo>-wt-* name"
+
+[[upstream.skipped]]
+sha = "ce21ca0d85fede9b9f98ec8a3736b72153d15f91"
+reason = "already present: the sweep's removal lines go to webapp/worktree-sweep.log"
+
+[[upstream.skipped]]
+sha = "0c909573c17b43501e220a0224d6fb43e4d46f0a"
+reason = "re-vendor of project-scaffolding components; a propagate wave delivers them"
+
+[[upstream.skipped]]
+sha = "98bbecde3d21c1f0891fa34560b46e351c68a822"
+reason = "already present in its own form: the usage log drops an automated browser's batch by the same X-Launcher-Origin header; Lite has no Screen time or task-os export for the origin scopes to serve"
+
+[[upstream.skipped]]
+sha = "8273b3d0675fa850e4de2b5e4e05e932d1ee6062"
+reason = "already present: the morning digest card, its read stamp and its route exist here"
