@@ -33,6 +33,8 @@ import posixpath
 import re
 import shutil
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
@@ -58,6 +60,9 @@ _ESBUILD_FLAGS = (
 # First use downloads esbuild into the npm cache; a cached run takes ~2 s.
 BUILD_TIMEOUT_S = 120
 _COMPLETE_MARKER = ".complete"
+# The server builds on a thread per app instance; one build at a time per
+# process keeps one from sweeping a folder another is still reading.
+_BUILD_LOCK = threading.Lock()
 
 # A page load carrying this cookie set to ``off`` gets the separate modules:
 # a test that imports a live module by its URL needs the page to share it.
@@ -135,13 +140,20 @@ def _remove_tree(path: Path) -> None:
     shutil.rmtree(runtime_files.checked(path), ignore_errors=True)
 
 
+def _is_complete(folder: Path) -> bool:
+    """A finished build: the marker and the entry both there; a marker alone is a damaged cache."""
+    return (folder / _COMPLETE_MARKER).is_file() and (folder / ENTRY).is_file()
+
+
 def _build_into_cache(static_dir: Path, cache_root: Path, key: str, run: Runner) -> Path:
-    """The cache folder holding the build for ``key``, building it first when absent."""
+    """The cache folder holding the build for ``key``, building it first when absent or damaged."""
     dest = cache_root / key
-    if (dest / _COMPLETE_MARKER).is_file():
+    if _is_complete(dest):
         return dest
     runtime_files.make_dirs(cache_root)
-    tmp = cache_root / f"{key}.tmp-{os.getpid()}"
+    # Unique per build, so builds in other processes never share or remove it;
+    # ``.tmp-`` keeps the stale sweep below off it.
+    tmp = Path(tempfile.mkdtemp(prefix=f"{key}.tmp-{os.getpid()}-", dir=runtime_files.checked(cache_root)))
     _remove_tree(tmp)
     try:
         run(static_dir, tmp)
@@ -149,13 +161,13 @@ def _build_into_cache(static_dir: Path, cache_root: Path, key: str, run: Runner)
             if not (tmp / required).is_file():
                 raise BundleError(f"esbuild wrote no {required}")
         runtime_files.save_text(tmp / _COMPLETE_MARKER, key)
-        if not (dest / _COMPLETE_MARKER).is_file():
+        if not _is_complete(dest):
             _remove_tree(dest)
             try:
                 runtime_files.replace(tmp, dest)
             except OSError:
                 # Another process starting from the same sources finished first.
-                if not (dest / _COMPLETE_MARKER).is_file():
+                if not _is_complete(dest):
                     raise
     finally:
         _remove_tree(tmp)
@@ -217,7 +229,17 @@ def build_js_bundle(static_dir: Path, cache_root: Path, fleet_hash: str,
     """
     if not fleet_hash or not (static_dir / ENTRY).is_file():
         return None
-    out_dir = _build_into_cache(static_dir, cache_root, bundle_key(fleet_hash), run)
+    with _BUILD_LOCK:
+        bundle = _read_bundle(static_dir, _build_into_cache(static_dir, cache_root, bundle_key(fleet_hash), run),
+                              fleet_hash)
+    if ENTRY not in bundle.files:
+        # Linked anyway, every page would load a 404 and run no script.
+        raise BundleError(f"the bundle has no {ENTRY}")
+    return bundle
+
+
+def _read_bundle(static_dir: Path, out_dir: Path, fleet_hash: str) -> JsBundle:
+    """The cached build in ``out_dir``: its files, every URL stamped, and its chunk graph."""
     entries, imports = _chunk_graph((out_dir / _METAFILE).read_text(encoding="utf-8"))
     files = sorted(p for p in out_dir.iterdir() if p.is_file() and p.suffix in _MEDIA_TYPES)
     js_names = [p.name for p in files if p.suffix == ".js"]
