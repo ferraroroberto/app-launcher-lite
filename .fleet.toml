@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "960fb535f047f0a50e6714aaf0f8767414f8d27f"
+synced_sha = "d1932295aad531f212e29410dd5cbcda8aa6a2b7"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2185,3 +2185,39 @@ reason = "already present"
 [[upstream.skipped]]
 sha = "d58c0f6cd8beab98467d1051876280e5e982120c"
 reason = "already present"
+
+[[upstream.skipped]]
+sha = "76f43295c2f844d27db4454b6031906267a59d32"
+reason = "already present: the chief worker cap already accepts 0"
+
+[[upstream.skipped]]
+sha = "6d1db57c3bb0a7b0fcca479c5496bf0a97c189fa"
+reason = "GitHub-only: Lite's forge is GitLab"
+
+[[upstream.skipped]]
+sha = "5ac682ed75a6a2eceb2dc7573ac85982c1ff67b9"
+reason = "already present: the answer sheet already has Clear all / Pick all recommended"
+
+[[upstream.skipped]]
+sha = "b6372400a9d1ca9793e2a7799a45f68fc10e1908"
+reason = "already present: a picked option's muted text already takes accent-text on the tint"
+
+[[upstream.skipped]]
+sha = "b7e1ade3ddb66c41d9b747cca6c9c0da330f4655"
+reason = "already present: the stylesheet bundle is already served without comments"
+
+[[upstream.skipped]]
+sha = "97ba2705a91a109f17f12896ad6ee8764eef050a"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "bb53dbdaac6823228cba104a0b16bca30dbc731c"
+reason = "test-only: Lite's lane test already waits on a rendered card before reading boxes"
+
+[[upstream.skipped]]
+sha = "36fd04b5d4f2bfaa982a9c6e22d9b9e5a5010fb9"
+reason = "test-only: needs a lazy-view load marker Lite's views do not set"
+
+[[upstream.skipped]]
+sha = "d1dd60538767707aedf264a03fa6fe08b17436c2"
+reason = "Lite's chief has no free-slot reminder or fallback wake"
