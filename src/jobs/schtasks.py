@@ -46,6 +46,7 @@ from typing import (
 from xml.sax.saxutils import escape
 
 from src.jobs.config import Job, Schedule, load_jobs
+from src.jobs.naming import entry_names
 from src.jobs.spawn import launcher_py, launcher_python
 from src.subprocess_flags import NO_WINDOW
 
@@ -235,15 +236,10 @@ def task_action(job_id: str, *, visible: bool = False) -> Tuple[str, str]:
 
 
 def task_names_for(job: Job) -> List[str]:
-    """The Task Scheduler task names ``job`` materialises into.
-
-    ``daily_times`` is the only schedule that produces more than one;
-    every other type produces a single ``\\AppLauncherLite\\<id>``.
+    """The Task Scheduler task names ``job`` materialises into (full paths of
+    :func:`~src.jobs.naming.entry_names`).
     """
-    base = TASK_FOLDER_PREFIX + job.id
-    if job.schedule.type == "daily_times" and isinstance(job.schedule.at, list):
-        return [f"{base}-{i}" for i in range(1, len(job.schedule.at) + 1)]
-    return [base]
+    return [TASK_FOLDER_PREFIX + name for name in entry_names(job.id, job.schedule)]
 
 
 def _once_task_xml(job: Job) -> str:
