@@ -91,6 +91,7 @@ import { pollWorktrees } from './board/worktrees-card.js';
 import { openPlaybookStart, playbookCount, pollPlaybooks, wirePlaybooks } from './board/playbooks/playbooks.js';
 import { renderDigest } from './board/morning-digest.js';
 import { countShown } from './board/shown-events.js';
+import { budgetedJsonApi } from './board/board-read.js';
 import {
   bucketChipEls, bucketNodes, hasBuckets, notPlannedCount,
 } from './board/backlog-buckets.js';
@@ -865,7 +866,7 @@ async function readBoard() {
   // slow plan read fills its card when it lands. Its failure is the card's
   // own quiet note, never the Board's error.
   let plan = null;
-  const planRead = jsonApi('/api/board/chief-plan')
+  const planRead = budgetedJsonApi('/api/board/chief-plan')
     .catch(function () { return { state: 'unavailable' }; })
     .then(function (body) { plan = body; });
   let board;
@@ -874,7 +875,7 @@ async function readBoard() {
     // within its TTL for every open tab at once. A hidden page never asks.
     // The read that takes the boot prefetch sends no header of its own: the
     // prefetch already carries it (index.html).
-    board = await jsonApi('/api/board',
+    board = await budgetedJsonApi('/api/board',
       document.hidden || bootPrefetchPending('/api/board') ? undefined : { headers: { 'X-Board-View': '1' } });
   } catch (exc) {
     // A failed first read replaces the lanes, which would only show zeros;

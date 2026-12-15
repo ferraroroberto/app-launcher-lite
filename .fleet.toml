@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "ed1a15a504c543f63076e3da48fae6aea85aeabd"
+synced_sha = "960fb535f047f0a50e6714aaf0f8767414f8d27f"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2169,3 +2169,19 @@ reason = "GitHub-only: no Apps speed card or perf ledger here"
 [[upstream.skipped]]
 sha = "0d7bb06888cc2722a33f0636af000a8e24100fbe"
 reason = "already present; the Tasks sheet is Claude-Code-only"
+
+[[upstream.skipped]]
+sha = "50f7adc0c67c31742cd83448de299312767e3bda"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "1622444acca9446ad14585cdda7682cb233a4029"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "7c268153ef2d72701ce499b6d4025a74015614bc"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "d58c0f6cd8beab98467d1051876280e5e982120c"
+reason = "already present"
