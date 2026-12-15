@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "8273b3d0675fa850e4de2b5e4e05e932d1ee6062"
+synced_sha = "79443e2f89ea7fc685c2a2f6a1386168a1921490"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2297,3 +2297,63 @@ reason = "already present in its own form: the usage log drops an automated brow
 [[upstream.skipped]]
 sha = "8273b3d0675fa850e4de2b5e4e05e932d1ee6062"
 reason = "already present: the morning digest card, its read stamp and its route exist here"
+
+[[upstream.skipped]]
+sha = "94a2646ae528dd7548a11576a37b8086c98cc2b4"
+reason = "reads Claude Code's plan picker; Copilot CLI's plan screen is unproven, so Lite tracks it as its own issue after a probe"
+
+[[upstream.skipped]]
+sha = "86999dc8f7f387c913bf6527b0cdec0dc7b9c138"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "44d8f4d578acd4ec84f36274b300eda20cd9b776"
+reason = "reads Claude Code's permission prompt; Copilot CLI's prompt screen is unproven, so Lite tracks it as its own issue after a probe"
+
+[[upstream.skipped]]
+sha = "b8dc55549a93c70b6c1d3624a8331572b39d2402"
+reason = "already present in Lite's own form (one portal loop, tasks joined)"
+
+[[upstream.skipped]]
+sha = "a2a848b0c6beea4d40052f9352578619ce37c3e7"
+reason = "Lite has no task-os usage export"
+
+[[upstream.skipped]]
+sha = "d74c14a9435534eeb4fc773a5dad82442942f7f1"
+reason = "Life OS is not in Lite"
+
+[[upstream.skipped]]
+sha = "20f8b1360d47ab4ad8024c9addad038760fe0249"
+reason = "Life OS is not in Lite"
+
+[[upstream.skipped]]
+sha = "4fdd0420852bf524fe7c0a41874134a6874bf535"
+reason = "Life OS is not in Lite"
+
+[[upstream.skipped]]
+sha = "458599412d80ec328377de3fc2b145ddf51a77d8"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "9064f5e36344578042e0e9a16df8f5414766e500"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "03c8580fcd8f9bdcaad8773992a313810604820a"
+reason = "re-vendor; a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "fc0a2104c603ef562744a5adc7ecac7aaf570da9"
+reason = "fix to the permission card, which follows its feature"
+
+[[upstream.skipped]]
+sha = "1c806123b48a4c15e53a38f2fe5fd1e667fa7154"
+reason = "fix to the plan and permission cards, which follow their features"
+
+[[upstream.skipped]]
+sha = "44559e2a28fedecb88d743c8273d3be2832d44be"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "8adf4ec0f109f52aab711990e84fd9d225163025"
+reason = "already present"

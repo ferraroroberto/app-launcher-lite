@@ -255,3 +255,14 @@ RECORD_RESIZE_FRAMES = r"""
   };
 })();
 """
+
+
+def set_page_hidden(page: Page, hidden: bool) -> None:
+    """Fire the ``visibilitychange`` a tab switch or a screen lock would."""
+    page.evaluate(
+        """(hidden) => {
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""",
+        hidden,
+    )
