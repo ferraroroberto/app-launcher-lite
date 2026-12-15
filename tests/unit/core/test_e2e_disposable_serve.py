@@ -18,7 +18,7 @@ import socket
 import subprocess
 import sys
 import time
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent.parent
 # The stub app's import path for the server process (pytest imports this file
@@ -48,6 +48,25 @@ def _get(conn: http.client.HTTPConnection) -> bytes:
     return conn.getresponse().read()
 
 
+
+def _connect_once_listening(conn: http.client.HTTPConnection, waiting: Callable[[], bool]) -> None:
+    """Connect ``conn`` once the server listens; ``waiting()`` false fails the wait.
+
+    On Windows a connect to a loopback port in the ephemeral range with no
+    listener yet can connect the socket to itself (TCP simultaneous open), and
+    a request on it reads back its own bytes, so that is not the server either.
+    """
+    while True:
+        try:
+            conn.connect()
+            if conn.sock.getsockname() != conn.sock.getpeername():
+                return
+            conn.close()
+        except OSError:
+            pass
+        assert waiting(), "server did not start"
+        time.sleep(0.1)
+
 @contextlib.contextmanager
 def _connected_to_the_autoboot_server() -> Iterator[http.client.HTTPConnection]:
     with socket.socket() as probe:
@@ -61,13 +80,9 @@ def _connected_to_the_autoboot_server() -> Iterator[http.client.HTTPConnection]:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     try:
         deadline = time.monotonic() + 20
-        while True:
-            try:
-                conn.connect()
-                break
-            except OSError:
-                assert server.poll() is None and time.monotonic() < deadline, "server did not start"
-                time.sleep(0.1)
+        _connect_once_listening(
+            conn, lambda: server.poll() is None and time.monotonic() < deadline
+        )
         yield conn
     finally:
         conn.close()
@@ -89,3 +104,23 @@ def test_the_autoboot_server_closes_a_connection_its_client_closed() -> None:
         conn.sock.shutdown(socket.SHUT_WR)
         conn.sock.settimeout(5)
         assert conn.sock.recv(1) == b""
+
+
+def test_a_socket_connected_to_itself_is_not_the_server() -> None:
+    """The readiness wait closes a self-connected socket and connects again."""
+    socks = [(("127.0.0.1", 50001), ("127.0.0.1", 50001)), (("127.0.0.1", 50002), ("127.0.0.1", 50000))]
+
+    class Conn:
+        sock: Any = None
+        closed = 0
+
+        def connect(self) -> None:
+            local, peer = socks.pop(0)
+            self.sock = type("Sock", (), {"getsockname": lambda _s: local, "getpeername": lambda _s: peer})()
+
+        def close(self) -> None:
+            self.closed += 1
+
+    conn = Conn()
+    _connect_once_listening(conn, lambda: True)  # type: ignore[arg-type]
+    assert conn.closed == 1 and conn.sock.getpeername() == ("127.0.0.1", 50000)
