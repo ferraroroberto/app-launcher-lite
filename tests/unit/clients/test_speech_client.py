@@ -140,10 +140,14 @@ def test_a_refused_connect_is_tried_once_and_said_to_be_refused(monkeypatch):
         return real(method, url, **kw)
 
     monkeypatch.setattr(_loopback_http.SESSION, "request", counting)
-    with socket.socket() as closed:  # bound, never listening: every connect is refused
-        closed.bind(("127.0.0.1", 0))
-        with pytest.raises(speech.SpeechError) as exc:
-            _send(base_url=f"http://127.0.0.1:{closed.getsockname()[1]}/v1")
+    # A port that was bound then released: every platform answers with a reset. A socket that
+    # stays bound but never listens is refused on Windows and Linux only; macOS drops the
+    # connect and it times out.
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    with pytest.raises(speech.SpeechError) as exc:
+        _send(base_url=f"http://127.0.0.1:{port}/v1")
     assert len(calls) == 1 and "Connection refused" in str(exc.value)
 
 
