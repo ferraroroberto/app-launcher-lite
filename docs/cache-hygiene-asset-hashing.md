@@ -36,7 +36,10 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   drops HTML comments outside `script`, `style`, `pre` and `textarea`, and
   `trim_css` (`src/stylesheet_bundle.py`) drops CSS comments outside strings,
   keeping `/*! */` banners. Comments are about two thirds of the bundle's
-  gzipped bytes and a quarter of the page's. `tests/api/webapp/test_first_load_budget.py`
+  gzipped bytes and a quarter of the page's; `squeeze_css` then drops the
+  stylesheet's indentation and the whitespace around braces and semicolons
+  (about 2 KB gzipped), so the budget keeps headroom on a zlib build that gzips
+  larger than this host's. `tests/api/webapp/test_first_load_budget.py`
   holds every first-load response under 100 KB on the wire, the page plus its
   stylesheet under 70 KB, and the whole first load of a Code-first boot (page,
   stylesheet, every module `main.js` reaches statically and the Code tab's

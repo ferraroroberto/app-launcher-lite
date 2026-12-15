@@ -4,7 +4,7 @@ A phone on a slow link pays for every byte before the page can paint and run:
 no first-load response may pass 100 KB on the wire, and the render-blocking
 pair (the page and its stylesheet) and the whole first load each stay under a
 budget with a little headroom over what they weigh now. The page and the
-stylesheet are sent without their comments; a change that sends them again
+stylesheet are sent without their comments (and the stylesheet without its indentation); a change that sends them again
 fails here. The views a tap opens (chat, terminal, changes, links, Screen,
 Progress, the Jobs, Team OS and Board tabs, the Settings pane, the Markdown
 renderer, the Apps dialogs and the shared composer) load
@@ -25,7 +25,9 @@ import re
 from typing import Dict, List
 
 MAX_RESPONSE_BYTES = 100 * 1024
-# The page and its one stylesheet block the first paint (55 KB together, gzipped).
+# The page and its one stylesheet block the first paint (about 68 KB together, gzipped,
+# with the stylesheet's whitespace squeezed). The cap keeps about 2 KB of headroom: another
+# zlib build gzips the same bytes a few dozen larger, and 85 bytes of headroom let a Mac fail it.
 RENDER_BLOCKING_BYTES = 70 * 1024
 # Page, stylesheet, main.js's static graph and the Code tab's code (about 151 KB
 # now: the page carries every Settings sheet's markup, each new sheet or group adds

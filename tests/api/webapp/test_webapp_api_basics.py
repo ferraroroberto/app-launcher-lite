@@ -8,7 +8,7 @@ import re
 from src.static_bundles.js_bundle import BUNDLE_DIR as JS_BUNDLE_DIR
 from src.static_bundles.js_bundle import UNBUNDLED_COOKIE, JsBundle
 from src.static_versioning import compute_asset_hashes, fleet_hash_of
-from src.stylesheet_bundle import BUNDLE_RELPATH, trim_css
+from src.stylesheet_bundle import BUNDLE_RELPATH, squeeze_css, trim_css
 from tests._css import STATIC
 
 
@@ -108,9 +108,9 @@ class TestIndex:
         source = (STATIC / "index.html").read_text(encoding="utf-8")
         sheets = re.findall(r'<link rel="stylesheet" href="/static/([^"?]+)"', source)
         assert "_vendored/nav/nav-tabs.css" in sheets
-        # Each sheet, without its comments, in the order the page links them.
+        # Each sheet, without its comments or indentation, in the order the page links them.
         expected = "".join(
-            trim_css((STATIC / name).read_text(encoding="utf-8") + "\n") for name in sheets
+            squeeze_css(trim_css((STATIC / name).read_text(encoding="utf-8") + "\n")) for name in sheets
         )
         assert resp.text == expected
 

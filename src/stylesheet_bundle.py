@@ -12,7 +12,10 @@ relative ``url()`` (which would resolve against the bundle's path), and
 ``tests/unit/static_ui/test_stylesheet_bundle.py`` pins both.
 
 The bundle is sent without its comments (:func:`trim_css`): they were two
-thirds of its gzipped bytes, and it blocks the first paint.
+thirds of its gzipped bytes, and it blocks the first paint. It also loses its
+indentation and the whitespace around braces and semicolons (:func:`squeeze_css`),
+about 7% of what is left. The first-load budget has to hold on every zlib build
+(a Mac's gzips a few dozen bytes larger than Windows's), so it needs that margin.
 """
 
 from __future__ import annotations
@@ -69,7 +72,7 @@ def build_bundle(static_dir: Path) -> Optional[str]:
         text = (static_dir / name).read_text(encoding="utf-8")
         if not text.endswith("\n"):
             text += "\n"
-        parts.append(trim_css(text))
+        parts.append(squeeze_css(trim_css(text)))
     return "".join(parts)
 
 
@@ -107,6 +110,37 @@ def trim_css(source: str) -> str:
             out.append(source[i:j])
             i = j
     return "".join(line + "\n" for line in "".join(out).split("\n") if line.strip())
+
+
+_LINE_EDGES_RE = re.compile(r"[ \t]*\n[ \t]*")
+_AROUND_PUNCT_RE = re.compile(r"\s*([{};])\s*")
+
+
+def squeeze_css(source: str) -> str:
+    """``source`` without indentation or the whitespace around ``{``, ``}`` and ``;``.
+
+    Takes comment-free input (:func:`trim_css`). Strings are copied verbatim, and
+    the space inside a value (``calc(100% - 2px)``, ``12px / 1.4``) stays, so only
+    whitespace goes and no token changes. A string that never ends returns
+    ``source`` unchanged: a failed squeeze costs bytes, never styling.
+    """
+    out: List[str] = []
+    i, n = 0, len(source)
+    while i < n:
+        if source[i] in "\"'":
+            end = _string_end(source, i)
+            if end < 0:
+                return source
+            out.append(source[i:end])
+            i = end
+        else:
+            j = i + 1
+            while j < n and source[j] not in "\"'":
+                j += 1
+            out.append(_AROUND_PUNCT_RE.sub(r"\1", _LINE_EDGES_RE.sub("\n", source[i:j])))
+            i = j
+    squeezed = "".join(out).strip()
+    return squeezed + "\n" if squeezed else ""
 
 
 def _string_end(source: str, start: int) -> int:
