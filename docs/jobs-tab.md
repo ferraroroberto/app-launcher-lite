@@ -103,7 +103,7 @@ A bounded set, no raw cron. A new shape is a code change.
 ### Per-job flags
 
 - **`visible: true`** runs the scheduled task under `python.exe` instead of `pythonw.exe`, so a console window shows when it fires in the logged-on session. The executor spawns the child with a pipe and tees the combined output to `output.log` and the console. The console half is best-effort and lossy (a bounded queue drops chunks when the console stops draining, e.g. a window in mark mode, which would otherwise deadlock the process tree); `output.log` is the record. Only scheduled fires have a console to tee to.
-- **`elevated: true`** is for a target that needs admin. `/RL HIGHEST` can only be set by an already-elevated caller and the webapp is never elevated, so the launcher never creates the entry (it still deletes a stale non-elevated one). Register it by hand from an elevated shell and treat it as externally managed:
+- **`elevated: true`** is for a target that needs admin. `/RL HIGHEST` can only be set by an already-elevated caller and the webapp is never elevated, so the launcher never creates the entry. A save still deletes a stale un-elevated entry, but never one registered with highest privileges or one it cannot read, since nothing the launcher runs could put it back; a schedule of `none`, or deleting the job, removes it. Register it by hand from an elevated shell and treat it as externally managed:
 
   ```
   schtasks /Create /F /TN "\AppLauncherLite\<id>" /TR '"<repo>\.venv\Scripts\pythonw.exe" "<repo>\launcher.py" run-job <id>' /SC HOURLY /MO 8 /RL HIGHEST
