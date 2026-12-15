@@ -184,7 +184,9 @@ class HotPoll:
     async def get(self, build: Build) -> Dict[str, Any]:
         """The payload, fresh when a build lands within the deadline, else the last good one."""
         target = self._fresh(build)
-        if self._last is None or not self.serve_stale:
+        if self._last is None:
+            return self._fresh_answer(await self._first_build(target))
+        if not self.serve_stale:
             return self._fresh_answer(await asyncio.shield(target))
         try:
             return self._fresh_answer(
@@ -202,6 +204,26 @@ class HotPoll:
                 self.label, now - self._last[0], self.deadline_s, steps.in_flight(now),
             )
         return self._answer(self._last, stale=True)
+
+    async def _first_build(self, target: "asyncio.Future[Built]") -> Built:
+        """Wait for a build with no payload to fall back on, saying so past the deadline.
+
+        The caller still waits (there is nothing else to give it), but a phone
+        sees no answer meanwhile, so the wait leaves a breadcrumb naming the
+        step the build is in.
+        """
+        try:
+            return await asyncio.wait_for(asyncio.shield(target), self.deadline_s)
+        except TimeoutError:
+            pass
+        steps = self._running_steps
+        if steps is not None and not steps.reported_stale:
+            steps.reported_stale = True
+            slow_logger.info(
+                "⏳ %s has no payload yet: first build still running after %.1fs, in %s",
+                self.label, self.deadline_s, steps.in_flight(time.monotonic()),
+            )
+        return await asyncio.shield(target)
 
     def idle(self) -> bool:
         """No build running or queued: dropping this poll loses only its last payload."""
