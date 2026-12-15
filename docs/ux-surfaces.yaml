@@ -1426,7 +1426,7 @@ surfaces:
       - the add button, Add job in the empty state, Edit in the job menu
     holds:
       - name, kind, the script file or inline body or HTTP check fields, arguments
-      - a schedule with its type fields, cooldown and exclusive group
+      - a schedule, from manual to monthly on the first such weekday, with its type fields, cooldown and exclusive group
       - switch for Require confirmation
       - the run-on-success and run-on-failure chains, parameters and a webhook
       - Save anyway and Add and verify

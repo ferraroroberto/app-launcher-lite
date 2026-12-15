@@ -70,6 +70,14 @@ class TestScheduleValidation:
         ok = schedule_from_dict({"type": "weekly", "day": "fri", "at": "06:00"})
         assert ok.day == "FRI"
 
+    def test_monthly_takes_the_same_fields_as_weekly(self):
+        raw = {"type": "monthly", "day": "thu", "at": "22:00"}
+        assert schedule_from_dict(raw).to_dict() == {**raw, "day": "THU"}
+        with pytest.raises(ValueError, match="monthly schedule day must"):
+            schedule_from_dict({"type": "monthly", "at": "22:00"})
+        with pytest.raises(ValueError, match="monthly schedule needs at"):
+            schedule_from_dict({"type": "monthly", "day": "THU", "at": "noon"})
+
 
 class TestScheduleChip:
     def test_chip_strings(self):
@@ -81,6 +89,8 @@ class TestScheduleChip:
         )
         assert Schedule(type="minutes", every=5).chip() == "every 5 min"
         assert Schedule(type="weekly", day="MON", at="06:00").chip() == "MON 06:00"
+        monthly = Schedule(type="monthly", day="THU", at="22:00")
+        assert monthly.chip() == "1st THU 22:00"
 
 
 # ====================================================================== job

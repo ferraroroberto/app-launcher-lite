@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "79443e2f89ea7fc685c2a2f6a1386168a1921490"
+synced_sha = "039038c9b140c8dda1dabf66096e0a6b58f85c48"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2357,3 +2357,59 @@ reason = "already present"
 [[upstream.skipped]]
 sha = "8adf4ec0f109f52aab711990e84fd9d225163025"
 reason = "already present"
+
+[[upstream.skipped]]
+sha = "690914ae8d389d86cd3ebba91a3f971db5295618"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "f0156c43a89ebb1ee9a279563b40ecaa50f2153a"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "a49bc6892a2cb9ac55aba50835219c2af98ee462"
+reason = "Lite's desktop terminal mirrors and never sizes the PTY"
+
+[[upstream.skipped]]
+sha = "55770ba6b114295c8ceb378f57c415c8f30be063"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "2e6ae56eb2780ceafaa46c987b3ae6fed23c387e"
+reason = "Claude Code only"
+
+[[upstream.skipped]]
+sha = "b5d477253ec9aada53c61c240be70dcebf4f4b55"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "97465325497556dc9a010a4725a30961e9cbf07e"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "49f1899923aedfeae974d0abe7d73406b8bc3707"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "f6ffa4e1464d17255e5a58c977d75567bf52825a"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "7027f48ce8b002914cd0170e83f3987bf70fd361"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "079655a5df40ed34500edcde9163e54ba3c05900"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "20ce56d30bf3eb45d24a802d2bb99292548e4af7"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "fc1be76fa9d4abbb40362de31c3a6cac5ac32011"
+reason = "tests a sampler test Lite does not have"
+
+[[upstream.skipped]]
+sha = "f7e6924a5f8a282e8eee15a35ea560055e2437ff"
+reason = "vendored ratchet; a propagate wave delivers it"
