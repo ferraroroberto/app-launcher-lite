@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "d1932295aad531f212e29410dd5cbcda8aa6a2b7"
+synced_sha = "896d038f34c62d935a01fdd0b1407b0e969f0321"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2221,3 +2221,7 @@ reason = "test-only: needs a lazy-view load marker Lite's views do not set"
 [[upstream.skipped]]
 sha = "d1dd60538767707aedf264a03fa6fe08b17436c2"
 reason = "Lite's chief has no free-slot reminder or fallback wake"
+
+[[upstream.skipped]]
+sha = "0ba94c6c17a3e35bb84067fad7d59e06cb524c5d"
+reason = "already present: the Discard all menu is already wired once"

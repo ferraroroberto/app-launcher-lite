@@ -32,10 +32,20 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from typing import (
+    Any,
+    Callable,
+    Container,
+    Dict,
+    Iterable,
+    Iterator,
+    List,
+    Optional,
+    Tuple,
+)
 from xml.sax.saxutils import escape
 
-from src.jobs.config import Job, Schedule
+from src.jobs.config import Job, Schedule, load_jobs
 from src.jobs.spawn import launcher_py, launcher_python
 from src.subprocess_flags import NO_WINDOW
 
@@ -362,39 +372,86 @@ def list_known_tasks(
     return names
 
 
+def _own_task_names(
+    job_id: str, names: Iterable[str], other_job_ids: Container[str] = ()
+) -> List[str]:
+    """Those of ``names`` that are ``job_id``'s: the bare entry and its numbered slots.
+
+    A shared prefix is not ownership. ``<id>-retry`` is another Job's entry, and
+    so is ``<id>-2`` when a Job carries that id, which is how
+    :func:`~src.jobs.config.make_job_id` suffixes a duplicate name.
+    """
+    base = TASK_FOLDER_PREFIX + job_id
+    slot = re.compile(re.escape(base) + r"-\d+")
+    return [
+        name
+        for name in names
+        if name == base
+        or (slot.fullmatch(name) and name[len(TASK_FOLDER_PREFIX):] not in other_job_ids)
+    ]
+
+
 def delete_schtasks(
     job_id: str,
     runner: Optional[Callable[[List[str]], subprocess.CompletedProcess]] = None,
 ) -> List[str]:
-    """Delete every ``\\AppLauncherLite\\<job_id>`` and ``…-N`` variant.
+    """Delete ``\\AppLauncherLite\\<job_id>`` and its ``-N`` slots, never another Job's.
 
     Tries a directed query first; on query failure, falls back to a
     blind delete of the bare name plus ``-1..-N`` so a transient query
     failure can't leave stale tasks behind. Returns the list of task
-    names actually deleted (best-effort — schtasks errors are swallowed).
+    names actually deleted; each one is logged.
     """
     runner = runner or _run_schtasks
-    targets: List[str] = []
-    base = TASK_FOLDER_PREFIX + job_id
-    known = list_known_tasks(runner=runner)
-    if known is not None:
-        targets = [
-            n
-            for n in known
-            if n == base or n.startswith(base + "-")
-        ]
-    else:
+    candidates = list_known_tasks(runner=runner)
+    listed = candidates is not None
+    if candidates is None:
         # Blind fallback — covers the bare task + every daily_times slot.
-        targets = [base] + [
+        base = TASK_FOLDER_PREFIX + job_id
+        candidates = [base] + [
             f"{base}-{i}" for i in range(1, _MAX_DAILY_TIMES_VARIANTS + 1)
         ]
+    other_ids = {job.id for job in load_jobs().jobs} - {job_id}
     deleted: List[str] = []
-    for name in targets:
+    for name in _own_task_names(job_id, candidates, other_ids):
         proc = runner(["schtasks", "/Delete", "/F", "/TN", name])
         if proc.returncode == 0:
             deleted.append(name)
+            logger.info("🗑️  Task Scheduler entry removed: %s (job %s)", name, job_id)
+        elif listed:
+            # A blind delete misses names that never existed; a listed one should not.
+            logger.warning(
+                "⚠️  schtasks delete failed for %s: rc=%s stderr=%r",
+                name, proc.returncode, proc.stderr,
+            )
     invalidate_next_run_cache()
     return deleted
+
+
+def _create_entries(
+    job: Job,
+    names: List[str],
+    definitions: List[List[str]],
+    removed: List[str],
+    runner: Callable[[List[str]], subprocess.CompletedProcess],
+) -> List[str]:
+    """``schtasks /Create`` one entry per slot; the names that were created."""
+    created: List[str] = []
+    for name, definition in zip(names, definitions):
+        proc = runner(["schtasks", "/Create", "/F", "/TN", name] + definition)
+        if proc.returncode == 0:
+            created.append(name)
+            logger.info(
+                "✅ Task Scheduler entry %s: %s (job %s, %s)",
+                "replaced" if name in removed else "created",
+                name, job.id, job.schedule.chip(),
+            )
+        else:
+            logger.warning(
+                f"⚠️  schtasks create failed for {name}: "
+                f"rc={proc.returncode} stderr={proc.stderr!r}"
+            )
+    return created
 
 
 def sync_schtasks(
@@ -403,8 +460,8 @@ def sync_schtasks(
 ) -> List[str]:
     """Re-create the Task Scheduler entries for ``job`` from its schedule.
 
-    Deletes anything currently under ``\\AppLauncherLite\\<job.id>*`` first,
-    then creates one task per schedule slot. Every created task then gets
+    Deletes this job's own entries first (:func:`delete_schtasks`), then
+    creates one task per schedule slot. Every created task then gets
     its on-battery power policy flipped off Windows' restrictive defaults
     (:func:`_apply_power_policy`) — otherwise a real mains loss
     would let Task Scheduler terminate the running job, which this
@@ -450,7 +507,7 @@ def sync_schtasks(
         # elevated branch so a job that is both keeps the safer rule.
         logger.info(
             "ℹ️  job %s is session_less — Task Scheduler entry left untouched "
-            "(register it from an elevated shell; see registration_script)",
+            "(register it from an elevated shell; see session_less_registration)",
             job.id,
         )
         return []
@@ -461,11 +518,10 @@ def sync_schtasks(
         # ourselves (see docstring): that still needs an elevated shell.
         delete_schtasks(job.id, runner=runner)
         return []
-    delete_schtasks(job.id, runner=runner)
+    removed = delete_schtasks(job.id, runner=runner)
     if job.schedule.type == "none":
         return []
     names = task_names_for(job)
-    created: List[str] = []
     with _entry_definitions(job) as definitions:
         if len(names) != len(definitions):
             # Defensive — task_names_for and _entry_definitions must agree.
@@ -474,15 +530,7 @@ def sync_schtasks(
                 f"names={names!r} definitions={definitions!r}"
             )
             return []
-        for name, definition in zip(names, definitions):
-            proc = runner(["schtasks", "/Create", "/F", "/TN", name] + definition)
-            if proc.returncode == 0:
-                created.append(name)
-            else:
-                logger.warning(
-                    f"⚠️  schtasks create failed for {name}: "
-                    f"rc={proc.returncode} stderr={proc.stderr!r}"
-                )
+        created = _create_entries(job, names, definitions, removed, runner)
     _apply_power_policy(created, runner=runner)
     invalidate_next_run_cache()
     return created
@@ -755,16 +803,12 @@ def query_next_run(
     localisation tidying.
     """
     snapshot = _cached_bulk_next_runs(runner=runner)
-    base = TASK_FOLDER_PREFIX + job_id
-    candidates: List[str] = []
-    for name, next_run in snapshot.items():
-        if name != base and not name.startswith(base + "-"):
-            continue
-        if next_run:
-            candidates.append(next_run)
     # Sort lexicographically — schtasks renders the locale-default
-    # date/time string, so this is a best-effort "earliest"; the legacy
-    # code's first-hit behaviour was no better. UI shows the picked
-    # string verbatim either way.
-    candidates.sort()
+    # date/time string, so this is a best-effort "earliest". UI shows the
+    # picked string verbatim either way.
+    candidates = sorted(
+        next_run
+        for name in _own_task_names(job_id, snapshot)
+        if (next_run := snapshot[name])
+    )
     return candidates[0] if candidates else None

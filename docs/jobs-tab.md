@@ -230,7 +230,7 @@ A verified fire goes through the same cooldown and mutex admission as a manual r
 Every schtasks entry the Jobs tab creates lives under the `\AppLauncherLite\` folder, so it can share a machine with the full app-launcher's `\AppLauncher\`. The folder name is `config.json`'s `task_namespace` (default `AppLauncherLite`, read at startup).
 
 - Single-task schedules are `\AppLauncherLite\<job_id>`; `daily_times` is `…\<job_id>-1`, `-2`, ….
-- Sync is idempotent: each create or edit deletes every `\AppLauncherLite\<job_id>*` entry, then re-creates from the current schedule. Deleting a job removes the row and every entry.
+- Sync is idempotent: each create or edit deletes the job's own entries, then re-creates from the current schedule. Deleting a job removes the row and every one of its entries. A job's own entries are `\AppLauncherLite\<job_id>` and `<job_id>-<number>`, never everything sharing the prefix: `<job_id>-retry` is a different job, and so is `<job_id>-2` when a job carries that id (a duplicate name is suffixed that way). Each entry created, replaced or removed is logged to `webapp/jobs-scheduler.log` ([run troubleshooting](run-troubleshooting.md)).
 - The stored `/TR` is quoted so paths with spaces survive: `"<repo>\.venv\Scripts\pythonw.exe" "<repo>\launcher.py" run-job <job_id>`. Scheduled runs use `pythonw.exe` (no window) unless the job is `visible`; a missing `.venv` falls back to `pythonw.exe` on PATH.
 - Entries the launcher creates carry Windows' default interactive-token principal, so they do not fire while logged out. `session_less` is the opt-out; it cannot be applied from this process.
 - `elevated` and `session_less` entries are externally managed (see "Per-job flags").
