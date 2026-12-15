@@ -92,6 +92,7 @@ A bounded set, no raw cron. A new shape is a code change.
 | `daily` | `at: "HH:MM"` | one task, `/SC DAILY /ST <at>` |
 | `daily_times` | `at: ["HH:MM", …]` | **N tasks**, one per time, suffixed `-1`, `-2`, … |
 | `weekly` | `day: "MON"…"SUN"`, `at: "HH:MM"` | one task, `/SC WEEKLY /D <day> /ST <at>` |
+| `monthly` | `day: "MON"…"SUN"`, `at: "HH:MM"`: the first such weekday of each month, chip `1st THU 22:00` | one task, `/SC MONTHLY /MO FIRST /D <day> /ST <at>`; a session-less one is registered from task XML, since the trigger cmdlet has no monthly shape |
 | `once` | `at: "YYYY-MM-DDTHH:MM"` | one task registered from XML with that local start time, self-cleaning |
 
 `daily_times` is the only fan-out: "06:00 / 12:00 / 18:00, skip midnight" fits no single preset. The user sees one row; Task Scheduler holds three entries.
