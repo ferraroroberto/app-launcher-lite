@@ -24,8 +24,15 @@ This package is the writer of that store.
       After the merge: stamp the sha and copy the report into the primary
       checkout's `.proof/`, which outlives a worktree. The description stays.
 
-Nothing here blocks a merge. A report holds real screenshots, so it stays on
-this PC: `.proof/` is never tracked and nothing uploads it to a forge.
+  judge <repo> --mr <N> [--issue N] [--dispute "<evidence>"]
+      Before the merge: publish the page to the primary's `.proof/`, have the
+      launcher's proof judge read it (minutes) and record the verdict (see
+      `judge.py`). `--dispute` records the last doubt as a false positive.
+
+`chief_ops.py merge` refuses a built page the judge has not passed
+(`merge_gate.py`); the `VISUAL_PROOF=` state alone never blocks. A report holds
+real screenshots, so it stays on this PC: `.proof/` is never tracked and nothing
+uploads it to a forge.
 
 Run as a directory: `python <...>/skills/_lib/ui_proof build . --mr 12`.
 """

@@ -12,6 +12,12 @@ GitLab's state and not the command's exit code:
                  approval, a closed request) and the `reason=` says why.
   MERGE=unknown  glab is missing, signed out, or its answer could not be read.
 
+A request that declares a proof page merges only once the proof judge passed
+the page as it is now (`ui_proof/merge_gate.py`). Refused for that, it prints
+`reason=judge-doubt` or `judge-not-run` with each `DOUBT=` line and asks the
+owner nothing: the lane fixes it. A record that cannot be read is
+`MERGE=unknown`. Every other verdict carries the judge's `JUDGE=` line.
+
 With `--ask`, a refusal also becomes a question on the chief's plan (`plan ask`,
 id `merge-<repo>-<N>`), so it reaches the owner's Board instead of dying in a
 lane's terminal. The chief and chief-managed lanes pass `--ask`. A repeat
@@ -28,9 +34,11 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import active_issue
 import chief_plan
 import gate_evidence
 import gitlab_namespace
+from ui_proof import judge, merge_gate, proof
 
 from . import journal, launcher, rails
 
@@ -88,6 +96,22 @@ def mr_state(project: str, branch: str, glab: Glab, host: str = "") -> Dict[str,
     if not isinstance(data, dict):
         raise Unknown("glab mr view output was not an object")
     return data
+
+
+def judge_reading(repo: str, branch: str, mr: Dict[str, Any]) -> Optional[judge.Reading]:
+    """The proof judge's reading of the request about to merge; `None` when it needs none."""
+    if str(mr.get("state") or "") in ("merged", "closed", "locked"):
+        return None  # nothing left to block, and a landed report is re-stamped, which would read as not judged
+    # A reply without the key is not an empty description: it could be hiding a declared proof page.
+    if "description" not in mr:
+        raise Unknown("glab mr view showed no description, so the proof judge's record could not be matched")
+    state = proof.declared_state(str(mr["description"] or ""))
+    iid = mr.get("iid")
+    if state not in ("", proof.NOT_APPLICABLE) and not isinstance(iid, int):
+        raise Unknown("glab mr view showed no merge request number")
+    here = Path.cwd()
+    checkout = here if active_issue.resolve_repo_name(here) == repo else launcher.REPOS_ROOT / repo
+    return merge_gate.read(checkout, branch, iid, state)
 
 
 def merge(project: str, branch: str, glab: Glab, host: str = "") -> Tuple[str, Dict[str, Any], str]:
@@ -151,12 +175,26 @@ def cmd_merge(args: argparse.Namespace, glab: Optional[Glab] = None) -> int:
     try:
         # The marker tells `handover-distill` a merge is in flight.
         with gate_evidence.inflight_marker(Path.cwd(), "a merge"):
-            verdict, mr, reason = merge(project, args.branch, run, host)
+            mr = mr_state(project, args.branch, run, host)
+            reading = judge_reading(repo, args.branch, mr)
+            if reading is not None and (reading.blocks or reading.unknown):
+                verdict = "unknown" if reading.unknown else "refused"
+                reason = ("judge-record-unreadable" if reading.unknown
+                          else f"judge-{reading.state.replace('_', '-')}")
+            else:
+                verdict, mr, reason = merge(project, args.branch, run, host)
     except Unknown as exc:
         print(f"MERGE=unknown reason={exc}")
         return 1
     tail = f" mr=!{mr.get('iid')}" + (f" url={mr['web_url']}" if mr.get("web_url") else "")
     print(f"MERGE={verdict}{tail}" + (f" reason={reason}" if reason else ""))
+    for line in reading.lines if reading else []:
+        print(line)
+    if reading is not None and reading.blocks:
+        # A doubt never waits on the owner: the lane that made the change fixes it.
+        print(f"NEXT=`ui_proof judge . --mr {mr.get('iid')}` (minutes); fix each DOUBT= in this branch and "
+              "build the page again before judging again, or `--dispute` it with measured evidence")
+        return 1
     if verdict == "refused" and args.ask:
         plan_path = Path(args.plan_file) if args.plan_file else chief_plan.plan_file()
         print(f"MERGE_ASKED={ask_on_refusal(plan_path, repo, number, mr.get('iid'), reason)}")

@@ -1,4 +1,4 @@
-"""CLI for the visual-proof store: `capture-before`, `capture-after`, `build` (see the package docstring)."""
+"""CLI for the visual-proof store: `capture-before`, `capture-after`, `build`, `judge` (see the package docstring)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import List, Optional
 import active_issue
 from fleet_core.utf8_stdio import ensure_utf8_stdio
 
-from ui_proof import mr_line, proof, store, walkthrough
+from ui_proof import judge, mr_line, proof, store, walkthrough
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -31,6 +31,13 @@ def _parser() -> argparse.ArgumentParser:
     when = bld.add_mutually_exclusive_group()
     when.add_argument("--no-ui", action="store_true", help="nothing visible changed: declare n/a, write no report")
     when.add_argument("--sha", default="", help="the merge sha, once merged: stamp the report and publish it")
+    jdg = sub.add_parser("judge", help="have the launcher's proof judge read .proof/<MR>/ now (minutes); "
+                                       "exit 0 the merge may go ahead, 1 a doubt to fix, 2 not judged at all")
+    jdg.add_argument("repo", type=Path)
+    jdg.add_argument("--mr", type=int, required=True, help="the merge request number")
+    jdg.add_argument("--issue", type=int, default=None, help="default: the issue the page was built with")
+    jdg.add_argument("--dispute", default=None, metavar="EVIDENCE",
+                     help="record the last doubt as a false positive, with computed-style or geometry evidence")
     return ap
 
 
@@ -67,8 +74,20 @@ def _build(repo: Path, args: argparse.Namespace, glab: Optional[mr_line.Glab]) -
     return 0 if built and declared else 1
 
 
-def main(argv: Optional[List[str]] = None, glab: Optional[mr_line.Glab] = None) -> int:
+def _judge(repo: Path, args: argparse.Namespace, ask: Optional[judge.Ask]) -> int:
+    if args.dispute is not None:
+        code, lines = judge.dispute(repo, args.mr, args.dispute)
+    else:
+        code, lines = judge.run(repo, active_issue.resolve_repo_name(repo), args.mr, args.issue, ask)
+    print("\n".join(lines))
+    return code
+
+
+def main(argv: Optional[List[str]] = None, glab: Optional[mr_line.Glab] = None,
+         ask: Optional[judge.Ask] = None) -> int:
     ensure_utf8_stdio()
     args = _parser().parse_args(argv)
     repo = args.repo.resolve()
-    return _build(repo, args, glab) if args.cmd == "build" else _capture(repo, args)
+    if args.cmd == "build":
+        return _build(repo, args, glab)
+    return _judge(repo, args, ask) if args.cmd == "judge" else _capture(repo, args)
