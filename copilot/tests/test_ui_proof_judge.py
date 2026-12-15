@@ -13,18 +13,23 @@ import io
 import json
 import os
 import subprocess
+import sys
 import unittest
 import urllib.error
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from test_ui_proof import FakeGlab, ProofTestCase, git
+COPILOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(COPILOT / "skills" / "_lib"))
+sys.path.insert(0, str(COPILOT.parent))
 
 import gitlab_namespace  # noqa: E402
 import lite_webapp  # noqa: E402
-from chief import launcher, lite_merge  # noqa: E402
+from test_ui_proof import FakeGlab, ProofTestCase, git  # noqa: E402
 from ui_proof import cli, judge  # noqa: E402
 
+from chief import launcher, lite_merge  # noqa: E402
 from src.board import proof_reports  # noqa: E402
 
 OK = {"state": "ok", "verdict": {"state": "ok"}}
