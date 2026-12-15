@@ -1596,11 +1596,27 @@ digest = "ba8a224b77aa5dd2883b20739de0a3e3129c2681bca3b8d0d26f26ac97435f01"
 # /downstream-sync read exactly these keys and treat a table missing one as
 # invalid. The rebuild matched app-launcher's main at this commit; a port moves it.
 
+[design_lint_ratchet]
+enabled = true
+
+# ---------------------------------------------------------------------------
+# Security ratchet. scripts/security_ratchet.py runs maintained scanners (ruff's
+# bandit codes, Semgrep with the registry packs and scripts/security_rules.yaml,
+# pip-audit), keys their findings into one list and fails on a new High finding
+# or a new finding in a file the change touches, beyond .ratchets/security.json.
+# A listed tool that is not installed is exit 3 (not run), never a pass. semgrep
+# and pip-audit are isolated tools on PATH, not packages of this venv.
+# Mechanism + limits: docs/security-ratchet.md.
+[security_ratchet]
+enabled  = true
+baseline = ".ratchets/security.json"
+tools    = ["ruff", "semgrep", "pip-audit"]
+
 [upstream]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "9b8192626bd25017607ff9ab38848502a1cca3f4"
+synced_sha = "ed1a15a504c543f63076e3da48fae6aea85aeabd"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2142,18 +2158,14 @@ reason = "already present: surface_capture is already vendored at that scaffold 
 sha = "9b8192626bd25017607ff9ab38848502a1cca3f4"
 reason = "already present: Lite fixed the same fault itself (create the run folder before a locked write on POSIX)"
 
-[design_lint_ratchet]
-enabled = true
+[[upstream.skipped]]
+sha = "57bd76b33f54ed5a3ccf035e76c1bf47167a0bdb"
+reason = "already present"
 
-# ---------------------------------------------------------------------------
-# Security ratchet. scripts/security_ratchet.py runs maintained scanners (ruff's
-# bandit codes, Semgrep with the registry packs and scripts/security_rules.yaml,
-# pip-audit), keys their findings into one list and fails on a new High finding
-# or a new finding in a file the change touches, beyond .ratchets/security.json.
-# A listed tool that is not installed is exit 3 (not run), never a pass. semgrep
-# and pip-audit are isolated tools on PATH, not packages of this venv.
-# Mechanism + limits: docs/security-ratchet.md.
-[security_ratchet]
-enabled  = true
-baseline = ".ratchets/security.json"
-tools    = ["ruff", "semgrep", "pip-audit"]
+[[upstream.skipped]]
+sha = "fac0459c2f095855bd2e485f32b185413aff1785"
+reason = "GitHub-only: no Apps speed card or perf ledger here"
+
+[[upstream.skipped]]
+sha = "0d7bb06888cc2722a33f0636af000a8e24100fbe"
+reason = "already present; the Tasks sheet is Claude-Code-only"
