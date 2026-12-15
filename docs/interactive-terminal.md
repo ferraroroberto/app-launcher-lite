@@ -33,7 +33,7 @@ curl -k -X POST https://127.0.0.1:8465/api/claude-code/sessions/$APP_LAUNCHER_SE
   -H "Content-Type: application/json" -d '{"path": "out/chart.png", "caption": "before vs after"}'
 ```
 
-`APP_LAUNCHER_SESSION_ID` is set in every launcher-spawned session, and a relative path is taken against the session's folder. The file is copied into the launcher's runtime store (`webapp/outbox/<session id>/`, gitignored; a session keeps its newest 50 and sessions untouched for 7 days are pruned), so what you see is what was sent. The path is fully resolved and must stay inside the session's own folder or one of `outbox_scratch_roots`. A `.zip`, `.gz`, `.tgz` or `.7z` is shown as a download-only card, served as an attachment and never rendered.
+`APP_LAUNCHER_SESSION_ID` is set in every launcher-spawned session, and a relative path is taken against the session's folder. The file is copied into the launcher's runtime store (`webapp/outbox/<session id>/`, gitignored; a session keeps its newest 50 and sessions untouched for 7 days are pruned), so what you see is what was sent. The path is fully resolved and must stay inside the session's own folder or one of `outbox_scratch_roots`, unless **Open files anywhere on this computer** is on ([session-view.md](session-view.md#file-chips)). A `.zip`, `.gz`, `.tgz` or `.7z` is shown as a download-only card, served as an attachment and never rendered.
 
 ## How it is wired
 

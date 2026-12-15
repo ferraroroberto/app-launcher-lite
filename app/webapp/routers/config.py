@@ -159,6 +159,8 @@ async def get_config(request: Request) -> Dict[str, Any]:
         # Folders, besides a session's own, an agent may send Chat files from:
         # the text as typed, so Settings shows what the owner wrote.
         "outbox_scratch_roots": cfg.outbox_scratch_roots,
+        # Settings > Folders: open any local file, secrets aside.
+        "outbox_allow_any_local_path": cfg.outbox_allow_any_local_path,
         # Coding-row buttons the user hid; the SPA filters the row strip on this.
         "coding_hidden_agents": cfg.coding_hidden_agents,
         "coding_favorite_agent": cfg.coding_favorite_agent,
@@ -315,6 +317,7 @@ _SWITCH_KEYS = (
     "copilot_remote_session",
     "speech_enabled",
     "prevent_lock",
+    "outbox_allow_any_local_path",
     *PRIVATE_NETWORK_KEYS,
 )
 
@@ -324,6 +327,7 @@ _PATCH_KEYS = frozenset({
     "projects_dir",
     "projects_ignore",
     "outbox_scratch_roots",
+    "outbox_allow_any_local_path",
     "coding_hidden_agents",
     "coding_favorite_agent",
     "launch_presets",
