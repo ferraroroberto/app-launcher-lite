@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "039038c9b140c8dda1dabf66096e0a6b58f85c48"
+synced_sha = "f65c19404b6951d6b412734831d46b0f9ec3a353"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2413,3 +2413,171 @@ reason = "tests a sampler test Lite does not have"
 [[upstream.skipped]]
 sha = "f7e6924a5f8a282e8eee15a35ea560055e2437ff"
 reason = "vendored ratchet; a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "0a58bbc7ff022c5b9d0b86fb8e8e57f5084230d4"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "01d8b5bdb91ab2a85e36d8215573127e9d2783c1"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "02bb3a55a8b123995afbacd539bd2d81c9f04973"
+reason = "Claude Code Stop-hook only"
+
+[[upstream.skipped]]
+sha = "30cd9f5888d0fc8c4dabf14891915e67a0f09508"
+reason = "re-vendor; a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "8dc75099f701ae18fcef280a8be093a0701747af"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "c996c44131f4825082c600e8bb7a2c71cacedea3"
+reason = "Life tab is not in Lite; the skill-repo library is already present"
+
+[[upstream.skipped]]
+sha = "03a48d564868041fff0a40c6b857316449f108f3"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "34a6348b5a80d456e2d857fdce3bab8cab82f200"
+reason = "reads Claude Code's transcript shape"
+
+[[upstream.skipped]]
+sha = "19c965171305bcc9a1adb1f182fdade0784a740c"
+reason = "reads Claude Code's transcript shape"
+
+[[upstream.skipped]]
+sha = "5f0b41310cf1783a2d9f247bb4a8965b8a9234dd"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "60158bfa726afb26eb9fa234f22b913125e828ef"
+reason = "Lite's Code toolbar has no model picker and Sync all already uses the button surface"
+
+[[upstream.skipped]]
+sha = "ff7ba40539ea1f04533517c8f3b98faaf14b191a"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "dfe916b883b416a59130204a30f229dc0634b37c"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "1503d2e29ba555bb3542700974bed5caf1c5f141"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "636a66c4914e12ab22c5f8ad00388e5176184f3e"
+reason = "process supervision and auto-restart are not carried over"
+
+[[upstream.skipped]]
+sha = "b3399fd6cd0387f96ee7354b61e6950cb11e767f"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "800a8437a4df0d184e2d16f00c54f357a86b3853"
+reason = "Claude Code history folders only"
+
+[[upstream.skipped]]
+sha = "a270e98cd99d34285851de7d47da1b45d2932bdb"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "e9ae2347f4965bc0e4c9633e22f1859ab4c15ce4"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "ab5e9151c8f484ba6a87e7457615cd3248cb0fe8"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "d446e7478922dec9e176978e7334ba357f27a862"
+reason = "hook-relay supervisor part; process supervision is not carried over"
+
+[[upstream.skipped]]
+sha = "451be3ce1ab44ff0cf4d3ca7227c84a75a971d96"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "e6be22858d9abab60a84c2cb6ff8d53e36a71738"
+reason = "hook-relay supervisor part; process supervision is not carried over"
+
+[[upstream.skipped]]
+sha = "3499ade31e53618836a7a142994b676529d3b5eb"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "2a6ad3269b829a4aa672740b83d4b1ab07b5de59"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "724f05b1fb35c881be03798da683a75391f5b60e"
+reason = "Antigravity only"
+
+[[upstream.skipped]]
+sha = "c72762cdb38765b66de0a8887aef90f999e23ab5"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "58890832ffb158334f15d7e9937adbdae8f1abbf"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "b71c4effec227614fab49224cb335881964bd5f3"
+reason = "Antigravity only"
+
+[[upstream.skipped]]
+sha = "a31eb70512527beb93ee11419c39e7732aa55437"
+reason = "Antigravity only"
+
+[[upstream.skipped]]
+sha = "48540866436cfc072745efe57cb53c7c863be9d8"
+reason = "re-vendor; a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "9ce0a9b856c3340a63ed640bcbc9299cfb8ec422"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "cff6bc5fe6eb78b37ff99cd174b5ab95ac2b97d5"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "717fa4d1f0c9ef5a7510dad0be028e557714193e"
+reason = "Antigravity only"
+
+[[upstream.skipped]]
+sha = "1b18abd416b3fa51c449fa6317833cf35989adbe"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "6e9c9b12c6396274983042856552c5929ea4f1bf"
+reason = "re-vendor; a propagate wave delivers it"
+
+[[upstream.skipped]]
+sha = "fe66e7c95f64048c2642bae3a658cb16df742d5c"
+reason = "multi-agent launch only; Lite has one agent"
+
+[[upstream.skipped]]
+sha = "9af42f4246bc4dd098e693fa17677e338c1de653"
+reason = "Antigravity only"
+
+[[upstream.skipped]]
+sha = "9e0eb1ed67ce5b6e80da611890f2aa744aa5e8ce"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "50e3d8b979e4754db6b01081bb74474747479ee4"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "da0a3d8c217292d5ddbd21cfad9ddf9ae20c4a89"
+reason = "does not reproduce in Lite: the regression leg passes on Lite's pre-fix terminal in both projections"
+
+[[upstream.skipped]]
+sha = "46e0d91d23684c5c22bc747b5972cf5144da8af8"
+reason = "already present"

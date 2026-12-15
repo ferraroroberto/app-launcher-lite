@@ -107,7 +107,11 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   are minified for whitespace and syntax but keep their names, and source maps
   are served beside them. The build is cached under `webapp/js-bundle/` per
   fleet hash: any module edit rebuilds it on the next start, and a restart with
-  no edit reads the cache. The build never holds up startup: a cold run can
+  no edit reads the cache. A cached build counts only when it holds both its
+  completion marker and `main.js`; anything less is rebuilt. Each build writes
+  into its own temporary folder and one runs at a time per process, so the
+  builds of several app instances never remove one another's output. The
+  build never holds up startup: a cold run can
   take minutes while `npx` fetches esbuild, so `/healthz` answers at once and
   a page loaded before the build lands gets the separate modules; the bundle
   routes answer 404 until then and serve the bundle after, and the next page
