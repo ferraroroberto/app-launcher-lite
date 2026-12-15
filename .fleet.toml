@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "16a229e2415c278bd93cf5fd4c790c9107592fba"
+synced_sha = "5fcb3ebd18f16d0667a1ead7b24439aa4120d1b1"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2617,3 +2617,15 @@ reason = "already present"
 [[upstream.skipped]]
 sha = "b12a3aa3866143256346b00008192e7f4371ff25"
 reason = "already present"
+
+[[upstream.skipped]]
+sha = "130b1d7ade9f8275d52824254bc00d6432f5b8b3"
+reason = "Antigravity Neon lanes only"
+
+[[upstream.skipped]]
+sha = "507c9adf8efa77786adc0076939eb50d95df008e"
+reason = "already present in Lite's own form: boot reads the config before any session row paints, so the sheet never opens on a partial list"
+
+[[upstream.skipped]]
+sha = "5fcb3ebd18f16d0667a1ead7b24439aa4120d1b1"
+reason = "Lite keeps a long session title on one ellipsized line by its own decision, pinned by its overlay test"
