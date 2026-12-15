@@ -1616,7 +1616,7 @@ tools    = ["ruff", "semgrep", "pip-audit"]
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "f65c19404b6951d6b412734831d46b0f9ec3a353"
+synced_sha = "5fcb3ebd18f16d0667a1ead7b24439aa4120d1b1"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2581,3 +2581,51 @@ reason = "does not reproduce in Lite: the regression leg passes on Lite's pre-fi
 [[upstream.skipped]]
 sha = "46e0d91d23684c5c22bc747b5972cf5144da8af8"
 reason = "already present"
+
+[[upstream.skipped]]
+sha = "c47048b55323ee721e7b04d01b24d9f50ef97f4f"
+reason = "multi-agent launch only; Lite has one agent"
+
+[[upstream.skipped]]
+sha = "0c8b45b62dc3caeb112c4eb33805d3e2bb1d5f35"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "ad25c08a6735b61ec88c402f450eb949c62d79dd"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "0ceddabce0a01099c6b780a01c3d4c7a4d46b361"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "8c78f21376c3c82b8c86649034ade315b878f9aa"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "e165cef1d36250ac2a348e3a4f2eb07c8a4f6b70"
+reason = "Antigravity only"
+
+[[upstream.skipped]]
+sha = "ab7f6a6994cf3f318e76cfa9e8a12175c7c2d5a2"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "97a45f20a4ce701bc2f70767d40fa2e2508bc10f"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "b12a3aa3866143256346b00008192e7f4371ff25"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "130b1d7ade9f8275d52824254bc00d6432f5b8b3"
+reason = "Antigravity Neon lanes only"
+
+[[upstream.skipped]]
+sha = "507c9adf8efa77786adc0076939eb50d95df008e"
+reason = "already present in Lite's own form: boot reads the config before any session row paints, so the sheet never opens on a partial list"
+
+[[upstream.skipped]]
+sha = "5fcb3ebd18f16d0667a1ead7b24439aa4120d1b1"
+reason = "Lite keeps a long session title on one ellipsized line by its own decision, pinned by its overlay test"

@@ -51,7 +51,8 @@ from playwright.sync_api import Browser, Page, expect
 
 from tests.e2e._layout_lint import lint_layout
 from tests.e2e.fixtures.env import autoboot_enabled
-from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS
+from tests.e2e.fixtures.routes import fulfill_edited_json
+from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, wait_until
 from tests.e2e.terminal._refit_legs import (
     leg_mirror_keeps_the_last_row_above_its_composer,
     leg_terminal_follows_its_box,
@@ -110,6 +111,8 @@ class _BarStubs:
         self.credits: Optional[float] = None
         self.switch: Optional[dict] = None
         self.title: Optional[str] = None
+        # The (model, switch) the last sessions read was answered with.
+        self.served: Optional[tuple] = None
         page.route(re.compile(r".*/api/claude-code/sessions/[^/]+/context$"), self._context)
         page.route(re.compile(r".*/api/claude-code/sessions$"), self._sessions)
 
@@ -122,16 +125,17 @@ class _BarStubs:
         )
 
     def _sessions(self, route) -> None:
-        resp = route.fetch()
-        body = resp.json()
-        for sess in body.get("sessions", []):
-            sess["model"] = self.model
-            sess["model_switch"] = self.switch
-            if self.agent:
-                sess["agent"] = self.agent
-            if self.title:
-                sess["manual_title"] = self.title
-        route.fulfill(response=resp, json=body)
+        def edit(body: dict) -> None:
+            for sess in body.get("sessions", []):
+                sess["model"] = self.model
+                sess["model_switch"] = self.switch
+                if self.agent:
+                    sess["agent"] = self.agent
+                if self.title:
+                    sess["manual_title"] = self.title
+            self.served = (self.model, self.switch)
+
+        fulfill_edited_json(route, edit)
 
 
 def _open_by_row(page: Page, base_url: str, sid: str) -> None:
@@ -447,6 +451,8 @@ def _leg_model_chip_switches_through_the_sheet(
     chip.click()
     expect(sheet).to_be_hidden()  # a tap while it is under way only says so
     stubs.model, stubs.switch = "gpt-5.6-terra", None  # Copilot reported it
+    wait_until(page, lambda: stubs.served == ("gpt-5.6-terra", None),
+               "a sessions read carrying the switched model")
     expect(chip).to_have_text("gpt-5.6-terra")
     expect(chip).not_to_have_attribute("data-switch", re.compile(".+"))
     expect(page.locator("#toast")).to_contain_text("Switched to gpt-5.6-terra")
