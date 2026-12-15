@@ -981,6 +981,7 @@ surfaces:
       - read-only; nothing here writes, renames or deletes
     states:
       - a path out of reach, missing or secret shows a muted chip; its menu greys Open and Download and says why
+      - for a path the Open files anywhere setting would open, the reason names that setting
     links:
       - to: chat.lightbox
         via: Open an image
@@ -2355,6 +2356,7 @@ surfaces:
       - Projects folder, Hidden projects, Apps folder, Team OS folder, Copilot folder and Privacy term list
       - Skill sources with one row per source showing its skills folder and working folder, and a form to add one or edit the row being edited
       - Chat file folders with an Add action and one row per folder
+      - the Open files anywhere on this computer switch, with what it never opens
       - Done
     states:
       - a refused source names the field it is about, a missing folder or a repeated name, beside that field

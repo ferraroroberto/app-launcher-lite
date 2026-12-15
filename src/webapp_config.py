@@ -349,6 +349,11 @@ class WebappConfig:
     # folder on save; this file's load stays lenient about a folder that has
     # since gone.
     outbox_scratch_roots: list = field(default_factory=lambda: ["%TEMP%/claude"])
+    # Settings > Folders > Open files anywhere on this computer. On, every
+    # reader of the roots above also takes any file on a local drive, but for
+    # the fixed list in src.session_view.protected_paths; network and device
+    # paths stay refused. Off by default.
+    outbox_allow_any_local_path: bool = False
     # Settings > Documents: the allowlist of files the reading sheet may show,
     # each {id, title, repo, path} with `repo` a folder under `projects_dir`.
     # src.documents checks a row's fields when it is used and drops a bad one,
