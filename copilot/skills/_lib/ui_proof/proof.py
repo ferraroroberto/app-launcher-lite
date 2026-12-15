@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import gate_evidence
 
 FRESH, STALE, FAILING, MISSING, UNKNOWN, NOT_APPLICABLE = "fresh", "stale", "failing", "missing", "unknown", "n/a"
+_DECLARED = re.compile(r"^VISUAL_PROOF=(\S*)", re.MULTILINE)
+
+
+def declared_state(description: str) -> str:
+    """The state on the description's own `VISUAL_PROOF=` line, `""` when it has none."""
+    found = _DECLARED.search(description or "")
+    return found.group(1) if found else ""
 
 
 def tree_of(repo: Path) -> Tuple[Optional[str], str]:

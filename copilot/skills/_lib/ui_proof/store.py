@@ -3,12 +3,13 @@
 Layout, rooted at the checkout the command runs in, so a lane never writes outside its own tree:
 
   .proof/_branch/<branch>/   captures taken before the merge request has a number
-  .proof/<MR>/               before-*.png, after-*.png, proof.json, index.html
+  .proof/<MR>/               before-*.png, after-*.png, proof.json, index.html, judge.json
   .proof/index.json          {"<MR>": {title, issue, merge_sha, utc, branch}}
 
 A worktree lane's report reaches the primary checkout's `.proof/` only through
-`publish`, at merge, so it outlives the worktree. `.proof/` is never tracked:
-it holds screenshots of a running app.
+`publish`: before the proof judge (the launcher reads only the primary's store)
+and again after the merge, so it outlives the worktree. `.proof/` is never
+tracked: it holds screenshots of a running app.
 """
 
 from __future__ import annotations
@@ -233,6 +234,13 @@ def update_index(root: Path, mr: int, row: dict) -> Optional[str]:
     index[str(mr)] = {**(index.get(str(mr)) or {}), **{k: v for k, v in row.items() if v not in (None, "")}}
     _write_json(path, index)
     return None
+
+
+def index_row(repo: Path, mr: int) -> dict:
+    """This checkout's `.proof/index.json` row for `mr`, `{}` when there is none."""
+    root = proof_root(repo)
+    row = _load_json(root / INDEX_NAME).get(str(mr)) if root else None
+    return row if isinstance(row, dict) else {}
 
 
 def publish(repo: Path, mr: int) -> Tuple[bool, str]:

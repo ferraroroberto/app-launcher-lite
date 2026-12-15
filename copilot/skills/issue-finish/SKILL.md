@@ -79,9 +79,20 @@ sets one `VISUAL_PROOF=<state>` line in the request's description. Give one
 `build . --mr <MR> --no-ui` instead. `fresh` and `n/a` are the clean states;
 for `stale`, `failing`, `missing` or `unknown`, fix what its output names and
 re-run when you can (a `stale` one needs a new capture), else report the state.
-It does not block the merge. Report its `VISUAL_PROOF=` and `MR_LINE=` lines.
+The state alone blocks nothing. Report its `VISUAL_PROOF=` and `MR_LINE=` lines.
 A report holds real screenshots: it stays on this PC, so keep it and its images
 out of the commit, the request and the issue.
+
+**`ui_proof judge`** runs after every `build` that wrote a page: a fresh model
+reads it against the issue, which takes minutes, so wait for it in this turn.
+`merge` refuses a page with no verdict or an open doubt. On `JUDGE=doubt`, fix
+each `DOUBT=` in this branch, commit, push, capture `after` again, `build` and
+judge again. A false positive needs a measurement, not an argument:
+`judge . --mr <MR> --dispute "<computed-style or geometry check>"`; never wait
+on the owner. After the third doubt round `merge` passes it as
+`doubt-unresolved`. Report each doubt, what changed for it and the final
+`JUDGE=` line in your final report (`not_judged` as itself, never as passed).
+A doubt quotes the screen, so it stays out of the request and the issue.
 
 `mr-create` runs `glab mr create --fill --yes` with stdin closed and a kill
 timeout, so it cannot wait on a prompt nobody reads. It prints `MR=created

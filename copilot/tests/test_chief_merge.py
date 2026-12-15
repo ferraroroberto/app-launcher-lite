@@ -36,7 +36,7 @@ def fake_glab(merge_rc: int, state: str, stderr: str = "", view_rc: int = 0, sta
         calls.append(args)
         if args[:2] == ["mr", "merge"]:
             return subprocess.CompletedProcess(args, merge_rc, stdout="", stderr=stderr)
-        body = json.dumps({"iid": 7, "state": state, "detailed_merge_status": status,
+        body = json.dumps({"iid": 7, "state": state, "detailed_merge_status": status, "description": "Closes #12",
                            "web_url": "https://gitlab.example/demo/-/merge_requests/7"})
         return subprocess.CompletedProcess(args, view_rc, stdout=body, stderr="view failed" if view_rc else "")
 
@@ -68,7 +68,7 @@ class MergeTests(unittest.TestCase):
         code, out = self.run_merge(glab)
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith("MERGE=queued mr=!7"), out)
-        self.assertEqual(glab.calls[0], ["mr", "merge", "feat/12-x", "--repo", "me/demo", "--auto-merge", "--squash",
+        self.assertEqual(glab.calls[1], ["mr", "merge", "feat/12-x", "--repo", "me/demo", "--auto-merge", "--squash",
                                          "--remove-source-branch", "--yes"])
         self.assertTrue(self.run_merge(fake_glab(0, "merged"))[1].startswith("MERGE=merged"))
 
