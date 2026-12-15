@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Dict, Iterable, Optional, Tuple
 
 from src.audit import PROJECT_ROOT
+from src.chief.copilot_state import copilot_home
 from src.webapp_settings.values import WEBAPP_CONFIG_PATH_ENV
 
 ENV_MESSAGE = "environment (.env) files are never opened"
@@ -62,8 +63,10 @@ _STORE_RUNS: Tuple[Tuple[str, ...], ...] = (
     ("glab-cli",), (".config", "gh"), ("roaming", "github cli"),
     ("microsoft", "credentials"), ("microsoft", "protect"), ("microsoft", "vault"),
     ("system32", "config"), ("library", "keychains"),
-    (".copilot", "config.json"), (".copilot", "mcp-config.json"), (".copilot", "mcp-oauth-config"),
 )
+# Copilot CLI's sign-in and server settings, in whichever folder is its home.
+# The rest of that folder (a session's own files) stays openable.
+_COPILOT_SECRETS = ("config.json", "mcp-config.json", "mcp-oauth-config")
 _STORE_NAMES = frozenset({".netrc", "_netrc", ".git-credentials", ".npmrc", ".pypirc"})
 _STORE_SUFFIXES = (
     ".key", ".pem", ".pfx", ".p12", ".ppk", ".kdbx", ".kdb", ".jks", ".keystore", ".keychain", ".keychain-db",
@@ -107,6 +110,11 @@ def _is_own(resolved: Path, keep_closed: Iterable[str]) -> bool:
     return False
 
 
+def _is_copilot_secret(resolved: Path) -> bool:
+    home = Path(os.path.realpath(copilot_home()))
+    return any(resolved.is_relative_to(home / name) for name in _COPILOT_SECRETS)
+
+
 def _in_profile(resolved: Path, seen: Dict[Path, bool]) -> bool:
     """Is ``resolved``, or a folder above it, one holding a profile's files?"""
     for folder in (resolved, *resolved.parents):
@@ -140,6 +148,7 @@ def never_opened(resolved: Path, keep_closed: Iterable[str], seen: Dict[Path, bo
         or name in _STORE_NAMES
         or name.endswith(_STORE_SUFFIXES)
         or is_secret_name(name)
+        or _is_copilot_secret(resolved)
     ):
         return STORE_MESSAGE
     return None

@@ -31,6 +31,7 @@ def _write(folder: Path, name: str, data: str) -> Path:
 def proj(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(file_peek, "machine_tmp_root", lambda: str(tmp_path / "machine-tmp"))
     monkeypatch.setattr(protected_paths, "PROJECT_ROOT", tmp_path / "app")
+    monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "copilot-home"))
     root = tmp_path / "proj"
     root.mkdir()
     return root
@@ -78,7 +79,7 @@ def test_on_every_reader_takes_an_outside_file(tmp_path: Path, proj: Path):
     ("home/AppData/Local/Google/Chrome/User Data/Default/History", protected_paths.BROWSER_MESSAGE),
     ("home/copied/Login Data", protected_paths.BROWSER_MESSAGE),
     ("home/AppData/Roaming/glab-cli/notes.txt", protected_paths.STORE_MESSAGE),
-    ("home/.copilot/config.json", protected_paths.STORE_MESSAGE),
+    ("copilot-home/config.json", protected_paths.STORE_MESSAGE),
     ("home/vault.kdbx", protected_paths.STORE_MESSAGE),
     ("home/.git-credentials", protected_paths.STORE_MESSAGE),
     ("app/config/jobs.json", protected_paths.OWN_MESSAGE),
