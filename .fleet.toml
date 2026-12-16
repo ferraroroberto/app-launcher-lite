@@ -190,7 +190,7 @@ row-menu = { src = "app/webapp/static/_vendored/row-menu", sha = "a592025570c170
 # src/build_info.py is declared below: it is the scaffold's copy, and the
 # app-side extras live in src/git_utils.py.
 browser_sweep = { src = "tests/e2e/_browser_sweep.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "tests/e2e/_browser_sweep.py" }
-geometry = { src = "tests/e2e/_geometry.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "tests/e2e/_geometry.py" }
+geometry = { src = "tests/e2e/_geometry.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "tests/e2e/_geometry.py" }
 runtime_data = { src = "src/runtime_data.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "src/runtime_data.py" }
 compression = { src = "src/compression.py", sha = "d930466848d17d47261261c490c4e9c1cce9399e", dest = "src/compression.py" }
 classify_e2e = { src = "scripts/classify_e2e.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "scripts/classify_e2e.py" }
@@ -199,7 +199,7 @@ schema_routes = { src = "src/schema_routes.py", sha = "b2aee10ff3db033495dc535e6
 data-structure = { src = "app/webapp/static/_vendored/data-structure", sha = "b2aee10ff3db033495dc535e6993ec6a331b98b6", dest = "app/webapp/static/_vendored/data-structure" }
 notify = { src = "src/notify", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "src/notify" }
 usage-log = { src = "app/webapp/static/_vendored/usage-log", sha = "78635aa74a92b9622326cb53992e0634fbaf6246", dest = "app/webapp/static/_vendored/usage-log" }
-usage_log = { src = "src/usage_log.py", sha = "78635aa74a92b9622326cb53992e0634fbaf6246", dest = "src/usage_log.py" }
+usage_log = { src = "src/usage_log.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "src/usage_log.py" }
 surface_capture = { src = "tests/e2e/_surface.py", sha = "c52594aa8229d12e99c71e7553bb392eae65ec15", dest = "tests/e2e/_surface.py" }
 comment_ratchet = { src = "scripts/ratchets/comment_ratchet.py", sha = "9a69719c9234af0f8124d696fc8854c2f9cdcca3", dest = "scripts/comment_ratchet.py" }
 static_ratchet = { src = "scripts/ratchets/static_ratchet.py", sha = "6573b1b06ac219ba66ced2717c878cf1c342cbb3", dest = "scripts/static_ratchet.py" }
@@ -237,7 +237,8 @@ security-settings = { src = "app/webapp/static/_vendored/security-settings", sha
 security_routes = { src = "src/security_routes.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "src/security_routes.py" }
 auto-update = { src = "app/webapp/static/_vendored/auto-update", sha = "a592025570c170c016e8af40a2d109c23523c53c", dest = "app/webapp/static/_vendored/auto-update" }
 settings-group = { src = "app/webapp/static/_vendored/settings-group", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "app/webapp/static/_vendored/settings-group" }
-self_restart = { src = "src/self_restart.py", sha = "dcfcefa36c39a0359e33561f8cd55c18f2dfa734", dest = "src/self_restart.py" }
+self_restart = { src = "src/self_restart.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "src/self_restart.py" }
+self_update = { src = "src/self_update.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "src/self_update.py" }
 login_lockout = { src = "src/login_lockout.py", sha = "ea4e1e80f83c4f5a1a6b33e8a029e46ca63150c5", dest = "src/login_lockout.py" }
 login_alert = { src = "src/login_alert.py", sha = "ce64203b017ba636c82737ee7f768c9ef6f422cd", dest = "src/login_alert.py" }
 password = { src = "src/password.py", sha = "1dfb7afd31a2e7e536c91729c559438037b99ef0", dest = "src/password.py" }
