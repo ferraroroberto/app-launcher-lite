@@ -8,7 +8,7 @@ secret is ever read.
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -113,10 +113,15 @@ def test_on_the_list_is_judged_on_where_a_path_resolves(tmp_path: Path, proj: Pa
 
 
 def test_on_a_network_or_device_path_is_still_refused(tmp_path: Path, proj: Path, monkeypatch):
-    for asked in (r"\\host\share\a.txt", r"\\.\pipe\x", "//host/share/a.txt"):
-        with pytest.raises(OutboxRefusal) as info:
-            session_outbox.resolve_inside(asked, str(proj), _roots(proj, True))
-        assert info.value.message == session_outbox.NETWORK_MESSAGE, asked
+    roots = _roots(proj, True)
+    # The second flavour is a Mac's, where a backslash is part of a name.
+    for flavour in (Path, PurePosixPath):
+        with monkeypatch.context() as patched:
+            patched.setattr(session_outbox, "Path", flavour)
+            for asked in (r"\\host\share\a.txt", r"\\.\pipe\x", "//host/share/a.txt"):
+                with pytest.raises(OutboxRefusal) as info:
+                    session_outbox.resolve_inside(asked, str(proj), roots)
+                assert info.value.message == session_outbox.NETWORK_MESSAGE, (flavour.__name__, asked)
     # A drive letter mapped to a share is one too, though its text looks local.
     mapped = _write(tmp_path, "mapped/a.txt", "x")
     monkeypatch.setattr(session_outbox, "on_local_drive", lambda _path: False)

@@ -322,7 +322,6 @@ def test_missing_paths_and_folders_are_refused(proj: Path):
     r"\\?\C:\invented\x.png",
     r"\\.\pipe\invented",
 ])
-@pytest.mark.windows_only
 def test_network_and_device_paths_are_refused_before_any_filesystem_call(
     proj: Path, monkeypatch, path: str
 ):

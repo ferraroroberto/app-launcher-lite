@@ -336,16 +336,18 @@ def resolve_inside(path: str, base_dir: Optional[str], roots: List[Path]) -> Pat
     if not text:
         raise OutboxRefusal("bad_request", "no path given")
     candidate = Path(text)
-    if not candidate.is_absolute():
-        if not base_dir:
-            raise OutboxRefusal("bad_request", "relative path with no working folder to resolve it against")
+    if not candidate.is_absolute() and base_dir:
         candidate = Path(base_dir) / candidate
     # Before any filesystem call: resolving a UNC or device path
     # (`\\host\share`, `\\?\`, `\\.\pipe`) makes Windows open it, which for a
     # remote host means an SMB/WebDAV connection that hands it the user's
     # NTLM hash. A path from a transcript is model-written, so refuse lexically.
-    if _is_network_or_device(str(candidate)):
+    # The text as asked is judged too: off Windows a backslash is part of a name,
+    # so the join buries the leading `\\` under the working folder.
+    if _is_network_or_device(text) or _is_network_or_device(str(candidate)):
         raise OutboxRefusal("out_of_root", NETWORK_MESSAGE)
+    if not candidate.is_absolute():
+        raise OutboxRefusal("bad_request", "relative path with no working folder to resolve it against")
     try:
         resolved = candidate.resolve(strict=True)
     except FileNotFoundError:
