@@ -40,6 +40,7 @@ app-launcher-lite/
 │   ├── webapp_config.py        # host / scan paths / agent settings / secrets / terminal knobs
 │   ├── webapp_settings/        # webapp_config's parts: values.py holds the defaults and value sets every field validates against, performance.py is the speed-limit table and presets, config_file.py reads the file and refuses to save over an unreadable one, loaders.py reads each field, migrations.py carries legacy keys over
 │   ├── self_restart.py         # vendored: /api/restart routes, the detached restart runner and its run record
+│   ├── self_update.py          # vendored: the update half (inspect, pull) the restart routes call
 │   ├── agents.py               # coding-agent registry (Copilot CLI only) + PATH detection
 │   ├── app_links.py            # the address and scheme of every app link: Open, Copy URL, Other ports
 │   ├── registry.py             # apps registry (load / save / scan)
