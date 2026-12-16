@@ -197,6 +197,7 @@ def read(db_path: Path, now: datetime, plan: Optional[PlanReading] = None) -> Re
         logger.warning("⚠️ Copilot usage log %s did not open: %s", db_path, exc)
         return Reading("unknown", reason=f"the usage log did not open: {exc}")
     try:
+        # security-exempt: TABLE is this module's constant, and SQLite takes no bound parameter for a table name
         columns = {row[1] for row in conn.execute(f"PRAGMA table_info({TABLE})")}
         if not columns:
             return Reading("unknown", reason=f"the usage log has no {TABLE} table")
