@@ -1,6 +1,4 @@
 {
   "version": 1,
-  "entries": [
-    {"key": "semgrep:sql-built-from-values:src/copilot_usage.py:06ad55e746b8", "file": "src/copilot_usage.py"}
-  ]
+  "entries": []
 }
