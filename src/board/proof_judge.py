@@ -382,8 +382,22 @@ def due_jobs(cards: Sequence[Dict[str, Any]], projects_dir: str,
 
 
 def annotate(items: List[Dict[str, Any]], projects_dir: str) -> List[Dict[str, Any]]:
-    """Done cards with their proof state and judge verdict, less those whose doubt is handled."""
-    return proof_verdicts.attach(proof_reports.annotate(items, projects_dir))
+    """Done cards with their proof state and judge verdict, less those whose doubt is handled.
+
+    A doubt the lane merged over is shown as ``doubt-unresolved``; the stored
+    verdict stays ``doubt``, so the owner answers it like any other.
+    """
+    cards = proof_verdicts.attach(proof_reports.annotate(items, projects_dir))
+    for card in cards:
+        verdict = card.get("verdict")
+        if not verdict or verdict["state"] != proof_verdicts.DOUBT:
+            continue
+        over = proof_reports.merged_over_doubt(card["repo"], card["proof_pr"], projects_dir)
+        if over:
+            verdict["state"] = proof_verdicts.DOUBT_UNRESOLVED
+        elif over is None:
+            verdict["merge_record"] = "unknown"
+    return cards
 
 
 def judge_now(cfg: Any, repo: str, issue: int, pr: int) -> Dict[str, Any]:
