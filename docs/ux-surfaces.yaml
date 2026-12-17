@@ -1881,6 +1881,7 @@ surfaces:
       - on a Copilot worker's row, its issue as the title, its state as a chip, one line on why it stopped, a Needs you line when something is asked of the owner, wrapped in full, and a merge request link when the lane has one
       - a needs folder trust chip on a session sitting on Copilot's trust prompt
       - "under a Copilot lane stopped on its plan, a Plan ready for review block: the plan's summary, with Approve, Refine and Open session on one line"
+      - "under a Copilot lane held at a tool-permission prompt, a Waiting for permission block: what the call asks to do, with Allow, Deny and Open session on one line"
       - the chief's row with a mailbox unread chip, only while the doorbell is on and a mailbox event has waited 15 minutes
       - the owner-check groups Before you start, Validate to close and Try what shipped, one fold each
       - an unfolded owner check's command block with Copy and its expected result, each missing one said on its own line
@@ -1891,6 +1892,7 @@ surfaces:
       - Trust this folder on a needs-folder-trust row answers Copilot's prompt with remember this folder
       - Approve on a plan block accepts the plan in Copilot's Interactive mode, so every later action still asks; the server types it only while that plan is the one waiting and its dialog is on the lane's screen
       - Refine on a plan block opens the refine sheet; Open session opens the lane's terminal
+      - Allow on a permission block allows that one call and Deny denies it with no note, so a "don't ask again" row is never chosen; the server types it only while that request is the only one waiting and its dialog is on the lane's screen; Open session opens the lane's terminal
       - a group's Answer (n) opens the answer sheet, counting what the sheet will ask
       - the merge request link on a session row opens the merge request in a new tab
     states:
@@ -1898,6 +1900,8 @@ surfaces:
       - "answers being sent: a group with none left to ask shows a busy Sending (n), a row a busy Sending; neither takes a tap"
       - "answers not confirmed: the same buttons read Not confirmed and are disabled"
       - "a plan answer the log did not confirm says the plan is still waiting and keeps the block; the block goes once the log shows the plan answered"
+      - "a permission answer the log did not confirm says the request is still waiting and keeps the block; the block goes once the log shows the request closed"
+      - "a lane working under autopilot or Allow All is never offered a permission block: Copilot denies or skips the request itself"
     links:
       - to: board.drawer
         via: session row

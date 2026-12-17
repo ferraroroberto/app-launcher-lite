@@ -33,6 +33,10 @@ from src.board import tail_cache
 from src.board.transcript import _EXCHANGE_TAIL_BYTES
 from src.session_view import copilot_session
 from src.transcript_flavors import ask_user_question
+from src.transcript_flavors.copilot_permission import (
+    PendingPermission,
+    open_permissions,
+)
 from src.transcript_flavors.copilot_plan import PendingPlan, pending_plan
 from src.transcript_flavors.copilot_turn import turn_end_from_text
 
@@ -69,6 +73,8 @@ class TurnFacts:
     error: Optional[str] = None
     #: What a permission prompt still open in this turn asks to do, e.g. ``Update file mathy.py``.
     permission: Optional[str] = None
+    #: The one permission request the log leaves waiting, ``None`` when none or several are.
+    permission_request: Optional[PendingPermission] = None
     #: The plan a plan-mode turn ended on, still waiting for approval.
     plan: Optional[PendingPlan] = None
 
@@ -129,39 +135,12 @@ def facts_from_text(tail: str) -> TurnFacts:
     ask = ask_user_question.pending_ask(tail)
     form = ask_user_question.form_from_arguments(ask["arguments"]) if ask else None
     question = form.message.strip() if form is not None and form.message.strip() else None
+    waiting = open_permissions(tail)
     return TurnFacts(
-        text=_newest_text(tail), question=question, error=turn.error, permission=_open_permission(tail),
+        text=_newest_text(tail), question=question, error=turn.error,
+        permission=(waiting[-1].what or None) if waiting else None,
+        permission_request=waiting[0] if len(waiting) == 1 else None,
         plan=pending_plan(tail))
-
-
-def _open_permission(tail: str) -> Optional[str]:
-    """What the newest permission prompt asks, while no answer and no later prompt followed it.
-
-    Copilot logs ``permission.requested`` and, once a person answers,
-    ``permission.completed``. The hooks cover no such moment, so a lane held on one
-    still reads ``working``. Only the file's base name is kept: a path or a shell
-    command line is neither short enough for a phone row nor safe to repeat.
-    """
-    for line in reversed(tail.splitlines()):
-        if "permission." not in line and "user.message" not in line:
-            continue
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        kind = event.get("type") if isinstance(event, dict) else None
-        if kind in ("user.message", "permission.completed"):
-            return None
-        if kind != "permission.requested":
-            continue
-        data = event.get("data")
-        request = data.get("permissionRequest") if isinstance(data, dict) else None
-        if not isinstance(request, dict):
-            return None
-        what = str(request.get("intention") or request.get("kind") or "").strip()
-        name = os.path.basename(str(request.get("fileName") or "").replace("\\", "/"))
-        return _clip(f"{what} {name}".strip(), NEEDS_CAP) or None
-    return None
 
 
 def _newest_text(tail: str) -> Optional[str]:
@@ -283,6 +262,17 @@ def plan_of(status: str, facts: Optional[TurnFacts]) -> Optional[Dict[str, str]]
     return {"id": facts.plan.call_id, "summary": facts.plan.summary}
 
 
+def permission_of(status: str, facts: Optional[TurnFacts]) -> Optional[Dict[str, str]]:
+    """``{"id", "what"}`` of the one permission prompt a parked lane waits on, ``None`` when it waits on none.
+
+    An ``ask_user`` question open on the same turn is what the screen shows, so
+    it wins, as in :func:`compose`: the card never offers an answer the terminal is not showing.
+    """
+    if status not in _PARKED or facts is None or facts.permission_request is None or facts.question:
+        return None
+    return {"id": facts.permission_request.request_id, "what": facts.permission_request.what}
+
+
 def lane_issue(
     session_id: str, active_rows: Mapping[str, Any],
 ) -> Optional[Dict[str, Any]]:
@@ -344,4 +334,5 @@ def annotate(
         summary["ref"] = f"{issue['repo']}#{issue['number']}" if issue and issue["repo"] else None
         summary["mr"] = mr
         summary["plan"] = plan_of(str(card.get("status") or ""), facts)
+        summary["permission"] = permission_of(str(card.get("status") or ""), facts)
         card["summary"] = summary

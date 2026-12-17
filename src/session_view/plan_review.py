@@ -30,19 +30,16 @@ is typed.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
+
+from src.session_view.dialog_rows import option_block, read_options, row
 
 TITLE = "Plan Ready for Review"
 # The one accept that keeps Copilot's per-action permission prompts: the
 # autopilot accept would let the plan run unattended, which a tap never chooses.
 APPROVE_LABEL = ("accept plan", "interactive")
 REFINE_LABEL = "suggest changes"
-
-# The dialog's frame and the ❯ cursor around a row's text.
-_FRAME = "│╭╮╰╯─┃ \u276f"
-_OPTION_RE = re.compile(r"^(\d)\.\s*(\S.*)$")
 
 #: The longest note typed, as one line: Copilot's field is a single line too.
 NOTE_MAX = 500
@@ -62,47 +59,14 @@ class PlanReview:
     refine_key: str
 
 
-def _row(line: str) -> Tuple[str, bool]:
-    """One screen row's text without the frame, and whether the cursor is on it."""
-    return line.strip(_FRAME), line.strip("│ ").startswith("\u276f")
-
-
-def _option_block(rows: List[Tuple[str, bool]]) -> List[Tuple[str, bool]]:
-    """The rows of the option list: the run of non-blank rows just above the hint line.
-
-    The plan's own bullets sit above it, split off by a blank row, so a numbered
-    line in the plan is never taken for an option.
-    """
-    end = next((i for i, (text, _) in enumerate(rows) if text.startswith("\u2191/\u2193")), len(rows))
-    block: List[Tuple[str, bool]] = []
-    for row in reversed(rows[:end]):
-        if not row[0]:
-            if block:
-                break
-            continue
-        block.append(row)
-    block.reverse()
-    return block
-
-
 def parse_prompt(lines: List[str]) -> Optional[PlanReview]:
     """The plan dialog on this screen, or ``None`` when it isn't showing."""
-    rows = [_row(line) for line in lines]
+    rows = [row(line) for line in lines]
     try:
         start = max(i for i, (text, _) in enumerate(rows) if text == TITLE)
     except ValueError:
         return None
-    options: List[Tuple[str, str]] = []
-    selected = ""
-    for text, cursor in _option_block(rows[start + 1:]):
-        match = _OPTION_RE.match(text)
-        if match is not None:
-            options.append((match.group(1), match.group(2).strip()))
-            if cursor:
-                selected = match.group(1)
-        elif options and text:
-            digit, label = options[-1]
-            options[-1] = (digit, f"{label} {text}")  # the label wrapped onto this row
+    options, selected = read_options(option_block(rows[start + 1:]))
     if not options:
         return None
     approve = refine = ""

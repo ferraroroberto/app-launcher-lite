@@ -101,6 +101,10 @@ ITEMS: Dict[str, tuple] = {
     "plan_approval_screen": ("a --plan session ends on a Plan Ready for Review dialog: an exit_plan_mode call waits "
                              "in events.jsonl, a digit only moves the cursor, Enter submits, and Suggest changes "
                              "takes a typed note", "manual"),
+    "permission_prompt_screen": ("a tool call that needs approval under manual approval paints a Do you want to ... "
+                                 "dialog: a permission.requested event waits in events.jsonl, a digit on Yes answers "
+                                 "at once, a digit on No only moves the cursor and Enter on it denies, and under "
+                                 "--autopilot no prompt is left waiting", "manual"),
 }
 
 

@@ -1,4 +1,4 @@
-/* A lane stopped on its plan (board/plan-review.js): the row wraps so the plan
+/* A lane stopped on its plan (board/lane-prompts/plan-review.js): the row wraps so the plan
    takes its own full-width line under the title, with its three actions. */
 .board-item.has-plan { flex-wrap: wrap; }
 .board-plan {
