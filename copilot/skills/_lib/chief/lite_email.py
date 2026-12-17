@@ -190,6 +190,7 @@ def _save_attachment(fe: str, mail_id: str, att: Dict[str, Any], folder: Path) -
     except (TimeoutError, urllib.error.URLError, OSError) as exc:
         return f"folder-explorer did not answer ({type(exc).__name__})"
     target = folder / safe_name(att.get("name"), n)
+    # runtime-write-exempt: the folder is the caller's scratch --out-dir (a temp folder by default), never a code folder
     target.write_bytes(data)
     print(f"ATTACHMENT n={n} type={_line(att.get('type'))} size={len(data)} path={target}")
     return None
@@ -211,8 +212,10 @@ def cmd_open(args: argparse.Namespace) -> int:
     # The id is long and shares prefixes between mails, so the folder is named by its hash.
     mail_dir = hashlib.sha256(args.id.encode()).hexdigest()[:16]
     folder = (Path(args.out_dir) if args.out_dir else default_out_dir()) / mail_dir
+    # runtime-write-exempt: the caller's scratch --out-dir (a temp folder by default), never a code folder
     folder.mkdir(parents=True, exist_ok=True)
     text = folder / "mail.txt"
+    # runtime-write-exempt: inside the same scratch folder
     text.write_text(_mail_text(mail), encoding="utf-8")
     print(f"OPENED id={args.id} dir={folder}")
     print(f"TEXT={text}")
