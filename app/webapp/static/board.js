@@ -252,8 +252,7 @@ function renderSessionCard(card, openItem) {
     // A kept drawer: only the row's main button is replaced; the
     // drawer after it, with its draft, focus and mic, stays.
     openItem.className = li.className + ' expanded';
-    openItem.replaceChild(row.main, openItem.querySelector(':scope > .action-row-main'));
-    keepPlan(openItem, card);
+    swapKeptRow(openItem, row.main, card);
     const kept = boardDrawerLoaded();
     if (kept) kept.refreshSteerRow(openItem, card);
     return openItem;
@@ -269,9 +268,10 @@ function renderSessionCard(card, openItem) {
   return li;
 }
 
-// A kept drawer's row shows the plan as this poll read it: the old block goes and the
-// fresh one, if the lane still waits on a plan, sits above the drawer.
-function keepPlan(openItem, card) {
+// A kept drawer's row: its fresh main button and the plan as this poll read it. The old
+// plan block goes and the fresh one, if the lane still waits on a plan, sits above the drawer.
+function swapKeptRow(openItem, main, card) {
+  openItem.replaceChild(main, openItem.querySelector(':scope > .action-row-main'));
   const old = openItem.querySelector(':scope > .board-plan');
   if (old) old.remove();
   const fresh = planBlock(card);
