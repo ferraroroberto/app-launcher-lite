@@ -76,14 +76,41 @@ body.terminal-open {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Fleet chief crown in the terminal overlay's own title — same marker
-   as the Board card and the Coding-tab row, set by terminal-mirror.js's
-   setTerminalTitleText(). */
-.terminal-title-crown {
+/* The session bar's title is the Coding tab's page header with new words
+   (home-head.css's .home-title): the same glyph box, the same body-size bold
+   type, the same gap. Scoped to the session overlay: the Changes viewer shares
+   .terminal-title and keeps its plain label. */
+#terminalOverlay {
+  /* From the overlay's edge to the header glyph: the card's inset from the page
+     (--gap), its 1px border and its 14px padding. */
+  --head-icon-inset: calc(var(--gap) + 1px + 14px);
+}
+#terminalOverlay .terminal-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-body);
+  font-weight: 700;
+  color: var(--ink);
+}
+#terminalOverlay .terminal-title .icon {
+  width: var(--icon-title);
+  height: var(--icon-title);
+}
+#terminalOverlay .terminal-title-icon,
+#terminalOverlay .terminal-title-crown {
   display: inline-flex;
-  color: var(--accent);
-  margin-right: 4px;
-  vertical-align: -0.15em;
+  flex: none;
+}
+#terminalOverlay .terminal-title-icon { color: var(--muted); }
+/* The fleet chief's crown, the same marker as the Board card and the
+   Coding-tab row. */
+#terminalOverlay .terminal-title-crown { color: var(--accent); }
+#terminalOverlay .terminal-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* .terminal-bar-actions is a flex item of the row-flex .terminal-bar;
    without min-width: 0 a flex item's automatic minimum size is its content's
@@ -108,22 +135,24 @@ body.terminal-open {
    a phone). */
 #terminalOverlay .terminal-bar-actions { overflow-x: visible; }
 /* On a phone the session's controls take most of the row, so the title gets a
-   full-width row of its own above them. That row is as tall as the controls' row
-   and the bar keeps the desktop padding, so the title sits as far from the top as
-   it does on a PC; its 14px inset (the page-header's) lines it up with the Back
-   glyph. One line, ellipsized by the base rule. The group's zero basis keeps it
-   beside Back on the narrowest phone, where the model chip gives way instead of
-   the group dropping to a third line. */
+   full-width row of its own above them: as tall as the page-header card's row
+   (--row-md), flush with the top and inset to the card's glyph, so a session
+   opens with its icon and title exactly where the Coding tab's header had them.
+   The bar's 10px side padding is netted out of that inset. One line, ellipsized
+   by the text span. The group's zero basis keeps it beside Back on the
+   narrowest phone, where the model chip gives way instead of the group dropping
+   to a third line. */
 @media (max-width: 520px) {
   #terminalOverlay .terminal-bar {
     flex-wrap: wrap;
     row-gap: 0;
+    padding-top: 0;
   }
   #terminalOverlay .terminal-title {
     order: -1;
     flex: 0 0 100%;
-    padding: 0 14px;
-    line-height: var(--hit-min);
+    height: var(--row-md);
+    padding: 0 calc(var(--head-icon-inset) - 10px);
   }
   #terminalOverlay .terminal-bar-actions {
     flex: 1 1 0;

@@ -12,6 +12,10 @@ Detached rows are used because a desktop tap on a full-control row opens its
 own PC window instead (#282, test_edge_mirror_close.py); a detached
 row's Chat is the in-page view on every device. Data is synthetic and every
 fetch the rows depend on is mocked (#510).
+
+The docked bar also keeps the Code header's row (#1295): its icon and title
+share the header's centre line, size and type, light and dark, for a normal
+session and the chief.
 """
 from __future__ import annotations
 
@@ -22,6 +26,11 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e.fixtures.waits import stable_read
+from tests.e2e.session._bar_vs_header import (
+    assert_bar_matches_head,
+    bar_boxes,
+    head_boxes,
+)
 
 pytestmark = pytest.mark.smoke
 
@@ -30,12 +39,13 @@ _A = "sid-wide-a-1135"
 _B = "sid-wide-b-1135"
 
 
-def _row_data(sid: str, title: str) -> dict:
+def _row_data(sid: str, title: str, *, label: str = "") -> dict:
     return {
         "session_id": sid, "kind": "remote", "agent": "copilot",
         "project_dir": "E:/stubfolder/wideproj", "name": "wideproj",
         "alive": True, "started_at": 1_790_150_400.0,
         "live_title": "", "prompt_title": "", "manual_title": title,
+        **({"label": label} if label else {}),
     }
 
 
@@ -48,7 +58,9 @@ def _mock(page: Page) -> None:
     page.route(re.compile(r".*/api/claude-code/git-status$"), fulfill({"projects": []}))
     page.route(
         re.compile(r".*/api/claude-code/sessions$"),
-        fulfill({"sessions": [_row_data(_A, "Wide demo A"), _row_data(_B, "Wide demo B")]}),
+        fulfill({"sessions": [
+            _row_data(_A, "Wide demo A"), _row_data(_B, "Wide demo B", label="chief"),
+        ]}),
     )
     page.route(
         re.compile(r".*/api/claude-code/sessions/[^/]+/transcript(\?.*)?$"),
@@ -82,6 +94,21 @@ def _fixed_width(page: Page) -> float:
           return width;
         }"""
     )
+
+
+def _assert_bar_keeps_the_code_header_row(page: Page, *, chief: bool) -> None:
+    """#1295: the docked bar's icon and title, beside the list's header: the
+    same row, sizes and type (not the same x: they are in two columns)."""
+    original = page.evaluate("() => document.documentElement.dataset.theme || ''")
+    try:
+        for theme in ("light", "dark"):
+            page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
+            assert_bar_matches_head(
+                head_boxes(page), bar_boxes(page), same_x=False, chief=chief,
+                where=f"{theme} {'chief' if chief else 'session'}",
+            )
+    finally:
+        page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", original)
 
 
 def _skip_unless_desktop(browser_name: str) -> None:
@@ -120,11 +147,15 @@ def test_session_opens_beside_the_list_switching_keeps_it_open_and_below_1100px_
     expect(page.locator("nav.tabs")).to_be_visible()
     expect(_row(page, _A)).to_have_attribute("aria-current", "true")
     expect(page.locator("#terminalTitle")).to_contain_text("Wide demo A")
+    expect(page.locator("#terminalTitle .terminal-title-icon")).to_have_count(1)
+    _assert_bar_keeps_the_code_header_row(page, chief=False)
 
     # Switching sessions replaces the view in place; it never closes.
     _row(page, _B).locator(".session-open").click()
     expect(overlay).to_be_visible()
     expect(page.locator("#terminalTitle")).to_contain_text("Wide demo B")
+    expect(page.locator("#terminalTitle .terminal-title-crown")).to_have_count(1)
+    _assert_bar_keeps_the_code_header_row(page, chief=True)
     expect(_row(page, _B)).to_have_attribute("aria-current", "true")
     expect(_row(page, _A)).not_to_have_attribute("aria-current", "true")
 
