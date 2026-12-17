@@ -39,6 +39,7 @@ from tests.e2e.fixtures.ui import (
 )
 from tests.e2e.fixtures.waits import wait_until
 from tests.e2e.settings._data_structure import mock_schema, walk_data_structure
+from tests.e2e.settings._email import walk_email_sheet
 from tests.e2e.settings._hub import walk_hub_sheet
 from tests.e2e.settings._launch_presets import walk_launch_presets
 from tests.e2e.settings._performance import walk_performance_sheet
@@ -54,14 +55,14 @@ _GROUPS = [
     "Updates",
 ]
 _SHEETS = [
-    "copilotSheet", "chiefSheet", "gitlabSheet", "performanceSheet", "servingSheet", "speechSheet", "hubSheet", "tokensSheet",
+    "copilotSheet", "chiefSheet", "gitlabSheet", "performanceSheet", "servingSheet", "speechSheet", "hubSheet", "emailSheet", "tokensSheet",
     "foldersSheet",
     "passkeysSheet", "terminalSheet", "diagnosticsSheet",
 ]
 # The design inventory's name for each sheet (surface() wants lowercase).
 _SURFACE_NAMES = {
     "copilotSheet": "copilot", "chiefSheet": "chief", "gitlabSheet": "gitlab", "performanceSheet": "performance",
-    "servingSheet": "serving", "speechSheet": "speech", "hubSheet": "hub", "tokensSheet": "tokens", "foldersSheet": "folders",
+    "servingSheet": "serving", "speechSheet": "speech", "hubSheet": "hub", "emailSheet": "email", "tokensSheet": "tokens", "foldersSheet": "folders",
     "passkeysSheet": "passkeys", "terminalSheet": "terminal", "diagnosticsSheet": "diagnostics",
 }
 # A sheet whose one primary action is its own job rather than Done.
@@ -128,6 +129,8 @@ def _assert_groups_render_with_values_matching_the_saved_config(authed_page: Pag
         {"auto": "Automatic", "https": "HTTPS", "http": "HTTP",
          "both": f"Both · HTTP {cfg['serving']['http_port']}"}[cfg["serving"]["mode"]]
     )
+    # Email is off until the owner turns it on, so a fresh install reads Off.
+    expect(_value(authed_page, "email")).to_have_text("On" if cfg["email"]["enabled"] else "Off")
     expect(_value(authed_page, "terminal")).to_have_text(
         f"{cfg['terminal_history_lines']} lines · {cfg['large_upload_max_mb']} MB"
     )
@@ -226,6 +229,7 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
     walk_data_structure(authed_page, schema_asks)
     walk_speech_sheet(authed_page, base_url, auth_token)
     walk_hub_sheet(authed_page, base_url, auth_token)
+    walk_email_sheet(authed_page, base_url, auth_token)
     walk_performance_sheet(authed_page, base_url, auth_token)
     _assert_password_is_set_from_the_security_group(authed_page, posted)
     # Last: it reloads the page and leaves the Settings pane.
