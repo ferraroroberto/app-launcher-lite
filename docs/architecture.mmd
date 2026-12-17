@@ -67,6 +67,7 @@ flowchart TB
       R_WORKTREES["worktrees/ — /api/board/worktrees\nleftover worktrees: the list, changes, Keep, Remove (src/worktrees)"]
       R_PROGRESS["progress.py — /api/progress\nHistory sheet: lines from local git, MRs and issues from GitLab, cached"]
       R_SPEECH["speech.py — /api/transcribe, /api/speech/test\ndictation proxy to an OpenAI-shaped endpoint"]
+      R_EMAIL["email_status.py — /api/email/status\nSettings > Email: whether folder-explorer can serve the Inbox (src/clients/folder_explorer.py)"]
       R_WEBAUTHN["webauthn.py — passkey ceremonies"]
       R_WEBPUSH["web_push/ — /api/web-push, /push-sw.js
 Settings > Notifications: subscribe a device, its switches (src/web_push)"]

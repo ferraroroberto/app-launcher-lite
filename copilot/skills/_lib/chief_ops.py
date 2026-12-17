@@ -41,6 +41,14 @@ Subcommands
       (the Board's file button; no labels). Prints `FILED=<repo>#<N>` and `URL=`,
       `REFUSED=<reason>` for a 4xx or bad input, or `UNCONFIRMED=...` (exit 1) when
       the launcher may have filed it anyway: re-read the board, never retry blind.
+  email inbox [--limit N] | open <id> [--out-dir D] | done <id> [--keep-copy --folder P]
+      The owner's Outlook Inbox through folder-explorer's service API (`chief/lite_email.py`),
+      read-only apart from `done`, which archives and only on the owner's ask for that mail. Each
+      verb first reads the launcher's `GET /api/email/status`; the switch off or folder-explorer
+      not available prints `EMAIL=off reason=...` and exits 1. `inbox` prints `INBOX=<n>|empty`
+      and one `MAIL id= date= from= attachments= subject=` line each; `open` saves the text and
+      the attachments as files (`TEXT=`, `ATTACHMENT ... path=`); `done` prints `DONE=archived`,
+      `DONE=refused` or, when the archive may have run, `DONE=unconfirmed`.
   chief-sid               `CHIEF_SID=<sid>|none`.
   say <sid> [--file F] [--verify]   one POST of input; `--verify` reports
       DELIVERED / PENDING / STRANDED / UNKNOWN and never resends.
@@ -130,6 +138,7 @@ from chief import (  # noqa: E402
     launcher,
     lite_commands,
     lite_compact,
+    lite_email,
     lite_file,
     lite_lanes,
     lite_leftovers,
@@ -155,6 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     lite_lanes.add_lane_parsers(sub)
     lite_open.add_parser(sub)
     lite_file.add_parser(sub)
+    lite_email.add_parser(sub)
     lite_verify.add_parser(sub)
     lite_merge.add_parser(sub)
     lite_rerun.add_parser(sub)

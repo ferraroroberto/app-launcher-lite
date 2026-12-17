@@ -2081,6 +2081,8 @@ surfaces:
         via: Speech to text
       - to: settings.hub
         via: Local hub
+      - to: settings.email
+        via: Email
       - to: shared.set-password
         via: Password
       - to: settings.tokens
@@ -2277,6 +2279,23 @@ surfaces:
       - the PC load sheet's Health row reads Not confirmed, with the reason, while no hub is saved or found or the hub does not answer
     states:
       - the Settings row reads This PC for a saved loopback address or the saved host and port; unsaved, Variable, Machine file or Detected with the port or host; else Not found
+
+  - id: settings.email
+    area: settings
+    title: Email sheet
+    root: data-surface
+    reach:
+      - Email in Connections
+    holds:
+      - an Email through folder-explorer switch, off by default, with a line of help
+      - with the switch on, a line with the live state of folder-explorer's email, read each time the sheet opens and when the switch changes
+      - Done
+    does:
+      - the switch saves as it changes; on, the chief can list the Inbox, open one mail and archive it when asked, through folder-explorer's service API on this PC
+      - off, nothing is probed and the chief's email verbs answer EMAIL=off
+    states:
+      - the line reads Available, Folder Explorer not answering, or Email not set up there with folder-explorer's reason; a read that cannot be confirmed reads Not confirmed, never Available
+      - the Settings row reads Off or On
 
   - id: settings.speech
     area: settings

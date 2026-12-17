@@ -215,6 +215,8 @@ async def get_config(request: Request) -> Dict[str, Any]:
             "keep_recordings_hours": cfg.speech_keep_recordings_hours,
             "keep_recordings_hours_max": MAX_SPEECH_KEEP_RECORDINGS_HOURS,
         },
+        # Settings > Email: the switch only; its live state is GET /api/email/status.
+        "email": {"enabled": cfg.email_enabled},
         "serving": _serving_payload(cfg),
         # Settings > Performance: each speed limit with its range, the two
         # presets and which one the stored values equal.
@@ -332,6 +334,7 @@ _SWITCH_KEYS = (
     "copilot_autopilot",
     "copilot_remote_session",
     "speech_enabled",
+    "email_enabled",
     "prevent_lock",
     "outbox_allow_any_local_path",
     *PRIVATE_NETWORK_KEYS,
@@ -364,6 +367,7 @@ _PATCH_KEYS = frozenset({
     "mirror_term_list_path",
     "llm_hub_url",
     "speech_enabled",
+    "email_enabled",
     "speech_base_url",
     "speech_model",
     "speech_api_key",

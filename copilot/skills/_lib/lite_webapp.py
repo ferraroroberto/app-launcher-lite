@@ -121,13 +121,16 @@ def _ssl_context() -> ssl.SSLContext:
     return ctx
 
 
-def _open(url: str, method: str, data: Optional[bytes], timeout: float) -> Any:
+def _open(url: str, method: str, data: Optional[bytes], timeout: float, raw: bool = False) -> Any:
     headers = {"Content-Type": "application/json"} if data is not None else {}
     req = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310 -- loopback asserted by the caller
     context = _ssl_context() if url.startswith("https://") else None
     with urllib.request.urlopen(req, timeout=timeout, context=context) as resp:  # noqa: S310 -- loopback asserted by the caller
-        raw = resp.read().decode("utf-8")
-    return json.loads(raw) if raw else {}
+        payload = resp.read()
+    if raw:
+        return payload
+    text = payload.decode("utf-8")
+    return json.loads(text) if text else {}
 
 
 def _handshake_failed(exc: BaseException) -> bool:
@@ -144,7 +147,7 @@ def _dropped(exc: BaseException) -> bool:
 
 
 def request(base_url: str, path: str, method: str = "GET", body: Optional[dict] = None,
-            timeout: float = 10.0) -> Any:
+            timeout: float = 10.0, raw: bool = False) -> Any:
     """One JSON call to the loopback webapp at `base_url`, over the scheme its port serves.
 
     When the port turns out to serve the other scheme (Lite restarted with another
@@ -152,14 +155,15 @@ def request(base_url: str, path: str, method: str = "GET", body: Optional[dict] 
     and a read has no side effect, so either is retried once over the new scheme. A
     write dropped over plain HTTP is not resent: it raises `WrongSchemeError` and
     the next call uses the new scheme. An HTTP status is the launcher answering,
-    so it is raised as it is and never retried here.
+    so it is raised as it is and never retried here. `raw` returns the body's bytes
+    undecoded (an attachment) instead of parsed JSON.
     """
     if not is_loopback(base_url):
         raise ValueError(f"refusing a non-loopback launcher host {urllib.parse.urlsplit(base_url).hostname!r}")
     data = json.dumps(body).encode("utf-8") if body is not None else None
     first = resolve(base_url)
     try:
-        return _open(first.rstrip("/") + path, method, data, timeout)
+        return _open(first.rstrip("/") + path, method, data, timeout, raw)
     except urllib.error.HTTPError:
         raise
     except (OSError, http.client.HTTPException) as exc:
@@ -170,7 +174,7 @@ def request(base_url: str, path: str, method: str = "GET", body: Optional[dict] 
         if urllib.parse.urlsplit(second).scheme == urllib.parse.urlsplit(first).scheme:
             raise
         if method == "GET" or _handshake_failed(exc):
-            return _open(second.rstrip("/") + path, method, data, timeout)
+            return _open(second.rstrip("/") + path, method, data, timeout, raw)
         raise WrongSchemeError(
             f"the launcher now serves {urllib.parse.urlsplit(second).scheme}; "
             f"{method} {path} was dropped over {urllib.parse.urlsplit(first).scheme} and not resent"
