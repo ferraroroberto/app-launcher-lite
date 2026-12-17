@@ -57,12 +57,29 @@ def test_a_save_over_an_unreadable_file_is_refused(config_file, content):
     assert config_file.read_bytes() == content
 
 
-def test_a_refused_save_answers_with_the_reason(config_file, monkeypatch):
-    """A route with no error handling of its own still tells the page why."""
+@pytest.fixture
+def app_state_config():
+    """Yield the app and put ``app.state.webapp_config`` back afterwards.
+
+    ``monkeypatch.setattr`` on Starlette's ``State`` is undone by deleting the
+    attribute under pytest 9.2, which breaks every later test in the process.
+    """
     from app.webapp.server import app
 
+    missing = object()
+    original = getattr(app.state, "webapp_config", missing)
+    yield app
+    if original is missing:
+        del app.state.webapp_config
+    else:
+        app.state.webapp_config = original
+
+
+def test_a_refused_save_answers_with_the_reason(config_file, app_state_config):
+    """A route with no error handling of its own still tells the page why."""
+    app = app_state_config
     config_file.write_bytes(b"{broken")
-    monkeypatch.setattr(app.state, "webapp_config", load_webapp_config())
+    app.state.webapp_config = load_webapp_config()
     client = TestClient(app, client=("127.0.0.1", 50000))
 
     response = client.post("/api/claude-code/favorites", json={"id": "demo", "favorite": True})
