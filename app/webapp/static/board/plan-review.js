@@ -84,9 +84,8 @@ function openRefineSheet(card) {
   if (!dialog.open) dialog.showModal();
 }
 
-function planButton(label, cls, track, onClick) {
+function planButton(label, cls, onClick) {
   const btn = document.createElement('button');
-  btn.dataset.track = track;
   btn.type = 'button';
   btn.className = 'board-plan-btn ' + cls;
   btn.textContent = label;
@@ -106,14 +105,16 @@ export function planBlock(card) {
   block.appendChild(head);
   block.appendChild(el('q', 'board-plan-text', plan.summary));
   const actions = el('div', 'board-plan-actions');
-  actions.append(
-    planButton('Approve', 'button-primary', 'board.plan-approve', function (btn) { approve(card, btn); }),
-    planButton('Refine', 'button-tint', 'board.plan-refine', function () { openRefineSheet(card); }),
-    planButton('Open session', 'button-ghost board-plan-open', 'board.plan-open', function () {
-      state.boardExpanded = null;
-      openTerminal(overlaySession(card));
-    }),
-  );
+  const yes = planButton('Approve', 'button-primary', function (btn) { approve(card, btn); });
+  yes.dataset.track = 'board.plan-approve';
+  const refine = planButton('Refine', 'button-tint', function () { openRefineSheet(card); });
+  refine.dataset.track = 'board.plan-refine';
+  const open = planButton('Open session', 'button-ghost board-plan-open', function () {
+    state.boardExpanded = null;
+    openTerminal(overlaySession(card));
+  });
+  open.dataset.track = 'board.plan-open';
+  actions.append(yes, refine, open);
   block.appendChild(actions);
   return block;
 }
