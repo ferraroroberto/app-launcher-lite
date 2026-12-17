@@ -94,6 +94,12 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "dialog into a live PTY, the same write power as /input.",
     ),
     (
+        lambda p: p.startswith("/api/claude-code/sessions/") and p.endswith("/permission"),
+        "passkey",
+        "Board permission card: types Allow or Deny into Copilot's tool-permission "
+        "dialog in a live PTY, the same write power as /input.",
+    ),
+    (
         lambda p: p.startswith("/api/claude-code/sessions/") and p.endswith("/plan-review"),
         "passkey",
         "Board plan card: types Approve or a Suggest-changes note into Copilot's "

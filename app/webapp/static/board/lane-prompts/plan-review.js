@@ -11,14 +11,14 @@
  * every poll and would drop a note typed inline.
  */
 
-import { apiFailToast, sessionRoute, toast } from '../api.js';
-import { fetchBoard } from '../board.js';
-import { state } from '../state.js';
-import { el } from '../dom-utils.js';
-import { openTerminal } from '../lazy-views.js';
-import { terminalJsonApi } from '../webauthn.js';
-import { icon } from '../_vendored/icons/icons.js';
-import { overlaySession } from './overlay-session.js';
+import { apiFailToast, sessionRoute, toast } from '../../api.js';
+import { fetchBoard } from '../../board.js';
+import { state } from '../../state.js';
+import { el } from '../../dom-utils.js';
+import { openTerminal } from '../../lazy-views.js';
+import { terminalJsonApi } from '../../webauthn.js';
+import { icon } from '../../_vendored/icons/icons.js';
+import { overlaySession } from '../overlay-session.js';
 
 function byId(id) { return document.getElementById(id); }
 
@@ -115,14 +115,4 @@ export function planBlock(card) {
   actions.append(yes, refine, open);
   block.appendChild(actions);
   return block;
-}
-
-// A session row with its plan block, which wraps onto its own line under the row.
-export function withPlan(li, card) {
-  const block = planBlock(card);
-  if (block) {
-    li.classList.add('has-plan');
-    li.appendChild(block);
-  }
-  return li;
 }

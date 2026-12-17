@@ -74,7 +74,7 @@ app-launcher-lite/
 │   ├── launching/              # agent launch: Copilot flags (flags.py), the `--model` of every headless Copilot run (headless_model.py), spawn helpers (launcher.py), the tray-restart check and which checkout a process runs from (process_checkout.py), the refusal to start a standalone webapp on a port already in use (port_guard.py, run by scripts/webapp.bat), the PowerShell script launcher (ps_script.py), setup.bat's app-side probes (install_checks.py)
 │   ├── board/                  # Board backend: column assembly, session-state join, card summaries (card_summary.py), drawer exchange, proof reports, owner checks, the morning digest's gate (morning_digest.py), the viewed Board's single-flight forge refresh (view_refresh.py)
 │   ├── chief/                  # the chief's plan, journal, answers, dispatch briefs and the named playbooks kept from them
-│   ├── session_view/           # a live session's views: transcript pages, changed files, the Chat outbox, the screen renderer, the dialogs read off it (folder_trust.py, plan_review.py)
+│   ├── session_view/           # a live session's views: transcript pages, changed files, the Chat outbox, the screen renderer, the dialogs read off it (folder_trust.py, plan_review.py, permission_prompt.py)
 │   ├── transcript_flavors/     # the Copilot transcript-line grammar (copilot.py, apply_patch.py) its turn-end reader (copilot_turn.py), the ask_user form and answers (ask_user_question.py) and the plan a plan-mode turn waits on (copilot_plan.py)
 │   ├── desktop/                # the Screen view's PC side: capture, input, cursor, clipboard, the Prevent lock nudge (prevent_lock.py)
 │   ├── notify/                 # vendored provider package behind notifications.py (failure alerts)

@@ -82,7 +82,8 @@ import { doneEarlierLoaded, renderDoneEarlier } from './board/done-earlier.js';
 import { doneActions, proofGapChips } from './board/proof-chip.js';
 import { withVerdict } from './board/proof-verdict.js';
 import { folderTrustControls } from './board/folder-trust.js';
-import { planBlock, withPlan } from './board/plan-review.js';
+import { planBlock } from './board/lane-prompts/plan-review.js';
+import { permissionBlock } from './board/lane-prompts/permission-prompt.js';
 import { isDismissible, isFailing } from './board/attention-state.js';
 import { renderCiCard } from './board/ci-card.js';
 import { renderPartCard } from './board/parts/part-card.js';
@@ -236,7 +237,7 @@ function renderSessionCard(card, openItem) {
   row.main.classList.add('board-card', 'board-card-session');
   row.title.classList.add('board-card-title');
   if (row.meta) row.meta.classList.add('board-card-meta');
-  const li = withPlan(row.li, card);
+  const li = withPrompt(row.li, card);
   // The chief is marked by its crown avatar badge, not a tint.
   if (chief) li.classList.add('board-item-chief');
   if (!card.session_id) return li;
@@ -268,13 +269,29 @@ function renderSessionCard(card, openItem) {
   return li;
 }
 
-// A kept drawer's row: its fresh main button and the plan as this poll read it. The old
-// plan block goes and the fresh one, if the lane still waits on a plan, sits above the drawer.
+// The block a lane parked on a prompt shows under its row: the plan it waits on, or the
+// permission request it waits on. A card waits on one of the two, never both.
+function promptBlock(card) {
+  return planBlock(card) || permissionBlock(card);
+}
+
+// A session row with its prompt block, which wraps onto its own line under the row.
+function withPrompt(li, card) {
+  const block = promptBlock(card);
+  if (block) {
+    li.classList.add('has-plan');
+    li.appendChild(block);
+  }
+  return li;
+}
+
+// A kept drawer's row: its fresh main button and the prompt block as this poll read it. The
+// old block goes and the fresh one, if the lane still waits on a prompt, sits above the drawer.
 function swapKeptRow(openItem, main, card) {
   openItem.replaceChild(main, openItem.querySelector(':scope > .action-row-main'));
   const old = openItem.querySelector(':scope > .board-plan');
   if (old) old.remove();
-  const fresh = planBlock(card);
+  const fresh = promptBlock(card);
   if (fresh) openItem.insertBefore(fresh, openItem.querySelector(':scope > .board-drawer'));
   openItem.classList.toggle('has-plan', !!fresh);
 }

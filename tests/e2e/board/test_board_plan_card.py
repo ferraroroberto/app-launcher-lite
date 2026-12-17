@@ -1,4 +1,5 @@
-"""Board e2e: a lane stopped on its plan shows it as a card with Approve, Refine and Open session.
+"""Board e2e: a lane stopped on its plan shows it as a card with Approve, Refine and Open session,
+and the permission prompt it asks next as a card with Allow, Deny and Open session.
 
 Hermetic: the board and the plan-review route are mocked. The server half (the log
 and screen readers, the route's refusals, what is typed) is covered by
@@ -7,7 +8,6 @@ tests/unit/sessions/test_plan_review.py against screens Copilot CLI 1.0.128 pain
 
 from __future__ import annotations
 
-import copy
 import json as _json
 import re
 
@@ -16,6 +16,7 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e._contrast import contrast_ratio
 from tests.e2e._surface import surface
+from tests.e2e.board import _permission_card
 from tests.e2e.board._support import (
     _board_payload,
     _mock_board,
@@ -29,7 +30,7 @@ pytestmark = [pytest.mark.smoke, pytest.mark.iphone]
 SID = "s-plan"
 PLAN = "- Check hello.txt does not already exist\n- Create hello.txt containing hi\n- Verify the file"
 ROW = '.board-list[data-col="your_turn"] li.board-item-session'
-BLOCK = ROW + " .board-plan"
+BLOCK = ROW + " .board-plan:not(.board-permission)"
 
 
 def _payload() -> dict:
@@ -61,13 +62,13 @@ def test_a_waiting_plan_is_a_card_that_can_be_refined_then_approved(authed_page:
 
     def _review(route) -> None:
         posts.append(_json.loads(route.request.post_data or "{}"))
-        if posts[-1]["action"] == "approve":  # the log shows the plan answered
-            served["body"] = copy.deepcopy(served["body"])
-            served["body"]["columns"]["your_turn"][0]["summary"]["plan"] = None
+        if posts[-1]["action"] == "approve":  # the log shows the plan answered, and the lane asks next
+            _permission_card.ask(served, "req-1")
         route.fulfill(status=200, content_type="application/json",
                       body=_json.dumps({"ok": True, "action": posts[-1]["action"], "confirmed": True}))
 
     page.route(re.compile(rf".*/api/claude-code/sessions/{SID}/plan-review$"), _review)
+    asked = _permission_card.route_answers(page, served, SID)
     _mock_board(page, served["body"])
     _route_board_from(page, served)
     _open_board(page, base_url)
@@ -112,3 +113,4 @@ def test_a_waiting_plan_is_a_card_that_can_be_refined_then_approved(authed_page:
     expect(page.locator(".toast")).to_contain_text("Plan approved")
     expect(block).to_have_count(0)
     expect(page.locator(ROW)).to_have_count(1)
+    _permission_card.check_block(page, ROW, asked)

@@ -67,6 +67,7 @@ from app.webapp.routers import (
     progress,
     session_answer,
     session_folder_trust,
+    session_permission,
     session_plan_review,
     session_restart,
     session_screen,
@@ -645,6 +646,7 @@ def _mount_routers(app: FastAPI) -> None:
     app.include_router(session_screen.router)
     app.include_router(session_answer.router)
     app.include_router(session_folder_trust.router)
+    app.include_router(session_permission.router)
     app.include_router(session_plan_review.router)
     app.include_router(session_restart.router)
     app.include_router(desktop_screen.router)

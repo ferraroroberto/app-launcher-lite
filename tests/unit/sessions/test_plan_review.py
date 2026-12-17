@@ -10,7 +10,7 @@ Enter submits, and "Suggest changes" turns into the typed note.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List
+from typing import Any, List
 
 import pytest
 
@@ -18,6 +18,7 @@ from src.board import card_status as cs
 from src.board.card_summary import TurnFacts, compose, facts_from_text, plan_of
 from src.session_view import plan_review
 from src.transcript_flavors.copilot_plan import SUMMARY_CAP, PendingPlan, pending_plan
+from tests.unit.sessions import _dialog_route
 
 SUMMARY = "- Check hello.txt doesn't already exist\n- Create hello.txt containing `hi`"
 BULLETS = [
@@ -188,15 +189,6 @@ def test_a_working_lane_stopped_on_its_plan_moves_to_your_turn(monkeypatch):
 # --------------------------------------------------------------------- the route
 
 
-class _Screen:
-    """A terminal whose dialog follows the keys typed into it."""
-
-    def __init__(self, lines: List[str]) -> None:
-        self.lines = lines
-        self.typed: List[Any] = []
-        self.log_closes = True
-
-
 @pytest.fixture
 def plan_route(webapp_client, monkeypatch, tmp_path):
     from app.webapp.routers import session_plan_review as router
@@ -209,16 +201,7 @@ def plan_route(webapp_client, monkeypatch, tmp_path):
     monkeypatch.setattr(router, "_CURSOR_S", 0.05)
     log = tmp_path / "events.jsonl"
     log.write_text(_tail(_event("user.message", content="x"), _plan_call()), encoding="utf-8")
-    term = _Screen(ACCEPT_FIRST)
-    state: Dict[str, Any] = {"session": {"session_id": "s1", "kind": "pty", "rows": 40, "cols": 120}}
-
-    async def source(sid, cfg):
-        if state["session"] is None:
-            return "session_not_found", None, None, "", "", None
-        return None, "copilot", log, "copilot", "", state["session"]
-
-    async def screen(cfg, session):
-        return term.lines
+    term, state = _dialog_route.wire(monkeypatch, router, log, ACCEPT_FIRST)
 
     async def fake_pty(port, sid, keys):
         term.typed.append(keys)
@@ -228,8 +211,6 @@ def plan_route(webapp_client, monkeypatch, tmp_path):
             log.write_text(log.read_text() + "\n" + _event("human_response.recorded", toolCallId="c1"),
                            encoding="utf-8")
 
-    monkeypatch.setattr(router, "resolve_source", source)
-    monkeypatch.setattr(router, "_copilot_screen", screen)
     monkeypatch.setattr(router, "_type_into_pty", fake_pty)
     return webapp_client[0], term, state
 
