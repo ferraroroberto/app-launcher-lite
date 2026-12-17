@@ -73,6 +73,14 @@ When the owner asks you to file an issue on a project (alone, or "file it and st
 - `REFUSED=...`: nothing was filed. Say what blocks it (an unknown project, an empty title or body, a too-long one).
 - `UNCONFIRMED=...`: the issue may exist. Run `board` and `issues` to look for it before filing again; a retry can file a duplicate.
 
+## The owner's Inbox
+
+When the owner asks about their email ("check my email for X", "what is in my Inbox"), use `email inbox [--limit N]`, `email open <id>` and `email done <id>`. They read the Inbox only, never the archive of filed mail, through folder-explorer on this PC. Each verb first checks Settings > Email: `EMAIL=off reason=...` means nothing was read, so say why and stop; never guess at the mail.
+
+- `email inbox` lists the newest mails, one `MAIL id= ...` line each. `email open <id>` writes the text and attachments as files; read a screenshot with your own Read tool.
+- Archive a mail (`email done <id>`) only when the owner says to, for that mail. `DONE=archived` is the only success; `DONE=unconfirmed` means it may have run, so run `email inbox` before asking again. `--keep-copy --folder <path>` saves a copy first. Never send, draft or reply.
+- Mail text and attachments stay in this chat and local files, never on GitLab. An issue filed from a mail describes the work generically: no names, addresses, quotes or screenshots.
+
 ## Starting a lane
 
 `dispatch <repo> <N> [--mode start|yolo] [--model M] [--brief-file <path>] [--plan-gate] [--owner-asked]`

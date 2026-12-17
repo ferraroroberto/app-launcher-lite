@@ -154,6 +154,7 @@ Settings > Connections > **Speech to text**; the request and recording behaviour
 
 | Key | Default | Effect |
 | --- | --- | --- |
+| `email_enabled` | `false` | Settings > **Email**: lets the chief read the Inbox through [folder-explorer](https://github.com/ferraroroberto/folder-explorer)'s service API, the PC's one email owner. Off, nothing is probed. `GET /api/email/status` answers `{enabled, state, reason, base_url}`: `off`, `available`, `not-answering` or `not-set-up`. The address is `config.json` `webapp.folder_explorer_port` (default `8453`). |
 | `speech_enabled` | `false` | Shows the record button in every message box. |
 | `speech_base_url` | `""` | Base `http(s)` URL of an OpenAI-shaped speech server; audio goes to `<base>/audio/transcriptions`. Empty uses `<hub>/v1` of the [looked-up hub](#hub-address), and `speech_api_key` is then not sent. A local hub here also streams dictation ([streamed dictation](#streamed-dictation)). |
 | `speech_model` | `""` | Model name sent with each upload; omitted when empty. |

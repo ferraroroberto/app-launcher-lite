@@ -61,6 +61,7 @@ from app.webapp.routers import (
     desktop_screen,
     diagnostics,
     documents,
+    email_status,
     jobs,
     misc,
     progress,
@@ -650,6 +651,7 @@ def _mount_routers(app: FastAPI) -> None:
     app.include_router(team_mirror.router)
     app.include_router(team_os.router)
     app.include_router(speech.router)
+    app.include_router(email_status.router)
     app.include_router(webauthn.router)
     app.include_router(web_push.router)
     app.include_router(build_restart_router(app))

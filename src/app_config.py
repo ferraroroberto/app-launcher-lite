@@ -24,6 +24,9 @@ DEFAULT_WEBAPP_PORT = 8465
 # ``webapp_settings.values``, so the session-host's import closure stays small;
 # the settings catalog and the session-host server both read it from here.
 DEFAULT_SESSION_HOST_PORT = 8466
+# Port of folder-explorer's service API (its documented default), which the Email
+# setting reads; ``config.json`` ``webapp.folder_explorer_port`` overrides it.
+DEFAULT_FOLDER_EXPLORER_PORT = 8453
 # The plain-HTTP port in "both" serve mode: HTTP and HTTPS cannot share one port,
 # and 8475 is a port no fleet app declares in its .fleet.toml (8443-8467 are
 # in use). A start still copes with any other holder of the port.
@@ -98,6 +101,11 @@ def session_host_port(webapp: Optional[Dict] = None) -> int:
     return _port_setting(webapp, "session_host_port", DEFAULT_SESSION_HOST_PORT)
 
 
+def folder_explorer_port(webapp: Optional[Dict] = None) -> int:
+    """The folder-explorer port from a ``config.json`` ``webapp`` section."""
+    return _port_setting(webapp, "folder_explorer_port", DEFAULT_FOLDER_EXPLORER_PORT)
+
+
 def _resolve_port(reader, default: int, path: Optional[Path]) -> int:
     # A missing or unreadable file yields the default rather than raising: the
     # launchers must still start on a fresh checkout.
@@ -144,3 +152,8 @@ def resolve_webapp_port(path: Optional[Path] = None) -> int:
 def resolve_session_host_port(path: Optional[Path] = None) -> int:
     """The single source of truth for the session-host port: ``webapp.session_host_port``."""
     return _resolve_port(session_host_port, DEFAULT_SESSION_HOST_PORT, path)
+
+
+def resolve_folder_explorer_port(path: Optional[Path] = None) -> int:
+    """The folder-explorer service API port: ``webapp.folder_explorer_port``."""
+    return _resolve_port(folder_explorer_port, DEFAULT_FOLDER_EXPLORER_PORT, path)

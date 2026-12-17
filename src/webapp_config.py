@@ -219,6 +219,9 @@ class WebappConfig:
     # glab's GITLAB_HOST (empty: its own default) and the path its token comes from (Settings > GitLab).
     gitlab_host: str = ""
     gitlab_token_location: str = ""
+    # Settings > Email: lets the chief read the Inbox through folder-explorer's service
+    # API (``src/clients/folder_explorer.py``). Off, nothing is probed or reached.
+    email_enabled: bool = False
     prevent_lock: bool = False  # Settings > Prevent lock (src/desktop/prevent_lock.py): pointer nudge + keep-awake, off
     # Speech to text (Settings): audio from every record button goes to
     # ``<speech_base_url>/audio/transcriptions`` in the OpenAI shape, so any

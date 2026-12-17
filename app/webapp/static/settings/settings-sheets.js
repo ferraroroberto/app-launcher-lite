@@ -35,6 +35,7 @@ import { servingValue, wireServing } from './serving.js';
 import { speechValue, wireSpeech } from './speech-settings.js';
 import { wireGitlabTest } from './gitlab-settings.js';
 import { renderHub, wireHub } from './hub-settings.js';
+import { emailValue, renderEmail, wireEmail } from './email-settings.js';
 import { performanceRowValue } from './performance.js';
 import { wireMirrorBrowser } from './mirror-browser.js';
 import { wirePhotoCompression } from './photo-compression.js';
@@ -157,6 +158,8 @@ export function renderSettingsValues() {
   setValue('copilot', copilotValue(cfg.copilot));
   setValue('speech', speechValue(cfg.speech));
   setValue('hub', renderHub(cfg));
+  renderEmail(cfg);
+  setValue('email', emailValue(cfg.email));
   setValue('serving', servingValue(cfg.serving));
   setValue('performance', performanceRowValue(cfg));
   setValue('gitlab', cfg.gitlab_group
@@ -639,6 +642,7 @@ export function wireSettingsSheets() {
   wireSpeech();
   wireGitlabTest(function () { return lastSave; });
   wireHub();
+  wireEmail();
   wireServing();
   wireChief();
   wireMirrorBrowser();

@@ -164,6 +164,32 @@
       </div>
     </dialog>
 
+    <!-- Email: lets the chief read the Inbox through folder-explorer's service API.
+         The live state comes from GET /api/email/status each time the sheet opens
+         and when the switch changes (email-settings.js). -->
+    <dialog id="emailSheet" data-surface="settings.email" class="detail-dialog settings-sheet" data-track-view="sheet.email" aria-labelledby="emailSheetTitle">
+      <div class="detail-card">
+        <div class="detail-header settings-sheet-head">
+          <button data-track="email.back" type="button" class="icon-button settings-sheet-back" data-sheet-back aria-label="Back to Settings" title="Back to Settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chevron-left"></use></svg></button>
+          <h2 id="emailSheetTitle" tabindex="-1" autofocus>Email</h2>
+          <button data-track="email.close" type="button" class="icon-button detail-close" data-sheet-close aria-label="Close">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg>
+          </button>
+        </div>
+        <div class="settings-sheet-body">
+          <div class="row">
+            <span>Email through folder-explorer</span>
+            <button data-track="email.enabled" type="button" id="emailToggle" class="toggle" role="switch" aria-checked="false" aria-label="Email through folder-explorer" aria-describedby="emailHelp" title="Let the chief read the Inbox through folder-explorer"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          </div>
+          <p id="emailHelp" class="field-help">On, the chief can list the Inbox, open one mail and archive it when you ask. folder-explorer on this PC does the reading; this app holds no mail. Off, nothing is asked of it.</p>
+          <p id="emailState" class="field-help" role="status" aria-live="polite" hidden></p>
+        </div>
+        <div class="detail-actions">
+          <button data-track="email.done" type="button" class="button-primary detail-save-btn" data-sheet-close>Done</button>
+        </div>
+      </div>
+    </dialog>
+
     <!-- Speech to text: the record button's endpoint, any OpenAI-shaped server
          (POST <base>/audio/transcriptions). Each field saves as it changes. -->
     <dialog id="speechSheet" data-surface="settings.speech" class="detail-dialog settings-sheet" data-track-view="sheet.speech" aria-labelledby="speechSheetTitle">
