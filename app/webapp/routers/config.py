@@ -215,8 +215,7 @@ async def get_config(request: Request) -> Dict[str, Any]:
             "keep_recordings_hours": cfg.speech_keep_recordings_hours,
             "keep_recordings_hours_max": MAX_SPEECH_KEEP_RECORDINGS_HOURS,
         },
-        # Settings > Email: the switch only; its live state is GET /api/email/status.
-        "email": {"enabled": cfg.email_enabled},
+        "email": {"enabled": cfg.email_enabled},  # the switch; its live state is /api/email/status
         "serving": _serving_payload(cfg),
         # Settings > Performance: each speed limit with its range, the two
         # presets and which one the stored values equal.
