@@ -52,7 +52,7 @@ export function permissionBlock(card) {
   const block = el('div', 'board-plan board-permission');
   block.dataset.permissionId = ask.id;
   const head = el('div', 'board-plan-head');
-  head.innerHTML = icon('shield-check');
+  head.innerHTML = icon('lock');
   head.appendChild(el('span', '', 'Waiting for permission'));
   block.appendChild(head);
   block.appendChild(el('div', 'board-plan-text', ask.what));
