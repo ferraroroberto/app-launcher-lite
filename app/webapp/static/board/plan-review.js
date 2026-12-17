@@ -101,7 +101,7 @@ export function planBlock(card) {
   head.innerHTML = icon('clipboard-list');
   head.appendChild(el('span', '', 'Plan ready for review'));
   block.appendChild(head);
-  block.appendChild(el('q', 'board-plan-text', plan.summary));
+  block.appendChild(el('div', 'board-plan-text', plan.summary));
   const actions = el('div', 'board-plan-actions');
   const yes = planButton('Approve', 'button-primary', function (btn) { approve(card, btn); });
   yes.dataset.track = 'board.plan-approve';
