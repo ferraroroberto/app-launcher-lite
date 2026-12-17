@@ -98,6 +98,9 @@ ITEMS: Dict[str, tuple] = {
     "remote_on_from_launcher": ("/remote on typed from the launcher enables remote control", "manual"),
     "background_shell_wakes_agent": ("a background shell finishing wakes an idle agent", "manual"),
     "ask_user_blocks_autopilot": ("ask_user blocks for an answer under --autopilot", "manual"),
+    "plan_approval_screen": ("a --plan session ends on a Plan Ready for Review dialog: an exit_plan_mode call waits "
+                             "in events.jsonl, a digit only moves the cursor, Enter submits, and Suggest changes "
+                             "takes a typed note", "manual"),
 }
 
 

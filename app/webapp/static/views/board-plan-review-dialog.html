@@ -1,0 +1,20 @@
+    <!-- Refine a lane's plan (board/plan-review.js): the plan as the lane left it,
+         then the note to send. Nothing is typed into the lane until Send note,
+         the one primary action. -->
+    <dialog id="planReviewDialog" class="detail-dialog plan-review-dialog" data-surface="board.plan-refine-sheet" data-track-view="sheet.board-plan-review" aria-labelledby="planReviewHeading">
+      <div class="detail-card">
+        <div class="detail-header">
+          <h2 id="planReviewHeading"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clipboard-list"></use></svg> <span>Refine the plan</span></h2>
+          <button data-track="plan-review.close" type="button" id="planReviewClose" class="icon-button detail-close" aria-label="Close">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg>
+          </button>
+        </div>
+        <div class="plan-review-body">
+          <q id="planReviewPlan" class="plan-review-plan"></q>
+          <textarea id="planReviewNote" class="input-native plan-review-note" rows="4" maxlength="500" aria-label="What to change in the plan" placeholder="What should the plan change?"></textarea>
+        </div>
+        <div class="detail-actions">
+          <button data-track="plan-review.send" type="button" id="planReviewSend" class="button-primary detail-save-btn">Send note</button>
+        </div>
+      </div>
+    </dialog>

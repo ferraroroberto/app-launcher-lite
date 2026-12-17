@@ -471,7 +471,7 @@ def derive_card_status(
 
 
 def _parked_on_prompt(sess: Dict[str, Any], row: Optional[Dict[str, Any]], status: str) -> bool:
-    """Whether a ``working`` Copilot lane is held open by a question or a permission prompt.
+    """Whether a ``working`` Copilot lane is held open by a question, a permission prompt or a plan to approve.
 
     Copilot keeps the turn open while either waits on a person, so no ``agentStop``
     fires and the hooks leave the row ``working``; the event log is the only
@@ -481,7 +481,7 @@ def _parked_on_prompt(sess: Dict[str, Any], row: Optional[Dict[str, Any]], statu
         return False
     facts = card_summary.turn_facts(
         (row or {}).get("transcript_path") or copilot_session.event_log(sess))
-    return facts is not None and bool(facts.permission or facts.question)
+    return facts is not None and bool(facts.permission or facts.question or facts.plan)
 
 
 def _live_card(

@@ -33,6 +33,7 @@ from src.board import tail_cache
 from src.board.transcript import _EXCHANGE_TAIL_BYTES
 from src.session_view import copilot_session
 from src.transcript_flavors import ask_user_question
+from src.transcript_flavors.copilot_plan import PendingPlan, pending_plan
 from src.transcript_flavors.copilot_turn import turn_end_from_text
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,8 @@ class TurnFacts:
     error: Optional[str] = None
     #: What a permission prompt still open in this turn asks to do, e.g. ``Update file mathy.py``.
     permission: Optional[str] = None
+    #: The plan a plan-mode turn ended on, still waiting for approval.
+    plan: Optional[PendingPlan] = None
 
 
 _UNKNOWN = TurnFacts()
@@ -127,7 +130,8 @@ def facts_from_text(tail: str) -> TurnFacts:
     form = ask_user_question.form_from_arguments(ask["arguments"]) if ask else None
     question = form.message.strip() if form is not None and form.message.strip() else None
     return TurnFacts(
-        text=_newest_text(tail), question=question, error=turn.error, permission=_open_permission(tail))
+        text=_newest_text(tail), question=question, error=turn.error, permission=_open_permission(tail),
+        plan=pending_plan(tail))
 
 
 def _open_permission(tail: str) -> Optional[str]:
@@ -245,6 +249,11 @@ def compose(
     elif status in _PARKED and facts.question:
         # `ask_user` keeps the turn open, so no turn end ever re-stamps the card.
         out.update(tone=TONE_STOPPED, line="Waiting for your answer", needs=_clip(facts.question, NEEDS_CAP))
+    elif status in _PARKED and facts.plan:
+        # `exit_plan_mode` keeps the turn open like `ask_user`: the lane sits at the approval dialog.
+        out.update(
+            tone=TONE_STOPPED, line="Plan ready for your review",
+            needs=_clip(" ".join(facts.plan.summary.split()), NEEDS_CAP))
     elif status in _DOING:
         out["line"] = text or None
     elif status == cs.TURN_FAILED:
@@ -261,6 +270,17 @@ def compose(
     if out["line"] is None:
         out["tone"] = None
     return out
+
+
+def plan_of(status: str, facts: Optional[TurnFacts]) -> Optional[Dict[str, str]]:
+    """``{"id", "summary"}`` of the plan a parked lane waits on, ``None`` when it waits on none.
+
+    A permission prompt or a question on the same turn is what the screen shows, so
+    those win, as in :func:`compose`: the card never offers an approval the terminal is not showing.
+    """
+    if status not in _PARKED or facts is None or facts.plan is None or facts.permission or facts.question:
+        return None
+    return {"id": facts.plan.call_id, "summary": facts.plan.summary}
 
 
 def lane_issue(
@@ -323,4 +343,5 @@ def annotate(
             str(card.get("status") or ""), facts, folder_trust=str(card.get("folder_trust") or ""))
         summary["ref"] = f"{issue['repo']}#{issue['number']}" if issue and issue["repo"] else None
         summary["mr"] = mr
+        summary["plan"] = plan_of(str(card.get("status") or ""), facts)
         card["summary"] = summary
