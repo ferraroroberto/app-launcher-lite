@@ -20,8 +20,11 @@ same page and PTY, each leg a former test kept as a named helper:
 * the model pill (#1383), formerly ``test_terminal_model_pill.py``: left of the
   context ring and level with it, absent (not blank) with no model, and at
   360px the title sits on its own line while the bar does not overflow;
-* a long title (#1184): one ellipsized line under the desktop bar's padding,
-  and the layout lint finds nothing in the bar;
+* a long title (#1184): one ellipsized line in a row as tall as the page
+  header's, and the layout lint finds nothing in the bar;
+* the title's icon and words (#1295): where the Coding tab header's icon and
+  title were, same size and type, light and dark, normal session and chief, in
+  Terminal and in Chat (``_bar_vs_header.py``);
 * the model chip of a Copilot session opens Switch model, and a pick
   changes the chip only on the server's confirmation;
 * the bar's row fit (#514, #981), formerly ``test_terminal_bar_overflow.py``:
@@ -53,6 +56,11 @@ from tests.e2e._layout_lint import lint_layout
 from tests.e2e.fixtures.env import autoboot_enabled
 from tests.e2e.fixtures.routes import fulfill_edited_json
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, wait_until
+from tests.e2e.session._bar_vs_header import (
+    assert_bar_matches_head,
+    bar_boxes,
+    head_boxes,
+)
 from tests.e2e.terminal._refit_legs import (
     leg_mirror_keeps_the_last_row_above_its_composer,
     leg_terminal_follows_its_box,
@@ -111,6 +119,7 @@ class _BarStubs:
         self.credits: Optional[float] = None
         self.switch: Optional[dict] = None
         self.title: Optional[str] = None
+        self.label: Optional[str] = None
         # The (model, switch) the last sessions read was answered with.
         self.served: Optional[tuple] = None
         page.route(re.compile(r".*/api/claude-code/sessions/[^/]+/context$"), self._context)
@@ -133,6 +142,8 @@ class _BarStubs:
                     sess["agent"] = self.agent
                 if self.title:
                     sess["manual_title"] = self.title
+                if self.label:
+                    sess["label"] = self.label
             self.served = (self.model, self.switch)
 
         fulfill_edited_json(route, edit)
@@ -281,11 +292,16 @@ def _leg_model_pill_sits_left_of_the_ring_and_the_header_still_fits(
 def _leg_long_title_is_one_line_and_the_bar_lints_clean(
     page: Page, base_url: str, sid: str, stubs: _BarStubs
 ) -> None:
-    """#1184: a long title is one ellipsized line in a row as tall as the
-    controls', under the desktop bar's padding, and the layout lint (clipped
+    """#1184: a long title is one ellipsized line in a row as tall as the page
+    header's, with the desktop bar's side padding, and the layout lint (clipped
     text, 44px targets, overlap, spill) finds nothing in the bar, light and dark,
     with the model chip and the credits label both showing."""
-    bar_padding = "el => getComputedStyle(el).padding"
+    # Top excluded: the phone's title row is flush with the top, as the Coding
+    # header's is (#1295).
+    bar_padding = (
+        "el => { const s = getComputedStyle(el);"
+        " return [s.paddingLeft, s.paddingRight, s.paddingBottom].join(' '); }"
+    )
     bar = page.locator("#terminalOverlay .terminal-bar")
     page.set_viewport_size({"width": 1280, "height": 800})
     _open_by_row(page, base_url, sid)
@@ -303,9 +319,10 @@ def _leg_long_title_is_one_line_and_the_bar_lints_clean(
             page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
             assert bar.evaluate(bar_padding) == desktop_padding, f"{theme}: not the desktop padding"
             height, cut = title.evaluate(
-                "el => [el.getBoundingClientRect().height, el.scrollWidth > el.clientWidth]"
+                "el => { const t = el.querySelector('.terminal-title-text');"
+                " return [el.getBoundingClientRect().height, t.scrollWidth > t.clientWidth]; }"
             )
-            assert cut and abs(height - 44) <= 1, f"{theme}: not one ellipsized line: {height}px"
+            assert cut and abs(height - 52) <= 1, f"{theme}: not one ellipsized line: {height}px"
             in_bar = [
                 f.line()
                 for f in lint_layout(page)
@@ -319,6 +336,40 @@ def _leg_long_title_is_one_line_and_the_bar_lints_clean(
             assert in_bar == [], f"{theme}: {in_bar}"
     finally:
         stubs.credits, stubs.agent, stubs.title = None, None, None
+
+
+def _leg_title_keeps_the_code_headers_icon_and_words(
+    page: Page, base_url: str, sid: str, stubs: _BarStubs
+) -> None:
+    """#1295: opening a session leaves the icon and the title where the Coding
+    tab's header had them. On a phone the bar covers the header, so the icon and
+    the words share its coordinates (within a pixel), light and dark, for a
+    normal session (the coding icon) and the chief (the crown), in Terminal and
+    in Chat. The docked desktop layout is pinned in test_wide_code_detail."""
+    page.set_viewport_size({"width": 390, "height": 844})
+    stubs.title = "Example session title"
+    row = f'#sessionsList li.session-item[data-session-id="{sid}"] .session-open'
+    try:
+        for theme in ("light", "dark"):
+            for chief in (False, True):
+                stubs.label = "chief" if chief else None
+                page.goto(base_url, wait_until="domcontentloaded")
+                page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
+                expect(page.locator("#paneClaude .home-head .home-title")).to_be_visible()
+                head = head_boxes(page)
+                page.locator(row).click()
+                page.wait_for_selector("#terminalOverlay:not([hidden])", timeout=OVERLAY_OPEN_MS)
+                mark = "terminal-title-crown" if chief else "terminal-title-icon"
+                expect(page.locator(f"#terminalTitle .{mark}")).to_have_count(1)
+                for mode in ("terminal", "chat"):
+                    page.locator(f"#sessionMode{mode.title()}").click()
+                    expect(page.locator("#terminalOverlay")).to_have_attribute("data-mode", mode)
+                    assert_bar_matches_head(
+                        head, bar_boxes(page), same_x=True, chief=chief,
+                        where=f"{theme} {'chief' if chief else 'session'}, {mode}",
+                    )
+    finally:
+        stubs.title = stubs.label = None
 
 
 def _leg_credits_label_and_sheet(
@@ -649,6 +700,7 @@ def test_overlay_keeps_composer_reachable_on_a_phone(
     _leg_model_pill_sits_left_of_the_ring_and_the_header_still_fits(page, base_url, sid, stubs)
     _leg_credits_label_and_sheet(page, base_url, sid, stubs)
     _leg_long_title_is_one_line_and_the_bar_lints_clean(page, base_url, sid, stubs)
+    _leg_title_keeps_the_code_headers_icon_and_words(page, base_url, sid, stubs)
     _leg_unknown_and_stale_figures_keep_the_ring(page, base_url, sid, stubs)
     _leg_no_pill_when_the_model_is_unknown(page, base_url, sid, stubs)
     _leg_model_chip_switches_through_the_sheet(page, base_url, sid, stubs)

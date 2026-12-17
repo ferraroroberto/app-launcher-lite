@@ -68,6 +68,16 @@
     border-left: 1px solid var(--line);
     box-sizing: border-box;
   }
+  /* The docked session bar is the Code header's neighbour: its row is the card's
+     row (--row-md) at the card's own top offset, so the two headers share one
+     centre line. The offset is the vendored nav's .app top gap. */
+  body:has(nav.tabs[data-active-tab="claude"]) #terminalOverlay .terminal-bar {
+    padding-top: calc(var(--gap) + var(--space-xs));
+    padding-bottom: 0;
+  }
+  body:has(nav.tabs[data-active-tab="claude"]) #terminalOverlay .terminal-title {
+    min-height: var(--row-md);
+  }
   /* The phone's scroll lock is for a view that covers the page; here the
      list beside it keeps scrolling (lockBodyScroll skips this query too). */
   body.terminal-open {
