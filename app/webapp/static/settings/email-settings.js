@@ -37,7 +37,8 @@ function showState(line, status) {
   }
   const word = STATE_WORD[status.state] || 'Not confirmed';
   line.textContent = status.reason ? word + ': ' + status.reason : word;
-  line.dataset.state = STATE_WORD[status.state] ? status.state : 'unknown';
+  // The async vocabulary: only a confirmed Available is ready; every other answer is an error.
+  line.dataset.state = status.state === 'available' ? 'ready' : 'error';
   line.hidden = false;
 }
 
@@ -54,7 +55,7 @@ async function loadState() {
     showState(line, await jsonApi('/api/email/status'));
   } catch (_) {
     line.textContent = 'Not confirmed: the launcher did not answer.';
-    line.dataset.state = 'unknown';
+    line.dataset.state = 'error';
     line.hidden = false;
   }
 }
