@@ -16,7 +16,12 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e._contrast import contrast_ratio
 from tests.e2e._surface import surface
-from tests.e2e.board._support import _board_payload, _mock_board, _open_board, _route_board_from
+from tests.e2e.board._support import (
+    _board_payload,
+    _mock_board,
+    _open_board,
+    _route_board_from,
+)
 from tests.e2e.fixtures.waits import flush_requests, stable_eval, wait_until
 
 pytestmark = [pytest.mark.smoke, pytest.mark.iphone]
