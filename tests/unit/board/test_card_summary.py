@@ -193,7 +193,7 @@ def test_annotate_summarises_live_copilot_workers_only(tmp_path):
     card_summary.annotate(cards, {"t1": {"transcript_path": str(path)}}, _ROWS, _MRS)
     assert cards[0]["summary"] == {
         "tone": "doing", "line": "Running tests.", "needs": None, "ref": "r#7",
-        "mr": {"number": 3, "url": _MRS[0]["url"]},
+        "mr": {"number": 3, "url": _MRS[0]["url"]}, "plan": None,
     }
     assert cards[1]["summary"]["line"] is None and cards[1]["summary"]["mr"] is None
     assert "summary" not in cards[2] and "summary" not in cards[3]

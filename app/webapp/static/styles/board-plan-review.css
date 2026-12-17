@@ -1,0 +1,47 @@
+/* A lane stopped on its plan (board/plan-review.js): the row wraps so the plan
+   takes its own full-width line under the title, with its three actions. */
+.board-item.has-plan { flex-wrap: wrap; }
+.board-plan {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 8px 10px;
+  font-size: var(--font-body-sm);
+}
+.board-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--attention-text);
+}
+.board-plan-head .icon { width: 16px; height: 16px; flex: none; }
+.board-plan-text,
+.plan-review-plan {
+  display: block;
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--line);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.board-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.board-plan-actions .board-plan-btn {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: var(--row-sm);
+  height: auto;
+  padding: 0 12px;
+  font-size: var(--font-body-sm);
+}
+/* Open session is one line at any width: it never wraps into the button's second row. */
+.board-plan-actions .board-plan-open { white-space: nowrap; }
+
+.plan-review-body { display: flex; flex-direction: column; gap: 8px; }
+.plan-review-plan { max-height: 40vh; overflow-y: auto; }
+.plan-review-note { min-height: 6em; resize: none; font: inherit; }

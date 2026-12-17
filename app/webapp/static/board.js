@@ -82,6 +82,7 @@ import { doneEarlierLoaded, renderDoneEarlier } from './board/done-earlier.js';
 import { doneActions, proofGapChips } from './board/proof-chip.js';
 import { withVerdict } from './board/proof-verdict.js';
 import { folderTrustControls } from './board/folder-trust.js';
+import { planBlock, withPlan } from './board/plan-review.js';
 import { isDismissible, isFailing } from './board/attention-state.js';
 import { renderCiCard } from './board/ci-card.js';
 import { renderPartCard } from './board/parts/part-card.js';
@@ -235,7 +236,7 @@ function renderSessionCard(card, openItem) {
   row.main.classList.add('board-card', 'board-card-session');
   row.title.classList.add('board-card-title');
   if (row.meta) row.meta.classList.add('board-card-meta');
-  const li = row.li;
+  const li = withPlan(row.li, card);
   // The chief is marked by its crown avatar badge, not a tint.
   if (chief) li.classList.add('board-item-chief');
   if (!card.session_id) return li;
@@ -251,7 +252,7 @@ function renderSessionCard(card, openItem) {
     // A kept drawer: only the row's main button is replaced; the
     // drawer after it, with its draft, focus and mic, stays.
     openItem.className = li.className + ' expanded';
-    openItem.replaceChild(row.main, openItem.querySelector(':scope > .action-row-main'));
+    swapKeptRow(openItem, row.main, card);
     const kept = boardDrawerLoaded();
     if (kept) kept.refreshSteerRow(openItem, card);
     return openItem;
@@ -265,6 +266,17 @@ function renderSessionCard(card, openItem) {
   li.dataset.drawerShape = drawer.drawerShape(card);
   li.appendChild(drawer.buildDrawer(card));
   return li;
+}
+
+// A kept drawer's row: its fresh main button and the plan as this poll read it. The old
+// plan block goes and the fresh one, if the lane still waits on a plan, sits above the drawer.
+function swapKeptRow(openItem, main, card) {
+  openItem.replaceChild(main, openItem.querySelector(':scope > .action-row-main'));
+  const old = openItem.querySelector(':scope > .board-plan');
+  if (old) old.remove();
+  const fresh = planBlock(card);
+  if (fresh) openItem.insertBefore(fresh, openItem.querySelector(':scope > .board-drawer'));
+  openItem.classList.toggle('has-plan', !!fresh);
 }
 
 // ---------------------------------------------------- one-tap issue start

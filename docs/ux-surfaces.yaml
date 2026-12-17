@@ -1880,6 +1880,7 @@ surfaces:
       - live sessions waiting on the owner, a Copilot lane held open by a question or a permission prompt among them
       - on a Copilot worker's row, its issue as the title, its state as a chip, one line on why it stopped, a Needs you line when something is asked of the owner, wrapped in full, and a merge request link when the lane has one
       - a needs folder trust chip on a session sitting on Copilot's trust prompt
+      - "under a Copilot lane stopped on its plan, a Plan ready for review block: the plan's summary, with Approve, Refine and Open session on one line"
       - the chief's row with a mailbox unread chip, only while the doorbell is on and a mailbox event has waited 15 minutes
       - the owner-check groups Before you start, Validate to close and Try what shipped, one fold each
       - an unfolded owner check's command block with Copy and its expected result, each missing one said on its own line
@@ -1888,17 +1889,22 @@ surfaces:
       - a row unfolds its detail in place
       - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
       - Trust this folder on a needs-folder-trust row answers Copilot's prompt with remember this folder
+      - Approve on a plan block accepts the plan in Copilot's Interactive mode, so every later action still asks; the server types it only while that plan is the one waiting and its dialog is on the lane's screen
+      - Refine on a plan block opens the refine sheet; Open session opens the lane's terminal
       - a group's Answer (n) opens the answer sheet, counting what the sheet will ask
       - the merge request link on a session row opens the merge request in a new tab
     states:
       - "a row whose line could not be established reads no summary, never an older turn's words"
       - "answers being sent: a group with none left to ask shows a busy Sending (n), a row a busy Sending; neither takes a tap"
       - "answers not confirmed: the same buttons read Not confirmed and are disabled"
+      - "a plan answer the log did not confirm says the plan is still waiting and keeps the block; the block goes once the log shows the plan answered"
     links:
       - to: board.drawer
         via: session row
       - to: board.answer-sheet
         via: Answer
+      - to: board.plan-refine-sheet
+        via: Refine
 
   - id: board.drawer
     area: board
@@ -2044,6 +2050,20 @@ surfaces:
       - the body box grows to its text, as filled and as typed, so the sheet is the one thing that scrolls
       - files the issue labelled bug and assigned to the signed-in user, with a title of at most 72 characters, and tells the chief about it
       - a filing that fails leaves the doubt open and says why
+
+  - id: board.plan-refine-sheet
+    area: board
+    title: Refine the plan sheet
+    root: data-surface
+    reach:
+      - Refine on a lane's plan block under Your turn
+    holds:
+      - the plan as the lane left it
+      - a box for what the plan should change, at most 500 characters
+      - a Send note button, the only way it sends
+    does:
+      - types the note into Copilot's Suggest changes field and submits it, so the lane keeps planning; an empty note sends nothing
+      - a note typed and not sent stays while the same plan waits, through the Board's polls
 
   # ---------------------------------------------------------------- settings
   - id: settings.pane

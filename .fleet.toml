@@ -932,7 +932,12 @@ time_budget_s         = 1200
 # pause sent, pause failed, the Restart confirm and a detached session in one test; every state
 # needs its own steer block on the card and a steer route answering, which no existing drawer
 # test serves. It measures no layout.
-test_budget = 305
+# 306: tests/e2e/board/test_board_plan_card.py: the plan block under a stopped lane needs the
+# plan-review route answering and a card whose summary carries a waiting plan, which no
+# existing Board node serves; one walk reads the block in both themes, refines through its
+# sheet (an empty note posts nothing), approves, and sees the block leave once the plan is
+# answered. It carries `iphone` because it measures Open session on one line and contrast.
+test_budget = 306
 
 # --- static assets under the webapp's static dir -> Chromium smoke ----------
 [[e2e.rule]]

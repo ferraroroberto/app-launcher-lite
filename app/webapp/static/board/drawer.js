@@ -31,6 +31,7 @@ import { isChiefCard } from './board-dispatch.js';
 import { markLooked } from './journal-look.js';
 import { fetchBoard, noteBoardEdit, renderBoard, sessionLabel } from '../board.js';
 import { drawerId } from './drawer-loading.js';
+import { overlaySession } from './overlay-session.js';
 import { applyLaunchSizePayload } from '../shared/launch-size.js';
 import { PauseState, offersContinue, steerLine } from './steer-words.js';
 
@@ -67,22 +68,6 @@ const drawerMenu = createRowMenu({
 });
 
 const DRAWER_KEYS_OFF = 'Open the terminal for keys';
-
-// What the session overlay needs to decide its modes: kind picks
-// Terminal, agent picks Chat, label marks the chief.
-function overlaySession(card) {
-  return {
-    session_id: card.session_id,
-    name: sessionLabel(card),
-    kind: card.kind,
-    agent: card.agent,
-    label: card.label,
-    // The header's model pill paints on first open, before any poll.
-    model: card.model,
-    // Copy link falls back to this while the sessions list lacks the row.
-    web_url: card.web_url,
-  };
-}
 
 // The composer kit the open drawer's reply box was mounted from.
 let drawerKit = null;
