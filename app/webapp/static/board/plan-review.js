@@ -85,10 +85,8 @@ function openRefineSheet(card) {
 }
 
 function planButton(label, cls, onClick) {
-  const btn = document.createElement('button');
+  const btn = el('button', 'board-plan-btn ' + cls, label);
   btn.type = 'button';
-  btn.className = 'board-plan-btn ' + cls;
-  btn.textContent = label;
   btn.addEventListener('click', function () { onClick(btn); });
   return btn;
 }
