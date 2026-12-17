@@ -9,5 +9,3 @@ _Avoid_: gizmo panel\
 _Spellings_: widget sheet
 -->
 
-**Skill source**: One folder of skills a launcher lists, with the working folder its sessions start in.\
-_Spellings_: skill sources
