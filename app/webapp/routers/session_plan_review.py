@@ -69,6 +69,7 @@ async def _pending(path: Any) -> Optional[PendingPlan]:
 
 async def _wait_for(check: Callable[[], Awaitable[bool]], seconds: float) -> bool:
     deadline = time.monotonic() + seconds
+    # request-budget-exempt: a one-shot wait inside an answer someone is sending, capped by `seconds`
     while True:
         if await check():
             return True
