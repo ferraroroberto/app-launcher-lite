@@ -124,14 +124,35 @@ def test_an_unreadable_config_prunes_nothing_at_start(monkeypatch, tmp_path):
     assert _kept() == {old}
 
 
-def test_an_unreadable_config_prunes_nothing_when_a_take_begins(webapp_client, monkeypatch, tmp_path):
-    client, app, _ = webapp_client
+@pytest.fixture
+def swap_app_config(webapp_client):
+    """Return a setter for ``app.state.webapp_config`` that puts the original back afterwards.
+
+    ``monkeypatch.setattr`` on Starlette's ``State`` is undone by deleting the
+    attribute under pytest 9.2, which breaks every later test in the process.
+    """
+    _, app, _ = webapp_client
+    missing = object()
+    original = getattr(app.state, "webapp_config", missing)
+
+    def swap(cfg):
+        app.state.webapp_config = cfg
+
+    yield swap
+    if original is missing:
+        del app.state.webapp_config
+    else:
+        app.state.webapp_config = original
+
+
+def test_an_unreadable_config_prunes_nothing_when_a_take_begins(webapp_client, swap_app_config, monkeypatch, tmp_path):
+    client, _, _ = webapp_client
     old = _day_old_take()
     cfg = _unreadable_config(monkeypatch, tmp_path)
     # Defaults leave dictation off, which refuses the take before any pruning;
     # switch it on so the pruning rule itself is what is under test.
     cfg.speech_enabled, cfg.speech_base_url = True, "http://127.0.0.1:9/v1"
-    monkeypatch.setattr(app.state, "webapp_config", cfg)
+    swap_app_config(cfg)
     new = _start(client)
     assert _kept() == {old, new}
 
