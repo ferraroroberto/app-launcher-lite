@@ -16,6 +16,17 @@ Every line starts with one tag:
 | `[skip]` | Deliberately not done, with the reason (for example, a skills folder that is a link into another repo). |
 | `[missing]` | Something to install or fix yourself; the line says what. |
 | `[unknown]` | The installer could not find out. It is never treated as fine. |
+| `[warn]` | Something is off but the install goes on; the line says what and what happens instead. |
+
+## Where the hooks' Python comes from
+
+Each hook config and the chief launcher name one Python. The installer reads the machine's answer from `~/.fleet/fleet.toml` (`FLEET_HOME` replaces the folder, `FLEET_CONFIG_HOME` overrides the `config_home` key) and uses the config repo's venv interpreter (`<config_home>\.venv\Scripts\python.exe`). The line `python -> <path> (from file:...)` says so. It only reads `~/.fleet`; the config repo's own installer writes it.
+
+- **No `~/.fleet`** (the machine has not run its config repo's installer since the fleet-paths change): the installer derives as before, a real `python.exe` from `%LOCALAPPDATA%\Programs\Python` or `PATH` that is never the WindowsApps alias, and prints nothing extra. `python -> <path> (found on this machine)`.
+- **`~/.fleet` unusable** (a file that does not parse, a `version` other than 1, a path that is not an existing directory, a config repo with no `.venv`, Python older than 3.11 reading it): one `[warn]` with the reason, then the same derivation as above.
+- **This checkout not directly under the fleet root** (a clone on another drive or in a scratch folder): one `[warn]` naming both places. The hooks still point at the checkout running the install, since that is the one whose scripts they run.
+
+Neither warning stops the install. A re-run after the config repo's installer has written `~/.fleet` rewrites the hook configs with the new Python, and `chief_ops.py doctor` reads the Python back out of the installed file, so it agrees with either.
 
 ## Where the issue skills come from
 

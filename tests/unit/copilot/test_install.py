@@ -93,7 +93,7 @@ class Lite:
         (self.copilot / "hooks").mkdir(parents=True)
         (self.copilot / "skills" / "_lib").mkdir(parents=True)
         (self.repo / "config").mkdir()
-        for name in ("install.py", "install_state.py", "install.ps1", "install.bat"):
+        for name in ("install.py", "install_state.py", "fleet_home.py", "install.ps1", "install.bat"):
             (self.copilot / name).write_bytes((_COPILOT / name).read_bytes())
         for template in (_COPILOT / "hooks").glob("*.template.json"):
             (self.copilot / "hooks" / template.name).write_bytes(template.read_bytes())
@@ -122,14 +122,15 @@ class Lite:
         return self.home / "app-launcher-lite-state"
 
     def run(self, *flags: str, answer: Optional[str] = None) -> subprocess.CompletedProcess:
-        env = {**os.environ, "COPILOT_HOME": str(self.home), "USERPROFILE": str(self.profile)}
         return subprocess.run(
             [sys.executable, str(self.copilot / "install.py"), "--skip-checklist", *flags],
-            capture_output=True, text=True, timeout=180, env=env, input=answer or "", creationflags=NO_WINDOW,
+            capture_output=True, text=True, timeout=180, env=self.env(), input=answer or "", creationflags=NO_WINDOW,
         )
 
     def env(self) -> dict:
-        return {**os.environ, "COPILOT_HOME": str(self.home), "USERPROFILE": str(self.profile)}
+        """The machine's own ~/.fleet and FLEET_* variables never reach the install under test."""
+        inherited = {k: v for k, v in os.environ.items() if k not in ("FLEET_HOME", "FLEET_CONFIG_HOME", "FLEET_ROOT")}
+        return {**inherited, "COPILOT_HOME": str(self.home), "USERPROFILE": str(self.profile)}
 
     def run_bat(self, *flags: str, env: Optional[dict] = None) -> subprocess.CompletedProcess:
         """``install.bat`` started straight from the checkout's ``copilot`` folder, the way a person would."""
@@ -733,3 +734,21 @@ def test_whatif_migrate_moves_no_state(lite: Lite) -> None:
     out = lite.ok("--migrate", "--yes", "--what-if")
     assert "[whatif] state copied, then switched ->" in out
     assert state.read_text(encoding="utf-8") == _STATE_BODY and not lite.state.exists()
+
+
+def test_install_renders_the_config_repos_python_from_fleet_home_and_warns_when_the_checkout_is_elsewhere(lite: Lite) -> None:
+    config = lite.root / "config-repo"
+    interpreter = config / ".venv" / "Scripts" / "python.exe"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.write_text("", encoding="utf-8")
+    fleet = lite.profile / ".fleet"
+    fleet.mkdir()
+    (lite.root / "other").mkdir()
+    (fleet / "fleet.toml").write_text(
+        f'version = 1\nconfig_home = "{config.as_posix()}"\nfleet_root = "{(lite.root / "other").as_posix()}"\n',
+        encoding="utf-8")
+    out = lite.ok()
+    hook = (lite.hooks / "app-launcher-lite-session-state.json").read_text(encoding="utf-8")
+    assert f"& '{interpreter.as_posix()}' '{lite.copilot.as_posix()}/hooks/session_state.py'" in hook
+    assert "(from file:" in out
+    assert out.count("[warn] this checkout is not directly under the fleet root") == 1
