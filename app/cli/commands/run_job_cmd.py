@@ -43,9 +43,10 @@ import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src import jobs_kinds, runtime_files
+from src.chief.job_silent import publish_job_silent
 from src.jobs import (
     MAX_RUNS_PER_JOB,
     admit_and_spawn,
@@ -387,6 +388,25 @@ def _own_create_time() -> Optional[float]:
         return None
 
 
+def _silent_warning(
+    job: Job, run_dir: Path, no_output_seconds: Optional[float]
+) -> Optional[Callable[[float], None]]:
+    """The watchdog's early-warning callback, or ``None`` with no bound to warn before.
+
+    Runs on its own thread, so reading the live webapp config here is safe.
+    """
+    if not no_output_seconds:
+        return None
+
+    def warn(quiet_seconds: float) -> None:
+        publish_job_silent(
+            load_webapp_config(), job, run_dir,
+            quiet_seconds=quiet_seconds, bound_seconds=no_output_seconds,
+        )
+
+    return warn
+
+
 def _spawn_and_wait(
     job: Job,
     argv: List[str],
@@ -457,6 +477,7 @@ def _spawn_and_wait(
                     output_log,
                     max_runtime_seconds=max_runtime_seconds,
                     no_output_seconds=no_output_seconds,
+                    on_silent=_silent_warning(job, run_dir, no_output_seconds),
                 )
                 watchdog.start()
             except Exception as exc:  # noqa: BLE001 — backstop is best-effort

@@ -68,7 +68,7 @@ The plan holds only the work of the launcher's `gitlab_group`: `plan add` (and e
 |---|---|---|
 | `plan ...` | `chief-plan.json`, format v1; each transition also journalled | `src/chief/plan.py`, `src/chief/queue_status.py`; `src/chief/plan_prune.py` loads `chief_plan.py` by path and calls `prune_plan_file` |
 | `note ...` | `chief-journal.jsonl`, one JSON line per event, beside the plan file | `src/chief/journal.py` |
-| `inbox`, `ack` | claims events into `chief-inbox/.claimed/`, deletes them on ack; a claim unacked for Lite's `chief_reoffer_minutes` (default 15) is offered again | the chief itself; the launcher publishes `session-end`, `job-failed`, `cap-raised`, `fix-filed` and other events into the same directory |
+| `inbox`, `ack` | claims events into `chief-inbox/.claimed/`, deletes them on ack; a claim unacked for Lite's `chief_reoffer_minutes` (default 15) is offered again | the chief itself; the launcher publishes `session-end`, `job-failed`, `job-silent`, `cap-raised`, `fix-filed` and other events into the same directory |
 | `chief_managed.py mark` | `chief-managed.json`, one row per chief-dispatched launcher session | called by the launcher's `POST /api/board/issues/start` through `<this repo>/.venv/Scripts/python.exe`; read by `hooks/chief_inbox.py` and the launcher's reaper (`src/chief_session_end.py`) |
 
 The state directory is `~/.copilot/app-launcher-lite-state/`, or `COPILOT_HOOKS_STATE_DIR` when set (the same override `hooks/session_state.py` honours). `skills/_lib/fleet_core/hooks_state.py` is the one place that resolves it.
@@ -206,7 +206,7 @@ These files are byte-identical copies of `fleet-config`'s `skills/_lib/` at comm
 | `skills/_lib/worktree/__init__.py` | `e00f5a72fb2d58440af5bc615579f3857870b53b6f93e1cd0c1c70c44f7bd51c` |
 | `skills/_lib/worktree/claim.py` | `4e3f157759f1fb6dc066bb46a39797c1a2030d14445dd3eba3dacc94a3ed82cc` |
 
-These ports are edited here, so they are no longer byte-identical with that commit: personal names and paths in their comments and messages are reworded, `fleet_repo_scan.py` reads the fleet owner from `config/config.json`, `owner_check/backfill.py` reads machine-local repo aliases from it and `owner_check/repair.py` (otherwise `0717ce0`) also reads GitLab merge request links, `owner_check/cli.py` (otherwise `0717ce0`) carries by hand the note-kind selection of `41124b9` without the cross-repository `--pr` form upstream added before it, and `owner_check/reclassify.py` reads those links too, `worktree/service_probe.py` carries a reasoned `security-exempt:` marker, and `chief/journal.py` (the `actor` field) and `chief/mailbox.py` (the read-without-claiming and claim-one reads and the `AUTOPILOT=` line) carry the autopilot's additions by hand. Their hashes pin what Lite ships; a re-vendor takes these changes along or lands them upstream first.
+These ports are edited here, so they are no longer byte-identical with that commit: personal names and paths in their comments and messages are reworded, `fleet_repo_scan.py` reads the fleet owner from `config/config.json`, `owner_check/backfill.py` reads machine-local repo aliases from it and `owner_check/repair.py` (otherwise `0717ce0`) also reads GitLab merge request links, `owner_check/cli.py` (otherwise `0717ce0`) carries by hand the note-kind selection of `41124b9` without the cross-repository `--pr` form upstream added before it, and `owner_check/reclassify.py` reads those links too, `worktree/service_probe.py` carries a reasoned `security-exempt:` marker, and `chief/journal.py` (the `actor` field) and `chief/mailbox.py` (the read-without-claiming and claim-one reads, the `AUTOPILOT=` line and the `job-silent` event's lines) carry Lite's additions by hand. Their hashes pin what Lite ships; a re-vendor takes these changes along or lands them upstream first.
 
 | File | sha256 |
 |---|---|
@@ -222,7 +222,7 @@ These ports are edited here, so they are no longer byte-identical with that comm
 | `skills/_lib/chief/compact.py` | `a1a9a873c90fdd084cced2f5ca001a5dafac68d6f794877e1b141e292553d7b2` |
 | `skills/_lib/worktree_claim.py` | `5ac1a0a58d09e15110332b2cc212f04488e618d8d284b9a0dc9e5aef6aceb5ed` |
 | `skills/_lib/chief/journal.py` | `ab4c69c95db97ac2d4dae59b8090ba9ccb768935c39fd8a6a5471da1786e6cc9` |
-| `skills/_lib/chief/mailbox.py` | `0926d746280c0d516cf451478b6e76a87293174f156958e059eba3c0541f0a5a` |
+| `skills/_lib/chief/mailbox.py` | `2d18039590998ca1caac5d63687f812820a8abdcbbbd889f09c3aa8033f94785` |
 | `skills/_lib/chief/chief_sweep.py` | `366eb9160b96e6fd38671f8ee7853516a55e7b9815aecee5dd87f3a80c235666` |
 | `skills/_lib/worktree/gitops.py` | `26ebf41ef3690b6f14a1d0c1ccfc5f26a02931e696eebe4a707190ef562c31e3` |
 | `skills/_lib/worktree/worktree_config.py` | `39d79aec0cfaca7152680808f15a55f5a5e799ca1e3c9ce40c743f7923a8ba71` |

@@ -257,6 +257,122 @@ class TestRunWatchdog:
             proc.wait(timeout=10)
 
 
+class TestSilentWarning:
+    """The early ``on_silent`` warning at half the no-output bound.
+
+    Driven by the stepped clock, so the bound is 100 virtual seconds and a
+    warning is due once a run has been quiet for more than 50 of them.
+    """
+
+    BOUND = 100.0
+
+    @staticmethod
+    def _armed(tmp_path, monkeypatch, proc, calls):
+        log = tmp_path / "output.log"
+        log.write_bytes(b"started\n")
+        clock = _SteppedWatchdogClock(monkeypatch)
+        wd = sup.RunWatchdog(
+            proc, log, max_runtime_seconds=None, no_output_seconds=TestSilentWarning.BOUND,
+            on_silent=calls.append,
+        )
+        clock.install(wd)
+        wd.start()
+        clock.wait_until_parked()
+        return wd, clock, log
+
+    def test_quiet_for_half_the_bound_warns_once_and_the_kill_is_unchanged(
+        self, tmp_path, monkeypatch
+    ):
+        calls: list = []
+        proc = _sleeper()
+        wd, clock, _ = self._armed(tmp_path, monkeypatch, proc, calls)
+        try:
+            clock.advance(40)
+            clock.tick()
+            assert calls == []  # not yet half the bound
+            clock.advance(11)
+            clock.tick()
+            assert _wait_for(lambda: len(calls) == 1)
+            assert calls == [51]
+            for _ in range(4):  # still quiet, still alive: no second warning
+                clock.advance(10)
+                clock.tick()
+            assert not wd.fired and len(calls) == 1
+            clock.advance(10)  # 101s quiet: the bound
+            clock.tick()
+            assert wd.reason == "no_output"
+            assert wd.note.startswith("watchdog: no output for")
+            assert len(calls) == 1
+        finally:
+            clock.release()
+            wd.stop()
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=10)
+
+    def test_output_resuming_before_half_the_bound_never_warns(self, tmp_path, monkeypatch):
+        calls: list = []
+        proc = _sleeper()
+        wd, clock, log = self._armed(tmp_path, monkeypatch, proc, calls)
+        try:
+            for _ in range(6):
+                clock.advance(45)  # always under half the bound since the last byte
+                with log.open("ab") as fh:
+                    fh.write(b"tick\n")
+                clock.tick()
+            time.sleep(0.2)
+            assert calls == [] and not wd.fired
+        finally:
+            clock.release()
+            wd.stop()
+            proc.kill()
+            proc.wait(timeout=10)
+
+    def test_a_run_that_already_exited_never_warns(self, tmp_path, monkeypatch):
+        calls: list = []
+        proc = _sleeper(0.05)
+        proc.wait(timeout=10)
+        wd, clock, _ = self._armed(tmp_path, monkeypatch, proc, calls)
+        try:
+            clock.advance(60)
+            clock.tick()
+            time.sleep(0.2)
+            assert calls == []
+        finally:
+            clock.release()
+            wd.stop()
+
+    def test_a_failing_callback_does_not_hurt_the_run(self, tmp_path, monkeypatch):
+        proc = _sleeper()
+        raised = threading.Event()
+
+        def boom(_quiet: float) -> None:
+            raised.set()
+            raise RuntimeError("mailbox gone")
+
+        log = tmp_path / "output.log"
+        log.write_bytes(b"started\n")
+        clock = _SteppedWatchdogClock(monkeypatch)
+        wd = sup.RunWatchdog(
+            proc, log, max_runtime_seconds=None, no_output_seconds=self.BOUND, on_silent=boom
+        )
+        clock.install(wd)
+        wd.start()
+        clock.wait_until_parked()
+        try:
+            clock.advance(60)
+            clock.tick()
+            assert raised.wait(10)
+            clock.advance(10)
+            clock.tick()  # the loop is still alive and still ticking
+            assert not wd.fired and proc.poll() is None
+        finally:
+            clock.release()
+            wd.stop()
+            proc.kill()
+            proc.wait(timeout=10)
+
+
 # ============================================ _resolve_watchdog_limits
 
 

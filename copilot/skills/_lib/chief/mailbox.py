@@ -37,7 +37,7 @@ CLAIMED_DIRNAME = ".claimed"
 # not handed its own batch twice.
 CLAIM_STALE_SECONDS = 900.0
 EVENT_KIND_TEXT = {"turn-end": "turn ended", "session-end": "session ended", "needs-input": "needs input",
-                   "job-failed": "job failed", "ci-failed": "ci failed",
+                   "job-failed": "job failed", "job-silent": "job silent", "ci-failed": "ci failed",
                    "machine-critical": "machine critical"}
 # Offender rows past this many are left out of the rendered batch: the hub verdict
 # the event links to carries the full list, and the chief reads it there.
@@ -297,6 +297,22 @@ def _job_failed_lines(event: Dict[str, Any]) -> List[str]:
     return [head, f"  job_id={field('job_id')} trigger={field('trigger')} script={field('script_path')}"]
 
 
+def _job_silent_lines(event: Dict[str, Any]) -> List[str]:
+    """A `job-silent` event's head line and one detail line, ahead of its excerpt.
+
+    The run is still going: it has been quiet for half the watchdog's no-output
+    bound and nothing has been killed. A field the producer left out reads `-`.
+    """
+    def field(name: str) -> str:
+        value = event.get(name)
+        return "-" if value in (None, "") else str(value)
+
+    head = (f"- job {field('job_name')} quiet quiet_seconds={field('quiet_seconds')} "
+            f"run={field('run_id')} repo={field('repo')}")
+    return [head, f"  job_id={field('job_id')} trigger={field('trigger')} "
+                  f"bound_seconds={field('bound_seconds')} script={field('script_path')}"]
+
+
 def _ci_failed_lines(event: Dict[str, Any]) -> List[str]:
     """A `ci-failed` event's head line and one detail line, ahead of its excerpt.
 
@@ -411,6 +427,8 @@ def _kind_lines(event: Dict[str, Any]) -> Optional[List[str]]:
     kind = event.get("kind")
     if kind == "job-failed":
         return _job_failed_lines(event)
+    if kind == "job-silent":
+        return _job_silent_lines(event)
     if kind == "ci-failed":
         return _ci_failed_lines(event)
     if kind == "machine-critical":
