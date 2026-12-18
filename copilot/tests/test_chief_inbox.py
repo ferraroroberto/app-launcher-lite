@@ -229,5 +229,19 @@ class ReofferSettingTest(unittest.TestCase):
             self.assertEqual(lite_commands.reoffer_seconds(config), 900.0)
 
 
+class JobSilentRenderTest(unittest.TestCase):
+    """A `job-silent` event reads as a quiet run still going, never as a failure or a lane."""
+
+    def test_the_event_renders_by_name_with_its_quiet_time(self):
+        from chief import mailbox
+        event = {"kind": "job-silent", "job_name": "Snapshot", "quiet_seconds": 1800,
+                 "bound_seconds": 3600, "run_id": "r1", "repo": None, "job_id": "snap",
+                 "trigger": "schedule", "script_path": "s.py"}
+        head, detail = mailbox._kind_lines(event)
+        self.assertEqual(head, "- job Snapshot quiet quiet_seconds=1800 run=r1 repo=-")
+        self.assertIn("bound_seconds=3600", detail)
+        self.assertEqual(mailbox.EVENT_KIND_TEXT["job-silent"], "job silent")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -127,7 +127,7 @@ Settings > Chief, plus the chief's state files. The behaviour behind each switch
 | `chief_trigger_schedule` | `false` | Queue trigger: each entry in `chief_trigger_schedules` queues its issue at its time. Served as `settings.trigger_schedule`. |
 | `chief_trigger_schedules` | `[]` | Schedule entries, one line each: `daily` or a weekday (`mon` to `sun`), a 24-hour `HH:MM`, a `repo#N` issue and an optional brief path. A line that does not parse is refused on save. Stored as the lines; served parsed as `settings.trigger_schedules`, a list of `{every, at, ref, brief}`. All five save from Settings › Chief › Queue triggers through `POST /api/config`. |
 | `chief_auto_compact_threshold` | `30` | Context-use percent at which the chief compacts itself, 10–90; `0` off. |
-| `chief_job_failures` | `true` | Leave the chief a mailbox event when a Job run fails or its script is missing, while a chief is live. |
+| `chief_job_failures` | `true` | Leave the chief a mailbox event when a Job run fails, goes quiet for half its no-output bound, or its script is missing, while a chief is live. |
 | `chief_plan_file`, `chief_managed_file`, `chief_inbox_dir` | `chief-plan.json`, `chief-managed.json`, `chief-inbox` under `~/.copilot/app-launcher-lite-state/` | The chief's plan, the register of sessions it started and its mailbox folder. |
 
 ### Hub address

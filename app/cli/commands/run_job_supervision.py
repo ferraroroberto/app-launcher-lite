@@ -31,7 +31,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from src.diagnostics import kill_process_tree
 from src.jobs.config import Job
@@ -58,7 +58,10 @@ _WATCHDOG_DEFAULT_NO_OUTPUT_SECONDS = 3600.0
 # Grace given to the child's tree between ``terminate()`` and ``kill()``,
 # matching the manual-kill route (``POST /api/jobs/…/kill``).
 _WATCHDOG_KILL_GRACE_SECONDS = 5.0
-
+# The early "this run has gone quiet" warning fires at this fraction of the
+# no-output bound, so an owner hears about a jam half the bound before the
+# kill instead of only after it.
+_SILENT_WARNING_FRACTION = 0.5
 
 
 # The console half of a ``visible`` job's tee is best-effort live display
@@ -311,6 +314,12 @@ class RunWatchdog:
     * **total runtime** — wall-clock since spawn exceeds
       ``max_runtime_seconds``.
 
+    Before the no-output kill there is one early warning: when the run has
+    been quiet for half the bound and is still alive, ``on_silent`` is
+    called once for the run, on its own throwaway thread (the watchdog's
+    loop never runs a callback itself). Output resuming does not re-arm it,
+    and a run that resumes or ends first never raises it.
+
     Either breach kills the child's whole process tree. That also
     unwedges the main thread for free: the child's pipe closes, the tee
     loop hits EOF, ``proc.wait()`` returns, and ``execute()``'s normal
@@ -332,6 +341,7 @@ class RunWatchdog:
         *,
         max_runtime_seconds: Optional[float],
         no_output_seconds: Optional[float],
+        on_silent: Optional[Callable[[float], None]] = None,
     ) -> None:
         self._proc = proc
         self._output_log = output_log
@@ -341,6 +351,11 @@ class RunWatchdog:
         # exactly like ``None``.
         self._max_runtime = _positive_or_none(max_runtime_seconds)
         self._no_output = _positive_or_none(no_output_seconds)
+        self._on_silent = on_silent
+        self._silent_warned = False
+        self._started = 0.0
+        self._last_growth = 0.0
+        self._last_size: Optional[int] = None
         self._reason: Optional[str] = None
         self._note: Optional[str] = None
         self._stop = threading.Event()
@@ -390,32 +405,67 @@ class RunWatchdog:
             return None
 
     def _loop(self) -> None:
-        started = time.monotonic()
-        last_growth = started
-        last_size = self._log_size()
+        self._started = self._last_growth = time.monotonic()
+        self._last_size = self._log_size()
         while not self._stop.wait(_WATCHDOG_POLL_INTERVAL_SECONDS):
-            now = time.monotonic()
-            if self._max_runtime is not None and now - started > self._max_runtime:
-                self._fire(
-                    "max_runtime",
-                    f"max runtime {_fmt_seconds(self._max_runtime)} exceeded",
-                )
+            if self._tick(time.monotonic()):
                 return
-            if self._no_output is None:
-                continue
-            size = self._log_size()
-            if size is None:
-                # Unknown, not stalled — skip this tick entirely rather
-                # than let an unreadable stat masquerade as no growth.
-                continue
-            if size != last_size:
-                last_size = size
-                last_growth = now
-                continue
-            quiet_for = now - last_growth
-            if quiet_for > self._no_output:
-                self._fire("no_output", f"no output for {_fmt_seconds(quiet_for)}")
-                return
+
+    def _tick(self, now: float) -> bool:
+        """One check at ``now``; ``True`` once the watchdog has fired."""
+        if self._max_runtime is not None and now - self._started > self._max_runtime:
+            self._fire(
+                "max_runtime",
+                f"max runtime {_fmt_seconds(self._max_runtime)} exceeded",
+            )
+            return True
+        if self._no_output is None:
+            return False
+        size = self._log_size()
+        if size is None:
+            # Unknown, not stalled: skip this tick entirely rather
+            # than let an unreadable stat masquerade as no growth.
+            return False
+        if size != self._last_size:
+            self._last_size = size
+            self._last_growth = now
+            return False
+        quiet_for = now - self._last_growth
+        if quiet_for > self._no_output:
+            self._fire("no_output", f"no output for {_fmt_seconds(quiet_for)}")
+            return True
+        if quiet_for > self._no_output * _SILENT_WARNING_FRACTION:
+            self._warn_silent(quiet_for)
+        return False
+
+    def _warn_silent(self, quiet_for: float) -> None:
+        """Hand the one early warning to its own thread, if it is still due.
+
+        The ``poll()`` check keeps a run that has just exited from being
+        called silent. The callback does I/O (config, mailbox, push), so it
+        never runs on the watchdog's own thread.
+        """
+        if self._silent_warned or self._on_silent is None:
+            return
+        if self._proc.poll() is not None:
+            return
+        self._silent_warned = True
+        threading.Thread(
+            target=self._call_on_silent,
+            args=(quiet_for,),
+            name=f"run-job-silent-{self._proc.pid}",
+            daemon=True,
+        ).start()
+
+    def _call_on_silent(self, quiet_for: float) -> None:
+        try:
+            assert self._on_silent is not None
+            self._on_silent(quiet_for)
+        except Exception as exc:  # noqa: BLE001 — a warning must never hurt the run
+            _log_off_thread(
+                "run-job-silent-log", logging.WARNING,
+                "⚠️  job-silent warning not delivered: %s", exc,
+            )
 
     def _fire(self, reason: str, detail: str) -> None:
         """Kill the child's tree and record why — kill first, log after.
