@@ -35,6 +35,9 @@ _TITLES = {
     "plain": ("", None),
     "busy-fresh": ("⠋ busy", NOW.timestamp()),
     "busy-stale": ("⠋ busy", (NOW - timedelta(minutes=1)).timestamp()),
+    # Past the stalled threshold with nothing painted: the one live-title
+    # shape a long-outstanding dispatch can read ``stalled`` from.
+    "silent": ("", (NOW - timedelta(hours=1)).timestamp()),
 }
 # (transcript mtime, last conversation line) relative to the hook stamp.
 _RESUMES = {

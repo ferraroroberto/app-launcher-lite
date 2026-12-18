@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -450,19 +451,91 @@ def test_stalled_background_dispatch_under_threshold_stays_waiting_on_task(tmp_p
     assert cards[0]["status"] == "waiting-on-task"
 
 
+def _quiet_for(minutes: float) -> float:
+    """A PTY ``last_output_at`` epoch stamp ``minutes`` before ``NOW``."""
+    return NOW.timestamp() - minutes * 60
+
+
+def _long_dispatch_card(tmp_path: Path, *, output_file: Path = None, **live_extra):
+    """The one card of a ``needs-you`` lane whose backgrounded command was
+    launched 35 minutes ago and has not reported back; ``output_file`` is the
+    path its launch ack names, ``live_extra`` the live session's own fields."""
+    ack = "Command running in background with ID: btask1."
+    if output_file is not None:
+        ack += f" Output is being written to: {output_file}. You will be notified."
+    launch = json.loads(_tool_result_line(
+        NOW - timedelta(minutes=35),
+        {"stdout": "", "stderr": "", "backgroundTaskId": "btask1"},
+    ))
+    launch["message"]["content"][0]["content"] = ack
+    row = _state_row("E:/x/y", status="needs-you", updated_min_ago=40)
+    row["transcript_path"] = _transcript_file(
+        tmp_path, NOW - timedelta(minutes=40), json.dumps(launch) + "\n"
+    )
+    live = _live("aaa", "E:/x/y", 45, **live_extra)
+    return board.merge_sessions([live], {"t": row}, now=NOW)[0]
+
+
+def _task_output_file(tmp_path: Path, quiet_minutes: float) -> Path:
+    path = tmp_path / "btask1.output"
+    path.write_text("gate progress\n", encoding="utf-8")
+    stamp = NOW.timestamp() - quiet_minutes * 60
+    os.utime(path, (stamp, stamp))
+    return path
+
+
 def test_stalled_background_dispatch_over_threshold_is_stalled(tmp_path: Path):
     """A background dispatch outstanding 35 minutes (past the 30-minute
-    threshold) is a genuine anomaly worth surfacing distinctly from healthy
-    waiting."""
-    stamp_time = NOW - timedelta(minutes=40)
-    launch_time = NOW - timedelta(minutes=35)
-    content = _tool_result_line(
-        launch_time, {"stdout": "", "stderr": "", "backgroundTaskId": "btask1"}
-    ) + "\n"
-    row = _state_row("E:/x/y", status="needs-you", updated_min_ago=40)
-    row["transcript_path"] = _transcript_file(tmp_path, stamp_time, content)
-    cards = board.merge_sessions([_live("aaa", "E:/x/y", 45)], {"t": row}, now=NOW)
-    assert cards[0]["status"] == "stalled"
+    threshold) whose PTY has also been silent for 35 minutes is a genuine
+    anomaly worth surfacing distinctly from healthy waiting."""
+    card = _long_dispatch_card(tmp_path, last_output_at=_quiet_for(35))
+    assert card["status"] == "stalled"
+
+
+def test_long_dispatch_with_fresh_pty_output_stays_waiting_on_task(tmp_path: Path, caplog):
+    """#1304: a gate that runs past 30 minutes while the lane still paints is
+    healthy waiting; the dispatch's age alone is no proof of a stall. The
+    breadcrumb names the evidence that kept it out of ``stalled``."""
+    with caplog.at_level("INFO", logger="src.board.transcript"):
+        card = _long_dispatch_card(tmp_path, last_output_at=_quiet_for(0.2))
+    assert card["status"] == "waiting-on-task"
+    assert "fresh PTY output" in caplog.text
+
+
+def test_long_dispatch_quiet_pty_but_growing_task_output_stays_waiting_on_task(
+    tmp_path: Path, caplog
+):
+    """#1304: a quiet PTY with a task output file written minutes ago is a
+    gate still producing output, so it is not stalled."""
+    output = _task_output_file(tmp_path, quiet_minutes=2)
+    with caplog.at_level("INFO", logger="src.board.transcript"):
+        card = _long_dispatch_card(tmp_path, output_file=output, last_output_at=_quiet_for(40))
+    assert card["status"] == "waiting-on-task"
+    assert "task output file" in caplog.text
+
+
+def test_long_dispatch_quiet_pty_and_stale_task_output_is_stalled(tmp_path: Path):
+    """The stall clock runs from the last sign of life: with both the PTY and
+    the task's output file silent past the threshold it is stalled."""
+    output = _task_output_file(tmp_path, quiet_minutes=33)
+    card = _long_dispatch_card(tmp_path, output_file=output, last_output_at=_quiet_for(40))
+    assert card["status"] == "stalled"
+
+
+def test_long_dispatch_quiet_pty_and_missing_task_output_is_stalled(tmp_path: Path):
+    """An output file the launch ack names but that is gone adds no sign of
+    life; the PTY's own silence still decides."""
+    card = _long_dispatch_card(
+        tmp_path, output_file=tmp_path / "gone.output", last_output_at=_quiet_for(40)
+    )
+    assert card["status"] == "stalled"
+
+
+def test_long_dispatch_without_pty_output_stamp_stays_waiting_on_task(tmp_path: Path):
+    """No ``last_output_at`` at all is an unresolvable probe, not evidence of
+    silence: never a guessed ``stalled``."""
+    assert _long_dispatch_card(tmp_path)["status"] == "waiting-on-task"
+    assert _long_dispatch_card(tmp_path, last_output_at=0.0)["status"] == "waiting-on-task"
 
 
 def test_stalled_dispatch_with_unparseable_launch_stamp_stays_waiting_on_task(tmp_path: Path):
