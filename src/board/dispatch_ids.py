@@ -39,6 +39,32 @@ def _launched_background_ids(obj: Dict[str, Any]) -> List[str]:
     return ids
 
 
+# A backgrounded shell's launch ack names the file its output streams to, in
+# plain text inside the ``tool_result`` block ("Output is being written to:
+# <path>.output."); the structured ``toolUseResult`` carries only the id.
+_OUTPUT_FILE_RE = re.compile(r"written to: (.+?\.output)")
+
+
+def _launched_output_files(obj: Dict[str, Any]) -> List[Tuple[str, str]]:
+    """``(backgroundTaskId, output path)`` for a backgrounded shell's launch ack.
+
+    Empty when the line is not such an ack or its text names no output file.
+    """
+    result = obj.get("toolUseResult")
+    task_id = result.get("backgroundTaskId") if isinstance(result, dict) else None
+    msg = obj.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if not isinstance(task_id, str) or not task_id or not isinstance(content, list):
+        return []
+    found: List[Tuple[str, str]] = []
+    for block in content:
+        text = block.get("content") if isinstance(block, dict) else None
+        match = _OUTPUT_FILE_RE.search(text) if isinstance(text, str) else None
+        if match:
+            found.append((task_id, match.group(1)))
+    return found
+
+
 def _notification_text(obj: Dict[str, Any]) -> str:
     """The ``<task-notification>`` payload of a line, or ``""``."""
     text = obj.get("content")

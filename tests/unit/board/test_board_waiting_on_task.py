@@ -60,10 +60,13 @@ def _monitor_notification(ts: datetime, *, ended: bool, task_id: str = "bmon1") 
     return json.dumps(enqueue) + "\n" + json.dumps(dequeue) + "\n"
 
 
-def _status(tmp_path: Path, content: str, *, hook: str = "needs-you", minutes: int = 10) -> str:
+def _status(
+    tmp_path: Path, content: str, *, hook: str = "needs-you", minutes: int = 10, **live_extra
+) -> str:
     row = _state_row("E:/x/y", status=hook, updated_min_ago=minutes)
     row["transcript_path"] = _transcript_file(tmp_path, NOW - timedelta(minutes=minutes), content)
-    return board.merge_sessions([_live("aaa", "E:/x/y", 90)], {"t": row}, now=NOW)[0]["status"]
+    live = _live("aaa", "E:/x/y", 90, **live_extra)
+    return board.merge_sessions([live], {"t": row}, now=NOW)[0]["status"]
 
 
 def test_background_bash_plus_monitor_is_waiting_on_task_and_events_do_not_end_it(tmp_path: Path):
@@ -90,8 +93,12 @@ def test_monitor_whose_launch_scrolled_out_of_the_window_is_still_pending(tmp_pa
     assert _status(tmp_path, ended) == "idle-finished"
 
 
-def test_monitor_pending_past_thirty_minutes_is_stalled(tmp_path: Path):
-    assert _status(tmp_path, _monitor_launch(NOW - timedelta(minutes=35)), minutes=35) == "stalled"
+def test_monitor_pending_past_thirty_minutes_is_stalled_only_when_the_pty_is_silent(tmp_path: Path):
+    launched = _monitor_launch(NOW - timedelta(minutes=35))
+    silent = (NOW - timedelta(minutes=35)).timestamp()
+    assert _status(tmp_path, launched, minutes=35, last_output_at=silent) == "stalled"
+    painting = (NOW - timedelta(seconds=3)).timestamp()
+    assert _status(tmp_path, launched, minutes=35, last_output_at=painting) == "waiting-on-task"
 
 
 def test_unreadable_tail_stays_awaiting_input(tmp_path: Path):

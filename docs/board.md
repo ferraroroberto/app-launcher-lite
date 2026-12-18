@@ -149,8 +149,8 @@ The hooks flip status only on a few events. Two resume paths fire no hook: answe
 
 | Status | Meaning | Routes to |
 | --- | --- | --- |
-| `stalled` | A background dispatch has been outstanding past 30 minutes, a real anomaly. | Your turn |
-| `waiting-on-task` | The turn ended while its own background task is still running. A notification wakes the session when the task finishes, so no human is awaited. Not counted in "N needs you". | Bot's turn |
+| `stalled` | A background dispatch has been outstanding past 30 minutes and the lane has shown no sign of life for as long: its terminal printed nothing and the task's own output file was not written in that time. A real anomaly. | Your turn |
+| `waiting-on-task` | The turn ended while its own background task is still running. A notification wakes the session when the task finishes, so no human is awaited. Also a dispatch older than 30 minutes that is still printing or still writing its output file (a long gate), or whose terminal has no output stamp to judge silence by: never a guessed `stalled`. An info line in the webapp log names which evidence kept it out of `stalled`. Not counted in "N needs you". | Bot's turn |
 | `awaiting-decision` | A pending question or plan-approval tool call with no result yet, or (Copilot) a permission prompt still open: the agent is blocked on a human. | Your turn |
 | `tool-pending` | An ordinary tool call is unresolved at the tail's end. Genuinely ambiguous (still running, or permission-gated), so reported as its own state rather than folded into either side. | Bot's turn |
 | `awaiting-input` | Everything else the split cannot classify, including no usable signal at all. The safe generic fallback. | Your turn |

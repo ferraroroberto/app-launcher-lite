@@ -38,6 +38,7 @@ from src.board.dispatch_ids import (
     _launched_background_ids,
     _launched_bash_dispatch_ids,
     _launched_monitor_use_ids,
+    _launched_output_files,
     _monitor_ack,
     _monitor_notification,
     _notified_background_ids,
@@ -206,7 +207,17 @@ _EXCHANGE_TAIL_BYTES = 256 * 1024
 # trades a slower alert for not crying wolf — "a stalled that is right 60% of
 # the time is worse than useless" than one that is occasionally a few minutes
 # late.
+#
+# The 30 minutes run from the dispatch's *last sign of life*, not its launch: a
+# gate legitimately runs past them (a full gate here can take ~53 minutes), so
+# age alone proves nothing. ``stalled`` needs positive silence on every
+# evidence channel, see :func:`_sign_of_life`.
 _STALLED_DISPATCH_AFTER = timedelta(minutes=30)
+
+# One info breadcrumb per (dispatch, evidence) so the 5s poll does not repeat
+# it; capped and cleared wholesale on overflow like the glyph set above.
+_LOGGED_NOT_STALLED: "set[str]" = set()
+_NOT_STALLED_LOG_CAP = 128
 
 # The sentinel :func:`_pending_background_dispatch_launched_at` returns when
 # something is genuinely outstanding but its launch line carried no
@@ -411,6 +422,8 @@ def _transcript_overlay(
     notice lands. A dispatch outstanding past
     :data:`_STALLED_DISPATCH_AFTER` is no longer healthy waiting but a real
     anomaly, so it renders ``stalled`` instead of :data:`~src.board.card_status.WAITING_ON_TASK` — but only when
+    :func:`_sign_of_life` finds the session silent that long too (age alone
+    never decides: a long gate that is still painting stays waiting), and only when
     the launch line's own timestamp actually resolved
     (:data:`_UNKNOWN_LAUNCH_STAMP` means "genuinely outstanding, age
     unknown", not "very old"; guessing stalled from that sentinel would be
@@ -444,9 +457,8 @@ def _transcript_overlay(
         activity = _last_activity(transcript)
         if activity is not None and activity - updated > _RESUME_EPSILON:
             return cs.WORKING, activity
-    pending_since = _pending_background_dispatch_launched_at(
-        tail if tail is not None else _ExchangeTail(transcript)
-    )
+    tail = tail if tail is not None else _ExchangeTail(transcript)
+    pending_since = _pending_background_dispatch_launched_at(tail)
     if pending_since is not None:
         if (
             process_confirmed
@@ -454,9 +466,54 @@ def _transcript_overlay(
             and pending_since != _UNKNOWN_LAUNCH_STAMP
             and now - pending_since > _STALLED_DISPATCH_AFTER
         ):
-            return cs.STALLED, anchor
+            alive = _sign_of_life(tail, now, last_output_at)
+            if alive is None:
+                return cs.STALLED, anchor
+            log_once(
+                _LOGGED_NOT_STALLED, f"{transcript}|{pending_since.isoformat()}|{alive}",
+                _NOT_STALLED_LOG_CAP, logger.info,
+                "ℹ️ board: dispatch outstanding since %s is past %s but not stalled: %s",
+                pending_since.isoformat(), _STALLED_DISPATCH_AFTER, alive,
+            )
         return cs.WAITING_ON_TASK, anchor
     return status, anchor
+
+
+def _outstanding_task_output_files(tail: _ExchangeTail) -> List[str]:
+    """Output-file paths of the backgrounded shells whose completion notice the
+    tail has not seen. A finished task's file stops growing, so it is no sign
+    of life and is left out."""
+    launched: Dict[str, str] = {}
+    completed: set = set()
+    for obj in tail.objects():
+        for task_id, path in _launched_output_files(obj):
+            launched.setdefault(task_id, path)
+        completed.update(_notified_background_ids(obj))
+    return [path for task_id, path in launched.items() if task_id not in completed]
+
+
+def _sign_of_life(
+    tail: _ExchangeTail, now: datetime, last_output_at: Optional[float]
+) -> Optional[str]:
+    """Why a dispatch past :data:`_STALLED_DISPATCH_AFTER` is not provably
+    stalled, or ``None`` when every evidence channel shows silence for that long.
+
+    Cheapest first: the PTY's last output (already on the card), then one stat
+    per outstanding task output file. A PTY with no usable output stamp is an
+    unresolvable probe, not silence, so it keeps the card out of ``stalled``
+    (``waiting-on-task``) rather than guessing. A missing or unreadable output
+    file contributes no sign of life, so the PTY's own silence decides.
+    """
+    if last_output_at is None or last_output_at <= 0:
+        return "no PTY output stamp to judge silence by"
+    cutoff = now - _STALLED_DISPATCH_AFTER
+    if datetime.fromtimestamp(last_output_at, tz=timezone.utc) >= cutoff:
+        return "fresh PTY output"
+    for path in _outstanding_task_output_files(tail):
+        mtime = _transcript_mtime(path)
+        if mtime is not None and mtime >= cutoff:
+            return "task output file written recently"
+    return None
 
 
 

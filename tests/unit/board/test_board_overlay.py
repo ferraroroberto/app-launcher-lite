@@ -225,7 +225,9 @@ def test_overlay_wedged_busy_live_title_falls_through_to_stalled_dispatch(tmp_pa
     """A wedged busy live_title on top of a genuinely stalled background
     dispatch (#608) must resolve to stalled, not working — the freshness
     gate falling through has to reach the existing stalled-dispatch check,
-    not just any transcript-based outcome. Same transcript fixture as
+    not just any transcript-based outcome. The PTY has been silent as long
+    as the dispatch has been outstanding (#1304), so nothing keeps it out of
+    stalled. Same transcript fixture as
     test_stalled_background_dispatch_over_threshold_is_stalled."""
     stamp_time = NOW - timedelta(minutes=40)
     launch_time = NOW - timedelta(minutes=35)
@@ -238,7 +240,7 @@ def test_overlay_wedged_busy_live_title_falls_through_to_stalled_dispatch(tmp_pa
         [_live(
             "aaa", "E:/x/y", 45,
             live_title="\u2802 doing the thing",
-            last_output_at=(NOW - timedelta(minutes=5)).timestamp(),
+            last_output_at=(NOW - timedelta(minutes=35)).timestamp(),
         )],
         {"t": row},
         now=NOW,
