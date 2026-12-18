@@ -104,7 +104,13 @@ default branch. The `merge` verb asks GitLab to merge as soon as the pipeline
 passes (a project with no pipeline merges at once) and reads the state back:
 `MERGE=merged` → land; `MERGE=queued` → wait for the pipeline, then re-run the
 verb until it says `merged` or `refused`; `MERGE=refused reason=...` → stop and
-report the reason; `MERGE=unknown` → stop, glab could not answer. In a
+report the reason. The verb itself waits out a merge status that is still settling
+(`checking`, `preparing`, `unchecked`, and the `405` GitLab gives a request that is
+not yet mergeable) for up to ten minutes, so run it with a shell timeout above that
+and never end your turn on such a status: it is not a refusal, and nothing wakes a
+lane parked on it. Report blocked only on its `MERGE=refused`, whose reason names a
+settled status (`conflict`, a failing pipeline, a missing approval) or says the
+status was still settling after the wait; `MERGE=unknown` → stop, glab could not answer. In a
 chief-dispatched session pass `--ask`, so a refusal also becomes a question on
 the chief's Board (`MERGE_ASKED=`).
 

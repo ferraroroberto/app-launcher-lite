@@ -51,8 +51,8 @@ with its current skip reason, and :func:`unread_mailbox_age` lets
 A launcher-side fallback (:mod:`src.chief.fallback_wake`) runs on the same
 loop, checked every minute under its own setting (``chief_fallback_minutes``,
 0 = off) whatever the doorbell switch says: it rings the same line through
-the same ring path when a mailbox event or idle worker slots have waited N
-minutes, with the same idle and composer safety. Free slots ring only when a
+the same ring path when a mailbox event, a chief-managed lane idle at a turn end
+or idle worker slots have waited N minutes, with the same idle and composer safety. Free slots ring only when a
 queued row can start (:mod:`src.chief.startable`).
 
 Breadcrumbs go to ``webapp/chief-doorbell.log``: every ring and its delivery
@@ -580,6 +580,40 @@ def _slot_inputs(cfg: Any) -> Tuple[Optional[int], Optional[Set[str]]]:
     return queued, (None if registry is None else set(registry))
 
 
+def idle_lanes(
+    cfg: Any, live: List[Dict[str, Any]], chief_sid: str, managed: Optional[Set[str]], now: float
+) -> Optional[Tuple[fallback_wake.IdleLane, ...]]:
+    """Chief-managed lanes idle at a turn end, each with how long.
+
+    A lane's age is the shorter of its terminal's silence and the time since its
+    last published turn end, so a lane the chief steered, or one that produced a
+    newer event, is not counted as parked. A lane whose terminal silence is
+    unknown is left out, never counted. ``None`` when the registry could not be read.
+    """
+    if managed is None:
+        return None
+    state = board.read_sessions_state(Path(cfg.sessions_state_file))
+    by_sid = {str(sess.get("session_id") or ""): sess for sess in live}
+    lanes = []
+    for card in board.merge_sessions(live, state["rows"]):
+        sid = str(card.get("session_id") or "")
+        sess = by_sid.get(sid)
+        if sid == chief_sid or sid not in managed or sess is None or not sess.get("alive"):
+            continue
+        if card.get("status") != card_status.IDLE_FINISHED:
+            continue
+        age = _output_age(sess.get("last_output_at"), now)
+        if age is None:
+            continue
+        try:
+            stamp = Path(cfg.chief_inbox_dir) / f".turn-end-{sid}.stamp"
+            age = min(age, max(0.0, now - stamp.stat().st_mtime))
+        except OSError:
+            pass  # no stamp (the hook never published one): the terminal's silence stands
+        lanes.append(fallback_wake.IdleLane(sid, age))
+    return tuple(lanes)
+
+
 async def observe_fallback(
     cfg: Any, autopilot: Optional[AutopilotCheck] = None
 ) -> Tuple[Observation, fallback_wake.Facts]:
@@ -597,11 +631,13 @@ async def observe_fallback(
         run_on(BOARD_FILES, _slot_inputs, cfg),
     )
     free = None
+    lanes: Optional[Tuple[fallback_wake.IdleLane, ...]] = None
     if obs.chief_sid:
         free = fallback_wake.free_slots(
             live, obs.chief_sid, int(cfg.chief_worker_cap),
             str(cfg.chief_worker_cap_scope), managed,
         )
+        lanes = await run_on(BOARD_FILES, idle_lanes, cfg, live, obs.chief_sid, managed, time.time())
     slots_held = False
     if autopilot is not None:
         reading = None if free is None or queued is None else (free, queued)
@@ -610,6 +646,7 @@ async def observe_fallback(
     facts = fallback_wake.Facts(
         oldest_age=oldest_age, free_slots=free, queued=queued,
         idle=obs.idle, dirty=obs.dirty, blocked=obs.blocked, slots_held=slots_held,
+        idle_lanes=lanes,
     )
     return obs, facts
 

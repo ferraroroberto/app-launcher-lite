@@ -8,6 +8,12 @@ arms no background waiter of its own. This is the backup. With
 doorbell's line and its ring path, when either holds:
 
 * ``mailbox``: the oldest pending mailbox event has waited N minutes;
+* ``lane-idle``: a chief-managed lane has sat idle at a turn end for N
+  minutes (terminal silent, no newer turn-end event published for it). The
+  doorbell is turn-based, so a lane the chief steered into a wait on something
+  that changes with no event (a forge's merge status settling) would otherwise
+  sit forever. Each lane rings once per park; it re-arms when the lane works
+  again. Unknown ages never ring;
 * ``slots``: worker slots have been free beside ``queued`` plan rows for N
   minutes (the plan has work and the chief is not starting it). A cap of 0
   never has a free slot, so it never rings for this. When this alone would
@@ -32,7 +38,7 @@ clock. The launcher glue (observation, the ring, the log) is in
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Collection, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Collection, Dict, List, Mapping, Optional, Set, Tuple
 
 from src.chief.identity import CHIEF_LABEL
 from src.chief.queue_status import QueueStatus, queue_status
@@ -50,6 +56,7 @@ _CHANNEL_LABEL_PREFIX = "telegram:"
 
 REASON_MAILBOX = "mailbox"
 REASON_SLOTS = "slots"
+REASON_LANE_IDLE = "lane-idle"
 
 
 def queued_rows(plan_index: Mapping[str, Any]) -> Optional[int]:
@@ -93,6 +100,14 @@ def free_slots(
 
 
 @dataclass(frozen=True)
+class IdleLane:
+    """A chief-managed lane idle at a turn end, and for how many seconds."""
+
+    sid: str
+    age: float
+
+
+@dataclass(frozen=True)
 class Facts:
     """One check's facts. ``None`` means the fact could not be read."""
 
@@ -108,6 +123,8 @@ class Facts:
     blocked: Optional[str] = None
     #: The free slots wait for an autopilot pass to drain them before they ring.
     slots_held: bool = False
+    #: Chief-managed lanes idle at a turn end; ``None`` when they could not be read.
+    idle_lanes: Optional[Tuple[IdleLane, ...]] = ()
 
     @property
     def slots_idle(self) -> bool:
@@ -145,6 +162,8 @@ class FallbackWake:
         self._unknown_since: Optional[float] = None
         #: ``(when, skip reason)`` of the last "no startable row" answer.
         self._held: Optional[Tuple[float, str]] = None
+        #: Lanes already rung for in their current park.
+        self._lanes_rung: Set[str] = set()
 
     def due(self, now: float) -> bool:
         """``True`` once per :data:`CHECK_SECONDS`; marks the check taken."""
@@ -156,11 +175,29 @@ class FallbackWake:
     def reset(self) -> None:
         self._last_ring = self._slots_since = self._unknown_since = None
         self._held = None
+        self._lanes_rung = set()
+
+    def _parked(self, facts: Facts, window: float) -> List[IdleLane]:
+        """Lanes idle for the window not yet rung for; a lane that left the idle
+        list re-arms (an unreadable list changes nothing)."""
+        if facts.idle_lanes is None:
+            return []
+        self._lanes_rung &= {lane.sid for lane in facts.idle_lanes}
+        return [
+            lane for lane in facts.idle_lanes
+            if lane.age >= window and lane.sid not in self._lanes_rung
+        ]
 
     def _reasons(self, facts: Facts, window: float, now: float) -> List[str]:
         reasons = []
         if facts.oldest_age is not None and facts.oldest_age >= window:
             reasons.append(f"{REASON_MAILBOX} (oldest event waited {int(facts.oldest_age // 60)} min)")
+        parked = self._parked(facts, window)
+        if parked:
+            reasons.append(
+                f"{REASON_LANE_IDLE} ({len(parked)} lane(s) idle at a turn end, "
+                f"longest {int(max(lane.age for lane in parked) // 60)} min)"
+            )
         if facts.slots_idle:
             if self._slots_since is None:
                 self._slots_since = now
@@ -217,6 +254,7 @@ class FallbackWake:
             if rows.startable is None:
                 forced += f"; startable rows unknown ({rows.detail}), ringing anyway"
         self._last_ring = now
+        self._lanes_rung |= {lane.sid for lane in self._parked(facts, window)}
         self._unknown_since = None
         self._slots_since = self._held = None
         return Decision(True, "; ".join(reasons) + forced)

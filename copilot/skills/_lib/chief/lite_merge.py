@@ -12,6 +12,13 @@ GitLab's state and not the command's exit code:
                  approval, a closed request) and the `reason=` says why.
   MERGE=unknown  glab is missing, signed out, or its answer could not be read.
 
+A refusal while GitLab's merge status is still settling (`checking`, `preparing`,
+`unchecked`; a `405` from a request not yet mergeable reads the same way) is not
+final. The verb polls the status itself, every `MERGE_POLL_SECONDS` for up to
+`MERGE_WAIT_SECONDS`, asks GitLab to merge again once it settles, and reports
+`refused` only on a terminal status, or when the status is still settling after
+the wait (the reason says so). It prints one `MERGE_WAIT=` line to stderr per poll.
+
 A request that declares a proof page merges only once the proof judge passed
 the page as it is now (`ui_proof/merge_gate.py`). Refused for that, it prints
 `reason=judge-doubt` or `judge-not-run` with each `DOUBT=` line and asks the
@@ -31,6 +38,8 @@ import functools
 import json
 import re
 import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -51,7 +60,14 @@ _MR_URL = re.compile(r"https?://\S+/-/merge_requests/\d+")
 
 
 _BANNERS = frozenset({"ERROR", "WARNING", "WARN", "INFO"})
-_NEUTRAL_STATUSES = frozenset({"", "mergeable", "checking", "unchecked"})
+# GitLab computes these on its own clock, so none of them is an answer yet.
+TRANSIENT_STATUSES = frozenset({"checking", "preparing", "unchecked"})
+_NEUTRAL_STATUSES = frozenset({"", "mergeable"}) | TRANSIENT_STATUSES
+
+# GitLab usually settles a request's merge status within a minute; ten is room for a slow runner
+# queue and still ends before a lane's own watchdog.
+MERGE_POLL_SECONDS = 15.0
+MERGE_WAIT_SECONDS = 600.0
 
 
 class Unknown(Exception):
@@ -114,7 +130,39 @@ def judge_reading(repo: str, branch: str, mr: Dict[str, Any]) -> Optional[judge.
     return merge_gate.read(checkout, branch, iid, state)
 
 
-def merge(project: str, branch: str, glab: Glab, host: str = "") -> Tuple[str, Dict[str, Any], str]:
+def merge(
+    project: str, branch: str, glab: Glab, host: str = "", *,
+    sleep: Optional[Callable[[float], None]] = None, clock: Optional[Callable[[], float]] = None,
+    wait_seconds: Optional[float] = None, poll_seconds: Optional[float] = None,
+) -> Tuple[str, Dict[str, Any], str]:
+    """`(verdict, merge request, reason)`, waiting out a merge status that is still settling.
+
+    A refusal over a `TRANSIENT_STATUSES` status is polled (`mr view`) until the status
+    settles, then merged again; only a settled refusal, or a status still transient after
+    `wait_seconds`, is returned as refused.
+    """
+    # Resolved here, not as defaults, so a test can swap the module's constants and clock.
+    sleep, clock = sleep or time.sleep, clock or time.monotonic
+    wait_seconds = MERGE_WAIT_SECONDS if wait_seconds is None else wait_seconds
+    poll_seconds = MERGE_POLL_SECONDS if poll_seconds is None else poll_seconds
+    deadline = clock() + wait_seconds
+    verdict, mr, reason = _merge_once(project, branch, glab, host)
+    while verdict == "refused" and str(mr.get("detailed_merge_status") or "") in TRANSIENT_STATUSES:
+        status = str(mr["detailed_merge_status"])
+        if clock() >= deadline:
+            return verdict, mr, f"{reason} (merge status still {status} after {int(wait_seconds)}s)"
+        print(f"MERGE_WAIT=merge status {status}; checking again in {int(poll_seconds)}s", file=sys.stderr, flush=True)
+        sleep(poll_seconds)
+        mr = mr_state(project, branch, glab, host)
+        if str(mr.get("state") or "") == "merged":
+            return "merged", mr, ""
+        if str(mr.get("detailed_merge_status") or "") in TRANSIENT_STATUSES:
+            continue
+        verdict, mr, reason = _merge_once(project, branch, glab, host)
+    return verdict, mr, reason
+
+
+def _merge_once(project: str, branch: str, glab: Glab, host: str = "") -> Tuple[str, Dict[str, Any], str]:
     """`(verdict, merge request, reason)` for one merge attempt."""
     res = _glab(glab, ["mr", "merge", branch, "--repo", project, "--auto-merge", "--squash",
                        "--remove-source-branch", "--yes"])

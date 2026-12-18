@@ -87,6 +87,98 @@ class TestFallbackTick:
         assert sends == [] and set(decisions) == {"nothing waiting"}
 
 
+class TestLaneIdle:
+    """A chief-managed lane idle at a turn end rings the chief once per park."""
+
+    @staticmethod
+    def _lane(t, sid="lane-1", since=0.0):
+        return (fallback_wake.IdleLane(sid, max(t - since, 0.0)),)
+
+    async def test_a_lane_idle_for_the_window_rings_once_and_names_the_reason(self, caplog):
+        with caplog.at_level(logging.INFO, logger=bell_mod.logger.name):
+            decisions, sends, _ = await _run(
+                30, lambda t: _facts(idle_lanes=self._lane(t)), steps=100
+            )
+        assert [t for t, _, _ in sends] == [30 * _MIN]
+        assert decisions[29] == "nothing waiting" and decisions[30] == "ring"
+        assert decisions[31] == "nothing waiting"
+        rang = next(r.getMessage() for r in caplog.records if "chief fallback rang" in r.getMessage())
+        assert "fallback=lane-idle (1 lane(s) idle at a turn end, longest 30 min)" in rang
+
+    async def test_a_lane_that_works_again_and_parks_again_rings_again(self):
+        def facts(t):
+            if 40 * _MIN <= t < 50 * _MIN:
+                return _facts(idle_lanes=())
+            since = 0.0 if t < 40 * _MIN else 50 * _MIN
+            return _facts(idle_lanes=self._lane(t, since=since))
+
+        _, sends, _ = await _run(30, facts, steps=100)
+        assert [t for t, _, _ in sends] == [30 * _MIN, 80 * _MIN]
+
+    async def test_an_unreadable_lane_list_never_rings_and_keeps_the_rung_lane_quiet(self):
+        def facts(t):
+            return _facts(idle_lanes=None if 31 * _MIN <= t < 40 * _MIN else self._lane(t))
+
+        decisions, sends, _ = await _run(30, facts, steps=60)
+        assert [t for t, _, _ in sends] == [30 * _MIN]
+        assert decisions[35] == "nothing waiting"
+
+    async def test_a_lane_idle_less_than_the_window_never_rings(self):
+        _, sends, _ = await _run(30, lambda t: _facts(idle_lanes=self._lane(t, since=t - 29 * _MIN)), steps=60)
+        assert sends == []
+
+    async def test_a_busy_chief_holds_the_ring_and_the_lane_is_not_marked_as_rung(self):
+        decisions, sends, _ = await _run(
+            10, lambda t: _facts(idle_lanes=self._lane(t), idle=t >= 20 * _MIN), steps=25
+        )
+        assert [t for t, _, _ in sends] == [20 * _MIN]
+        assert decisions[10] == "chief not idle"
+
+
+class TestIdleLanes:
+    """The launcher glue: which lanes count as idle at a turn end, and for how long."""
+
+    def _cfg(self, tmp_path):
+        return SimpleNamespace(sessions_state_file=str(tmp_path / "state.json"), chief_inbox_dir=str(tmp_path))
+
+    def _run(self, monkeypatch, tmp_path, cards, live, managed=frozenset({"lane", "busy", "gone", "silent", "other"})):
+        monkeypatch.setattr(bell_mod.board, "read_sessions_state", lambda path: {"rows": []})
+        monkeypatch.setattr(bell_mod.board, "merge_sessions", lambda live_, rows: cards)
+        return bell_mod.idle_lanes(self._cfg(tmp_path), live, "chief", managed, now=10_000.0)
+
+    def test_only_idle_finished_managed_live_lanes_with_a_known_silence_count(self, monkeypatch, tmp_path):
+        cards = [
+            {"session_id": "chief", "status": "idle-finished"},
+            {"session_id": "lane", "status": "idle-finished"},
+            {"session_id": "busy", "status": "working"},
+            {"session_id": "gone", "status": "idle-finished"},
+            {"session_id": "silent", "status": "idle-finished"},
+            {"session_id": "other", "status": "idle-finished"},
+            {"session_id": "unmanaged", "status": "idle-finished"},
+        ]
+        live = [
+            {"session_id": "chief", "alive": True, "last_output_at": 1.0},
+            {"session_id": "lane", "alive": True, "last_output_at": 10_000.0 - 2400},
+            {"session_id": "busy", "alive": True, "last_output_at": 1.0},
+            {"session_id": "gone", "alive": False, "last_output_at": 1.0},
+            {"session_id": "silent", "alive": True},
+            {"session_id": "unmanaged", "alive": True, "last_output_at": 1.0},
+        ]
+        lanes = self._run(monkeypatch, tmp_path, cards, live, managed={"lane", "busy", "gone", "silent"})
+        assert lanes == (fallback_wake.IdleLane("lane", 2400.0),)
+
+    def test_a_newer_turn_end_than_the_silence_shortens_the_age(self, monkeypatch, tmp_path):
+        stamp = tmp_path / ".turn-end-lane.stamp"
+        stamp.write_text("", encoding="utf-8")
+        os.utime(stamp, (10_000.0 - 300, 10_000.0 - 300))
+        cards = [{"session_id": "lane", "status": "idle-finished"}]
+        live = [{"session_id": "lane", "alive": True, "last_output_at": 10_000.0 - 2400}]
+        assert self._run(monkeypatch, tmp_path, cards, live) == (fallback_wake.IdleLane("lane", 300.0),)
+
+    def test_an_unreadable_registry_is_unknown_not_empty(self, monkeypatch, tmp_path):
+        assert self._run(monkeypatch, tmp_path, [], [], managed=None) is None
+
+
 def _copilot_folder(tmp_path, monkeypatch, line):
     """A Copilot folder whose ``chief_ops.py`` prints ``line``, run as a real child."""
     script = tmp_path / "skills" / "_lib" / "chief_ops.py"

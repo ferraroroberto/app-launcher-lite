@@ -121,6 +121,87 @@ class MergeTests(unittest.TestCase):
         out = self.run_merge(fake_glab(1, "opened", stderr="ERROR: boom", status="mergeable"))[1]
         self.assertTrue(out.rstrip().endswith("reason=ERROR: boom"), out)
 
+    def scripted(self, merges, views):
+        """glab whose `mr merge` answers come from `merges` as exit codes and whose `mr view`
+        answers from `views` as (state, status); each list repeats its last entry."""
+        calls = []
+        lines = {"merge": list(merges), "view": list(views)}
+
+        def run(args):
+            kind = "merge" if args[:2] == ["mr", "merge"] else "view"
+            calls.append(kind)
+            queue = lines[kind]
+            item = queue.pop(0) if len(queue) > 1 else queue[0]
+            if kind == "merge":
+                return subprocess.CompletedProcess(args, item, stdout="", stderr="ERROR\n  405 Method Not Allowed\n" if item else "")
+            state, status = item
+            body = json.dumps({"iid": 7, "state": state, "detailed_merge_status": status, "description": "Closes #12"})
+            return subprocess.CompletedProcess(args, 0, stdout=body, stderr="")
+
+        run.calls = calls
+        return run
+
+    def fake_time(self):
+        """A clock that moves only when the verb sleeps."""
+        now = [0.0]
+        slept = []
+
+        def sleep(seconds):
+            slept.append(seconds)
+            now[0] += seconds
+
+        return mock.patch.object(lite_merge, "time", SimpleNamespace(sleep=sleep, monotonic=lambda: now[0])), slept
+
+    def test_a_405_on_a_checking_request_waits_and_merges_once_it_is_mergeable(self) -> None:
+        glab = self.scripted(
+            merges=[1, 0],
+            views=[("opened", "checking"), ("opened", "checking"), ("opened", "checking"),
+                   ("opened", "mergeable"), ("opened", "mergeable")],
+        )
+        patched, slept = self.fake_time()
+        with patched:
+            code, out = self.run_merge(glab, ask=True)
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("MERGE=queued mr=!7"), out)
+        self.assertEqual(slept, [15.0, 15.0])
+        self.assertEqual(glab.calls.count("merge"), 2)
+        self.assertFalse((self.state / "chief-plan.json").exists())
+
+    def test_a_request_merged_while_waiting_is_merged(self) -> None:
+        glab = self.scripted(merges=[1], views=[("opened", "preparing"), ("opened", "preparing"),
+                                                            ("merged", "not_open")])
+        patched, _ = self.fake_time()
+        with patched:
+            self.assertTrue(self.run_merge(glab)[1].startswith("MERGE=merged"))
+        self.assertEqual(glab.calls.count("merge"), 1)
+
+    def test_a_status_that_settles_on_a_conflict_is_refused_at_once(self) -> None:
+        glab = self.scripted(merges=[1], views=[("opened", "unchecked"), ("opened", "unchecked"),
+                                                            ("opened", "conflict")] + [("opened", "conflict")])
+        patched, slept = self.fake_time()
+        with patched:
+            code, out = self.run_merge(glab, ask=True)
+        self.assertEqual(code, 1)
+        self.assertIn("MERGE=refused", out)
+        self.assertIn("(merge status: conflict)", out)
+        self.assertEqual(slept, [15.0])
+        self.assertIn("MERGE_ASKED=merge-demo-12", out)
+
+    def test_a_status_still_settling_after_the_wait_is_refused_and_says_so(self) -> None:
+        glab = self.scripted(merges=[1], views=[("opened", "checking")])
+        patched, slept = self.fake_time()
+        with patched:
+            code, out = self.run_merge(glab)
+        self.assertEqual(code, 1)
+        self.assertIn("merge status still checking after 600s", out)
+        self.assertEqual(sum(slept), 600.0)
+
+    def test_a_settled_refusal_does_not_wait(self) -> None:
+        patched, slept = self.fake_time()
+        with patched:
+            self.run_merge(fake_glab(1, "opened", stderr="ERROR: pipeline failed", status="ci_must_pass"))
+        self.assertEqual(slept, [])
+
     def test_refusal_without_ask_writes_no_plan(self) -> None:
         self.assertIn("MERGE=refused", self.run_merge(fake_glab(1, "opened", stderr="conflict"))[1])
         self.assertFalse((self.state / "chief-plan.json").exists())

@@ -201,16 +201,18 @@ def _touch(stamp: Path) -> None:
         pass
 
 
-def _debounced(directory: Path, sid: str, now: float) -> bool:
-    """True when this sid wrote a turn-end inside the window; otherwise stamps now."""
+def _debounced(directory: Path, sid: str, now: float) -> Optional[float]:
+    """Seconds since this sid's last turn-end when that is inside the window (the event is
+    dropped); otherwise stamps now and returns None."""
     stamp = stamp_path(directory, "turn-end", sid)
     try:
-        if now - stamp.stat().st_mtime < TURN_END_DEBOUNCE_SECONDS:
-            return True
+        since = now - stamp.stat().st_mtime
+        if since < TURN_END_DEBOUNCE_SECONDS:
+            return since
     except OSError:
         pass
     _touch(stamp)
-    return False
+    return None
 
 
 def _publish(directory: Path, entry: Dict[str, Any], now: datetime) -> Path:
@@ -283,11 +285,13 @@ def record(payload: Dict[str, Any], hook_event: str) -> Optional[Path]:
     directory.mkdir(parents=True, exist_ok=True)
     # A failed turn is one kind of turn end: it shares the turn-end stamp and debounce, so the
     # reconciler never republishes it as a plain turn end.
-    if event_name == "Stop" and _debounced(directory, sid, time.time()):
-        logger.info("ℹ️ chief_inbox: %s for %s within %ss of the last -- skipped",
-                    kind, sid, TURN_END_DEBOUNCE_SECONDS)
+    since = _debounced(directory, sid, time.time()) if event_name == "Stop" else None
+    if since is not None:
+        logger.info("ℹ️ chief_inbox: %s for %s %.0fs after the last (window %ss) -- skipped",
+                    kind, sid, since, TURN_END_DEBOUNCE_SECONDS)
         _lib.note_decision(directory.parent, "mailbox",
-                           f"{kind} for {sid}: skipped, within {TURN_END_DEBOUNCE_SECONDS}s of the last")
+                           f"{kind} for {sid}: skipped, within {TURN_END_DEBOUNCE_SECONDS}s of the last "
+                           f"({since:.0f}s)")
         return None
     if kind == "session-end":
         stamp = stamp_path(directory, kind, sid)
