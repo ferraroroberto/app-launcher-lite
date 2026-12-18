@@ -17,8 +17,11 @@ What install writes, and where:
    with this checkout's absolute path and a resolved Python executable, into
    ~/.copilot/hooks/app-launcher-lite-<name>.json, and makes sure the state folder
    ~/.copilot/app-launcher-lite-state exists (not on a machine whose state still sits in the
-   old hooks/state: --migrate moves that). Nothing else Lite writes goes under hooks/, because
-   Copilot CLI loads every .json there as a hook config.
+   old hooks/state: --migrate moves that). The Python is the config repo's venv interpreter
+   when ~/.fleet/fleet.toml names the config repo (FLEET_HOME redirects that folder), else the
+   machine's own python.exe. The install only reads ~/.fleet: it warns, never fails, when the
+   folder is unusable or this checkout is not directly under its fleet root. Nothing else
+   Lite writes goes under hooks/, because Copilot CLI loads every .json there as a hook config.
 2. Skills: junctions skills/<name> into ~/.copilot/skills/<name>, only into a real folder and
    never over a skill this checkout does not own. When Lite's skills_dir setting
    (config/webapp_config.json) names a folder, the four issue skills come from it instead:
@@ -78,8 +81,9 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
+import fleet_home
 import install_state
 
 # The settings reader and the webapp's scheme resolver are the modules the hooks and chief
@@ -222,6 +226,7 @@ class Installer:
         self.yes: bool = args.yes
         self.p = Paths()
         self.python: Optional[str] = None
+        self.python_source = ""
 
     def say(self, line: str = "") -> None:
         print(line, flush=True)
@@ -525,7 +530,7 @@ class Installer:
             if shared:
                 self.say("     session-state records only sessions app-launcher-lite launched (--lite-sessions-only);")
                 self.say("     chief-guard acts only for lite's chief and its lanes")
-        self.say(f"     python      -> {self.python}")
+        self.say(f"     python      -> {self.python} ({self.python_source})")
 
     def write_chief_launcher(self) -> None:
         """Render the chief's launcher next to the hook configs, CRLF and BOM-less as cmd expects."""
@@ -767,7 +772,9 @@ class Installer:
             self.say("       Stop the chief at a turn end, then re-run with --migrate:")
             for path in old_hooks:
                 self.say(f"         {path}")
-        self.python = resolve_python()
+        for note in fleet_home.notes(REPO):
+            self.say(f"[warn] {note}")
+        self.python, self.python_source = pick_python()
         if not self.python:
             print("No usable python.exe found (only the WindowsApps alias). Install Python and re-run.", file=sys.stderr)
             return 1
@@ -816,6 +823,14 @@ def write_text(path: str, text: str) -> None:
     # runtime-write-exempt: hook configs, the install record and webapp_config.json, never a code folder
     with open(path, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
+
+
+def pick_python() -> Tuple[Optional[str], str]:
+    """(interpreter, where it came from): the config repo's venv from ~/.fleet when it answers, else the machine's own."""
+    answer = fleet_home.config_python()
+    if answer.path:
+        return answer.path, f"from {answer.source}"
+    return resolve_python(), "found on this machine"
 
 
 def resolve_python() -> Optional[str]:
