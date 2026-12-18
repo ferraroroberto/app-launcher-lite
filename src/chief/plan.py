@@ -1,8 +1,8 @@
 """Read the fleet chief's plan file for the Board's "Chief's plan" card.
 
 The chief records its lanes, its queue and what waits on the owner in
-``~/.claude/hooks/state/chief-plan.json`` (format v1, written only through
-fleet-config's ``chief_ops.py plan`` helper). This module is the app's reader,
+``chief-plan.json`` in the Copilot state folder (format v1, written only through
+the ``chief_ops.py plan`` helper under ``copilot/``). This module is the app's reader,
 and it is tolerant by contract: unknown fields are dropped, a missing file or
 a plan with no queue rows, lanes or questions is ``empty``, and anything it cannot trust is ``unreadable`` —
 never an exception, never an error toast. Status values pass through

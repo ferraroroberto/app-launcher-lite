@@ -1,15 +1,16 @@
 """Hook-state-file IO for the Board tab (split out of ``board.py``).
 
-Reads the three files fleet-config's hooks/statusline/workflows write:
+Reads the three files the hooks/statusline/workflows write; the state files
+sit in the Copilot state folder (``src.chief.copilot_state``):
 
 * the **sessions-state file** (``session_state`` hook —
-  ``~/.claude/hooks/state/sessions-state.json``): ``working`` / ``needs-you``
-  / ``idle`` rows per recent Claude Code session.
+  ``sessions-state.json``): ``working`` / ``needs-you`` / ``idle`` rows per
+  recent Copilot session.
 * the **rate-limits cache** (a statusline writer): the 7d Claude usage
   percentage.
 * the **active-issues file** (the shared issue workflows —
-  ``~/.claude/hooks/state/active-issues.json``): issue branches currently in
-  flight across the fleet.
+  ``active-issues.json``, beside the sessions-state file): issue branches
+  currently in flight across the fleet.
 
 Both share the same degradation contract: a
 missing/corrupt/stale file must never error — callers get an

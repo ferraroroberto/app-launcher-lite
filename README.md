@@ -104,8 +104,8 @@ The only `.env` setting is an optional `GITLAB_TOKEN` ([sign-in](docs/gitlab.md#
 | `config.json` | `webapp.session_host_port` | `8466` | The one place the loopback PTY session-host port is set; the webapp, the tray, `restart-session-host.ps1` and the session-host spawn all read it. Must differ from `webapp.port`. |
 | `config.json` | `tailnet_host` | `""` | Last-choice address for the Apps tab's Open and Copy URL, used when neither the page's host nor a private address is known ([Apps](docs/features.md#apps)). May stay empty. |
 | `config.json` | `task_namespace` | `AppLauncherLite` | Task Scheduler folder the Jobs tab registers under, read at startup. |
-| `webapp_config.json` | `projects_dir` | repo's parent | Folder whose child dirs the Coding tab lists. |
-| `webapp_config.json` | `team_os_dir` | sibling `../team-os` | Team OS engine root. |
+| `webapp_config.json` | `projects_dir` | fleet root, else repo's parent | Folder whose child dirs the Coding tab lists. |
+| `webapp_config.json` | `team_os_dir` | `team-os` under the fleet root, else sibling `../team-os` | Team OS engine root. |
 | `webapp_config.json` | `gitlab_group` | `""` | GitLab group the Board reads (subgroups included); a personal (user) namespace does not work. Empty keeps the panel dormant with a Settings hint. |
 | `webapp_config.json` | `email_enabled` | `false` | Settings > Email: the chief may list the Inbox, open one mail and archive it when asked, through folder-explorer on this PC; read-only apart from that archive, and mail text never goes to GitLab. Off, nothing is reached. |
 | `webapp_config.json` | `speech_enabled` | `false` | Shows the record button in every message box. Off, no record button shows anywhere. |
@@ -205,6 +205,7 @@ app-launcher keeps growing. This repo tracks it through the `[upstream]` waterma
 | [docs/installing-agent-clis.md](docs/installing-agent-clis.md) | Installing and signing in to the Copilot CLI and `glab`. |
 | [copilot/docs/install.md](copilot/docs/install.md) | Installing the Copilot side: a fresh machine, migrating, a machine with its own skills repo (`skills_dir`), uninstall, and what each installer line means. |
 | [docs/migrating-from-fleet-config-lite.md](docs/migrating-from-fleet-config-lite.md) | Moving a machine from the old two-repo install to `copilot/install.py`: what moves, the order, uninstall. |
+| [docs/fleet-paths.md](docs/fleet-paths.md) | How the fleet root and sibling folders resolve (`~/.fleet`), and how each `~/.claude` reference behaves on a machine without one. |
 | [docs/session-view.md](docs/session-view.md) | Opening, reading, answering and stopping a session from the phone. |
 | [docs/interactive-terminal.md](docs/interactive-terminal.md) | The interactive terminal pane. |
 | [docs/launcher-owned-pty.md](docs/launcher-owned-pty.md) | The ConPTY terminal architecture, security model and gotchas. |
