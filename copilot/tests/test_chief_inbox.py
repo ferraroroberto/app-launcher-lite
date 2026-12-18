@@ -175,7 +175,7 @@ class MailboxTests(unittest.TestCase):
         self.assertIn("lane-mark: marked sid-1 chief-managed for fleet-config-lite#102 dispatch=" + "d" * 32,
                       lines[0])
         self.assertIn(f"mailbox: event written {written.name} kind=turn-end lane=sid-1", lines[1])
-        self.assertIn("mailbox: turn-end for sid-1: skipped, within", lines[2])
+        self.assertRegex(lines[2], r"mailbox: turn-end for sid-1: skipped, within 45s of the last \(\d+s\)$")
         self.assertIn(f"mailbox: claimed 1 [{ids[0]}] reoffered 0 [] dropped 0", lines[3])
         self.assertIn(f"mailbox: acked 1 [{ids[0]}] missing 1 [nope]", lines[4])
 
