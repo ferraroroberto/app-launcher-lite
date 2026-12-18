@@ -8,9 +8,9 @@ failed/stuck jobs. See :func:`build_board` for the exact routing.
 Three inputs, one board:
 
 * the **live session list** from the session-host (``session_client.list_sessions``),
-* the **sessions-state file** written by fleet-config's ``session_state`` hook
-  (``~/.claude/hooks/state/sessions-state.json`` — ``working`` / ``needs-you``
-  / ``idle`` rows per recent Claude Code session),
+* the **sessions-state file** written by Lite's ``session_state`` hook
+  (``sessions-state.json`` in the Copilot state folder, ``src.chief.copilot_state`` —
+  ``working`` / ``needs-you`` / ``idle`` rows per recent Copilot session),
 * the **jobs attention scan** (failed-today / stuck / unreadable runs from
   ``src.jobs``),
 

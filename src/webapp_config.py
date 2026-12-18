@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import ClassVar, Dict, List, Optional, Tuple
 from urllib.parse import urlencode, urlparse, urlunparse
 
-from src import runtime_files
+from src import fleet_paths, runtime_files
 from src._json_io import atomic_write_json
 from src.agents import DEFAULT_AGENT
 from src.app_config import resolve_session_host_port, resolve_webapp_port
@@ -97,9 +97,22 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "webapp_config.json"
 
 
+def _fleet_folder(name: str, fallback: Path) -> str:
+    """The fleet root (``name`` empty) or its ``name`` repo; ``fallback`` while the machine has no usable answer.
+
+    An unusable ``~/.fleet`` falls back too, logged at debug: this runs per Settings load, and a typo there
+    must not stop the launcher from starting.
+    """
+    answer = fleet_paths.repo(name) if name else fleet_paths.fleet_root()
+    if answer.path is None:
+        logger.debug("fleet path %r unresolved, using %s: %s", name or "root", fallback, answer.reason)
+        return str(fallback)
+    return str(answer.path)
+
+
 def _default_projects_dir() -> str:
-    """Default to the parent of this repo (so siblings are visible)."""
-    return str(PROJECT_ROOT.parent)
+    """The fleet root, so siblings are visible; the parent of this repo until the machine names one."""
+    return _fleet_folder("", PROJECT_ROOT.parent)
 
 
 def _default_fleet_config_dir() -> str:
@@ -128,8 +141,8 @@ def _default_chief_inbox_dir() -> str:
 
 
 def _default_team_os_dir() -> str:
-    """Default to the sibling ``team-os`` checkout next to this repo."""
-    return str(PROJECT_ROOT.parent / "team-os")
+    """The fleet's ``team-os`` checkout; the sibling next to this repo until the machine names a root."""
+    return _fleet_folder("team-os", PROJECT_ROOT.parent / "team-os")
 
 
 @dataclass

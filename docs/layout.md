@@ -53,6 +53,7 @@ app-launcher-lite/
 │   ├── audit.py                # terminal audit + per-session logs; session_retention.py is its daily sweep
 │   ├── diagnostics.py          # log ring buffer + port-owner introspection
 │   ├── ports_scan.py           # vendored: who listens on a TCP port; a refused or partial scan is unknown, never empty (diagnostics.py reads it)
+│   ├── fleet_paths.py          # vendored: the fleet root, config repo and sibling repos from the environment or ~/.fleet; unknown with a reason, never a guess (docs/fleet-paths.md)
 │   ├── request_timing.py       # per-request queue/worker time, the budget table, in-flight peaks
 │   ├── health_snapshot.py      # the read-only `scripts/launcher.py health` report
 │   ├── performance_health.py   # the read-only health line under Settings > Performance
