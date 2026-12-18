@@ -463,20 +463,35 @@ def _transcript_overlay(
         if (
             process_confirmed
             and status == cs.NEEDS_YOU_STAMP
-            and pending_since != _UNKNOWN_LAUNCH_STAMP
-            and now - pending_since > _STALLED_DISPATCH_AFTER
+            and _dispatch_is_stalled(tail, pending_since, now, last_output_at)
         ):
-            alive = _sign_of_life(tail, now, last_output_at)
-            if alive is None:
-                return cs.STALLED, anchor
-            log_once(
-                _LOGGED_NOT_STALLED, f"{transcript}|{pending_since.isoformat()}|{alive}",
-                _NOT_STALLED_LOG_CAP, logger.info,
-                "ℹ️ board: dispatch outstanding since %s is past %s but not stalled: %s",
-                pending_since.isoformat(), _STALLED_DISPATCH_AFTER, alive,
-            )
+            return cs.STALLED, anchor
         return cs.WAITING_ON_TASK, anchor
     return status, anchor
+
+
+def _dispatch_is_stalled(
+    tail: _ExchangeTail, pending_since: datetime, now: datetime,
+    last_output_at: Optional[float],
+) -> bool:
+    """Whether a dispatch outstanding since ``pending_since`` is provably stalled.
+
+    It must be age-able (:data:`_UNKNOWN_LAUNCH_STAMP` is not), older than
+    :data:`_STALLED_DISPATCH_AFTER`, and without a :func:`_sign_of_life`. When
+    a sign of life keeps it out, one info line names the evidence.
+    """
+    if pending_since == _UNKNOWN_LAUNCH_STAMP or now - pending_since <= _STALLED_DISPATCH_AFTER:
+        return False
+    alive = _sign_of_life(tail, now, last_output_at)
+    if alive is None:
+        return True
+    log_once(
+        _LOGGED_NOT_STALLED, f"{tail.path}|{pending_since.isoformat()}|{alive}",
+        _NOT_STALLED_LOG_CAP, logger.info,
+        "ℹ️ board: dispatch outstanding since %s is past %s but not stalled: %s",
+        pending_since.isoformat(), _STALLED_DISPATCH_AFTER, alive,
+    )
+    return False
 
 
 def _outstanding_task_output_files(tail: _ExchangeTail) -> List[str]:
