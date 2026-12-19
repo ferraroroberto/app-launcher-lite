@@ -24,8 +24,6 @@ from __future__ import annotations
 
 import json
 import logging
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from datetime import time as dtime
@@ -33,7 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
-from src import instance_role, runtime_files
+from src import instance_role, runtime_files, safe_outbound
 from src._json_io import atomic_write_json, file_lock, read_json_or
 from src.web_push import crypto
 
@@ -260,12 +258,12 @@ def _post(endpoint: str, headers: Dict[str, str], body: bytes) -> int:
     """POST one encrypted push; returns the HTTP status (an error status included)."""
     if urlsplit(endpoint).scheme != "https":
         raise ValueError("a push endpoint must be an https URL")
-    request = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")  # noqa: S310 — https checked above
-    try:
-        with urllib.request.urlopen(request, timeout=_SEND_TIMEOUT_SECONDS) as response:  # noqa: S310 — https checked above
-            return int(response.status)
-    except urllib.error.HTTPError as exc:
-        return int(exc.code)
+    # The endpoint is the URL a browser subscribed with, so it is fetched through the SSRF-safe helper:
+    # a private, loopback or metadata address, or a redirect to one, is refused with its own reason.
+    response = safe_outbound.fetch(
+        endpoint, method="POST", headers=headers, body=body, timeout=_SEND_TIMEOUT_SECONDS,
+    )
+    return int(response.status)
 
 
 def _send(sub: Mapping[str, Any], push: Push, vapid: Mapping[str, Any], transport: Transport) -> str:

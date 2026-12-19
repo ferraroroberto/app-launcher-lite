@@ -37,6 +37,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, Optional
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _lib  # noqa: E402
@@ -234,6 +235,8 @@ LITE_SESSIONS_ONLY_FLAG = "--lite-sessions-only"
 LITE_SESSION_HOST_ENV = "FLEET_LITE_SESSION_HOST"
 # A loopback list read; a host slower than this is treated as unreachable.
 LITE_HOST_TIMEOUT_S = 1.5
+# The session-host serves plain HTTP on this PC; an override naming anything else is not read.
+LITE_HOST_LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def lite_session(launcher_sid: str) -> bool:
@@ -245,7 +248,11 @@ def lite_session(launcher_sid: str) -> bool:
     if not launcher_sid:
         return False
     url = os.environ.get(LITE_SESSION_HOST_ENV, "").strip() or lite_ports.session_host_url()
+    parts = urlsplit(url)
+    if parts.scheme != "http" or parts.hostname not in LITE_HOST_LOOPBACK:
+        return False
     try:
+        # security-exempt: the scheme is http and the host loopback, both checked above; the reply is a session list.
         with urllib.request.urlopen(url, timeout=LITE_HOST_TIMEOUT_S) as resp:  # noqa: S310 -- loopback list
             data = json.loads(resp.read().decode("utf-8"))
     except (OSError, ValueError):

@@ -84,12 +84,13 @@ class TestBearerGate:
         )
         assert resp.status_code == 200
 
-    def test_authed_endpoint_ok_with_token_query_param(self, webapp_client):
+    def test_a_valid_token_in_the_query_string_is_refused(self, webapp_client):
+        """No route reads a reusable credential from a URL."""
         client, app, _ = webapp_client
         app.state.webapp_config.auth_token = "secret-token"
         # An empty header leaves the query parameter as the only credential.
         resp = client.get("/api/config?token=secret-token", headers={"Authorization": ""})
-        assert resp.status_code == 200
+        assert resp.status_code == 401
 
     def test_healthz_always_exempt(self, webapp_client):
         client, app, _ = webapp_client
@@ -170,3 +171,36 @@ def test_an_existing_access_token_is_kept(signed_in):
     resp = client.post(_ROUTE, json={"password": _NEW}, headers=_AUTH)
     assert resp.json()["access_token_created"] is False
     assert app.state.webapp_config.auth_token == "secret-token"
+
+
+class TestCrossSiteWriteOverLoopback:
+    """The PC skips the token, so another site's page open on the PC must not ride that."""
+
+    @pytest.fixture
+    def pc_client(self, webapp_client, monkeypatch):
+        from tests._pc_trust import treat_testclient_as_pc
+
+        treat_testclient_as_pc(monkeypatch)
+        _, app, _ = webapp_client
+        return TestClient(app)
+
+    def test_a_write_the_browser_marks_cross_site_is_refused(self, pc_client):
+        resp = pc_client.post("/api/config", json={}, headers={"Sec-Fetch-Site": "cross-site"})
+        assert resp.status_code == 403
+        assert "another site" in resp.json()["detail"]
+
+    def test_a_write_from_another_origin_is_refused(self, pc_client):
+        resp = pc_client.post("/api/config", json={}, headers={"Origin": "https://evil.example"})
+        assert resp.status_code == 403
+
+    def test_the_launchers_own_page_and_scripts_still_write(self, pc_client):
+        same_origin = pc_client.post(
+            "/api/config", json={}, headers={"Origin": "http://testserver", "Sec-Fetch-Site": "same-origin"},
+        )
+        script = pc_client.post("/api/config", json={})
+        assert same_origin.status_code != 403
+        assert script.status_code != 403
+
+    def test_a_cross_site_read_is_left_alone(self, pc_client):
+        resp = pc_client.get("/api/config", headers={"Sec-Fetch-Site": "cross-site"})
+        assert resp.status_code == 200

@@ -75,6 +75,7 @@ def fetch_request_stats(port: int) -> Tuple[Optional[Dict[str, Any]], str]:
     reason = "not tried"
     for scheme in ("https", "http"):
         try:
+            # security-exempt: a fixed 127.0.0.1 GET of this webapp; the port is its own configured port.
             resp = httpx.get(
                 f"{scheme}://127.0.0.1:{port}/api/request-stats",
                 params={"window_s": 300},

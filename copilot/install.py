@@ -696,6 +696,7 @@ class Installer:
             self.say("[unknown] session-host port not read (lite_ports.py did not answer)")
         else:
             try:
+                # security-exempt: host_url matched the fixed http://127.0.0.1:<port>/sessions shape above.
                 with urllib.request.urlopen(host_url, timeout=SESSION_HOST_TIMEOUT_S):  # noqa: S310 -- loopback URL checked above
                     pass
                 self.say(f"[ok] session-host answers on :{match.group(1)}")

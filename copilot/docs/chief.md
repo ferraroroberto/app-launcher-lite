@@ -217,7 +217,7 @@ These ports are edited here, so they are no longer byte-identical with that comm
 | `skills/_lib/owner_check/reclassify.py` | `d797f2d23d7d623716d7a5377699973f75b81a9381f1749b39e09b160bf1bf62` |
 | `skills/_lib/owner_check/rule.py` | `e0c8c2a2bf65f4ddaee96706a6a6c9b1bbdef6b16d91b78a642faa026796c319` |
 | `skills/_lib/owner_check/backfill.py` | `69273f54d7d18d82df316cd40b82fcc0df84d1302954c718717327ab5b3a85bb` |
-| `skills/_lib/worktree/service_probe.py` | `0e7a198fc0ed6bb689d92ae21861dfa560c2edfbb748fe73d9cc330331a4b3e6` |
+| `skills/_lib/worktree/service_probe.py` | `f31e069ad0eebef1402c1f55f6da2d09d560dcd31677500bf513ecc161fe1d96` |
 | `skills/_lib/fleet_core/fleet_repo_scan.py` | `7377bc409d9f226a6376cecbdf23fbd3ac2d287cd2f181b9522fb8f701e995ef` |
 | `skills/_lib/chief/compact.py` | `a1a9a873c90fdd084cced2f5ca001a5dafac68d6f794877e1b141e292553d7b2` |
 | `skills/_lib/worktree_claim.py` | `5ac1a0a58d09e15110332b2cc212f04488e618d8d284b9a0dc9e5aef6aceb5ed` |

@@ -8,7 +8,7 @@
  * these helpers with its per-mic state `d`.
  */
 
-import { AuthRequiredError, apiRaw, readToken } from '../api.js';
+import { AuthRequiredError, apiRaw, urlTicket } from '../api.js';
 import { readTerminalToken } from '../webauthn.js';
 import { toPcm16 } from './voice-pcm.js';
 
@@ -50,18 +50,6 @@ export function newStreamState() {
   };
 }
 
-// EventSource can't set headers, so the SSE stream carries auth in the
-// query string (the gates read query params).
-function voiceQuery() {
-  const params = new URLSearchParams();
-  const bt = readToken();
-  if (bt) params.set('token', bt);
-  const tt = readTerminalToken();
-  if (tt) params.set('tt', tt);
-  const q = params.toString();
-  return q ? '?' + q : '';
-}
-
 // Replace the tracked dictation span with the latest transcript, leaving
 // any text the user typed before the span untouched, and keep the caret /
 // end in view.
@@ -73,6 +61,8 @@ export function renderDictation(d, text) {
 }
 
 export function closeVoiceEvents(d) {
+  // Also cancels a stream still waiting on its ticket.
+  d.voiceEventsGen = (d.voiceEventsGen || 0) + 1;
   if (d.voiceEvents) {
     try { d.voiceEvents.close(); } catch (_) { /* best effort */ }
     d.voiceEvents = null;
@@ -190,11 +180,26 @@ export function startStreamedSpan(d) {
   ta.setRangeText(sep, ta.selectionStart, ta.selectionEnd, 'end');
   d.dictStart = ta.selectionStart;
   d.dictLen = 0;
+  openVoiceEvents(d);
+}
+
+// EventSource can't set headers, so the SSE URL carries a single-use ticket
+// that also stands in for the passkey token. The partials are a nicety:
+// /finish returns the transcript, so a stream that fails to open is dropped.
+async function openVoiceEvents(d) {
+  closeVoiceEvents(d);
+  const gen = d.voiceEventsGen;
+  const path = '/api/transcribe/sessions/' + encodeURIComponent(d.voiceSession) + '/events';
+  let ticket;
   try {
-    d.voiceEvents = new EventSource(
-      '/api/transcribe/sessions/' + encodeURIComponent(d.voiceSession) +
-        '/events' + voiceQuery()
-    );
+    ticket = await urlTicket(path, readTerminalToken());
+  } catch (exc) {
+    console.warn('[dictation] live partials unavailable', exc);
+    return;
+  }
+  if (gen !== d.voiceEventsGen) return;
+  try {
+    d.voiceEvents = new EventSource(path + (ticket ? '?ticket=' + encodeURIComponent(ticket) : ''));
     d.voiceEvents.addEventListener('partial', function (ev) {
       try {
         const data = JSON.parse(ev.data);

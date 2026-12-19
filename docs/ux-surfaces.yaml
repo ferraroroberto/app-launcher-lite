@@ -2384,8 +2384,8 @@ surfaces:
     reach:
       - API tokens in Security
     holds:
-      - the tokens that each run one job from a link
-      - a label, a job and Create token, with the value shown once beside Copy
+      - the tokens that each run one job from a button or script
+      - a label, a job and Create token, with the value shown once beside Copy, and the request to paste into a Stream Deck when the tunnel is up, with the token in its Authorization header, never its URL
       - Done
     states:
       - empty - No tokens yet, with Create a token

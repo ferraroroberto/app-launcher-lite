@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from app.webapp.web_push_watch import Watch
-from src import instance_role, notifications, web_push
+from src import instance_role, notifications, safe_outbound, web_push
 from src.web_push import crypto
 
 NOON = datetime(2026, 1, 5, 12, 0)
@@ -193,3 +193,35 @@ def test_every_kind_has_its_own_push_open_usage_id():
     source = (Path(__file__).resolve().parents[3] / "app/webapp/static/push/push-open.js").read_text(encoding="utf-8")
     named = dict(re.findall(r"case '(\w+)': usage\.track\('push\.open\.(\w+)'\)", source))
     assert named == {kind: kind for kind in web_push.KIND_DEFAULTS}
+
+
+# conftest swaps `_post` out for every test; this is the real delivery function.
+_REAL_POST = web_push._post
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "reason"),
+    [
+        ("https://127.0.0.1/push/abc", "loopback_address"),
+        ("https://169.254.169.254/latest/meta-data/", "metadata_address"),
+        ("https://192.168.1.20/push/abc", "private_address"),
+    ],
+)
+def test_delivery_refuses_an_endpoint_that_is_not_a_public_address(endpoint, reason):
+    with pytest.raises(safe_outbound.OutboundRefused) as refused:
+        _REAL_POST(endpoint, {}, b"")
+    assert refused.value.reason == reason
+
+
+def test_delivery_returns_the_status_the_push_service_answered(monkeypatch):
+    seen = {}
+
+    def _fetch(url, **kwargs):
+        seen.update(url=url, **kwargs)
+        return safe_outbound.Response(status=410, headers={}, body=b"", url=url)
+
+    monkeypatch.setattr(safe_outbound, "fetch", _fetch)
+    assert _REAL_POST("https://push.example/send/abc", {"TTL": "60"}, b"sealed") == 410
+    assert seen["method"] == "POST" and seen["body"] == b"sealed"
+    assert seen["headers"] == {"TTL": "60"}
+    assert not seen.get("allow_loopback")
