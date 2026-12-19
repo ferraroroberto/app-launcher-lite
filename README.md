@@ -105,7 +105,7 @@ The only `.env` setting is an optional `GITLAB_TOKEN` ([sign-in](docs/gitlab.md#
 | `config.json` | `tailnet_host` | `""` | Last-choice address for the Apps tab's Open and Copy URL, used when neither the page's host nor a private address is known ([Apps](docs/features.md#apps)). May stay empty. |
 | `config.json` | `task_namespace` | `AppLauncherLite` | Task Scheduler folder the Jobs tab registers under, read at startup. |
 | `webapp_config.json` | `projects_dir` | fleet root, else repo's parent | Folder whose child dirs the Coding tab lists. |
-| `webapp_config.json` | `team_os_dir` | `team-os` under the fleet root, else sibling `../team-os` | Team OS engine root. |
+| `webapp_config.json` | `team_os_dir` | `team-os` under the fleet root, else sibling `../team-os` | Team OS engine root; saved through Settings > Folders, which accepts only a folder inside the fleet root (see [docs/config.md](docs/config.md)). |
 | `webapp_config.json` | `gitlab_group` | `""` | GitLab group the Board reads (subgroups included); a personal (user) namespace does not work. Empty keeps the panel dormant with a Settings hint. |
 | `webapp_config.json` | `email_enabled` | `false` | Settings > Email: the chief may list the Inbox, open one mail and archive it when asked, through folder-explorer on this PC; read-only apart from that archive, and mail text never goes to GitLab. Off, nothing is reached. |
 | `webapp_config.json` | `speech_enabled` | `false` | Shows the record button in every message box. Off, no record button shows anywhere. |

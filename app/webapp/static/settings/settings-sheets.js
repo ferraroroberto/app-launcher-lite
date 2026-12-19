@@ -229,9 +229,22 @@ function wholeNumberIn(input, name) {
 // setting: a field's `change` fires on blur, just before the tap.
 let lastSave = Promise.resolve();
 
-async function saveConfigField(input, patch, message, after) {
+// The Team OS root is not a field of the broad config save: it has its own
+// route, behind the owner gate and a check on where the folder sits.
+async function saveTeamOsRoot(patch) {
+  try {
+    await terminalJsonApi('/api/settings/team-os-root', { method: 'POST', body: patch });
+    await fetchConfig();
+    return true;
+  } catch (exc) {
+    apiFailToast('Save failed', exc);
+    return false;
+  }
+}
+
+async function saveConfigField(input, patch, message, after, save = patchConfig) {
   setFieldError(input, '');
-  lastSave = patchConfig(patch);
+  lastSave = save(patch);
   if (!(await lastSave)) {
     // patchConfig already toasted the server's reason.
     setFieldError(input, 'Not saved. Check the value and try again.');
@@ -349,11 +362,11 @@ function wireOutboxRoots() {
   });
 }
 
-// [field id, config key, name for the toast, refresh after a save]
+// [field id, config key, name for the toast, refresh after a save, saver (default: the broad config save)]
 const TEXT_FIELDS = [
   ['projectsDir', 'projects_dir', 'Projects folder', function () { return fetchApps(); }],
   ['appsScanRoot', 'apps_scan_root', 'Apps folder', null],
-  ['teamOsDir', 'team_os_dir', 'Team OS folder', function () { return fetchSkills(); }],
+  ['teamOsDir', 'team_os_dir', 'Team OS folder', function () { return fetchSkills(); }, saveTeamOsRoot],
   ['fleetConfigDir', 'fleet_config_dir', 'Copilot folder', null],
   ['skillsDir', 'skills_dir', 'Skills folder', null],
   ['mirrorTermList', 'mirror_term_list_path', 'Privacy term list path', null],
@@ -375,7 +388,7 @@ function wireFields() {
     const input = document.getElementById(f[0]);
     if (!input) return;
     input.addEventListener('change', function () {
-      saveConfigField(input, { [f[1]]: input.value.trim() }, f[2] + ' saved.', f[3]);
+      saveConfigField(input, { [f[1]]: input.value.trim() }, f[2] + ' saved.', f[3], f[4]);
     });
   });
   if (els.projectsIgnore) {
