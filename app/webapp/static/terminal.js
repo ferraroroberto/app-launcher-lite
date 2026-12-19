@@ -195,6 +195,8 @@ function disposeTerminal(t) {
   }
   _termCache.delete(t.sid);
   clearTerminalReconnect(t);
+  // Cancels a socket still waiting on its ticket.
+  t.connectGen = (t.connectGen || 0) + 1;
   if (t.sizeTimer) t.sizeTimer.stop();
   if (t.boxObserver) t.boxObserver.disconnect();
   if (t.onVisibility) {

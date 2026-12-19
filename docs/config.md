@@ -219,7 +219,7 @@ The poll, pool and cache rows above, from `transcript_page_cache_size` through `
 | Key | Default | Effect |
 | --- | --- | --- |
 | `secrets` | `{}` | Named secret values referenced from `jobs.json` as `$secret:<key>` (webhook secrets, job env). |
-| `api_tokens` | `[]` | Job-scoped bearer-token records minted from Settings — salted hashes only, never hand-edit. A job-scoped token can only call `POST /api/jobs/<id>/run` for its allowed jobs. |
+| `api_tokens` | `[]` | Job-scoped bearer-token records minted from Settings — salted hashes only, never hand-edit. A job-scoped token can only call `POST /api/jobs/<id>/run` for its allowed jobs, and is sent in the `Authorization` header, never a URL. |
 | `telegram_bot_token` / `telegram_chat_id` | `""` | Used only by the login lock-out alert; either empty sends none. |
 
 The dataclass in `src/webapp_config.py` may still carry fields from the full app that the lite UI never reads; the tables above are the contract.

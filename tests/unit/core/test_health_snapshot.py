@@ -106,3 +106,26 @@ def test_an_unreachable_webapp_is_reported_by_the_reader(monkeypatch):
     monkeypatch.setattr(hs.httpx, "get", refuse)
     stats, why = hs.fetch_request_stats(8465)
     assert stats is None and "unreachable" in why and "ConnectError" in why
+
+
+def test_the_reader_falls_back_to_plain_http_when_the_secure_port_answers_nothing(monkeypatch):
+    asked = []
+
+    class Answer:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"pools": []}
+
+    def get(url, **kwargs):
+        asked.append(url)
+        if url.startswith("https://"):
+            raise hs.httpx.ConnectError("not serving TLS")
+        return Answer()
+
+    monkeypatch.setattr(hs.httpx, "get", get)
+    stats, why = hs.fetch_request_stats(8465)
+    assert stats == {"pools": []} and why == ""
+    assert [u.split("://")[0] for u in asked] == ["https", "http"]
+    assert all("://127.0.0.1:8465/" in u for u in asked)

@@ -219,6 +219,7 @@ def _listening(port: int) -> bool:
 
 def _healthy(base: str) -> bool:
     try:
+        # security-exempt: base is the disposable instance this script booted on 127.0.0.1.
         with urllib.request.urlopen(f"{base}/healthz", timeout=2) as res:  # must-use-exempt: stdlib poll in a standalone script
             return res.status == 200
     except (urllib.error.URLError, OSError):
@@ -228,6 +229,7 @@ def _healthy(base: str) -> bool:
 def _post(url: str, body: Dict[str, object], timeout: float) -> Dict[str, object]:
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"}, method="POST")
+    # security-exempt: both callers pass a URL on the disposable session-host this script booted on 127.0.0.1.
     with urllib.request.urlopen(req, timeout=timeout) as res:
         return json.loads(res.read().decode("utf-8") or "{}")
 

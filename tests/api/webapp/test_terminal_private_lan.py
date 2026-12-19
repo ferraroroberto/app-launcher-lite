@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 from starlette.testclient import TestClient
 
+from src.auth.url_tickets import TicketStore
 from src.middleware import terminal_gate
 from tests._auth import AUTH_HEADER, FIXTURE_AUTH_TOKEN
 
@@ -77,10 +78,12 @@ def _ws(peer, private_lan):
         tailnet_allowlist=[], terminal_allow_private_lan=private_lan,
         auth_token=FIXTURE_AUTH_TOKEN, api_tokens=[], webauthn_rp_id="", webauthn_origin="",
     )
+    # A fresh single-use ticket per socket, as the page mints one per connect.
+    tickets = TicketStore()
     return SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(webapp_config=cfg)),
+        app=SimpleNamespace(state=SimpleNamespace(webapp_config=cfg, url_tickets=tickets)),
         client=SimpleNamespace(host=peer[0]),
-        headers={}, query_params={"token": FIXTURE_AUTH_TOKEN}, url=SimpleNamespace(path="/ws"),
+        headers={}, query_params={"ticket": tickets.mint("/ws")}, url=SimpleNamespace(path="/ws"),
     )
 
 

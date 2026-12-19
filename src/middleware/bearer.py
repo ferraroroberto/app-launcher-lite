@@ -6,13 +6,14 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from src.auth import api_tokens
+from src.auth import api_tokens, url_tickets
 from src.auth.api_tokens import constant_time_equals
 from src.middleware import trust
 from src.middleware.credentials import (
     NO_CREDENTIAL_DETAIL,
     credential_required,
     presented_credential,
+    redeem_url_ticket,
 )
 from src.middleware.routes import (
     AUTH_EXEMPT_EXACT,
@@ -20,6 +21,22 @@ from src.middleware.routes import (
     is_webhook_hook_path,
 )
 from src.middleware.terminal_gate import terminal_http_gate
+
+CROSS_SITE_REFUSAL = "another site's page cannot change anything on this PC"
+
+# Methods a browser sends without asking; only these may cross sites over loopback.
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _cross_site_write(request: Request) -> bool:
+    """Did a browser send this write from another site's page?
+
+    Loopback skips the token, and a browser on the PC sends a bodyless
+    cross-site POST without a preflight, so without this any page open on
+    the PC could run a job or restart the launcher. Reads stay open: the
+    browser hides their answer from the other site.
+    """
+    return request.method not in _SAFE_METHODS and trust.from_another_site(request.headers)
 
 
 class BearerTokenMiddleware(BaseHTTPMiddleware):
@@ -46,6 +63,18 @@ class BearerTokenMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         cfg = self._get_config()
 
+        # A GET whose URL cannot carry a header (a download link, an
+        # EventSource) carries a single-use ticket instead; it is spent here,
+        # before the terminal gate, which reads its passkey leg.
+        ticket = None
+        if (
+            not is_loopback
+            and request.method == "GET"
+            and url_tickets.QUERY_PARAM in request.query_params
+        ):
+            ticket = redeem_url_ticket(request.app.state, request.query_params, path)
+            request.state.url_ticket = ticket
+
         # Terminal endpoints are Tailscale-only (+ passkey for the
         # interactive ones). Enforced even when no bearer token is
         # configured. The PC itself (loopback) is trusted and skips it.
@@ -60,6 +89,8 @@ class BearerTokenMiddleware(BaseHTTPMiddleware):
         token = (getattr(cfg, "auth_token", "") or "").strip()
         minted = getattr(cfg, "api_tokens", None) or []
         if is_loopback:
+            if _cross_site_write(request):
+                return JSONResponse(status_code=403, content={"detail": CROSS_SITE_REFUSAL})
             return await call_next(request)
 
         if path in AUTH_EXEMPT_EXACT or any(
@@ -77,6 +108,9 @@ class BearerTokenMiddleware(BaseHTTPMiddleware):
                 content={"detail": NO_CREDENTIAL_DETAIL},
                 headers={"WWW-Authenticate": 'Bearer realm="launcher"'},
             )
+
+        if ticket is not None:
+            return await call_next(request)
 
         presented = presented_credential(request)
         if presented and token and constant_time_equals(presented, token):

@@ -86,10 +86,10 @@ const { beginRepaintBatch, connectTerminalWs } =
   }
   globalThis.WebSocket = FakeWs;
   const terminal = { sid: 'fake-sid', tt: 'fake-tt', ws: null };
-  connectTerminalWs(terminal);
+  await connectTerminalWs(terminal);
   const oldWs = terminal.ws;
   assert.equal(oldWs.readyState, 1, 'precondition: the old socket is OPEN');
-  connectTerminalWs(terminal);
+  await connectTerminalWs(terminal);
   assert.equal(oldWs.closeCalled, true, 'the previous socket is closed, not just detached');
   assert.notEqual(terminal.ws, oldWs);
 }
@@ -108,7 +108,7 @@ const { beginRepaintBatch, connectTerminalWs } =
     scrollToBottom() {},
   };
   const terminal = { sid: 'batch-sid', tt: '', ws: null, isFullscreen: true, term };
-  connectTerminalWs(terminal);
+  await connectTerminalWs(terminal);
   beginRepaintBatch(terminal);
   terminal.ws.onmessage({ data: '\x1b[H\x1b[2J\x1b[3J' });
   await sleep(250);

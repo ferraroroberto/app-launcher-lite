@@ -162,3 +162,28 @@ def test_the_build_sha_read_stays_on_loopback_by_platform(monkeypatch, platform:
         ("https://127.0.0.1:4242/api/version", service_probe._INSECURE_CTX),
         ("http://127.0.0.1:4242/api/version", None),
     ]
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_a_build_sha_read_takes_the_first_scheme_that_names_a_sha_by_platform(monkeypatch, platform: str) -> None:
+    class Reply:
+        def __init__(self, body: bytes) -> None:
+            self._body = body
+
+        def __enter__(self) -> "Reply":
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return self._body
+
+    answers = {
+        "https://127.0.0.1:4242/api/version": b'{"note": "no sha on %s"}' % platform.encode(),
+        "http://127.0.0.1:4242/api/version": b'{"git_sha": "abc1234"}',
+    }
+    monkeypatch.setattr(
+        service_probe.urllib.request, "urlopen", lambda url, **_kw: Reply(answers[url])
+    )
+    assert service_probe.running_sha(4242, "/api/version") == "abc1234"

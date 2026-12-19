@@ -55,7 +55,7 @@ Gitignored; the committed template is `config/jobs.sample.json`. It is separate 
 | `powershell` | required, `.ps1` | — | through `src/launching/ps_script.py`, which never overrides the execution policy: `powershell.exe -NoProfile -NonInteractive -File <script> <args>` where the policy lets a local file run (`Bypass`, `Unrestricted`, `RemoteSigned`), otherwise (`AllSigned`, `Restricted`, or a policy that could not be read) the script is loaded as text and run as a ScriptBlock, its path and arguments passed in the child's environment. Under the ScriptBlock launch `$PSScriptRoot` is the script's folder, but `$PSCommandPath` and `$MyInvocation.MyCommand.Path` are empty | `script_path.parent` |
 | `shell-wsl` | required, `.sh` | — | `wsl bash <script> <args>` | `script_path.parent` |
 | `inline-shell` | empty | `{script_body, ext}` | body written to `webapp/jobs/<id>/<run>/_inline<ext>`, then run as the kind matching `ext` (`.ps1` / `.bat` / `.sh`) | matches the delegated kind |
-| `http-check` | empty | `{url, method?, expect_status?, timeout?}` | `python -m src.jobs_kinds.http_check_probe`, a built-in probe with no external script | project root |
+| `http-check` | empty | `{url, method?, expect_status?, timeout?, allow_loopback?}` | `python -m src.jobs_kinds.http_check_probe`, a built-in probe with no external script | project root |
 
 `python`'s venv walk-up (`src.jobs.spawn.resolve_venv_python`) starts at `script_path.parent` and falls back to `sys.executable` when no ancestor `.venv\Scripts\python.exe` exists; setting `PYTHONPATH` lets an out-of-tree script import its project's packages. `shell-wsl` is opt-in: pre-flight warns (does not block) when `wsl.exe` is not on PATH.
 
@@ -76,7 +76,7 @@ Gitignored; the committed template is `config/jobs.sample.json`. It is separate 
 }
 ```
 
-`http-check` polls a URL and succeeds or fails on the status code; `method` defaults to `GET`, `expect_status` to `200`, `timeout` to `10` seconds. The probe's output lands in `output.log` like any script's.
+`http-check` polls a URL and succeeds or fails on the status code; `method` defaults to `GET`, `expect_status` to `200`, `timeout` to `10` seconds. The URL goes through the vendored `src/safe_outbound.py`: a private, link-local or cloud-metadata address is refused with its own reason, a redirect to one is refused at that hop, redirects are capped at 3 and a response body past 5 MiB fails the check. Loopback is refused too unless the job sets `allow_loopback: true`, which opens this PC only, never the LAN. The probe's output lands in `output.log` like any script's.
 
 A new kind is a module under `src/jobs_kinds/` implementing the `JobKind` protocol in `base.py` (`name`, `validate(job)`, `build_argv(job, tail, param_env, run_dir)`), registered in the `KINDS` dict of `src/jobs_kinds/__init__.py`. Settings live in the free-form `job.kind_config`; the executor, pre-flight and router need no change.
 
@@ -458,7 +458,7 @@ Jobs sit on the Apps-tab side of the launcher's security model, not the interact
 
 - `POST /api/jobs/<id>/run` is bearer-gated and reachable over a public tunnel, which is the point: a Stream Deck button hits the same HTTPS endpoint as the phone. The legacy `auth_token` and a job-scoped token both pass; the scoped one passes only here.
 - `POST /api/jobs/<id>/hook` is exempt from the bearer and authenticates through the job's provider signature.
-- The per-run WebSocket is an output-only tail under the same bearer boundary, not an interactive terminal; the Tailscale + passkey gate does not apply.
+- The per-run WebSocket is an output-only tail under the same bearer boundary, not an interactive terminal; the Tailscale + passkey gate does not apply. A remote browser opens it, and an artifact download, with a single-use ticket from `POST /api/auth/ticket` (good for 30 seconds, one path, once), never the reusable token in the URL.
 - The `id` is checked against the registry on every call, so the launcher cannot be coerced into running an arbitrary path; editing `config/jobs.json` is the only way to register a target.
 
 ## Stream Deck recipe
@@ -466,11 +466,12 @@ Jobs sit on the Apps-tab side of the launcher's security model, not the interact
 A Stream Deck "Website / System" action calls the run endpoint directly, no plugin:
 
 ```
-URL:    https://<host-reachable-from-the-deck>/api/jobs/reporting-daily/run?token=<job-scoped-token>
+URL:    https://<host-reachable-from-the-deck>/api/jobs/reporting-daily/run
 Method: POST
+Header: Authorization: Bearer <job-scoped-token>
 ```
 
-Mint the token in **Settings → API tokens**, scoped to exactly this job. Deck configs store button URLs in plaintext, so a scoped token caps a leak at firing that one job; revoke and re-mint to rotate it without touching the SPA's `auth_token`. Use a tunnel or Tailscale URL (`<host>.<tailnet>.ts.net:8465`), not loopback. The deck shows ✓ / ✗ from the HTTP status and the history shows the run with a token chip.
+Mint the token in **Settings → API tokens**, scoped to exactly this job. Deck configs store buttons in plaintext, and the server reads no credential from a URL, so the token goes in the header; a scoped token caps a leak at firing that one job; revoke and re-mint to rotate it without touching the SPA's `auth_token`. Use a tunnel or Tailscale URL (`<host>.<tailnet>.ts.net:8465`), not loopback. The deck shows ✓ / ✗ from the HTTP status and the history shows the run with a token chip.
 
 ## Design notes
 

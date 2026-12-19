@@ -11,12 +11,8 @@ from starlette.websockets import WebSocketDisconnect
 from app.webapp.route_pools import JOBS_FILES, run_on
 from app.webapp.routers._helpers import known_run_dir, maybe_json
 from src import jobs as jobs_mod
-from src.middleware import (
-    NO_CREDENTIAL_DETAIL,
-    credential_accepted,
-    credential_required,
-    is_pc_itself,
-)
+from src.middleware import NO_CREDENTIAL_DETAIL, credential_required, is_pc_itself
+from src.middleware.credentials import ws_ticket
 
 router = APIRouter()
 
@@ -68,8 +64,8 @@ async def stream_job_run(websocket: WebSocket, job_id: str, run_id: str) -> None
     # helpers rather than keeping a local copy of the rule: `is_pc_itself`
     # declines to treat an edge-forwarded request as the PC however its
     # client address happens to resolve, and `credential_required` /
-    # `credential_accepted` honour both credential classes with the scope
-    # re-checked per request. Same credential leg `sessions.proxy_session_ws`
+    # `ws_ticket` accept only a single-use ticket minted for this path by a
+    # caller whose credential (scope re-checked) was good for it. Same credential leg `sessions.proxy_session_ws`
     # runs — that socket is terminal-grade and adds Tailscale + passkey legs
     # on top; this one is not, so the shape it owes is the HTTP choke point's.
     # The shared contract is pinned by tests/api/webapp/test_ws_gate_contract.py.
@@ -77,11 +73,8 @@ async def stream_job_run(websocket: WebSocket, job_id: str, run_id: str) -> None
         if not credential_required(cfg):
             await websocket.close(code=4401, reason=NO_CREDENTIAL_DETAIL)
             return
-        presented = websocket.query_params.get("token", "").strip()
-        if not credential_accepted(cfg, presented, "GET", websocket.url.path):
-            await websocket.close(
-                code=4401, reason="missing or invalid bearer token"
-            )
+        if ws_ticket(websocket) is None:
+            await websocket.close(code=4401, reason="missing or invalid ticket")
             return
     run_dir = known_run_dir(job_id, run_id)
     if run_dir is None:

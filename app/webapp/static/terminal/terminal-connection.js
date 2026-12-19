@@ -6,7 +6,9 @@
  */
 
 import { els, state } from '../state.js';
-import { apiFailToast, escapeHtml, readToken, sessionRoute } from '../api.js';
+import {
+  AuthRequiredError, apiFailToast, escapeHtml, sessionRoute, urlTicket,
+} from '../api.js';
 import { clearTerminalToken, ensureTerminalToken } from '../webauthn.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { createRepaintClearer } from './repaint-scrollback.js';
@@ -204,12 +206,10 @@ export function flushRepaintBatch(terminal) {
   });
 }
 
-function termWsUrl(sid, terminalToken, isMirror) {
+function termWsUrl(sid, ticket, isMirror) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const params = new URLSearchParams();
-  const bearerToken = readToken();
-  if (bearerToken) params.set('token', bearerToken);
-  if (terminalToken) params.set('tt', terminalToken);
+  if (ticket) params.set('ticket', ticket);
   // Only the PC mirror window declares role=pc (it never sizes the PTY);
   // the proxy treats every other client, loopback or not, as the sizer.
   if (isMirror) params.set('role', 'pc');
@@ -232,8 +232,8 @@ export function setTerminalStatus(message, opts) {
   if (message) {
     const iconName = opts && opts.icon;
     // The text rides in its own span so the CSS can trim its box to the glyphs.
-    const text = '<span class="terminal-status-text">' + escapeHtml(message) + '</span>';
-    els.terminalStatus.innerHTML = (iconName ? icon(iconName) + ' ' : '') + text;
+    els.terminalStatus.innerHTML = (iconName ? icon(iconName) + ' ' : '') +
+      '<span class="terminal-status-text">' + escapeHtml(message) + '</span>';
     els.terminalStatus.hidden = false;
   } else {
     els.terminalStatus.hidden = true;
@@ -270,8 +270,30 @@ export function connectTerminalWs(terminal) {
       // fanned every output frame with nothing left to read them.
       terminal.ws.close();
     } catch (_) { /* dying socket; replacement continues */ }
+    terminal.ws = null;
   }
-  const ws = new WebSocket(termWsUrl(terminal.sid, terminal.tt, terminal.mirror));
+  // The socket URL carries a single-use ticket, asked for just before it
+  // opens; a newer connect or a dispose while it is awaited supersedes it.
+  // Resolves once the socket is opened or the attempt is settled.
+  const gen = (terminal.connectGen || 0) + 1;
+  terminal.connectGen = gen;
+  return urlTicket(sessionRoute(terminal.sid, '/ws'), terminal.tt).then(function (ticket) {
+    if (terminal.connectGen === gen) openTerminalWs(terminal, ticket);
+  }, function (exc) {
+    if (terminal.connectGen !== gen || terminal !== state.terminal) return;
+    // A 401 already raised the sign-in sheet; anything else is a dropped
+    // network and retries like a dropped socket.
+    if (exc instanceof AuthRequiredError) {
+      setTapToReconnect(terminal, 'Sign in, then tap to reconnect', { icon: 'lock' });
+      return;
+    }
+    if (!terminal.giveUpAt) terminal.giveUpAt = Date.now() + RECONNECT_GIVE_UP_MS;
+    scheduleReconnect(terminal);
+  });
+}
+
+function openTerminalWs(terminal, ticket) {
+  const ws = new WebSocket(termWsUrl(terminal.sid, ticket, terminal.mirror));
   terminal.ws = ws;
   // Inline agents only: a fresh stream, so no carry from the old
   // socket's last message. A full-screen agent paints from the host's VT
