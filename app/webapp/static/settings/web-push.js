@@ -21,6 +21,8 @@ import { usage } from '../usage.js';
 import { terminalJsonApi, terminalTokenAtHand } from '../webauthn.js';
 
 const SW_URL = '/push-sw.js';
+// Longer than a worker takes to install on a slow phone, short enough that a stuck one is reported.
+const ACTIVATE_WAIT_MS = 10000;
 
 function el(id) { return document.getElementById(id); }
 
@@ -137,12 +139,32 @@ function refusal(what, exc) {
     'and still refuse notifications for it; open the launcher at an address with a trusted certificate.';
 }
 
+// register() resolves while the worker is still installing, and the Push API
+// refuses to subscribe until one is active, so wait for it. The wait is bounded:
+// a worker that never activates must say so rather than leave the switch hanging.
+function whenActive(reg) {
+  if (reg.active) return Promise.resolve(reg);
+  return new Promise(function (resolve, reject) {
+    const timer = setTimeout(function () {
+      console.warn('web-push: the worker was still not active after ' + ACTIVATE_WAIT_MS + ' ms');
+      reject(Object.assign(new Error('The notification worker did not start. Reload the page and try again.'), { blocked: true }));
+    }, ACTIVATE_WAIT_MS);
+    navigator.serviceWorker.ready.then(function (ready) {
+      clearTimeout(timer);
+      resolve(ready);
+    });
+  });
+}
+
 async function registration() {
+  let reg;
   try {
-    return await navigator.serviceWorker.register(SW_URL, { scope: '/' });
+    reg = await navigator.serviceWorker.register(SW_URL, { scope: '/' });
   } catch (exc) {
+    console.warn('web-push: registering the worker failed', exc);
     throw Object.assign(new Error(refusal('This browser would not start the notification worker', exc)), { blocked: true });
   }
+  return whenActive(reg);
 }
 
 async function loadPrefs() {
@@ -199,6 +221,7 @@ async function subscribeDevice() {
       applicationServerKey: keyBytes(view.server.public_key),
     });
   } catch (exc) {
+    console.warn('web-push: subscribing failed', exc);
     throw Object.assign(new Error(refusal('This browser could not subscribe to push', exc)), { blocked: true });
   }
   const body = await terminalJsonApi('/api/web-push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
