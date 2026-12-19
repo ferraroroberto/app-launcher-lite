@@ -133,6 +133,9 @@ def resolve_secret(secret_ref: str, webapp_config: Any) -> str:
 
 def verify_github(secret: str, body: bytes, header: Optional[str]) -> bool:
     """``X-Hub-Signature-256: sha256=<hex>`` — HMAC-SHA256 over the raw body."""
+    # Under an empty key anyone can compute a valid signature (a `$secret:` saved blank).
+    if not secret:
+        return False
     if not header or not header.startswith("sha256="):
         return False
     expected = hmac.new(secret.encode("utf-8"), body, sha256).hexdigest()
@@ -166,6 +169,8 @@ def verify_stripe(
     default of 5 minutes) to reject replays of an old, otherwise-valid
     signature.
     """
+    if not secret:
+        return False
     if not header:
         return False
     parsed = _parse_stripe_header(header)

@@ -98,6 +98,12 @@ class TestVerifyStripe:
         assert verify_stripe("whsec_test", b"{}", "garbage") is False
 
 
+def test_an_empty_secret_refuses_a_signature_anyone_could_compute():
+    body = b"{}"
+    assert verify_github("", body, _github_sig("", body)) is False
+    assert verify_stripe("", body, _stripe_sig("", body, t=1_700_000_000), now=1_700_000_000) is False
+
+
 class TestVerifyGeneric:
     def test_match(self):
         assert verify_generic("tok123", "tok123") is True

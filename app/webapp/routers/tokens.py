@@ -4,23 +4,36 @@ Backs the Settings tab's "API tokens" panel. The raw token appears
 exactly once, in the mint response — only the salted hash is persisted
 (see :mod:`src.auth.api_tokens`). Reachable only with full-scope auth: a
 job-scoped token is rejected on these paths by the middleware's scope
-gate before the routes run.
+gate before the routes run. Minting and revoking also take the passkey step-up
+(:func:`_passkey_step_up`), so a leaked bearer alone cannot mint itself a
+replacement or lock the owner's tokens out.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from app.webapp.routers._helpers import maybe_json
 from src.auth import api_tokens
 from src.jobs.config import get_by_id, load_jobs
+from src.middleware import owner_setting_gate
 from src.webapp_config import update_webapp_config
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _passkey_step_up(request: Request) -> Optional[JSONResponse]:
+    """The refusal for a caller that has not stepped up, or ``None``.
+
+    The PC itself, or a tailnet client holding a passkey terminal token when a
+    passkey is configured; never the public tunnel.
+    """
+    return owner_setting_gate(request, "API tokens")
 
 
 def _persist(request: Request, tokens: list) -> None:
@@ -37,13 +50,16 @@ async def list_tokens(request: Request) -> Dict[str, Any]:
     }
 
 
-@router.post("/api/tokens")
-async def mint_token(request: Request) -> Dict[str, Any]:
+@router.post("/api/tokens", response_model=None)
+async def mint_token(request: Request) -> Any:
     """Mint a token. Body: ``{label, jobs: [ids]}`` or ``{label, scope: "*"}``.
 
     The response's ``token`` field is the only time the raw value exists —
     the UI shows it once with a copy button, then it is gone.
     """
+    refusal = _passkey_step_up(request)
+    if refusal is not None:
+        return refusal
     body = await maybe_json(request)
     label = str(body.get("label") or "").strip()
     if not label:
@@ -80,8 +96,11 @@ async def mint_token(request: Request) -> Dict[str, Any]:
     return {"token": raw, **public}
 
 
-@router.delete("/api/tokens/{token_id}")
-async def revoke_token(token_id: str, request: Request) -> Dict[str, Any]:
+@router.delete("/api/tokens/{token_id}", response_model=None)
+async def revoke_token(token_id: str, request: Request) -> Any:
+    refusal = _passkey_step_up(request)
+    if refusal is not None:
+        return refusal
     cfg = request.app.state.webapp_config
     tokens = list(cfg.api_tokens or [])
     remaining = [
