@@ -18,6 +18,7 @@ import re
 
 from playwright.sync_api import Page, Route, expect
 
+from tests.e2e import _fake_clock
 from tests.e2e.fixtures.usage_events import capture_taps
 from tests.e2e.fixtures.waits import wait_until
 
@@ -36,15 +37,36 @@ _PUSH_STUBS = """
   const make = () => ({ endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => { sub = null; return true; } });
   let sub = make();
   Notification.requestPermission = async () => 'granted';
-  const reg = { pushManager: {
+  // A worker fresh from register() is still installing: like a real browser, the
+  // registration has no active worker and subscribe refuses until it activates.
+  // window.__workerActivates is 'later' (activates a moment after register),
+  // 'never', or unset (already active).
+  let active = {};
+  const reg = { get active() { return active; }, pushManager: {
     getSubscription: async () => sub,
     subscribe: async () => {
       if (window.__pushRefused) throw new Error('refused by the test');
+      if (!active) throw new Error('Subscription failed - no active Service Worker');
       sub = make();
       return sub;
     },
   } };
-  pin(navigator, 'serviceWorker', { getRegistration: async () => reg, register: async () => reg });
+  const waiting = [];
+  let delayed = false;
+  const activate = () => { active = {}; waiting.splice(0).forEach((resolve) => resolve(reg)); };
+  pin(navigator, 'serviceWorker', {
+    // Like the real one: settles only once a worker is active.
+    get ready() { return active ? Promise.resolve(reg) : new Promise((resolve) => waiting.push(resolve)); },
+    getRegistration: async () => reg,
+    register: async () => {
+      window.__registered = (window.__registered || 0) + 1;
+      const mode = window.__workerActivates;
+      if (mode === 'never') active = null;
+      else if (mode === 'later' && !delayed) { delayed = true; active = null; setTimeout(activate, 300); }
+      else active = {};
+      return reg;
+    },
+  });
   if (!('PushManager' in window)) window.PushManager = function () {};
 })();
 """
@@ -75,6 +97,44 @@ _TAP_NOTIFICATION = """async (payload) => {
 }"""
 
 
+def _walk_worker_activation(page: Page, device, sent, prefs: dict) -> None:
+    """A first subscribe waits for the freshly registered worker to activate
+    instead of failing with the browser's "no active Service Worker"; a worker
+    that never activates says so in its own words once the wait runs out."""
+    status = page.locator("#webPushStatus")
+    page.route(re.compile(r".*/api/web-push/subscribe$"), lambda r: r.fulfill(status=200, json={"prefs": prefs}))
+    device.click()
+    expect(device).to_have_attribute("aria-checked", "false")
+    before = len(sent("push.subscribed"))
+
+    page.evaluate("window.__workerActivates = 'later'")
+    device.click()
+    expect(device).to_have_attribute("aria-checked", "true")
+    expect(status).to_be_hidden()
+    assert len(sent("push.subscribed")) == before + 1
+
+    # Off and on again: the worker is active by now.
+    device.click()
+    expect(device).to_have_attribute("aria-checked", "false")
+    device.click()
+    expect(device).to_have_attribute("aria-checked", "true")
+    device.click()
+    expect(device).to_have_attribute("aria-checked", "false")
+
+    page.evaluate("window.__workerActivates = 'never'")
+    registered = page.evaluate("window.__registered")
+    device.click()
+    # The wait is armed once register() has answered; jump past it, not before.
+    wait_until(page, lambda: page.evaluate("window.__registered") > registered, "the worker registration")
+    _fake_clock.advance(page, 15_000)
+    expect(status).to_contain_text("did not start")
+    expect(status).not_to_contain_text("no active Service Worker")
+    expect(device).to_have_attribute("aria-checked", "false")
+    page.evaluate("window.__workerActivates = undefined")
+    device.click()
+    expect(device).to_have_attribute("aria-checked", "true")
+
+
 def _walk_push_events(page: Page, base_url: str, sent, prefs: dict) -> None:
     """Only what the server confirmed is counted; a notification's address
     counts one open and leaves no marker behind."""
@@ -98,6 +158,8 @@ def _walk_push_events(page: Page, base_url: str, sent, prefs: dict) -> None:
     device.click()
     expect(device).to_have_attribute("aria-checked", "true")
     assert sent("push.") == ["push.unsubscribed", "push.subscribed"]
+
+    _walk_worker_activation(page, device, sent, prefs)
 
     opened = page.evaluate(_TAP_NOTIFICATION, {"url": "/?board=chief", "kind": "chief_question"})
     assert opened.endswith("/?board=chief&from=push&kind=chief_question"), opened
@@ -127,6 +189,7 @@ def walk_urgent_switches(page: Page, base_url: str) -> None:
         _json(route, {"prefs": prefs})
 
     sent = capture_taps(page)
+    _fake_clock.install(page)
     page.add_init_script(_PUSH_STUBS)
     page.route(re.compile(r".*/api/web-push$"), lambda r: _json(r, {"sends": True, "public_key": "stub"}))
     page.route(re.compile(r".*/api/web-push/device$"), lambda r: _json(r, {"subscribed": True, "prefs": prefs}))
