@@ -135,3 +135,15 @@ def test_the_approved_roots_are_not_a_setting(pc) -> None:
     app.state.webapp_config.projects_dir = str(drive)
     app.state.webapp_config.team_os_dir = str(drive)
     assert drive.resolve() not in team_os_root.approved_roots()
+
+
+def test_a_root_named_in_the_process_environment_is_approved(pc, tmp_path, monkeypatch) -> None:
+    """An install whose checkout sits elsewhere names it when it starts the app; a request cannot."""
+    client, app, _ = pc
+    elsewhere = (tmp_path / "elsewhere").resolve()
+    (elsewhere / "team-os").mkdir(parents=True)
+    assert client.post(ROUTE, json={"team_os_dir": str(elsewhere / "team-os")}).status_code == 400
+    monkeypatch.setenv(team_os_root.APPROVED_ROOTS_ENV, str(elsewhere))
+    resp = client.post(ROUTE, json={"team_os_dir": str(elsewhere / "team-os")})
+    assert resp.status_code == 200, resp.text
+    assert app.state.webapp_config.team_os_dir == str(elsewhere / "team-os")

@@ -217,7 +217,8 @@ def _restore_disposable_config(request: pytest.FixtureRequest) -> Iterator[None]
     after = _snapshot() if before is not None else None
     if before is None or after is None:
         return
-    changed = {k: v for k, v in before.items() if after.get(k) != v}
+    # The Team OS root has its own route; the test that moves it puts it back itself.
+    changed = {k: v for k, v in before.items() if after.get(k) != v and k != "team_os_dir"}
     if changed:
         try:
             loopback("POST", f"{base}/api/config", json=changed).raise_for_status()

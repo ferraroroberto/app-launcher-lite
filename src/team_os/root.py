@@ -8,6 +8,7 @@ PC-or-tailnet gate, and accepts only a folder inside one of :func:`approved_root
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import List
 
@@ -16,16 +17,22 @@ from src.session_view.outbox import is_inside
 from src.webapp_config import PROJECT_ROOT
 
 
+# Extra approved roots, os.pathsep-separated, read from the process environment: it is set by whoever
+# starts the app (an install with its checkout elsewhere, the e2e suite's temp tree), never by a request or a config write.
+APPROVED_ROOTS_ENV = "TEAM_OS_APPROVED_ROOTS"
+
+
 class RootRefusal(ValueError):
     """The folder cannot be the Team OS root; the message says why."""
 
 
 def approved_roots() -> List[Path]:
-    """The canonical folders a Team OS root may sit under: the fleet root and this repo's parent.
+    """The canonical folders a Team OS root may sit under: the fleet root, this repo's parent and ``APPROVED_ROOTS_ENV``.
 
-    Neither is a setting, so a config write cannot widen the list it is checked against.
+    None is a setting, so a config write cannot widen the list it is checked against.
     """
     found = [PROJECT_ROOT.parent]
+    found += [Path(part) for part in os.environ.get(APPROVED_ROOTS_ENV, "").split(os.pathsep) if part.strip()]
     answer = fleet_paths.fleet_root()
     if answer.path is not None:
         found.append(answer.path)

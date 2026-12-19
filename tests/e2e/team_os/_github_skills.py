@@ -23,11 +23,11 @@ def walk_github_skills(page: Page, base_url: str, auth_token: str, checkout: Pat
     headers = auth_headers(auth_token)
     before = loopback("GET", base_url + "/api/config", headers=headers).json()["team_os_dir"]
 
-    def _point_at(folder: str) -> None:
-        loopback("POST", base_url + "/api/config", headers=headers,
-                 json={"team_os_dir": folder}).raise_for_status()
+    def _point_at(folder: str) -> bool:
+        return loopback("POST", base_url + "/api/settings/team-os-root", headers=headers,
+                        json={"team_os_dir": folder}).ok
 
-    _point_at(str(checkout))
+    assert _point_at(str(checkout))
     try:
         page.unroute(re.compile(r".*/api/team-os/skills$"))
         page.unroute(re.compile(r".*/api/team-os/recap-status$"))
@@ -36,4 +36,8 @@ def walk_github_skills(page: Page, base_url: str, auth_token: str, checkout: Pat
         expect(page.locator("#teamOsList .action-row-title")).to_have_text(["garden-notes"])
         expect(page.locator("#teamOsEmpty")).to_contain_text(".github/skills")
     finally:
-        _point_at(before)
+        # The route takes an existing folder inside an approved root only, which the default may not be:
+        # an empty one beside the checkout then leaves the tab disabled, as the default does.
+        idle = checkout.parent / "idle-team-os"
+        idle.mkdir(exist_ok=True)
+        _point_at(before) or _point_at(str(idle))
