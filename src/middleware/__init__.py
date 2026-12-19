@@ -31,6 +31,7 @@ from src.middleware.routes import (
     terminal_guard_level,
 )
 from src.middleware.terminal_gate import (
+    owner_setting_gate,
     private_network_switch_gate,
     terminal_http_gate,
     terminal_reachability,
@@ -59,6 +60,7 @@ __all__ = [
     "credential_required",
     "is_pc_itself",
     "is_webhook_hook_path",
+    "owner_setting_gate",
     "private_network_switch_gate",
     "terminal_guard_level",
     "terminal_http_gate",

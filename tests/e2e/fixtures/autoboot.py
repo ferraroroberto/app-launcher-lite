@@ -24,6 +24,7 @@ import pytest
 
 from src.clients.glab_cli import GLAB_CMD_ENV
 from src.desktop.input import FAKE_INPUT_ENV as _FAKE_INPUT_ENV
+from src.team_os.root import APPROVED_ROOTS_ENV
 from tests._credential_hygiene import count_leaked_credentials, disposable_webapp_config
 from tests.e2e._autoboot_env import runtime_data_env
 from tests.e2e._process_teardown import reap_stub_children
@@ -295,6 +296,8 @@ def boot_webapp(iso: Isolation, servers: Servers, sh_port: int) -> str:
                 LID_ABSENT_ENV: "1",
                 AUDIT_DIR_ENV: str(iso.audit_dir),
                 **runtime_data_env(iso.runtime_data_dir),
+                # The Team OS test points the root at a temp checkout; the route takes only approved roots.
+                APPROVED_ROOTS_ENV: str(iso.runtime_data_dir.parent),
                 # The Apps tab reads the perf ledger under the hooks state
                 # dir; a gate run must not show this machine's real results.
                 "CLAUDE_HOOKS_STATE_DIR": str(iso.host_state_dir),

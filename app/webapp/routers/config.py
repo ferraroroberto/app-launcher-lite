@@ -42,8 +42,13 @@ from src.launching.presets import (
     checked_launch_presets,
     efforts_for,
 )
-from src.middleware import private_network_switch_gate, terminal_reachability
+from src.middleware import (
+    owner_setting_gate,
+    private_network_switch_gate,
+    terminal_reachability,
+)
 from src.session_view import outbox as session_outbox
+from src.team_os.root import RootRefusal, checked_team_os_root
 from src.team_os.sources import (
     MAX_SOURCES,
     SourceError,
@@ -356,7 +361,6 @@ _PATCH_KEYS = frozenset({
     "prevent_lock",
     *PRIVATE_NETWORK_KEYS,
     "apps_scan_root",
-    "team_os_dir",
     "skill_sources",
     "fleet_config_dir",
     "skills_dir",
@@ -500,11 +504,25 @@ def _refused_list(patch: Dict[str, Any], key: str, check: Any, error: type) -> O
     return None
 
 
+def _patch_from(body: Dict[str, Any]) -> Dict[str, Any]:
+    """The settings in ``body`` that POST /api/config may change; any other key is ignored.
+
+    The Team OS root is refused, not ignored: a save that quietly dropped the
+    redirect would read as done.
+    """
+    if "team_os_dir" in body:
+        raise HTTPException(
+            status_code=400,
+            detail="team_os_dir is set through POST /api/settings/team-os-root, not here",
+        )
+    return {k: v for k, v in body.items() if k in _PATCH_KEYS}
+
+
 @router.post("/api/config", response_model=None)
 async def patch_config(request: Request) -> Any:
     cfg: WebappConfig = request.app.state.webapp_config
     body = await maybe_json(request)
-    patch = {k: v for k, v in body.items() if k in _PATCH_KEYS}
+    patch = _patch_from(body)
     # projects_ignore is a list of patterns — coerce to a clean string
     # list so a stray scalar from the client can't corrupt the config.
     if "projects_ignore" in patch:
@@ -590,6 +608,27 @@ async def patch_config(request: Request) -> Any:
     if any(key in patch for key in performance.KEYS):
         perf_apply.apply(new_cfg)
     return {"ok": True, "copilot": copilot_payload(new_cfg)}
+
+
+@router.post("/api/settings/team-os-root", response_model=None)
+async def set_team_os_root(request: Request) -> Any:
+    """Repoint the Team OS root: the PC-or-tailnet gate, then a folder inside an approved root.
+
+    It is its own route, not a ``POST /api/config`` key, because the root is
+    where the tab reads skills and starts sessions; see :mod:`src.team_os.root`.
+    """
+    refusal = owner_setting_gate(request, "the Team OS folder")
+    if refusal is not None:
+        return refusal
+    body = await maybe_json(request)
+    try:
+        folder = checked_team_os_root(body.get("team_os_dir"))
+    except RootRefusal as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    cfg: WebappConfig = request.app.state.webapp_config
+    request.app.state.webapp_config = update_webapp_config(team_os_dir=folder)
+    logger.info("ℹ️ Team OS folder changed (%s -> %s)", cfg.team_os_dir, folder)
+    return {"ok": True, "team_os_dir": folder}
 
 
 @router.post("/api/settings/certificate")

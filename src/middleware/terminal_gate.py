@@ -90,10 +90,19 @@ def private_network_switch_gate(request: Request) -> Optional[JSONResponse]:
     """Who may change the private-network switches (``POST /api/config``).
 
     Turning one on widens who reaches the terminal and the screen, so the
-    switch itself must not be reachable through the widening: the PC itself,
-    or a client on the tailnet (``tailnet_allowlist`` included), with a
-    passkey token when one is configured. A private-network address does not
-    count here whatever the switch says, and neither does the public tunnel.
+    switch itself must not be reachable through the widening.
+    """
+    return owner_setting_gate(request, "the private-network switches")
+
+
+def owner_setting_gate(request: Request, what: str) -> Optional[JSONResponse]:
+    """Who may change a setting that widens reach or redirects a data root.
+
+    The PC itself, or a client on the tailnet (``tailnet_allowlist``
+    included), with a passkey token when one is configured. A private-network
+    address does not count here whatever the switches say, and neither does
+    the public tunnel. ``what`` opens the refusal: "``what`` can only be
+    changed on the PC itself or over Tailscale".
     """
     client_host = request.client.host if request.client else ""
     if trust.is_pc_itself(client_host, request.headers):
@@ -104,12 +113,7 @@ def private_network_switch_gate(request: Request) -> Optional[JSONResponse]:
     ):
         return JSONResponse(
             status_code=403,
-            content={
-                "detail": (
-                    "the private-network switches can only be changed on the "
-                    "PC itself or over Tailscale"
-                ),
-            },
+            content={"detail": f"{what} can only be changed on the PC itself or over Tailscale"},
         )
     return _passkey_refusal(request, cfg)
 
