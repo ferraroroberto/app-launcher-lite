@@ -14,9 +14,10 @@ from typing import Callable, Iterator, List
 import pytest
 
 from src import hub_endpoint as resolver
-from src import middleware, notifications
+from src import notifications
 from src.clients import hub_endpoint as he
 from src.clients import speech as speech_client
+from tests._pc_trust import treat_testclient_as_pc
 from tests.unit.clients._hub_lookup import open_hub_lookup
 
 HUB = {"ok": True, "service": "local-llm-hub"}
@@ -64,7 +65,7 @@ def closed_port() -> str:
 @pytest.fixture
 def loopback_client(monkeypatch) -> None:
     """The TestClient host as loopback, so /api/transcribe's passkey gate is skipped."""
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS", frozenset({"testclient", "127.0.0.1", "::1"}))  # port-host-exempt: the loopback names, no address of a service
+    treat_testclient_as_pc(monkeypatch)  # port-host-exempt: the loopback names, no address of a service
 
 
 @pytest.fixture

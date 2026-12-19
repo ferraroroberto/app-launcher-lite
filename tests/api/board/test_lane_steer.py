@@ -11,10 +11,10 @@ import pytest
 
 from app.webapp.routers import board_lane
 from app.webapp.routers import session_restart as restart_router
-from src import middleware
 from src.board import card_status, lane_steer
 from src.clients.session import SessionHostError
 from src.session_view import transcript_locate
+from tests._pc_trust import treat_testclient_as_pc
 
 SENT_AT = 1_000_000.0
 CONVERSATION = "11111111-2222-3333-4444-555555555555"
@@ -136,8 +136,7 @@ def test_a_taken_unconfirmed_pause_reads_sent_then_paused(tmp_path):
 @pytest.fixture
 def lane_client(webapp_client, monkeypatch, tmp_path):
     """The webapp with one live Copilot PTY ``s1``, a chief lane in the registry."""
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     client, app, overrides = webapp_client
     managed = tmp_path / "chief-managed.json"
     managed.write_text(json.dumps({"s1": {"repo": "repo-a", "number": 7}}), encoding="utf-8")

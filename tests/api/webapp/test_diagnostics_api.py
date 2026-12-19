@@ -11,6 +11,7 @@ import pytest
 
 from src import diagnostics_bundle
 from src.middleware.routes import terminal_guard_level
+from tests._pc_trust import treat_testclient_as_pc
 
 
 @pytest.fixture
@@ -18,7 +19,6 @@ def diag_client(webapp_client, tmp_path, monkeypatch):
     """The webapp, its bundle reading a temp log folder and writing to a temp
     output folder, and the test client treated as the PC itself so the
     passkey gate steps aside (the gate's own row is tested below)."""
-    from src import middleware
 
     client, app, _ = webapp_client
     logs = tmp_path / "webapp"
@@ -37,10 +37,7 @@ def diag_client(webapp_client, tmp_path, monkeypatch):
     monkeypatch.setattr(diagnostics_bundle, "sources_from_config", lambda cfg: sources)
     monkeypatch.setattr(diagnostics_bundle, "process_lines", lambda *a: [])
     monkeypatch.setattr(diagnostics_bundle, "OUTPUT_DIR", out)
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
     return client, out
 
 

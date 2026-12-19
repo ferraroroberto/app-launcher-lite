@@ -19,6 +19,7 @@ from src.session_view import changes as session_changes
 from src.session_view.changes import changed_files, file_steps
 from src.session_view.transcript import transcript_page
 from src.transcript_flavors.apply_patch import parse_apply_patch
+from tests._pc_trust import treat_testclient_as_pc
 from tests.unit.transcript._support import (
     _tool_result,
     _tool_use,
@@ -373,11 +374,7 @@ def test_since_lets_a_file_only_an_older_window_holds_open(tmp_path, monkeypatch
 
 @pytest.fixture
 def _bypass_gate(monkeypatch):
-    from src import middleware
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 def _serve(overrides, monkeypatch, path: Path, project: Path, agent: str = "copilot") -> None:

@@ -20,6 +20,7 @@ from anyio.from_thread import start_blocking_portal
 
 from app.webapp.routers import board_owner
 from src.board import owner_checks
+from tests._pc_trust import treat_testclient_as_pc
 
 NOW = datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc)
 
@@ -227,11 +228,7 @@ def test_a_folder_without_the_owner_check_package_is_its_own_error(tmp_path):
 
 @pytest.fixture
 def _bypass_gate(monkeypatch):
-    from src import middleware
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 def _key(n):

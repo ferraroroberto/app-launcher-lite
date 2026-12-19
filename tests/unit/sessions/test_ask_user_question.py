@@ -19,6 +19,7 @@ from src.session_view import transcript as st
 from src.session_view.capture_screen import screen_lines
 from src.transcript_flavors import ask_user_question as ask
 from src.vt_snapshot import VtSnapshot
+from tests._pc_trust import treat_testclient_as_pc
 
 CAPTURE = Path(__file__).resolve().parents[2] / "fixtures" / "copilot_ask_user.jsonl"
 
@@ -428,11 +429,9 @@ def answer(webapp_client, monkeypatch, tmp_path):
     """``answer(message, answers)`` posts to the route with that captured
     question waiting; ``.terminal`` is the fake it types into."""
     from app.webapp.routers import session_answer as router
-    from src import middleware
     from src.clients import session as session_client
 
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     monkeypatch.setattr(router, "_POLL_S", 0.001)
     monkeypatch.setattr(router, "_SETTLE_S", 0.2)
     client = webapp_client[0]

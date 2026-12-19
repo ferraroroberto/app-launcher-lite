@@ -7,6 +7,7 @@ import pytest
 from app.webapp.routers import board_chief as chief_router
 from app.webapp.routers import board_spawn
 from src.session_view import transcript_locate
+from tests._pc_trust import treat_testclient_as_pc
 from tests.api.chief._support import CHIEF_DIR
 
 
@@ -23,12 +24,7 @@ def _copilot_store(tmp_path, monkeypatch):
 def _bypass_gate(monkeypatch):
     """Treat the TestClient host as loopback so the endpoint logic is
     exercised (the gate itself is covered by TestChiefGate)."""
-    from src import middleware
-    monkeypatch.setattr(
-        middleware.trust,
-        "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 @pytest.fixture

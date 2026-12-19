@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from app.webapp.routers._helpers import audit_off_loop, client_ip, maybe_json
 from src import audit
 from src.auth.webauthn_gate import WebAuthnGate
-from src.middleware import LOOPBACK_HOSTS
+from src.middleware import is_pc_itself
 from src.webapp_config import WebappConfig
 
 router = APIRouter()
@@ -36,13 +36,13 @@ async def webauthn_status(request: Request) -> Dict[str, Any]:
 
 @router.post("/api/webauthn/enroll/window")
 async def webauthn_open_window(request: Request) -> Dict[str, Any]:
-    """Open the one-time passkey enrollment window. PC-only (loopback).
+    """Open the one-time passkey enrollment window. PC-only (``is_pc_itself``).
 
     Called by the tray menu item — opening it deliberately from the PC
     is what makes adding a new device a conscious act.
     """
     client_host = request.client.host if request.client else ""
-    if client_host not in LOOPBACK_HOSTS:
+    if not is_pc_itself(client_host, request.headers):
         raise HTTPException(
             status_code=403,
             detail="the enrollment window can only be opened from the PC",

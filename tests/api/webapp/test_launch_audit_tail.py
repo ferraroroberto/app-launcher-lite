@@ -18,6 +18,7 @@ from typing import Any, List
 import pytest
 
 from app.webapp.routers import _helpers
+from tests._pc_trust import treat_testclient_as_pc
 
 
 class _RecordingAudit:
@@ -37,7 +38,7 @@ def _run_tail(audit: _RecordingAudit, **kwargs: Any) -> tuple[list, int]:
     """Drive the real helper on a fresh loop; return (mirror calls, loop thread id)."""
     mirrored: list = []
     cfg = SimpleNamespace(claude_show_local_window=True, open_sessions_in_window=True)
-    request = SimpleNamespace(client=SimpleNamespace(host="100.64.0.5"))
+    request = SimpleNamespace(client=SimpleNamespace(host="100.64.0.5"), headers={})
 
     async def go() -> int:
         await _helpers.audit_session_start_and_maybe_mirror(
@@ -121,12 +122,7 @@ def _team_os(webapp_client, tmp_path):
 @pytest.fixture
 def _loopback_client(monkeypatch):
     """Team OS launches are passkey routes; the TestClient host counts as the PC."""
-    from src import middleware
-    monkeypatch.setattr(
-        middleware.trust,
-        "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 @pytest.mark.usefixtures("_loopback_client")

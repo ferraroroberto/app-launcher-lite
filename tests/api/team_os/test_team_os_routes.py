@@ -10,6 +10,7 @@ import pytest
 
 from src.skill_repo.recap import staleness as _recap_staleness
 from src.skill_repo.roots import SkillRepo
+from tests._pc_trust import treat_testclient_as_pc
 
 
 def resolve_within(root: Path, rel: str):
@@ -96,12 +97,7 @@ class TestLaunchSkill:
     @pytest.fixture(autouse=True)
     def _bypass_gate(self, monkeypatch):
         """Launches are passkey routes; the TestClient host counts as the PC."""
-        from src import middleware
-        monkeypatch.setattr(
-            middleware.trust,
-            "LOOPBACK_HOSTS",
-            frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-        )
+        treat_testclient_as_pc(monkeypatch)
 
     def _capture_spawn(self, monkeypatch, captured):
         from app.webapp.routers import team_os as team_os_router
@@ -326,12 +322,7 @@ class TestContentBrowser:
 
     @pytest.fixture(autouse=True)
     def _bypass_gate(self, monkeypatch):
-        from src import middleware
-        monkeypatch.setattr(
-            middleware.trust,
-            "LOOPBACK_HOSTS",
-            frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-        )
+        treat_testclient_as_pc(monkeypatch)
 
     def test_files_lists_public_and_private(self, team_os_client):
         client, _, _ = team_os_client
@@ -578,12 +569,7 @@ class TestLaunchRecap:
     @pytest.fixture(autouse=True)
     def _bypass_gate(self, monkeypatch):
         """Launches are passkey routes; the TestClient host counts as the PC."""
-        from src import middleware
-        monkeypatch.setattr(
-            middleware.trust,
-            "LOOPBACK_HOSTS",
-            frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-        )
+        treat_testclient_as_pc(monkeypatch)
 
     def test_launch_invokes_weekly_recap_review(self, team_os_client, monkeypatch):
         client, _, _ = team_os_client

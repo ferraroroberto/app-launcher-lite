@@ -25,6 +25,7 @@ from src.session_view.transcript import (
 )
 from src.transcript_flavors import _shared as tf_shared
 from src.transcript_flavors._shared import diff_counts
+from tests._pc_trust import treat_testclient_as_pc
 from tests.unit.transcript._support import (
     _assistant,
     _tool_result,
@@ -169,11 +170,7 @@ def test_the_live_tail_trims_too(tmp_path):
 
 @pytest.fixture
 def _bypass_gate(monkeypatch):
-    from src import middleware
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 def _serve(overrides, monkeypatch, path: Path) -> None:

@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._pc_trust import treat_testclient_as_pc
+
 SID = "11111111-2222-4333-8444-555555555555"
 OTHER_SID = "66666666-7777-4888-8999-000000000000"
 LIST_URL = "/api/team-os/sources/team-os/skills/journal-daily/conversations"
@@ -17,11 +19,8 @@ RESUME_URL = LIST_URL + "/resume"
 @pytest.fixture(autouse=True)
 def _private_routes_reachable(monkeypatch, tmp_path):
     """Passkey routes: the TestClient host counts as the PC. Copilot's home is a scratch folder."""
-    from src import middleware
 
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS", frozenset({"testclient", "127.0.0.1", "::1", "localhost"})
-    )
+    treat_testclient_as_pc(monkeypatch)
     monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "copilot-home"))
 
 

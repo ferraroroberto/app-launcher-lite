@@ -15,10 +15,7 @@ from typing import List, Mapping
 
 import psutil
 
-# Loopback addresses bypass the bearer-token gate so local probes keep
-# working without carrying the token. Tunnel traffic arrives with a
-# non-loopback client IP and must present the token.
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+from src.local_caller import is_local_caller
 
 # Tailscale hands every node an address in the CGNAT range. The
 # interactive terminal is gated to this range (plus loopback and an
@@ -34,46 +31,34 @@ _PRIVATE_LAN = tuple(
         "fc00::/7", "fe80::/10",
     )
 )
-# Cloudflare's tunnel adds these headers — their presence means the
-# request came in over the public edge, never acceptable for a terminal.
+# Cloudflare's tunnel adds these headers: their presence means the request
+# came in over the public edge, never acceptable for a terminal. ``cf-ray`` is
+# not in the shared proxy list, so the PC check below refuses it on top: any
+# sign of the public edge rules out the PC.
 _CLOUDFLARE_HEADERS = ("cf-ray", "cf-connecting-ip")
-
-
-# Headers a reverse proxy sets on what it forwards (tailscale serve and Funnel,
-# a VPN gateway, any local forwarder). A proxy on this PC dials the webapp over
-# loopback, so the socket address alone would make every caller it forwards
-# look like the PC; one of these headers says the caller is someone else.
-_PROXY_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip", "tailscale-funnel-request")
 
 
 def via_cloudflare(headers: Mapping[str, str]) -> bool:
     return any(h in headers for h in _CLOUDFLARE_HEADERS)
 
 
-def via_proxy(headers: Mapping[str, str]) -> bool:
-    """Did a reverse proxy forward this request (the public edge included)?"""
-    return via_cloudflare(headers) or any(h in headers for h in _PROXY_HEADERS)
-
-
 def is_pc_itself(client_host: str, headers: Mapping[str, str]) -> bool:
     """Is this really the PC talking to itself?
 
     The loopback bypass exists for the PC's own probes and mirror windows,
-    and it skips *everything* — bearer token, Tailscale check, passkey. What
-    keeps public-tunnel traffic out of it is that cloudflared runs on this
-    host and dials the webapp over loopback, so the request only looks
-    non-loopback once the proxy-header middleware ``app.webapp.serve`` wraps
-    the app in rewrites the client address from the edge's
-    ``X-Forwarded-For``. That rewrite trusts ``127.0.0.1`` only, so it does
-    not apply at all when the webapp is bound dual-stack and cloudflared
-    resolves ``::1``.
+    and it skips *everything*: bearer token, Tailscale check, passkey. A
+    reverse proxy or tunnel on this host (cloudflared, ``tailscale serve``,
+    Funnel) dials the webapp over loopback too, and the client-address
+    rewrite in ``app.webapp.serve`` trusts ``127.0.0.1`` only, so the peer
+    address alone cannot tell the PC from a forwarded caller.
 
-    A proxy stamps its own headers on every request it forwards and a
-    caller cannot remove them, so they are the one signal that survives
-    however the client address resolves. A request carrying any of them is
-    never the PC, whatever address it arrives from: trust fails closed.
+    The fleet's one rule, :func:`src.local_caller.is_local_caller`, decides:
+    a loopback peer with none of the headers a proxy stamps on what it
+    forwards. A caller cannot remove them, and the PC's own callers talk to
+    the webapp directly and send none. The edge's ``cf-ray`` is refused on
+    top (see ``_CLOUDFLARE_HEADERS``).
     """
-    return client_host in LOOPBACK_HOSTS and not via_proxy(headers)
+    return is_local_caller(client_host, headers) and not via_cloudflare(headers)
 
 
 def is_browser_on_this_pc(client_host: str, headers: Mapping[str, str]) -> bool:

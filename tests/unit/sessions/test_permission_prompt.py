@@ -29,6 +29,7 @@ from src.transcript_flavors.copilot_permission import (
     pending_permission,
 )
 from src.transcript_flavors.copilot_plan import PendingPlan
+from tests._pc_trust import treat_testclient_as_pc
 from tests.unit.sessions import _dialog_route
 
 TOP = "╭──────────────────────────────────────────────────────────────────────────────╮"
@@ -220,10 +221,8 @@ def test_two_open_requests_show_the_line_but_offer_no_tap():
 def permission_route(webapp_client, monkeypatch, tmp_path):
     from app.webapp.routers import session_permission as router
     from app.webapp.routers import session_plan_review as plan_router
-    from src import middleware
 
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     monkeypatch.setattr(plan_router, "_POLL_S", 0.001)
     monkeypatch.setattr(router, "_CONFIRM_S", 0.05)
     monkeypatch.setattr(router, "_CURSOR_S", 0.05)

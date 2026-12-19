@@ -8,16 +8,13 @@ import pytest
 
 from src.team_os import ledger
 from tests._links import make_dir_link
+from tests._pc_trust import treat_testclient_as_pc
 
 
 @pytest.fixture(autouse=True)
 def _bypass_gate(monkeypatch):
     """Launches and file reads are private-network routes; the TestClient host counts as the PC."""
-    from src import middleware
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 def _fake_spawn(monkeypatch) -> None:

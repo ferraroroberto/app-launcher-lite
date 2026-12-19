@@ -13,6 +13,7 @@ from src import recordings
 from src.clients import speech_audio
 from src.webapp_config import WEBAPP_CONFIG_PATH_ENV, load_webapp_config
 from tests import fake_speech_backend
+from tests._pc_trust import treat_testclient_as_pc
 
 BASE = "/api/transcribe/recordings"
 
@@ -20,9 +21,7 @@ BASE = "/api/transcribe/recordings"
 @pytest.fixture(autouse=True)
 def _isolated(monkeypatch, tmp_path):
     """Loopback TestClient (the passkey gate has its own tests) and a private store."""
-    from src import middleware
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     monkeypatch.setenv("LAUNCHER_AUDIT_DIR", str(tmp_path))
 
 
