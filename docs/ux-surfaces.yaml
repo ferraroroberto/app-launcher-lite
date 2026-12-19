@@ -876,6 +876,23 @@ surfaces:
       - the popover stays open across arrow and Tab taps
     why: phone keyboards that lack these keys still need an agent's prompts to be navigable
 
+  - id: terminal.mic-menu
+    area: terminal
+    title: Microphone menu
+    root: data-surface
+    reach:
+      - hold the mic button of any dictation (composer, Board answer fields, idea sheet) for half a second
+    holds:
+      - the connected microphones by name, the one the browser records from marked default
+    does:
+      - picking one starts a take from it; that take only, the next tap records from the default again
+      - a tap on the mic never opens it and records from the default
+      - with fewer than two microphones listed the hold starts a default take
+      - a picked microphone that was unplugged meanwhile falls back to the default, with a toast saying so
+    states:
+      - the first hold on a page asks for the microphone permission, because names are unreadable until it is granted
+    why: a Bluetooth headset is the default, but in a busy room the built-in microphone is the better pick for one take
+
   - id: terminal.attach-menu
     area: terminal
     title: Attach menu

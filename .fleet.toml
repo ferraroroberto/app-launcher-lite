@@ -945,7 +945,11 @@ time_budget_s         = 1200
 # answered, then walks the permission block the approved lane asks next (Allow, Deny) in the
 # same node (tests/e2e/board/_permission_card.py), so a lane's two stops share one setup.
 # It carries `iphone` because it measures Open session on one line and contrast.
-test_budget = 306
+# 307: tests/e2e/compose/test_mic_picker.py (chromium only): one walk proves the dictation mic's
+# hold-to-choose menu (tap = default input, hold = the named microphones, a pick lasts one take,
+# an unplugged pick falls back, one microphone records at once). It stubs the device list and wraps
+# getUserMedia, a setup no dictation node shares; it measures no layout.
+test_budget = 307
 
 # --- static assets under the webapp's static dir -> Chromium smoke ----------
 [[e2e.rule]]
