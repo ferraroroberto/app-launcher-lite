@@ -101,6 +101,7 @@ from src.desktop import prevent_lock
 from src.jobs import snapshot as jobs_snapshot
 from src.launching import launcher
 from src.middleware import BearerTokenMiddleware
+from src.middleware.security_headers import SecurityHeadersMiddleware
 from src.middleware.unreadable_config import guard_unreadable_config
 from src.static_bundles.js_bundle import BUNDLE_DIR as JS_BUNDLE_DIR
 from src.static_bundles.js_bundle import BundleError, build_js_bundle
@@ -690,6 +691,8 @@ def create_app() -> FastAPI:
     guard_unreadable_config(app, webapp_cfg, _log)
     # Outside the auth middleware, so the timing covers it.
     app.add_middleware(RequestTimingMiddleware, get_budget_overrides=_budget_overrides(app))
+    # Outside auth too, so a refusal carries the headers as well.
+    app.add_middleware(SecurityHeadersMiddleware)
     # Added last → outermost, so an auth failure or a bodyless 304 passes
     # through it unchanged. No bypass path: the SSE stream is
     # `text/event-stream`, skipped by content type.

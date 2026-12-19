@@ -50,6 +50,10 @@ A kanban over four computed columns: **Backlog** (open GitLab issues across `git
 - **Documents** — the reading sheet renders listed Markdown files with Mermaid diagrams ([Documents](documents.md)).
 - **Data structure** — one row each for the jobs index and the usage log: their tables as a list or a diagram of links, and **Copy Mermaid**. Read live and read-only when Settings opens, structure only and never a row of data; the list is `data_structure` in the [config](config.md). Copilot CLI's own session store is not shown.
 
+## Another site's page on this PC
+
+The PC itself (loopback, no proxy header) skips every credential, so a page from another site open in the PC's browser must not ride that. A browser sends a bodyless cross-site write, and any WebSocket handshake, to loopback without asking first. A write (any method but `GET`, `HEAD` or `OPTIONS`) or a handshake the browser marks `Sec-Fetch-Site: cross-site`, or whose `Origin` is not the host it reached (`null` included), is refused: 403 on HTTP, close 4403 on the terminal, screen and job-output sockets, and on the session-host's terminal socket. The PC's own scripts and the launcher's own page send neither header and are unaffected, so the self-signed HTTPS page and its Proceed flow work as before. Reads stay open: the browser hides their answer from the other site. Every response also carries `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
+
 ## The chief
 
 The chief works: one long-lived Copilot session that answers in the Board chat, keeps a plan and a journal, raises questions for the owner, dispatches lanes, opens plain sessions and stops them. Its helpers and skill live in this repo's `copilot/` folder, where it runs. The Board shows its card, plan and answer sheet; [The chief](board.md#the-chief) describes each part. The doorbell rings an idle Copilot chief (composer keys verified on CLI 1.0.114); a bare `/compact` runs idle and queued at turn end (verified on 1.0.114; one with a focus argument is `unknown`), and a lane needs `git` to reach GitLab without a prompt. See the README's Status section.

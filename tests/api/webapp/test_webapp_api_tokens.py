@@ -14,6 +14,13 @@ import json
 import pytest
 
 from src import jobs as jobs_mod
+from src import middleware
+
+
+@pytest.fixture(autouse=True)
+def tailnet_caller(monkeypatch):
+    """The caller is a tailnet device: minting and revoking take the owner step-up."""
+    monkeypatch.setattr(middleware.trust, "client_in_tailnet", lambda host, allow: True)
 
 
 @pytest.fixture
@@ -83,6 +90,24 @@ def _mint(client, headers, job_id, label="Deck"):
     )
     assert resp.status_code == 200, resp.text
     return resp.json()
+
+
+class TestStepUp:
+    def test_a_bearer_over_the_public_tunnel_cannot_mint_or_revoke(self, webapp_client, tmp_path):
+        client, app, _ = webapp_client
+        headers = {**_auth(_enable_legacy_auth(tmp_path, app)), "cf-ray": "abc123-AMS"}
+        minted = client.post("/api/tokens", json={"label": "x", "scope": "*"}, headers=headers)
+        revoked = client.delete("/api/tokens/anything", headers=headers)
+        assert (minted.status_code, revoked.status_code) == (403, 403)
+        assert app.state.webapp_config.api_tokens == []
+
+    def test_the_pc_itself_still_mints(self, webapp_client, monkeypatch):
+        from tests._pc_trust import treat_testclient_as_pc
+
+        client, app, _ = webapp_client
+        treat_testclient_as_pc(monkeypatch)
+        assert client.post("/api/tokens", json={"label": "x", "scope": "*"}).status_code == 200
+        assert len(app.state.webapp_config.api_tokens) == 1
 
 
 class TestTokenLifecycle:

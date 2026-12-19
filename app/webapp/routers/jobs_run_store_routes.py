@@ -11,7 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.webapp.route_pools import JOBS_FILES, run_on
 from app.webapp.routers._helpers import known_run_dir, maybe_json
 from src import jobs as jobs_mod
-from src.middleware import NO_CREDENTIAL_DETAIL, credential_required, is_pc_itself
+from src.middleware import NO_CREDENTIAL_DETAIL, credential_required, is_pc_itself, trust
 from src.middleware.credentials import ws_ticket
 
 router = APIRouter()
@@ -69,7 +69,12 @@ async def stream_job_run(websocket: WebSocket, job_id: str, run_id: str) -> None
     # runs — that socket is terminal-grade and adds Tailscale + passkey legs
     # on top; this one is not, so the shape it owes is the HTTP choke point's.
     # The shared contract is pinned by tests/api/webapp/test_ws_gate_contract.py.
-    if not is_pc_itself(client_host, websocket.headers):
+    if is_pc_itself(client_host, websocket.headers):
+        # WebSockets have no CORS: a page open on this PC can dial loopback unasked.
+        if trust.from_another_site(websocket.headers):
+            await websocket.close(code=4403, reason="refuses another site's page")
+            return
+    else:
         if not credential_required(cfg):
             await websocket.close(code=4401, reason=NO_CREDENTIAL_DETAIL)
             return

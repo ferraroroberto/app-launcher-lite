@@ -47,6 +47,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional, Tuple
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import JSONResponse
@@ -419,8 +420,27 @@ async def session_large_file(
     return {"ok": True, "path": path, "bytes": size}
 
 
+def _gate_refuses(websocket: WebSocket) -> bool:
+    """Is this handshake another site's page open in this PC's browser?
+
+    The host binds loopback and takes no credential, but a browser sends a
+    WebSocket handshake to loopback without asking and WebSockets have no CORS.
+    The webapp's proxy and the PC's scripts send neither header below, so they
+    pass. Kept to the headers (no ``src.middleware`` import) so the host's
+    import closure stays as declared in ``CLAUDE.md``.
+    """
+    headers = websocket.headers
+    if headers.get("sec-fetch-site", "") == "cross-site":
+        return True
+    origin, host = headers.get("origin", ""), headers.get("host", "")
+    return bool(origin and host and urlsplit(origin).netloc.lower() != host.lower())
+
+
 @router.websocket("/sessions/{sid}/ws")
 async def session_ws(websocket: WebSocket, sid: str) -> None:
+    if _gate_refuses(websocket):
+        await websocket.close(code=4403, reason="refuses another site's page")
+        return
     session = manager.get(sid)
     if session is None:
         await websocket.close(code=4404)
@@ -493,6 +513,7 @@ async def session_ws(websocket: WebSocket, sid: str) -> None:
 
 
 def create_app() -> FastAPI:
+    # security-exempt: a JSON and socket API on loopback for the webapp's proxy; it serves no page to frame.
     app = FastAPI(title="Launcher session-host", version="0.1.0", lifespan=_lifespan)
     app.include_router(router)
     return app
