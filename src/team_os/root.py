@@ -16,7 +16,6 @@ from src import fleet_paths
 from src.session_view.outbox import is_inside
 from src.webapp_config import PROJECT_ROOT
 
-
 # Extra approved roots, os.pathsep-separated, read from the process environment: it is set by whoever
 # starts the app (an install with its checkout elsewhere, the e2e suite's temp tree), never by a request or a config write.
 APPROVED_ROOTS_ENV = "TEAM_OS_APPROVED_ROOTS"
