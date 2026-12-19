@@ -8,6 +8,7 @@ import pytest
 
 from src.team_os import last_session, ledger
 from src.webapp_config import update_webapp_config
+from tests._pc_trust import treat_testclient_as_pc
 
 
 def _checkout(root: Path, *skills: str) -> Path:
@@ -25,11 +26,8 @@ def _checkout(root: Path, *skills: str) -> Path:
 @pytest.fixture(autouse=True)
 def _bypass_gate(monkeypatch):
     """Launches and content reads are passkey routes; the TestClient host counts as the PC."""
-    from src import middleware
 
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS", frozenset({"testclient", "127.0.0.1", "::1", "localhost"})
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 @pytest.fixture

@@ -41,9 +41,9 @@ def _not_a_disposable_instance(monkeypatch) -> None:
     monkeypatch.delenv(SESSION_HOST_PORT_ENV, raising=False)
 
 
-def _request(host: str) -> SimpleNamespace:
-    """Minimal stand-in for a Starlette Request: only `.client.host` is read."""
-    return SimpleNamespace(client=SimpleNamespace(host=host))
+def _request(host: str, headers: dict | None = None) -> SimpleNamespace:
+    """Minimal stand-in for a Starlette Request: only `.client.host` and `.headers` are read."""
+    return SimpleNamespace(client=SimpleNamespace(host=host), headers=headers or {})
 
 
 def test_phone_launch_opens_mirror() -> None:
@@ -64,7 +64,7 @@ def test_desktop_flag_opens_mirror_over_loopback() -> None:
     # Issue #241, the user's exact scenario: desktop Chrome on the PC itself
     # (loopback) must still get its own Edge window so Stop & Close never
     # tears down the controlling browser. The desktop flag wins over the IP.
-    for host in ("127.0.0.1", "::1", "localhost"):
+    for host in ("127.0.0.1", "::1"):
         assert (
             should_mirror_to_pc(True, _request(host), {"desktop": True}) is True
         )
@@ -74,8 +74,16 @@ def test_loopback_in_page_flag_skips_mirror() -> None:
     # Issue #609: a genuine SPA loopback client (the rare coarse-pointer PC
     # browser) explicitly says it's rendering the session itself — the only
     # case that still skips the mirror.
-    for host in ("127.0.0.1", "::1", "localhost"):
+    for host in ("127.0.0.1", "::1"):
         assert should_mirror_to_pc(True, _request(host), {"in_page": True}) is False
+
+
+def test_loopback_hop_of_a_proxy_is_not_the_pc_so_it_mirrors() -> None:
+    # A reverse proxy on this PC connects from loopback; the header it stamps
+    # on what it forwards says the caller is someone else, so the in-page skip
+    # (which only the PC's own browser earns) does not apply.
+    request = _request("127.0.0.1", {"x-forwarded-for": "203.0.113.9"})
+    assert should_mirror_to_pc(True, request, {"in_page": True}) is True
 
 
 def test_loopback_api_launch_with_no_flags_opens_mirror() -> None:
@@ -84,7 +92,7 @@ def test_loopback_api_launch_with_no_flags_opens_mirror() -> None:
     ``desktop`` nor ``in_page``. There is no page for it to render into, so
     unlike the old "loopback + no flag = skip" inference, this must now
     default to mirroring rather than silently rendering nowhere."""
-    for host in ("127.0.0.1", "::1", "localhost"):
+    for host in ("127.0.0.1", "::1"):
         assert should_mirror_to_pc(True, _request(host), {}) is True
 
 
@@ -95,7 +103,7 @@ def test_loopback_api_launch_with_rows_cols_but_no_in_page_opens_mirror() -> Non
     ``in_page`` is a distinct, purpose-built signal, not inferred from the
     sizing keys."""
     body = {"rows": 40, "cols": 120}
-    for host in ("127.0.0.1", "::1", "localhost"):
+    for host in ("127.0.0.1", "::1"):
         assert should_mirror_to_pc(True, _request(host), body) is True
 
 

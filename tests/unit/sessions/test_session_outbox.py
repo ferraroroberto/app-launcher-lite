@@ -23,6 +23,7 @@ import pytest
 from src.session_view import outbox as session_outbox
 from src.session_view.outbox import OutboxRefusal
 from src.webapp_config import WebappConfig
+from tests._pc_trust import treat_testclient_as_pc
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 PDF = b"%PDF-1.7\n%fake\n"
@@ -407,11 +408,7 @@ def test_entry_file_refuses_an_id_that_is_not_listed(proj: Path):
 
 @pytest.fixture
 def _bypass_gate(monkeypatch):
-    from src import middleware
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 def _live(proj: Path, sid: str = "s1", agent: str = "copilot") -> Dict[str, Any]:

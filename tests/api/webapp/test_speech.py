@@ -6,15 +6,14 @@ import pytest
 
 from src.clients import speech as speech_client
 from src.webapp_config import load_webapp_config
+from tests._pc_trust import treat_testclient_as_pc
 
 
 @pytest.fixture(autouse=True)
 def _loopback(monkeypatch):
     """Treat the TestClient host as loopback so the passkey gate on
     /api/transcribe is skipped (the gate itself has its own tests)."""
-    from src import middleware
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
 
 
 def _upload(client, data=b"audio"):

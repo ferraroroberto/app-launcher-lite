@@ -23,6 +23,7 @@ import pytest
 
 from app.webapp.routers import _helpers
 from src.webapp_config import SESSION_HOST_PORT_ENV
+from tests._pc_trust import treat_testclient_as_pc
 
 
 @pytest.fixture(autouse=True)
@@ -54,12 +55,8 @@ def _set(app, *, window: bool) -> None:
 def _trust_test_client(monkeypatch) -> None:
     """Board and Team OS launches are terminal endpoints (Tailscale/loopback
     only); let ``TestClient`` pass that gate."""
-    from src import middleware
 
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS",
-        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
 
 
 def _coding_tab(client, app, overrides, monkeypatch) -> None:
@@ -126,7 +123,7 @@ def _tail(cfg, *, body, host="100.64.0.5") -> list:
     """Run the shared launch tail once; return the URLs it asked to mirror."""
     opened: list = []
     audit_mod = MagicMock()
-    req = SimpleNamespace(client=SimpleNamespace(host=host))
+    req = SimpleNamespace(client=SimpleNamespace(host=host), headers={})
 
     async def _run() -> None:
         await _helpers.audit_session_start_and_maybe_mirror(

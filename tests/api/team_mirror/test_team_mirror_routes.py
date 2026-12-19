@@ -11,6 +11,7 @@ from src.middleware.routes import terminal_guard_level
 from src.team_mirror import snapshot
 from src.webapp_config import update_webapp_config
 from tests._git_helper import GIT_HEAVY
+from tests._pc_trust import treat_testclient_as_pc
 from tests._team_mirror_repos import (
     TERM,
     commit_all,
@@ -25,12 +26,10 @@ pytestmark = GIT_HEAVY
 
 @pytest.fixture
 def mirror_env(webapp_client, tmp_path, monkeypatch):
-    from src import middleware
 
     # The client stands in for the PC itself so the terminal gate steps aside;
     # the gate has its own test below.
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     monkeypatch.setenv("APP_LAUNCHER_LITE_DATA_DIR", str(tmp_path / "data"))
     projects = tmp_path / "projects"
     world = make_world(tmp_path, monkeypatch, personal=projects / "shared-app")

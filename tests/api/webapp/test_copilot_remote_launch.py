@@ -9,6 +9,7 @@ import pytest
 
 from app.webapp.routers import _helpers
 from src.webapp_config import WebappConfig
+from tests._pc_trust import treat_testclient_as_pc
 
 
 def _spawn(*_args, **_kwargs):
@@ -45,11 +46,8 @@ def test_the_switch_defaults_on_and_round_trips(webapp_client):
 
 def test_team_os_launch_applies_the_switch(webapp_client, tmp_path, monkeypatch, copilot_remote_calls):
     from app.webapp.routers import team_os as team_os_router
-    from src import middleware
 
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS", frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
     client, app, _ = webapp_client
     skill = tmp_path / "team-os" / ".claude" / "skills" / "journal-daily"
     skill.mkdir(parents=True)

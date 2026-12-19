@@ -8,6 +8,7 @@ from app.webapp.routers import board_spawn
 from app.webapp.routers import session_restart as restart_router
 from src import middleware
 from src.session_view import transcript_locate
+from tests._pc_trust import treat_testclient_as_pc
 
 CONVERSATION = "11111111-2222-3333-4444-555555555555"
 
@@ -27,9 +28,7 @@ def _row(**extra):
 def restart(webapp_client, tmp_path, monkeypatch):
     """The route with its gate open, one live session, its conversation on disk and a recording spawn."""
     client, _, overrides = webapp_client
-    monkeypatch.setattr(
-        middleware.trust, "LOOPBACK_HOSTS", frozenset({"testclient", "127.0.0.1", "::1", "localhost"}),
-    )
+    treat_testclient_as_pc(monkeypatch)
     store = tmp_path / "copilot-state"
     (store / CONVERSATION).mkdir(parents=True)
     (store / CONVERSATION / "events.jsonl").write_text("", encoding="utf-8")

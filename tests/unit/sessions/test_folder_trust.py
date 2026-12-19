@@ -15,6 +15,7 @@ import pytest
 from src import audit
 from src.clients import session as session_client
 from src.session_view import folder_trust
+from tests._pc_trust import treat_testclient_as_pc
 
 FOLDER = r"E:\stub\unseen-project"
 
@@ -201,10 +202,8 @@ def test_the_same_input_delivers_once_the_folder_is_trusted(host, capture):
 @pytest.fixture
 def trust_client(webapp_client, monkeypatch, capture):
     from app.webapp.routers import session_folder_trust as router
-    from src import middleware
 
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     client, _, overrides = webapp_client
     session = overrides["session"]
     session.list_sessions.return_value = [_live()]

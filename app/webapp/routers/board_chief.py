@@ -96,6 +96,7 @@ from src.chief.launch_settings import chief_launch_model, chief_model_problem
 from src.clients import session as session_client
 from src.launching.flags import build_resume_flags, unknown_model_detail
 from src.launching.launcher import open_local_terminal_window, spawn_claude_session
+from src.middleware import trust
 from src.session_view.transcript_locate import conversation_id, copilot_events_for_id
 from src.subprocess_flags import NO_WINDOW
 from src.webapp_config import (
@@ -151,13 +152,7 @@ async def _mark_chief_managed(
     alive — whatever became of the mark itself: the caller decides the PC
     window from it. False when either can't be established.
     """
-    # Imported here, not at module load, so a test's `monkeypatch.setattr
-    # (middleware.trust, "LOOPBACK_HOSTS", ...)` is actually observed -- a
-    # module-level import would bind this router's own stale copy at import
-    # time instead (same reasoning as `_helpers.should_mirror_to_pc`).
-    from src.middleware.trust import LOOPBACK_HOSTS
-
-    if not sid or client_ip(request) not in LOOPBACK_HOSTS:
+    if not sid or not trust.is_pc_itself(client_ip(request), request.headers):
         return False
     try:
         live, _, host_error = await _live_sessions_with_chief_label(cfg)

@@ -27,6 +27,7 @@ import requests
 from app.webapp import input_pool
 from src.clients import session as session_client
 from src.subprocess_flags import NO_WINDOW
+from tests._pc_trust import treat_testclient_as_pc
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _TOKEN_SCRIPT = _REPO_ROOT / "tests" / "js" / "send_token_timing.test.mjs"
@@ -43,10 +44,8 @@ _CONFIRMED = {
 
 @pytest.fixture
 def send_app(webapp_client, monkeypatch):
-    from src import middleware
 
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     client, app, overrides = webapp_client
     overrides["session"].send_input.return_value = dict(_CONFIRMED)
     return client, app, overrides["session"]

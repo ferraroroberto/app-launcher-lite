@@ -18,6 +18,7 @@ from src.board import card_status as cs
 from src.board.card_summary import TurnFacts, compose, facts_from_text, plan_of
 from src.session_view import plan_review
 from src.transcript_flavors.copilot_plan import SUMMARY_CAP, PendingPlan, pending_plan
+from tests._pc_trust import treat_testclient_as_pc
 from tests.unit.sessions import _dialog_route
 
 SUMMARY = "- Check hello.txt doesn't already exist\n- Create hello.txt containing `hi`"
@@ -192,10 +193,8 @@ def test_a_working_lane_stopped_on_its_plan_moves_to_your_turn(monkeypatch):
 @pytest.fixture
 def plan_route(webapp_client, monkeypatch, tmp_path):
     from app.webapp.routers import session_plan_review as router
-    from src import middleware
 
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     monkeypatch.setattr(router, "_POLL_S", 0.001)
     monkeypatch.setattr(router, "_CONFIRM_S", 0.05)
     monkeypatch.setattr(router, "_CURSOR_S", 0.05)

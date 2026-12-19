@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from src.app_config import resolve_webapp_port
-from src.middleware.trust import LOOPBACK_HOSTS
+from src.local_caller import is_loopback
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ BUDGET_P95_MS = {"/api/jobs": 100.0, "/api/board": 100.0, "/": 50.0}
 
 def verify_tls(base: str) -> bool:
     """Certificate checks are skipped only for loopback, where the webapp's certificate does not verify."""
-    return urlsplit(base).hostname not in LOOPBACK_HOSTS
+    return not is_loopback(urlsplit(base).hostname)
 
 
 def _percentile(values: List[float], pct: float) -> float:

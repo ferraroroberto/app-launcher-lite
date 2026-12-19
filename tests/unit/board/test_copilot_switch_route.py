@@ -16,6 +16,7 @@ from typing import Any, Dict, List
 
 import pytest
 
+from tests._pc_trust import treat_testclient_as_pc
 from tests.unit.sessions.test_copilot_session import IDLE, NARROW, TYPED, WORKING
 
 
@@ -34,11 +35,9 @@ def copilot_client(webapp_client, monkeypatch, tmp_path):
     ``state["screen"]``; a typed ``/model <id>`` lands in its event log
     while ``state["applies"]``."""
     from app.webapp.routers import session_screen as router
-    from src import middleware
     from src.session_view import copilot_figures, copilot_session
 
-    monkeypatch.setattr(middleware.trust, "LOOPBACK_HOSTS",
-                        frozenset({"testclient", "127.0.0.1", "::1", "localhost"}))
+    treat_testclient_as_pc(monkeypatch)
     client, _, overrides = webapp_client
     session = overrides["session"]
     session.list_sessions.return_value = [_live()]
