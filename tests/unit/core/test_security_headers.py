@@ -6,12 +6,14 @@ from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 from starlette.testclient import TestClient
 
+from app.webapp import server
 from src.middleware.security_headers import SECURITY_HEADERS, SecurityHeadersMiddleware
 
 
-def test_the_webapp_sends_the_headers_on_a_page_and_on_a_refusal(webapp_client):
-    client, app, _ = webapp_client
-    for response in (client.get("/"), TestClient(app).get("/api/config")):
+def test_the_webapp_sends_the_headers_on_a_page_and_on_a_refusal():
+    # The default client is not the PC, so with no credential the API answers 401.
+    client = TestClient(server.app)
+    for response in (client.get("/"), client.get("/api/config")):
         for name, value in SECURITY_HEADERS:
             assert response.headers[name] == value
 

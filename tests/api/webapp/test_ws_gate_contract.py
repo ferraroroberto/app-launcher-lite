@@ -20,11 +20,14 @@ pin the two invariants the HTTP half already states in its own comments:
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from src.auth import api_tokens
+from src.middleware.terminal_gate import ws_terminal_gate
 from tests._pc_trust import treat_testclient_as_pc
 from tests._url_ticket import with_ticket
 
@@ -258,3 +261,55 @@ def test_edge_request_is_not_treated_as_the_pc(webapp_client, monkeypatch):
     assert client.get("/api/config").status_code == 200
     gated = client.get("/api/config", headers={"cf-ray": "abc123-AMS"})
     assert gated.status_code == 401
+
+
+# --- loopback trust never extends to another site's page ---------------------
+# WebSockets have no CORS, so a page open in the PC's browser can dial loopback
+# unasked: a handshake the browser marks cross-site, or whose Origin is not the
+# host, loses the bypass. A script on the PC and the launcher's own page keep it.
+
+_OTHER_SITE = [
+    {"sec-fetch-site": "cross-site"},
+    {"origin": "https://evil.example", "host": "127.0.0.1:8465"},
+    {"origin": "null", "host": "127.0.0.1:8465"},
+]
+_THE_PCS_OWN = [{}, {"origin": "https://127.0.0.1:8465", "host": "127.0.0.1:8465"}]
+
+
+def _stub_socket(headers: dict) -> SimpleNamespace:
+    cfg = SimpleNamespace(auth_token="scratch-token", api_tokens=[], webauthn_rp_id="", webauthn_origin="")
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(webapp_config=cfg)),
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers=headers,
+        query_params={},
+        url=SimpleNamespace(path="/api/screen/ws"),
+    )
+
+
+@pytest.mark.parametrize("headers", _OTHER_SITE)
+def test_terminal_gate_refuses_another_sites_page_over_loopback(headers):
+    refusal = ws_terminal_gate(_stub_socket(headers), label="screen")
+    assert refusal is not None and refusal[0] == 4403
+
+
+@pytest.mark.parametrize("headers", _THE_PCS_OWN)
+def test_terminal_gate_keeps_the_pcs_own_callers(headers):
+    assert ws_terminal_gate(_stub_socket(headers), label="screen") is None
+
+
+@pytest.mark.parametrize("headers", _OTHER_SITE)
+def test_job_stream_refuses_another_sites_page_over_loopback(webapp_client, headers):
+    _, app, _ = webapp_client
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    with local.websocket_connect("/api/jobs/x/runs/y/stream", headers=headers) as ws:
+        assert ws.receive()["code"] == 4403
+
+
+@pytest.mark.parametrize("headers", _THE_PCS_OWN)
+def test_job_stream_keeps_the_pcs_own_callers(webapp_client, headers):
+    # 4404 = the gate passed and the run lookup refused the made-up run.
+    _, app, _ = webapp_client
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    with local.websocket_connect("/api/jobs/x/runs/y/stream", headers=headers) as ws:
+        assert ws.receive()["code"] == 4404
