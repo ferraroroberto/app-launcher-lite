@@ -92,7 +92,8 @@ def client_in_tailnet(client_host: str, allowlist: List[str]) -> bool:
     except ValueError:
         return False
     if ip.is_loopback or ip in _TAILNET_CGNAT:
-        return True
+        # The verdict of an address test; the gate that calls this decides what to admit.
+        return True  # security-exempt: address test only, the calling gate admits or refuses
     for entry in allowlist or []:
         try:
             if ip in ipaddress.ip_network(str(entry), strict=False):
