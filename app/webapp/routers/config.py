@@ -504,17 +504,25 @@ def _refused_list(patch: Dict[str, Any], key: str, check: Any, error: type) -> O
     return None
 
 
-@router.post("/api/config", response_model=None)
-async def patch_config(request: Request) -> Any:
-    cfg: WebappConfig = request.app.state.webapp_config
-    body = await maybe_json(request)
+def _patch_from(body: Dict[str, Any]) -> Dict[str, Any]:
+    """The settings in ``body`` that POST /api/config may change; any other key is ignored.
+
+    The Team OS root is refused, not ignored: a save that quietly dropped the
+    redirect would read as done.
+    """
     if "team_os_dir" in body:
-        # Refused, not ignored: a save that quietly dropped the redirect would read as done.
         raise HTTPException(
             status_code=400,
             detail="team_os_dir is set through POST /api/settings/team-os-root, not here",
         )
-    patch = {k: v for k, v in body.items() if k in _PATCH_KEYS}
+    return {k: v for k, v in body.items() if k in _PATCH_KEYS}
+
+
+@router.post("/api/config", response_model=None)
+async def patch_config(request: Request) -> Any:
+    cfg: WebappConfig = request.app.state.webapp_config
+    body = await maybe_json(request)
+    patch = _patch_from(body)
     # projects_ignore is a list of patterns — coerce to a clean string
     # list so a stray scalar from the client can't corrupt the config.
     if "projects_ignore" in patch:
