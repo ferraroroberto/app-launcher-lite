@@ -11,7 +11,12 @@ from starlette.websockets import WebSocketDisconnect
 from app.webapp.route_pools import JOBS_FILES, run_on
 from app.webapp.routers._helpers import known_run_dir, maybe_json
 from src import jobs as jobs_mod
-from src.middleware import NO_CREDENTIAL_DETAIL, credential_required, is_pc_itself, trust
+from src.middleware import (
+    NO_CREDENTIAL_DETAIL,
+    credential_required,
+    is_pc_itself,
+    trust,
+)
 from src.middleware.credentials import ws_ticket
 
 router = APIRouter()
