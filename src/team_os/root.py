@@ -3,7 +3,7 @@
 The root is where the tab reads skills and where its sessions start, so a write
 that repoints it redirects both. It is therefore not a field of the broad
 ``POST /api/config``: ``POST /api/settings/team-os-root`` takes it, behind the
-owner gate, and accepts only a folder inside one of :func:`approved_roots`.
+PC-or-tailnet gate, and accepts only a folder inside one of :func:`approved_roots`.
 """
 
 from __future__ import annotations

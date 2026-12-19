@@ -230,7 +230,7 @@ function wholeNumberIn(input, name) {
 let lastSave = Promise.resolve();
 
 // The Team OS root is not a field of the broad config save: it has its own
-// route, behind the owner gate and a check on where the folder sits.
+// route, behind the PC-or-tailnet gate and a check on where the folder sits.
 async function saveTeamOsRoot(patch) {
   try {
     await terminalJsonApi('/api/settings/team-os-root', { method: 'POST', body: patch });

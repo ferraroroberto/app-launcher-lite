@@ -1,4 +1,4 @@
-"""The Team OS root is not a broad-config field: its own route sets it, behind the owner gate.
+"""The Team OS root is not a broad-config field: its own route sets it, behind the PC-or-tailnet gate.
 
 ``POST /api/config`` refuses the key; ``POST /api/settings/team-os-root`` accepts
 only a folder inside an approved root, from the PC itself or over Tailscale.

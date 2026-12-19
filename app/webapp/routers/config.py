@@ -612,7 +612,7 @@ async def patch_config(request: Request) -> Any:
 
 @router.post("/api/settings/team-os-root", response_model=None)
 async def set_team_os_root(request: Request) -> Any:
-    """Repoint the Team OS root: the owner gate, then a folder inside an approved root.
+    """Repoint the Team OS root: the PC-or-tailnet gate, then a folder inside an approved root.
 
     It is its own route, not a ``POST /api/config`` key, because the root is
     where the tab reads skills and starts sessions; see :mod:`src.team_os.root`.
