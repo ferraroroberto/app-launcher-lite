@@ -42,7 +42,11 @@ from src.launching.presets import (
     checked_launch_presets,
     efforts_for,
 )
-from src.middleware import owner_setting_gate, private_network_switch_gate, terminal_reachability
+from src.middleware import (
+    owner_setting_gate,
+    private_network_switch_gate,
+    terminal_reachability,
+)
 from src.session_view import outbox as session_outbox
 from src.team_os.root import RootRefusal, checked_team_os_root
 from src.team_os.sources import (
