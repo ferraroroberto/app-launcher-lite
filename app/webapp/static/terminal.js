@@ -68,6 +68,7 @@ import {
 } from './terminal/terminal-theme.js';
 import { voiceDictationAvailable } from './voice.js';
 import { isWideLayout } from './layout.js';
+import { exitSessionFullscreen } from './terminal/session-fullscreen.js';
 import { ensureTerminalToken } from './webauthn.js';
 // Mode routing. Circular with this module by design (same shape as
 // sessions.js ↔ terminal.js): nothing here runs at import time.
@@ -860,6 +861,7 @@ export function hideTerminal() {
   closeTerminalMenu();
   els.terminalOverlay.hidden = true;
   document.body.classList.remove('terminal-open');
+  exitSessionFullscreen();
   unlockBodyScroll();
   setTerminalStatus(null);
   fetchSessions().catch(function () {});

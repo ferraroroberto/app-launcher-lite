@@ -65,6 +65,15 @@ def open_session_row(page: Page, row, mode: str | None = None) -> None:
         expect(page.locator("#terminalOverlay")).to_have_attribute("data-mode", mode)
 
 
+def session_menu_rows(page: Page, labels: list) -> list:
+    """The session ⋮ menu's ``labels`` as this viewport shows them: outside the
+    wide layout (layout.js WIDE_LAYOUT_QUERY) Full screen sits before Compact."""
+    if page.evaluate("matchMedia('(min-width: 1100px) and (pointer: fine)').matches"):
+        return labels
+    at = labels.index("Compact")
+    return labels[:at] + ["Full screen"] + labels[at:]
+
+
 # --------------------------------------------------- switching tabs
 
 # Records every trusted pointer event the page receives and whether its target

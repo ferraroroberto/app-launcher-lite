@@ -21,7 +21,9 @@ The row's ⋮ menu offers **⌨ Terminal** (full-control rows only), **💬 Chat
 The bar carries ‹ back, the title, an icon-only **Terminal ⇄ Chat** toggle and the **⋮** menu:
 
 - **Rename · Copy link · Stop and kill** — always.
-- **Hide steps** (or **Show steps**), **Hide automatic** (or **Show automatic**), **Load new** and **Reload** — while Chat shows.
+- **Hide steps** (or **Show steps**) and **Hide automatic** (or **Show automatic**) — while Chat shows.
+- **Full screen** (then **Exit full screen**) — outside the wide desktop layout. The session view takes the whole screen: the tab pill and the installed app's header band hide, and where the browser offers the Fullscreen API (Edge, Chrome on Android; not iPhone Safari) its own bars hide too, as with **Settings › Full screen**. Tapping it again or leaving the session puts them back; while the Settings switch is on, the browser stays in full screen.
+- **Stop** — right above Stop and kill, for a session with a terminal. It sends Esc, Copilot CLI's interrupt, over the live terminal's input channel (the on-screen Esc key's route), so the agent stops its current action and the session stays open. The toast says the key went in, or that nothing was sent because no terminal is connected yet: a view opened straight into Chat connects it on the first Terminal tap.
 - **Changed files** and **Links** — in either mode.
 - **Download snapshot** — in either mode ([Download snapshot](#download-snapshot)).
 - **Compact** — in either mode, for a Copilot session whose input route is open. It sends `/compact` through the same `/input` path as Chat's Send and toasts the host's verdict (*Compact: Sent…*). Verified on Copilot CLI 1.0.114: a bare `/compact` runs on an idle session, and sent while a turn is running it waits and runs when the turn ends. A `/compact <focus>` is not probed, so the item never sends one.
@@ -138,10 +140,10 @@ The conversation keeps itself up to date while you read, with no pull-to-refresh
 - **Only for the chat you are looking at.** A window showing Terminal fetches no chat, a closed view fetches nothing, and a backgrounded tab does one catch-up fetch when you return.
 - **Incremental.** Only what the agent appended is fetched and added at the bottom, so scroll position and open tool-call groups are undisturbed. An unchanged session costs one file-size check.
 - **A session that ends** stops refreshing and says so.
-- **A session that moves to another history file** (a resume, `/clear`) reloads the chat from that file. A read asked for while that page is loading (Load new, the check after a send, a returning tab) waits for it and starts from the position the page reached.
+- **A session that moves to another history file** (a resume, `/clear`) reloads the chat from that file. A read asked for while that page is loading (a pull, the check after a send, a returning tab) waits for it and starts from the position the page reached.
 - **The turn in progress** shows as one line in the bottom strip (`⏱ 15:02 · 10 actions · Running Bash`): elapsed time since your last message, the tool calls made, the newest step. It rides the refresh read, so it costs no request.
 
-**Reload** restarts refresh after repeated network failures and re-reads from scratch; **Load new** forces the live read now and says *No new messages* when there are none. On the phone, a pull up past the bottom is Load new and a pull down at the top loads older turns.
+A pull up past the bottom forces the live read now and says *No new messages* when there are none; a pull down at the top loads older turns. Leaving and reopening the session re-reads it from scratch, which also restarts a refresh that stopped after repeated network failures.
 
 ## Loading older and newer turns
 

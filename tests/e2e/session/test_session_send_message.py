@@ -26,7 +26,11 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.fixtures.ui import open_session_row, stub_session_mirror
+from tests.e2e.fixtures.ui import (
+    open_session_row,
+    session_menu_rows,
+    stub_session_mirror,
+)
 from tests.e2e.fixtures.waits import stable_read, wait_until
 
 pytestmark = [pytest.mark.smoke, pytest.mark.iphone]
@@ -162,23 +166,31 @@ def _wait_for_calls(page: Page, calls: list, n: int) -> None:
 _DETACHED_SID = "s-send-967-detached"
 
 # Chat mode's full set: the chat-only rows sit between Links and Compact, which
-# closes the safe group above Stop, and nothing named Send appears for either kind.
+# closes the safe group above the stops, and nothing named Send appears for either kind.
+# A detached session has no PTY to send Esc to, so it has no Stop.
 _CHAT_MENU = ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links", "Hide steps", "Hide automatic",
-              "Load new", "Reload", "Compact", "Stop and kill"]
+              "Compact", "Stop", "Stop and kill"]
+_DETACHED_CHAT_MENU = [label for label in _CHAT_MENU if label != "Stop"]
 
 
-def _assert_menu_is_a_vertical_icon_and_label_list(menu) -> None:
+
+def _assert_menu_is_a_vertical_icon_and_label_list(page: Page, menu) -> None:
     """#967's shape contract for the shared row-menu component, on the
     overlay's ⋮ menu in Terminal mode: Rename · Copy link · Download snapshot ·
-    Changed files · Show repo diff · Links · Compact · Stop and kill (the chat-only rows are detached from the
-    DOM, not hidden — #982; Compact shows in both modes for a Copilot session)."""
+    Changed files · Show repo diff · Links · [Full screen, a phone] · Compact · Stop · Stop and kill (the chat-only
+    rows are detached from the DOM, not hidden — #982; Compact shows in both modes for a Copilot session)."""
+    want = session_menu_rows(page, ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links",
+                              "Compact", "Stop", "Stop and kill"])
     buttons = menu.locator("button")
-    expect(buttons).to_have_count(8)
+    expect(buttons).to_have_count(len(want))
     labels = menu.locator(".row-menu-label")
-    expect(labels).to_have_text(["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links", "Compact", "Stop and kill"])
-    for i in range(8):
+    expect(labels).to_have_text(want)
+    for i in range(len(want)):
         expect(buttons.nth(i).locator("svg.icon")).to_have_count(1)
         expect(labels.nth(i)).to_be_visible()
+    # #1346: every row carries its own usage id, so each tap is logged.
+    tracks = menu.evaluate("m => [...m.querySelectorAll('button')].map(b => b.dataset.track || '')")
+    assert all(tracks) and len(set(tracks)) == len(tracks), tracks
 
     def _boxes():
         bs = [buttons.nth(i).bounding_box() for i in range(4)]
@@ -200,10 +212,10 @@ def _assert_menu_is_a_vertical_icon_and_label_list(menu) -> None:
     )
 
 
-def _assert_chat_menu_has_no_send(page: Page, menu) -> None:
+def _assert_chat_menu_has_no_send(page: Page, menu, labels: list = _CHAT_MENU) -> None:
     """#983: the chat composer covers both kinds, so no menu offers Send."""
     expect(menu.locator('button[aria-label="Send message"]')).to_have_count(0)
-    expect(menu.locator(".row-menu-label")).to_have_text(_CHAT_MENU)
+    expect(menu.locator(".row-menu-label")).to_have_text(session_menu_rows(page, labels))
     expect(page.locator("#sessionSendDialog")).to_have_count(0)
 
 
@@ -235,7 +247,7 @@ def test_session_menu_is_a_vertical_list_with_no_send_item_for_either_kind(
     authed_page.goto(f"{base_url}/", wait_until="domcontentloaded")
 
     menu = _open_session_menu(authed_page, mode="terminal")
-    _assert_menu_is_a_vertical_icon_and_label_list(menu)
+    _assert_menu_is_a_vertical_icon_and_label_list(authed_page, menu)
     authed_page.locator("#terminalMenu").click()
     expect(menu).to_be_hidden()
     authed_page.locator("#sessionModeChat").click()
@@ -256,7 +268,7 @@ def test_session_menu_is_a_vertical_list_with_no_send_item_for_either_kind(
     open_session_row(authed_page, _open_row(authed_page, _DETACHED_SID), mode="chat")
     authed_page.locator("#terminalMenu").click()
     expect(menu).to_be_visible()
-    _assert_chat_menu_has_no_send(authed_page, menu)
+    _assert_chat_menu_has_no_send(authed_page, menu, _DETACHED_CHAT_MENU)
 
 
 # Every /input held in the page until the test releases it: a send that "takes

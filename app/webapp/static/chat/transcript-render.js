@@ -151,7 +151,7 @@ async function copyTurn(entries, kind, sid) {
 // their failure.
 //
 // What was fetched is remembered, keyed by session and offset, so the live
-// tick that rebuilds the provisional tail and a Reload transcript draw the
+// tick that rebuilds the provisional tail and a reopened session draw the
 // block expanded again. The capped text it replaced is kept alongside and must
 // still match: an offset is only an identity while the source file is not
 // rewritten, and a stale full text on a different entry would be worse than
