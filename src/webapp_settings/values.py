@@ -180,6 +180,10 @@ DEFAULT_COPILOT_MODELS = [
     "gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "mai-code-2-flash",
 ]
 DEFAULT_COPILOT_MODEL = "mai-code-2-flash"
+# The sub-agent model that runs each sub-agent on its parent session's model:
+# Copilot's own keyword for `subagents.agents.<name>.model` (`copilot help
+# config`, CLI 1.0.129), so Lite writes it as is and Copilot resolves it.
+COPILOT_SUBAGENT_INHERIT = "inherit"
 # `--context` values the CLI accepts; "" omits the flag.
 VALID_COPILOT_CONTEXTS = ("", "default", "long_context")
 DEFAULT_COPILOT_CONTEXT = "long_context"

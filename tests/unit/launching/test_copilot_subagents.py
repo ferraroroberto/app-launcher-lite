@@ -99,6 +99,17 @@ def test_a_new_model_keeps_the_original_to_restore(home, pkg):
     assert _models(home) == {"explore": "owner-pick"}
 
 
+def test_inherit_is_written_as_copilots_keyword_and_restores(home, pkg):
+    _write(home, {"model": "parent", "subagents": {"agents": {"explore": {"model": "owner-pick"}}}})
+    assert _sync("inherit", [], pkg_root=pkg).state == "applied"
+    assert set(_models(home).values()) == {"inherit"}
+    # A parent model change leaves the sub-agent keys alone: Copilot resolves inherit per session.
+    _write(home, {**_settings(home), "model": "other-parent"})
+    assert _sync("inherit", [], pkg_root=pkg).state == "unchanged"
+    _sync("", [], pkg_root=pkg)
+    assert _models(home) == {"explore": "owner-pick"}
+
+
 def test_a_new_subagent_is_added_on_the_next_sync(home, pkg):
     _sync("cheap-1", [], pkg_root=pkg)
     (pkg / "win32-x64" / "1.0.129" / "definitions" / "code-review.agent.yaml").write_text("x", encoding="utf-8")

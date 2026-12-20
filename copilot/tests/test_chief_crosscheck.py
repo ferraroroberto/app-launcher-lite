@@ -197,6 +197,16 @@ class LaneModelClampTests(DispatchCase):
     def test_the_subagent_model_itself_is_sent_without_a_clamp_line(self) -> None:
         self.assertNotIn("MODEL_CLAMPED", self._dispatch("--model", "mai-code-2-flash"))
 
+    def test_inherit_keeps_the_asked_model_without_a_clamp_line(self) -> None:
+        self.stub.routes["/api/board/chief/settings"] = (200, {"settings": {
+            "worker_cap": 2, "worker_cap_scope": "all", "subagent_model": "inherit"}})
+        self.stub.posts.clear()
+        (self.state / "chief-managed.json").unlink(missing_ok=True)
+        code, out = _ops("dispatch", "demo", "7", "--model", "gpt-6-luna", "--base-url", self.stub.url)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.stub.posts[0][1]["model"], "gpt-6-luna")
+        self.assertNotIn("MODEL_CLAMPED", out)
+
 
 if __name__ == "__main__":
     unittest.main()

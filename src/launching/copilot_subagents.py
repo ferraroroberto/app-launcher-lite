@@ -5,6 +5,9 @@ its settings file (``copilot help config``, CLI 1.0.129). It has no switch for
 "every sub-agent", and ``copilot config`` refuses that key ("Edit settings.json
 directly"), so Lite edits the file: it sets the chosen model on every sub-agent
 it can list, keeping every other key, with a ``.bak`` of the previous file.
+The model may be Copilot's own ``"inherit"`` keyword, which runs each
+sub-agent on its parent session's model; Copilot resolves it per session, so
+a Coding agent model change needs no rewrite.
 
 The sub-agents it lists:
 
@@ -38,6 +41,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from src import runtime_files
 from src._json_io import atomic_write_json, read_json_or
 from src.chief import copilot_state
+from src.webapp_settings.values import COPILOT_SUBAGENT_INHERIT
 
 logger = logging.getLogger(__name__)
 
@@ -335,7 +339,9 @@ def _log(result: SyncResult) -> None:
         logger.warning("⚠️ copilot sub-agents: %s not updated: %s", Path(item.path).name, item.error)
     if result.builtins == "unknown":
         logger.warning("⚠️ copilot sub-agents: Copilot's built-in sub-agents not found; only listed names covered")
-    if result.model:
+    if result.model == COPILOT_SUBAGENT_INHERIT:
+        logger.info("ℹ️ copilot sub-agents: parent's model inherited on %d sub-agent(s), %s", result.agents, result.state)
+    elif result.model:
         logger.info("ℹ️ copilot sub-agents: %s on %d sub-agent(s), %s", result.model, result.agents, result.state)
     else:
         logger.info("ℹ️ copilot sub-agents: Lite's model keys restored on %d sub-agent(s), %s", result.agents, result.state)

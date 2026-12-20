@@ -492,6 +492,11 @@ class TestPatchConfig:
         assert client.post("/api/config", json={"copilot_models": rest}).status_code == 200
         assert app.state.webapp_config.copilot_subagent_model == ""
         assert copilot_subagent_syncs == [offered, ""]
+        # Same as Coding agent is Copilot's inherit keyword, never in the model list.
+        assert client.post("/api/config", json={"copilot_subagent_model": "inherit"}).status_code == 200
+        assert client.post("/api/config", json={"copilot_models": rest[:1]}).status_code == 200
+        assert app.state.webapp_config.copilot_subagent_model == "inherit"
+        assert copilot_subagent_syncs == [offered, "", "inherit"]
 
     @pytest.mark.parametrize(
         "key", ["copilot_skip_permissions", "copilot_autopilot", "copilot_remote_session"]

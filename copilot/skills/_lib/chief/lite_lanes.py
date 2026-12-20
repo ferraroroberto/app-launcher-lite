@@ -66,6 +66,7 @@ from .lite_rails import (
 # chief-managed session's hooks write, so a plain `open`, or a `say` into a session that is not
 # chief-managed, carrying one is refused.
 LANE_COMMAND = re.compile(r"(?<![\w/])/(issue-[a-z-]+|upstream-sync|downstream-sync|cleanup-fleet)\b")
+SUBAGENT_INHERIT = "inherit"  # Copilot's parent-model keyword; mirrors src's COPILOT_SUBAGENT_INHERIT
 
 
 def note_lane_mark(sid: str, repo: str, number: Any, dispatch_id: str) -> None:
@@ -368,11 +369,12 @@ def clamped_model(asked: Optional[str], settings: Dict[str, Any]) -> Optional[st
 
     With Lite's sub-agent model set, every lane runs on it: a lane is the
     chief's sub-agent, and the owner chose that model so none runs on a
-    pricier one. A different ask is clamped, and the line says so.
+    pricier one. A different ask is clamped, and the line says so. Copilot's
+    ``inherit`` keyword names no model of its own, so the lane keeps its ask.
     """
     asked = (asked or "").strip() or None
     forced = str(settings.get("subagent_model") or "").strip()
-    if not forced or asked == forced:
+    if not forced or forced == SUBAGENT_INHERIT or asked == forced:
         return asked
     print(f"MODEL_CLAMPED=asked={asked or 'default'} runs={forced} reason=Lite's sub-agent model is set")
     return forced
