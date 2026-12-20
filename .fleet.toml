@@ -1635,7 +1635,7 @@ require_contract = true
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "8e32037f4c0c8b560dcdc84f2f26009d871d06a3"
+synced_sha = "317137eeabceb765c61abd555e25f1b11fccb3b4"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -2840,3 +2840,267 @@ reason = "not carried: Lite's chief has no admission rule to show"
 [[upstream.skipped]]
 sha = "8e32037f4c0c8b560dcdc84f2f26009d871d06a3"
 reason = "already present: Lite has no hosted e2e workflow; the Mac nightly covers it"
+
+[[upstream.skipped]]
+sha = "d0c5dc414de7ba66e7a007e69c103bcfaf903ad2"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "b9871aa6da1f604feb431d0fa5cc8b953b31d5d8"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "203d9105488f780eb7f0a987237317961b0915a5"
+reason = "already present: the doubt-unresolved proof verdict is already shown on its own"
+
+[[upstream.skipped]]
+sha = "d51a4076244e3d915ed65af2b57e29729deaf4a5"
+reason = "already present: each question field in the Chat card already carries its own dictation mic"
+
+[[upstream.skipped]]
+sha = "5325cdc089d9a8118a0f2f60be99725d4e2e9251"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "1f69a9ed1fc4ee764ba70b7b865784152af4edd4"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "75c462635a813e2df76cde235d6b3133e9840c49"
+reason = "already present: a backslash network path is already refused on every platform"
+
+[[upstream.skipped]]
+sha = "08ca41fe4a8ebe8edc4650e21e36b67e9f603cd7"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "14e3949e164090a4bcdec821761b10ca9784fc36"
+reason = "already present: the generated UX surface map page is already git-ignored, not committed"
+
+[[upstream.skipped]]
+sha = "1b33ba8b8c84a09480ea306b86e10f2d5947f2ca"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "c1606d9a8b7c373d52b4e9f4080f81d764717c1c"
+reason = "already present: the folder view refusal tests already expect one reason on every platform"
+
+[[upstream.skipped]]
+sha = "75460e8873d69530fa59c67504e4761315e6308d"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "cfdc3474980ad2fdb67cce3de7d8bce9c949e9d5"
+reason = "already present: the Inbox already works through folder-explorer behind a Settings switch"
+
+[[upstream.skipped]]
+sha = "44487a51baa3cbe7f833d3754aac6ce88aaf29ed"
+reason = "already present: the folder-explorer status read already tries https as well as http"
+
+[[upstream.skipped]]
+sha = "85ed4af9a0ac4d4121458b8f20768138e0ac43fa"
+reason = "already present: the vendored glossary is already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "e79abb783069db4f3b595fc9ce9f98978b6bb041"
+reason = "does not apply: Lite already decides its scheme and certificate through its own serve_over setting and self-signed certificate, and the auth gate already refuses a remote caller with no credential set; the source's bind rule would replace that working design"
+
+[[upstream.skipped]]
+sha = "4f923188bd80c4678699121ecf4be603e48c9ea4"
+reason = "already present: the Coding header's icon and title already stay in place when a session opens"
+
+[[upstream.skipped]]
+sha = "b110b109f75379ab98931416b481c30a6ef78ab0"
+reason = "does not apply: the switch contract needs every app's tray to follow a switch file that one launcher alone writes; Lite's apps are arbitrary, and where Lite runs beside the source launcher a second writer would break that contract"
+
+[[upstream.skipped]]
+sha = "faa9f80722d5d29f9697b5a53b9ad18904bd55dd"
+reason = "already present: a webhook with an empty resolved secret is already refused"
+
+[[upstream.skipped]]
+sha = "0a8a23b9c9c4c4d7aca384126350bc03c4d0e190"
+reason = "already present: the anti-framing, nosniff and referrer headers are already sent on every response"
+
+[[upstream.skipped]]
+sha = "8773243036f1b26da9c9b03c053e3e979ff36c35"
+reason = "already present: another site's page is already refused on the loopback trust path"
+
+[[upstream.skipped]]
+sha = "b67343c89b1258ff8f0ef8fbff9bd94f8039c414"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "7a84661f60ec2e782dda53f0830ced503afcde88"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "31b33998b6d702851ee3c2c583f67dd822db6415"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "ed10e4b72f3e2ae3dc1b3495120ab8992f1a7f55"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "e973082b97cf5d6b8b17c007bb173b46920a01db"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "0957f3fc9f9d0b98fcdcadc18f372ee4455f9535"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "a1c5ab5686aa94fe821ccde185da3e1c6d2d08de"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "d532a250ddbb7496c993fff050e29f90e953f2a1"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "a3f7ebe329096c1fb43422813d58456614d2c0c4"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "8688b4593c507d701793c8649246d82fe120e98d"
+reason = "already present: a Job run quiet for half the watchdog bound already raises a warning"
+
+[[upstream.skipped]]
+sha = "d33336feb6ec477ebd3406c17b340bf0dc6bf9c7"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "f866d8af64905da94154fe234c991e81db35623e"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "79a197524959b915d648db21777a9b1470a148da"
+reason = "does not apply: Lite runs only the Copilot agent, not Antigravity"
+
+[[upstream.skipped]]
+sha = "db51136dcdf662fb0385c7f4e2b0bb1c77ad7c76"
+reason = "does not apply: Lite runs only the Copilot agent, not Antigravity"
+
+[[upstream.skipped]]
+sha = "e34279dbca1bfeadb64388e48c163ca718eb4d7f"
+reason = "does not apply: it reads Claude Code's per-project conversation folders; Lite reopens Copilot sessions from Copilot's own state"
+
+[[upstream.skipped]]
+sha = "1cc6d66d69ae3696da4bf415548bd4ffad15fc24"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "c0457a0a506dace47cc49321c755ea37d7fd65c6"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "68b75b3a5e75b3c4a0ff8c6b43d8499b243a6158"
+reason = "does not apply: channel sessions and the voice connector are not carried over to Lite; Copilot permission prompts are already answered from the Board"
+
+[[upstream.skipped]]
+sha = "f5966b8d7d07770bbc6c9a917d8c7729414fcd57"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "62d3076cc93c91c4822700a9c6e704ca50dc8b6c"
+reason = "already present: a lane idle at a turn end already re-rings the chief"
+
+[[upstream.skipped]]
+sha = "f9d09a9d7b78c4f3f8aca7fe14d8396b9865e94f"
+reason = "already present: a lane on a long background gate already stays waiting-on-task, not stalled"
+
+[[upstream.skipped]]
+sha = "4c63571f2b9dab22d4ef7fc415d4f0c1501adf64"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "fd1c97a88f5eb614e1c805de3981f827ecc621d8"
+reason = "already present: the fleet path resolver is already at the same content; Lite does not carry the separate fleet root module"
+
+[[upstream.skipped]]
+sha = "b54c589d24bea5fb9ec7aa703af85fbfa58ffccf"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "7723caf39a54beedcf4d3cb159940d86554af3ad"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "591b72433a507cca2a75cf8c16b2543027bffef8"
+reason = "does not apply: Lite has no voice connector"
+
+[[upstream.skipped]]
+sha = "435e6bfd1af9a1b543839313dbacab2241b72cae"
+reason = "already present: sockets, streams and downloads already open with single-use tickets"
+
+[[upstream.skipped]]
+sha = "0a21d9d256c79bb1970adb251c29725fe2c94289"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "21bea2ddadc7c9d3a22e978395a454c8152e77f7"
+reason = "already present: \"this PC\" is already decided through the vendored local_caller helper"
+
+[[upstream.skipped]]
+sha = "8209580fec94c55efab616af310e77e717757e70"
+reason = "already present: the HTTP check job already goes through the SSRF-safe outbound helper"
+
+[[upstream.skipped]]
+sha = "90ef91e50bcbac80db664ad31125fac05ba75b88"
+reason = "already present: the vendored settings group is already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "083c2cb34bee9744e667ad32cedc087c114d2b8c"
+reason = "already present: replayed webhook deliveries are already refused"
+
+[[upstream.skipped]]
+sha = "1c532679ef67caafef6cabc7f40dcc896fd62e96"
+reason = "already present: outbound fetches already go through the SSRF-safe helpers"
+
+[[upstream.skipped]]
+sha = "30bb3defaa9aa506c330707ee94f877edf8ea98f"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "5aeb5fc0665e88ff7379011be3d6e6922d98b966"
+reason = "already present: subscribing already waits for an active push worker"
+
+[[upstream.skipped]]
+sha = "80eb0e38755c74e20b897fdcb3696f5e2dc96587"
+reason = "already present: a long press on the dictation mic already chooses the microphone"
+
+[[upstream.skipped]]
+sha = "b47978c105c1da6e1e53613e3d340e1e48b1f744"
+reason = "already present: fleet folders already resolve through fleet_paths"
+
+[[upstream.skipped]]
+sha = "cc88ba1e4e67928199d27f0528949ab72ea8e741"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "1bfbc8bafb51ddad42c2e7e1b876164f9cca5ce7"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "63e84921e1643c95e16ee21d4fdd8e2bfd55b5dd"
+reason = "already present: these vendored components are already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "1971bd63333d8c17c14c41ba1a79cbdf8a608ccf"
+reason = "already present"
+
+[[upstream.skipped]]
+sha = "a0686f24370b55e1655186ee666dfa74c70385eb"
+reason = "already present: the vendored settings group is already at that scaffold revision"
+
+[[upstream.skipped]]
+sha = "ae6b1640004e3c9d749171370debb775a8cff7ce"
+reason = "already present: transcript link titles already fetch through the safe outbound helper and fixed-destination calls are marked; the voice part does not apply"
+
+[[upstream.skipped]]
+sha = "fef6ea517797a58319ac9b02d8abd41fae6731c7"
+reason = "already present: token writes already take the passkey step-up, the run stream has its own gate and the session-host refuses browser pages"
+
+[[upstream.skipped]]
+sha = "317137eeabceb765c61abd555e25f1b11fccb3b4"
+reason = "already present: the repo diff and session changes are already named apart and shell deletions shown"
