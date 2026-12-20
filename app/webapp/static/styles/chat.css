@@ -183,8 +183,8 @@
   white-space: nowrap;
   pointer-events: none;
 }
-/* At 360px the bar has no room for the percent beside the credits. */
-@media (max-width: 380px) { .context-ring-pct { display: none; } }
+/* At 360px the bar fits the percent and the credits only without the unit. */
+@media (max-width: 380px) { .context-ring-unit { display: none; } }
 .context-sheet-list { margin: 0 0 12px; padding: 0; }
 .context-sheet-row {
   display: flex;

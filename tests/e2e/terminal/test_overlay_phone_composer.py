@@ -114,6 +114,7 @@ class _BarStubs:
     def __init__(self, page: Page) -> None:
         self.percent: Optional[int] = 42
         self.stale = False
+        self.estimated = False
         self.model: Optional[str] = None
         self.agent: Optional[str] = None
         self.credits: Optional[float] = None
@@ -129,7 +130,8 @@ class _BarStubs:
         route.fulfill(
             status=200, content_type="application/json",
             body=json.dumps({"available": True, "percent": self.percent,
-                             "percent_stale": self.stale, "ai_credits": self.credits,
+                             "percent_stale": self.stale, "percent_estimated": self.estimated,
+                             "ai_credits": self.credits,
                              "reason": None if self.percent is not None else "compacted"}),
         )
 
@@ -376,8 +378,9 @@ def _leg_credits_label_and_sheet(
     page: Page, base_url: str, sid: str, stubs: _BarStubs
 ) -> None:
     """A Copilot session whose footer shows AI credits gets "42% · 5.6 AIC"
-    beside the ring, the bar still fits the narrowest phone, and the ring's
-    sheet lists context and credits (the footer's own two decimals)."""
+    beside the ring, the bar still fits the narrowest phone with the percent
+    kept, and the ring's sheet lists context and credits (the footer's own two
+    decimals) and says when the percent is an estimate."""
     page.set_viewport_size(_PILL_PHONE)
     stubs.model, stubs.percent, stubs.credits = "gpt-5.6-luna", 42, 5.62
     stubs.agent = "copilot"
@@ -385,8 +388,8 @@ def _leg_credits_label_and_sheet(
         _open_by_row(page, base_url, sid)
         label = page.locator("#contextRingLabel")
         expect(label).to_have_text("42% · 5.6 AIC")
-        # 360px: only the credits fit; the ring and the sheet carry the percent.
-        assert label.inner_text() == "5.6 AIC"
+        # 360px: the unit drops so the percent and the credits both fit.
+        assert label.inner_text() == "42% · 5.6"
         geo = page.evaluate(
             """() => {
               const bar = document.querySelector('#terminalOverlay .terminal-bar');
@@ -410,10 +413,18 @@ def _leg_credits_label_and_sheet(
         expect(page.locator("#contextSheet")).to_be_visible()
         expect(page.locator("#contextSheetContext dd")).to_have_text("42%")
         expect(page.locator("#contextSheetCredits dd")).to_have_text("5.62 AIC")
+        expect(page.locator("#contextSheetNote")).to_be_hidden()
         page.locator("#contextSheetClose").click()
         expect(page.locator("#contextSheet")).to_be_hidden()
+        # A terminal too narrow for the footer's percent: the log's estimate, said so.
+        stubs.estimated = True
+        _open_by_row(page, base_url, sid)
+        expect(page.locator("#contextRing")).to_have_attribute("title", re.compile(", estimated"))
+        page.locator("#contextRing").click()
+        expect(page.locator("#contextSheetNote")).to_contain_text("too narrow")
+        page.locator("#contextSheetClose").click()
     finally:
-        stubs.credits, stubs.agent = None, None
+        stubs.credits, stubs.agent, stubs.estimated = None, None, False
 
 
 def _leg_unknown_and_stale_figures_keep_the_ring(

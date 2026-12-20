@@ -17,7 +17,15 @@ from typing import Any, Dict, List
 import pytest
 
 from tests._pc_trust import treat_testclient_as_pc
-from tests.unit.sessions.test_copilot_session import IDLE, NARROW, TYPED, WORKING
+from tests.unit.sessions.test_copilot_session import (
+    IDLE,
+    NARROW,
+    PORTRAIT,
+    TYPED,
+    WORKING,
+    session_start,
+    usage_record,
+)
 
 
 def _live(kind: str = "pty", agent: str = "copilot") -> Dict[str, Any]:
@@ -272,6 +280,22 @@ def test_a_compaction_drops_the_percent_read_before_it(copilot_client):
         fh.write(_compaction(datetime.now(timezone.utc) + timedelta(seconds=1)))
     got = client.get(url).json()
     assert (got["percent"], got["reason"]) == (None, "compacted")
+
+
+def test_a_portrait_terminal_still_shows_the_context_and_credits(copilot_client):
+    """At 51 columns the footer's percent is cut off: the ring falls back to the
+    estimate from the session's own last prompt, flagged as one, and a wide
+    footer's own figure wins again once it shows."""
+    client, _, state = copilot_client
+    state["log"].write_text(session_start("own") + usage_record("own", 40849, 572478000, "2026-12-19T10:05:00Z"),
+                            encoding="utf-8")
+    state["screen"] = PORTRAIT
+    got = client.get("/api/claude-code/sessions/s1/context").json()
+    assert (got["percent"], got["percent_estimated"], got["percent_stale"], got["ai_credits"], got["reason"]) \
+        == (4, True, False, 0.57, None)
+    state["screen"] = IDLE
+    got = client.get("/api/claude-code/sessions/s1/context").json()
+    assert (got["percent"], got["percent_estimated"], got["ai_credits"]) == (3, False, 0.57)
 
 
 def test_an_unrecognised_footer_turns_stale_and_logs_what_was_seen(copilot_client, monkeypatch, caplog):

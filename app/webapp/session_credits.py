@@ -1,7 +1,9 @@
 """AI credits per live Copilot session, for the Coding tab's rows.
 
-The figure comes off each session's screen, and reading a screen opens a socket
-to the session-host, so the sessions poll never waits on one: it takes what
+The figure comes off each session's screen, else its event log (the same
+total, :func:`~src.session_view.copilot_session.log_usage`), and reading a
+screen opens a socket to the session-host, so the sessions poll never waits on
+one: it takes what
 :mod:`src.session_view.copilot_figures` still knows and, for a session read
 longer ago than the TTL, starts one read in the background. The first poll after
 a session appears therefore carries no credits and a later one does, and so does
@@ -15,7 +17,8 @@ import logging
 import time
 from typing import Any, Dict, List, Set
 
-from src.session_view import copilot_figures
+from app.webapp.route_pools import SESSION_FILES, run_on
+from src.session_view import copilot_figures, copilot_session
 from src.session_view.vt_screen import read_vt_screen
 
 logger = logging.getLogger(__name__)
@@ -45,7 +48,8 @@ async def _refresh(port: int, session: Dict[str, Any]) -> None:
         lines = await read_vt_screen(
             port, sid, int(session.get("rows") or 40), int(session.get("cols") or 120)
         )
-        copilot_figures.observe(sid, lines)
+        log = await run_on(SESSION_FILES, copilot_session.session_usage, session)
+        copilot_figures.observe(sid, lines, log)
         # A session never read yet is asked again on the next poll.
         if lines is not None or sid in _read_at:
             _read_at[sid] = time.monotonic()
