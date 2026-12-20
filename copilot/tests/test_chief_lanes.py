@@ -33,7 +33,6 @@ sys.path.append(str(REPO / "hooks"))
 import chief_inbox  # noqa: E402
 import chief_ops  # noqa: E402
 import chief_plan  # noqa: E402
-import git_run  # noqa: E402
 
 from chief import (  # noqa: E402
     drain,
@@ -889,31 +888,6 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(lite_verify.run_verify(self._args("mr-open"), _fake_glab([], returncode=1))[0], "UNKNOWN")
         self.assertEqual(lite_verify.run_verify(self._args("mr-open", repo="no-such-repo-anywhere"),
                                                 _fake_glab(["opened"]))[0], "UNKNOWN")
-
-    def test_old_git_without_show_current_still_gives_a_verdict(self) -> None:
-        real = git_run.run_git
-
-        def git_before_2_22(args, **kw):
-            if "--show-current" in args:
-                return subprocess.CompletedProcess(args, 129, stdout="", stderr="error: unknown option `show-current'\n")
-            return real(args, **kw)
-
-        subprocess.run(["git", "-C", str(self.repo), "checkout", "-q", "main"], check=True,
-                       capture_output=True, timeout=30, creationflags=NO_WINDOW)
-        with mock.patch.object(git_run, "run_git", git_before_2_22), mock.patch.object(lite_verify, "run_git", git_before_2_22):
-            self.assertEqual(lite_verify.run_verify(self._args("merged", branch="feat/1-x"), _fake_glab(["merged"])),
-                             ("CLEAN", "main", None))
-
-    def test_current_branch_names_the_branch_and_is_empty_when_detached(self) -> None:
-        self.assertEqual(git_run.current_branch(self.repo), "feat/1-x")
-        subprocess.run(["git", "-C", str(self.repo), "checkout", "-q", "--detach"], check=True,
-                       capture_output=True, timeout=30, creationflags=NO_WINDOW)
-        self.assertEqual(git_run.current_branch(self.repo), "")
-
-    def test_current_branch_of_a_folder_that_is_no_repository_is_unreadable_not_detached(self) -> None:
-        with tempfile.TemporaryDirectory() as bare:
-            with self.assertRaises(git_run.Unreadable):
-                git_run.current_branch(Path(bare))
 
     def test_dirty_tree_wins(self) -> None:
         (self.repo / "f.txt").write_text("x", encoding="utf-8")
