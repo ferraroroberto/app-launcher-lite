@@ -444,9 +444,6 @@ async def _launch_coding(entry: AppEntry, cfg: WebappConfig, request: Request) -
     # picker renders in the detached console window; with Detached off it
     # streams to the phone over a PTY. Resume no longer forces a PTY.
     resume = bool(body.get("resume"))
-    # A conversation the route already checked (``_resume_id``): the resume
-    # token then names it, so no picker renders.
-    resume_id = _resume_id(body) or ""
     requested_model = str(body.get("model") or "").strip()
     # Phone's real terminal size: a pty session spawns at
     # these dimensions so a ratatui TUI's first frame isn't cut. Absent
@@ -468,7 +465,7 @@ async def _launch_coding(entry: AppEntry, cfg: WebappConfig, request: Request) -
     model_value = _validated_launch_model(agent, requested_model, cfg)
     effort = requested_launch_effort(body, agent, model_value)
     context = requested_launch_context(body, agent)
-    flags = _coding_flags(cfg, agent, resume, model_value, effort, context, resume_id)
+    flags = _coding_flags(cfg, agent, resume, model_value, effort, context, _resume_id(body) or "")
 
     if mode == "remote":
         await ensure_copilot_remote(cfg, agent)
@@ -575,8 +572,9 @@ def _coding_flags(
     """The agent's CLI flags for a Coding launch, or its resume invocation.
 
     ``effort`` and ``context`` are a launch preset's, already checked; an empty
-    ``model_value`` keeps the saved model. ``resume_id`` resumes that one
-    conversation instead of rendering the picker."""
+    ``model_value`` keeps the saved model. ``resume_id``, a conversation the
+    launch route already checked, resumes that one instead of rendering the
+    picker."""
     if resume_id:
         return build_resume_flags(
             cfg, agent, model_override=model_value or None, session_id=resume_id,

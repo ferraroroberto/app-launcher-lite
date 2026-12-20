@@ -206,8 +206,6 @@ async function boot() {
   // card, drawer open — mutually exclusive with the session links by
   // construction (each link carries one param).
   const deepLinkSid = mirrorSid || sharedSessionSid;
-  // #resume/<conversation-id> (another fleet app's link to a conversation)
-  // yields to a session link, which names its session outright.
   const resumeLink = !deepLinkSid && resumeLinkInUrl();
   const boardSid = deepLinkSid ? null : consumeUrlParam('board');
   if (deepLinkSid) startSessionViews();
@@ -253,11 +251,8 @@ async function boot() {
   armPolls({ lists, listeners, running, webauthn, load, git });
   lists.then(function () { loadAfterList(status); });
 
-  // The resume link needs only the passkey gate's state, never the lists: its
-  // one resolve call carries the session row, so it opens ahead of them.
-  const resumed = resumeLink
-    ? Promise.all([status, webauthn]).then(openResumeLinkInUrl)
-    : Promise.resolve();
+  // The resume link waits only on the passkey gate's state, never the lists.
+  const resumed = resumeLink ? Promise.all([status, webauthn]).then(openResumeLinkInUrl) : null;
 
   if (deepLinkSid) {
     await Promise.all([lists, status, webauthn]);
@@ -268,7 +263,10 @@ async function boot() {
   await Promise.all([lists, skills, status, webauthn, git, listeners, running, load, resumed].concat(others));
 }
 
-// The #resume/<id> link's code loads only when the page's hash is one.
+// #resume/<conversation-id>: another fleet app's link to a conversation. It
+// yields to a session link, which names its session outright, and its code
+// loads only when the page's hash is one. Its one resolve call carries the
+// session row, so the view opens ahead of the lists.
 function resumeLinkInUrl() {
   return window.location.hash.indexOf('#resume/') === 0;
 }
