@@ -2013,6 +2013,7 @@ surfaces:
       - Send answers, which reads Close once every answer is sent
       - a row per sent answer at the top, its state in words, a Retry on a failed one and a Dismiss on a not confirmed or failed one
     does:
+      - the title and the ✕ stay pinned at the top while the list scrolls; the defaults line and Clear all scroll away
       - Send answers stores every answer at once and the sheet stays open on their rows, asking only what is unanswered
       - Close, once every answer is sent, closes the sheet; delivery stays tracked and a not confirmed answer stays on the Board
       - Retry on a failed row resends that answer alone, never a second time once it landed
