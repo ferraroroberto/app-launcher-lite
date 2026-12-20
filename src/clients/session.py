@@ -210,6 +210,8 @@ async def list_sessions_bounded(port: int, timeout: float = ROSTER_TIMEOUT) -> L
     url = base_url(port) + "/sessions"
     try:
         async with httpx.AsyncClient(timeout=timeout, trust_env=False, verify=_LOOPBACK_TLS) as client:
+            # security-exempt: a GET of the session-host's own /sessions on 127.0.0.1 at its configured
+            # port; httpx does not follow a redirect unless asked, and none is asked here.
             resp = await client.get(url)
     except httpx.TransportError as exc:
         raise SessionHostError(f"session-host did not list its sessions at {url} ({exc!r})", status=503) from exc
@@ -454,6 +456,8 @@ async def upload_large_file(
     url = base_url(port) + f"/sessions/{session_id}/large-file"
     try:
         async with httpx.AsyncClient(timeout=_LARGE_UPLOAD_TIMEOUT, trust_env=False, verify=_LOOPBACK_TLS) as client:
+            # security-exempt: a POST to the session-host's own large-file route on 127.0.0.1 at its
+            # configured port; httpx follows no redirect unless asked, and none is asked here.
             resp = await client.post(
                 url,
                 params={"name": name, "max_bytes": max_bytes},

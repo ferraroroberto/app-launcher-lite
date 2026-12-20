@@ -126,7 +126,7 @@ The ⋮ menu's **Changed files** lists every file the session's edits created, m
 
 The **Links** sheet lists the URLs in your prompts and the agent's replies, grouped **GitLab**, **Servers & previews** (localhost, LAN, tailnet hosts) and **Other**, each group folded to its name and count, newest first. Only what was *said* is listed: a URL inside a tool call, result or command output is not. A link mentioned ten times is one row.
 
-- Each link is looked up server-side when the sheet opens for a real title: a GitLab issue or merge request through `glab` (unverified live), a local or tailnet server by its page `<title>`. A lookup gives up after 3 s, the request waits at most 4 s and runs at most 40 lookups; results are cached per URL in memory. A link with no title keeps its URL-derived label.
+- Each link is looked up server-side when the sheet opens for a real title: a GitLab issue or merge request through `glab` (unverified live), any other link by its page `<title>`, read through `safe_outbound`, which refuses this PC, the LAN, tailnet addresses and cloud metadata at the first request and at every redirect, so a link to a local or tailnet server keeps its URL-derived label. A lookup gives up after 3 s, the request waits at most 4 s and runs at most 40 lookups; results are cached per URL in memory. A link with no title keeps its URL-derived label.
 - Nothing credential-shaped is shown: a URL with `user:password@` is skipped and a key-like query parameter (`token`, `key`, `sig`, `auth`, `code`) or a long opaque value is dropped.
 - It is folded from the transcript, reads one bounded window per request (**Read more** for older), and survives the session ending.
 

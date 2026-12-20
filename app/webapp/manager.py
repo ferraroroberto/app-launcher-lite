@@ -194,6 +194,9 @@ class WebappManager:
         for scheme in ("https", "http"):
             url = probe_url(scheme, self.config.host, self.config.port) + "/healthz"
             try:
+                # security-exempt: a GET of this webapp's own /healthz at the host and port its manager
+                # config names; the answer only decides reachable or not.
+                # probe-fake-exempt: a comment-only change; the probe's logic is untouched.
                 r = self._session.get(url, timeout=self.config.request_timeout_seconds)
                 if r.status_code == 200:
                     return True

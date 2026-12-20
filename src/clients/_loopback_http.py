@@ -94,11 +94,15 @@ def pooled_request(
     and a second message send would type the text again.
     """
     try:
+        # security-exempt: this module's whole job is calls to sibling services on 127.0.0.1; each caller
+        # builds its URL from its own configured port. A caller that fetches a URL from outside (a link
+        # in a transcript) uses safe_outbound instead and never reaches this pool.
         return SESSION.request(method, url, timeout=timeout, verify=verify, **kwargs)
     except requests.exceptions.ConnectionError as exc:
         never_made = isinstance(exc, requests.exceptions.ConnectTimeout) or was_refused(exc)
         if never_made or not retry_dropped:
             raise
+        # security-exempt: the same loopback call as above, repeated once after a dropped connection.
         return SESSION.request(method, url, timeout=timeout, verify=verify, **kwargs)
 
 
@@ -155,6 +159,8 @@ def request(
     ``headers``, ...) flow straight to ``requests.request``.
     """
     try:
+        # security-exempt: the shared loopback client; `url` is a sibling service's address on this PC
+        # built by the per-service client that calls it, never a request's own URL.
         resp = pooled_request(
             method, url, timeout=timeout, verify=verify, retry_dropped=retry_dropped, **kwargs
         )

@@ -127,6 +127,9 @@ def _fetch_ok(url: str) -> tuple[Optional[Any], str]:
     """``(body, "")`` for a 200 (``body`` is the parsed JSON, or ``True`` when it is not JSON),
     ``(None, reason)`` for anything else."""
     try:
+        # security-exempt: a GET of a registered sibling tray's own /healthz or /api/version on this PC,
+        # with no credential; the URL is built from the registry's own scheme and port, never from a request.
+        # probe-fake-exempt: a comment-only change; the probe's logic is untouched.
         resp = pooled_request("GET", url, timeout=_PROBE_TIMEOUT_S, verify=False)
     except requests.RequestException as exc:
         return None, type(exc).__name__
