@@ -9,7 +9,9 @@ import pytest
 
 from src.jobs.config import job_from_dict
 from src.jobs.webhook import (
+    GITHUB_REPLAY_WINDOW_SECONDS,
     WebhookConfig,
+    WebhookReplayGuards,
     event_allowed,
     resolve_mapping,
     resolve_secret,
@@ -104,15 +106,37 @@ def test_an_empty_secret_refuses_a_signature_anyone_could_compute():
     assert verify_stripe("", body, _stripe_sig("", body, t=1_700_000_000), now=1_700_000_000) is False
 
 
+def _generic(secret: str, body: bytes, ts: str, nonce: str) -> str:
+    signed = f"{ts}.{nonce}.".encode() + body
+    return hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+
+
 class TestVerifyGeneric:
     def test_match(self):
-        assert verify_generic("tok123", "tok123") is True
+        sig = _generic("tok123", b"{}", "1700000000", "n1")
+        assert verify_generic("tok123", b"{}", "1700000000", "n1", sig) is True
+        assert verify_generic("tok123", b"{}", "1700000000", "n1", "sha256=" + sig) is True
 
     def test_mismatch(self):
-        assert verify_generic("tok123", "wrong") is False
+        assert verify_generic("tok123", b"{}", "1700000000", "n1", "0" * 64) is False
 
-    def test_missing_header(self):
-        assert verify_generic("tok123", None) is False
+    def test_missing_headers(self):
+        sig = _generic("tok123", b"{}", "1700000000", "n1")
+        assert verify_generic("tok123", b"{}", None, "n1", sig) is False
+        assert verify_generic("tok123", b"{}", "1700000000", None, sig) is False
+        assert verify_generic("tok123", b"{}", "1700000000", "n1", None) is False
+
+    def test_timestamp_and_nonce_are_covered_by_the_signature(self):
+        sig = _generic("tok123", b"{}", "1700000000", "n1")
+        assert verify_generic("tok123", b"{}", "1700000001", "n1", sig) is False
+        assert verify_generic("tok123", b"{}", "1700000000", "n2", sig) is False
+
+    def test_a_dot_in_the_nonce_cannot_move_the_body_boundary(self):
+        sig = _generic("tok123", b"b.c", "1700000000", "a")
+        assert verify_generic("tok123", b"c", "1700000000", "a.b", sig) is False
+
+    def test_an_empty_secret_is_refused(self):
+        assert verify_generic("", b"{}", "1700000000", "n1", _generic("", b"{}", "1700000000", "n1")) is False
 
 
 class TestEventAllowed:
@@ -232,4 +256,58 @@ class TestNonAsciiSignatureHeader:
         assert verify_stripe("whsec", b"{}", header, now=1_700_000_000) is False
 
     def test_generic(self):
-        assert verify_generic("tok123", "tok\xe9") is False
+        assert verify_generic("tok123", b"{}", "1700000000", "n1", "caf\xe9") is False
+
+
+class TestReplayGuards:
+    """Replay refusals run on a fake clock; each refusal carries its own reason."""
+
+    def _guards(self):
+        now = [1_700_000_000.0]
+        return WebhookReplayGuards(clock=lambda: now[0]), now
+
+    def test_github_delivery_seen_twice_is_replayed(self):
+        guards, _ = self._guards()
+        hook = WebhookConfig(provider="github", secret="s")
+        headers = {"x-github-delivery": "d1"}
+        assert guards.check("job", hook, headers).ok is True
+        assert guards.check("job", hook, headers).reason == "replayed"
+
+    def test_github_without_a_delivery_id_is_refused(self):
+        guards, _ = self._guards()
+        assert guards.check("job", WebhookConfig(provider="github", secret="s"), {}).reason == "no_id"
+
+    def test_github_id_is_forgotten_after_the_window(self):
+        guards, now = self._guards()
+        hook = WebhookConfig(provider="github", secret="s")
+        assert guards.check("job", hook, {"x-github-delivery": "d1"}).ok is True
+        now[0] += GITHUB_REPLAY_WINDOW_SECONDS + 1
+        assert guards.check("job", hook, {"x-github-delivery": "d1"}).ok is True
+
+    def test_jobs_do_not_share_ids(self):
+        guards, _ = self._guards()
+        hook = WebhookConfig(provider="github", secret="s")
+        headers = {"x-github-delivery": "d1"}
+        assert guards.check("job-a", hook, headers).ok is True
+        assert guards.check("job-b", hook, headers).ok is True
+
+    def test_generic_fresh_then_repeated_then_stale(self):
+        guards, now = self._guards()
+        hook = WebhookConfig(provider="generic", secret="s")
+        fresh = {"x-webhook-nonce": "n1", "x-webhook-timestamp": str(int(now[0]))}
+        assert guards.check("job", hook, fresh).ok is True
+        assert guards.check("job", hook, fresh).reason == "replayed"
+        old = {"x-webhook-nonce": "n2", "x-webhook-timestamp": str(int(now[0] - 3600))}
+        assert guards.check("job", hook, old).reason == "stale"
+        ahead = {"x-webhook-nonce": "n3", "x-webhook-timestamp": str(int(now[0] + 3600))}
+        assert guards.check("job", hook, ahead).reason == "from_future"
+
+    def test_generic_without_a_timestamp_or_nonce_is_refused(self):
+        guards, now = self._guards()
+        hook = WebhookConfig(provider="generic", secret="s")
+        assert guards.check("job", hook, {"x-webhook-nonce": "n1"}).reason == "no_timestamp"
+        assert guards.check("job", hook, {"x-webhook-timestamp": str(int(now[0]))}).reason == "no_id"
+
+    def test_stripe_has_no_guard(self):
+        guards, _ = self._guards()
+        assert guards.check("job", WebhookConfig(provider="stripe", secret="s"), {}) is None

@@ -189,9 +189,11 @@ A webhook is the push direction: an external service POSTs to `POST /api/jobs/<i
 
 `/hook` sits outside the bearer-token gate (`is_webhook_hook_path` in `src/middleware/routes.py`): an external service cannot be handed the SPA's bearer. The route trusts only the job's own provider signature:
 
-- **`github`**: `X-Hub-Signature-256: sha256=<hex>`, HMAC-SHA256 of the raw body, compared in constant time.
+- **`github`**: `X-Hub-Signature-256: sha256=<hex>`, HMAC-SHA256 of the raw body, compared in constant time. The `X-GitHub-Delivery` id is required and each id is accepted once per job inside a one-hour window.
 - **`stripe`**: `Stripe-Signature: t=<epoch>,v1=<hex>`, HMAC-SHA256 of `"{t}.{body}"`; `t` must be within 300 s of now, so a replayed signature fails.
-- **`generic`**: `X-Webhook-Token: <secret>`, a constant-time compare, for IFTTT, Zapier or a custom script.
+- **`generic`**: for IFTTT, Zapier or a custom script. `X-Webhook-Timestamp` (epoch seconds), `X-Webhook-Nonce` (`A-Za-z0-9_-`, up to 200 characters) and `X-Webhook-Signature: [sha256=]<hex>`, an HMAC-SHA256 of `<timestamp>.<nonce>.<body>`. The signature covers the timestamp and nonce, so a replayer cannot refresh either; a bare shared token is not accepted.
+
+After the signature, the event filter and the mapping check, a replay guard (`src/webhook_replay.py`) refuses a repeat or a stale delivery with its own reason in the `detail`: `refused: replayed` (`409`), `refused: stale` or `from_future` (a generic timestamp outside the 5-minute window), `refused: no_id` and `no_timestamp` (all `400`), and `refused: store_full` (`503`). A refused delivery writes no run record. Ids live in memory: a restart forgets them, and for GitHub (which signs no timestamp) a delivery replayed after the window or a restart is not caught. GitHub's own Redeliver button reuses the delivery id, so it is refused inside the window.
 
 A failed verification, or an unknown provider secret, gets `401` and writes no run record, so the hook URL is safe to hand over in plaintext.
 

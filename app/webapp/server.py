@@ -99,6 +99,7 @@ from src.clients import session as session_client
 from src.compression import StreamSafeGZipMiddleware
 from src.desktop import prevent_lock
 from src.jobs import snapshot as jobs_snapshot
+from src.jobs.webhook import WebhookReplayGuards
 from src.launching import launcher
 from src.middleware import BearerTokenMiddleware
 from src.middleware.security_headers import SecurityHeadersMiddleware
@@ -704,6 +705,7 @@ def create_app() -> FastAPI:
     # and again on every Settings > Performance save.
     perf_apply.apply(webapp_cfg)
     app.state.webauthn_gate = WebAuthnGate()
+    app.state.webhook_replay = WebhookReplayGuards()
     app.state.login_lockout = auth.build_login_lockout(lambda: app.state.webapp_config)
     # The PC load sheet's IP row. A daemon thread, so the lookup neither
     # blocks nor fails startup; opening the sheet re-reads it.
