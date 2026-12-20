@@ -418,11 +418,8 @@ async def _coverage_cycle(cfg: object) -> None:
         )
 
 
-async def _sync_copilot_subagents(app: FastAPI) -> None:
+async def _sync_copilot_subagents(cfg: object) -> None:
     """Write the sub-agent model once at start, so a sub-agent added since the last save is covered."""
-    cfg = getattr(app.state, "webapp_config", None)
-    if cfg is None:
-        return
     try:
         await run_on(MISC_FILES, config.sync_subagent_model, cfg)
     except Exception:  # noqa: BLE001 — never take the lifespan down
@@ -586,8 +583,8 @@ async def _lifespan(app: FastAPI):
             lambda: getattr(app.state, "webapp_config", None)
         )))
         tasks.append(asyncio.create_task(worktree_sweep.tick_forever(app)))
-        # Canonical only: it rewrites the real Copilot settings file.
-        tasks.append(asyncio.create_task(_sync_copilot_subagents(app)))
+        # Canonical only: it rewrites the real Copilot settings file. A few file reads, awaited.
+        await _sync_copilot_subagents(cfg)
         # Each moving part of a session is probed; a flagged one shows on the
         # Board and lands in the chief's mailbox. It never restarts the session
         # host. Canonical only: it writes the real chief inbox.
