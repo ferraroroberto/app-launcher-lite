@@ -44,6 +44,7 @@ from tests.e2e.fixtures.ui import (
     session_menu_rows,
     stub_session_mirror,
 )
+from tests.e2e.fixtures.usage_events import capture_taps
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, stable_eval, stable_read
 
 pytestmark = pytest.mark.smoke
@@ -865,8 +866,10 @@ _FULLSCREEN = re.compile(r"\bsession-fullscreen\b")
 def _assert_full_screen_and_chat_stop(page: Page) -> None:
     """#1346 at phone width: ⋮ Full screen hides the tab pill in both themes and
     toggles back; leaving the session restores it too. Stop in a Chat view
-    with no terminal connected says it sent nothing."""
+    with no terminal connected says it sent nothing. Every tap reaches the
+    usage log."""
     tabs, body = page.locator("nav.tabs"), page.locator("body")
+    taps = capture_taps(page)
     _menu_item(page, "Stop current action").click()
     expect(page.locator("#toast")).to_contain_text("Stop not sent: show Terminal once to connect it")
     for theme in ("light", "dark"):
@@ -881,6 +884,7 @@ def _assert_full_screen_and_chat_stop(page: Page) -> None:
     page.locator("#terminalBack").click()
     expect(body).not_to_have_class(_FULLSCREEN)
     expect(tabs).to_have_css("visibility", "visible")
+    assert taps("terminal.") == ["terminal.stop-action"] + ["terminal.fullscreen"] * 5, taps("terminal.")
 
 
 @pytest.mark.iphone

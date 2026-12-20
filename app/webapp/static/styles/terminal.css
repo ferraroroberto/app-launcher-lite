@@ -54,22 +54,17 @@ body.terminal-open {
       linear-gradient(var(--bg), var(--bg)) top / 100% calc(env(safe-area-inset-top, 0px) + var(--standalone-head-offset)) no-repeat,
       var(--term-bg);
   }
-}
-/* ⋮ Full screen (session-fullscreen.js): the session view is all there is.
-   The tab pill goes at any width or pointer, and the installed app keeps
-   only the safe-area inset above the bar, not the header band. */
-body.session-fullscreen .tabs {
-  visibility: hidden;
-  pointer-events: none;
-}
-body.session-fullscreen .terminal-overlay {
-  padding-top: env(safe-area-inset-top, 0px);
-}
-@media (display-mode: standalone) and (pointer: coarse) and (max-width: 520px) {
+  /* ⋮ Full screen drops the header band: only the safe-area inset stays. */
   body.session-fullscreen .terminal-overlay {
     padding-top: env(safe-area-inset-top, 0px);
     background: var(--term-bg);
   }
+}
+/* ⋮ Full screen (session-fullscreen.js): the session view is all there is,
+   so the tab pill goes at any width or pointer. */
+body.session-fullscreen .tabs {
+  visibility: hidden;
+  pointer-events: none;
 }
 .terminal-bar {
   position: relative;
