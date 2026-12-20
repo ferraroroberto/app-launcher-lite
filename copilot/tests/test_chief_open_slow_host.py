@@ -94,6 +94,15 @@ class SlowHostCase(StubbedLauncherCase):
 
 
 class OpenAgainstASlowHostTests(SlowHostCase):
+    def test_a_stale_board_copy_is_read_once_more_before_an_open(self) -> None:
+        self._project("demo", "s-1")
+        self._transcript("s-1", "Say hello to the team.")
+        self.stub.routes["/api/board"] = _board(stale=True, age_seconds=3.0)
+        self.stub.routes["/api/board?fresh=1"] = _board()
+        code, out = self._open("demo", "--request-id", "rid-1")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.stub.paths.count("/api/board?fresh=1"), 1)
+
     def test_a_send_slower_than_the_budget_is_confirmed_by_the_transcript(self) -> None:
         self._project("demo", "s-1")
         self.stub.delays["/api/claude-code/sessions/s-1/input"] = SLOW

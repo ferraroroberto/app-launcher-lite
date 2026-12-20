@@ -57,6 +57,7 @@ from . import (
 from .lite_rails import (
     board_refusal,
     dispatch_rail,
+    read_board,
     sessions_unread_refusal,
     worker_cap_inputs,
 )
@@ -382,7 +383,7 @@ def _dispatch_held(args: argparse.Namespace, spawn: repo_hold.Spawn) -> int:
     # Copilot is the only agent: a --model value is a Copilot model id, sent as typed.
     model = args.model or None
 
-    board = launcher._request(args.base_url, "/api/board")
+    board = read_board(args.base_url)
     settings = launcher._request(args.base_url, "/api/board/chief/settings").get("settings") or {}
     reason = (dispatch_rail(args, board, settings)
               or _owner_check_refusal(args.repo, args.number)

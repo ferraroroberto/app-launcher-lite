@@ -219,3 +219,34 @@ def test_a_first_build_past_the_deadline_names_its_step(caplog):
     assert body["ok"] == 1, "the first caller still gets the build"
     assert "GET /x has no payload yet: first build still running" in caplog.text
     assert "read_thing" in caplog.text
+
+
+def test_a_fresh_board_read_waits_past_the_poll_deadline_for_a_new_build(webapp_client, monkeypatch):
+    """#1341: on a box whose every build misses the 1.5 s deadline, `fresh=1` is how the chief gets
+    a copy that is not stale; the plain poll keeps answering stale at once."""
+    from app.webapp.routers import board as board_router
+
+    _, app, overrides = webapp_client
+    overrides["session"].list_sessions.return_value = _LIVE
+    monkeypatch.setattr(hot_poll, "DEADLINE_S", 0.05)
+    calls = {"n": 0}
+
+    def slow_after_first(*_args, **_kwargs):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            time.sleep(0.3)
+
+    monkeypatch.setattr(board_router, "attach_provider_web_urls", slow_after_first)
+
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            first = (await client.get("/api/board")).json()
+            plain = (await client.get("/api/board")).json()
+            fresh = (await client.get("/api/board", params={"fresh": "1"})).json()
+            return first, plain, fresh
+
+    first, plain, fresh = asyncio.run(run())
+    assert first["stale"] is False
+    assert plain["stale"] is True
+    assert fresh["stale"] is False
