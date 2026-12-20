@@ -33,6 +33,17 @@ def _init_repo(tmp_path: Path) -> Path:
     return repo
 
 
+class TestCurrentBranch:
+    def test_names_the_branch_and_is_empty_when_detached(self, tmp_path):
+        repo = _init_repo(tmp_path)
+        assert git_utils.current_branch(repo) == "main"
+        subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--detach"], check=True, creationflags=NO_WINDOW)
+        assert git_utils.current_branch(repo) == ""
+
+    def test_is_none_for_a_folder_that_is_no_repository(self, tmp_path):
+        assert git_utils.current_branch(tmp_path) is None
+
+
 class TestRunGit:
     def test_returns_stripped_stdout_on_success(self, tmp_path):
         repo = _init_repo(tmp_path)

@@ -237,7 +237,7 @@ def classify_worktree(
         return Finding(name, path, ORPHAN_EMPTY, "empty folder, not a git worktree")
 
     try:
-        branch = _git(path, "branch", "--show-current")
+        branch = git_run.current_branch(path)
         dirty = len([line for line in _git(path, "status", "--porcelain").splitlines() if line.strip()])
         head = _git(path, "rev-parse", "HEAD")
         ref = git_run.resolve_default_branch_ref(path, candidates=DEFAULT_REF_CANDIDATES, final_fallback="")

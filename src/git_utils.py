@@ -154,6 +154,25 @@ def run_git_proc(
         return None
 
 
+def current_branch(repo: Union[str, Path], *, timeout: float = _DEFAULT_TIMEOUT_SECONDS) -> Optional[str]:
+    """The checked-out branch of ``repo``, ``""`` on a detached HEAD, ``None`` when git cannot say.
+
+    ``symbolic-ref --quiet --short HEAD`` rather than ``git branch``'s
+    print-the-current-branch flag, which exists only from Git 2.22. ``--quiet`` makes a detached HEAD exit 1
+    with nothing on stderr; any other failure (not a repository, no git) is
+    ``None``, never a detached HEAD.
+    """
+    result = run_git_proc(repo, ["symbolic-ref", "--quiet", "--short", "HEAD"], timeout=timeout)
+    if result is None:
+        return None
+    if result.returncode == 0:
+        return result.stdout.strip()
+    if result.returncode == 1 and not (result.stderr or "").strip():
+        return ""
+    logger.debug("⚠️ current_branch: %s exit=%s stderr=%r", repo, result.returncode, (result.stderr or "").strip())
+    return None
+
+
 def run_git_bytes(
     repo: Union[str, Path],
     args: Sequence[str],

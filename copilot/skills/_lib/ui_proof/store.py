@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -63,7 +64,10 @@ def primary_root(repo: Path) -> Optional[Path]:
 
 
 def current_branch(repo: Path) -> Optional[str]:
-    return _git_out(repo, "branch", "--show-current") or None
+    try:
+        return git_run.current_branch(repo, timeout=30) or None
+    except (git_run.Unreadable, subprocess.TimeoutExpired):
+        return None
 
 
 def safe_name(text: str) -> str:
