@@ -32,6 +32,10 @@ from app.webapp.routers._helpers import (
     spawn_launcher_session,
     spawn_session_or_400,
 )
+from app.webapp.routers.conversation_link import (
+    conversation_launch_lock,
+    refuse_unless_resumable_here,
+)
 from src import agents, app_runtime, audit
 from src.app_config import AppConfig
 from src.app_links import app_url, link_host, link_host_for_listener, port_addresses
@@ -69,6 +73,7 @@ from src.registry import (
     set_autostart_by_id,
 )
 from src.scanner import KIND_CLAUDE_CODE, KIND_TRAY, KIND_TUNNEL, git_status
+from src.session_view import conversation_link
 from src.team_mirror import forge
 from src.webapp_config import (
     WebappConfig,
@@ -267,10 +272,17 @@ async def launch_app(app_id: str, request: Request) -> Dict[str, Any]:
     # streamed). `agent` must be a key in `agents.AGENTS` (see
     # `src/agents.py` for the full set).
     if entry.kind == KIND_CLAUDE_CODE:
-        request_id = (await maybe_json(request)).get("request_id")
-        if request_id is None:
-            return await _launch_coding(entry, cfg, request)
-        return await _launch_coding_once(entry, cfg, request, request_id)
+        body = await maybe_json(request)
+        request_id = body.get("request_id")
+        resume_id = _resume_id(body)
+        if resume_id is None:
+            return await _launch_coding_by_request(entry, cfg, request, request_id)
+        # A named conversation is started at most once: the live check and
+        # the spawn run under one lock per conversation, so a double click (or
+        # two devices) finds the first launch's session instead of a second.
+        async with conversation_launch_lock(resume_id):
+            await refuse_unless_resumable_here(cfg, entry, resume_id)
+            return await _launch_coding_by_request(entry, cfg, request, request_id)
 
     # everything else: a fresh CMD window running the bat. `stealth` picks the Apps tab's 🚫👁 button
     # instead of its ⚡ one — same bat, same process shape, no console window on screen. Absent or false keeps
@@ -292,6 +304,26 @@ async def launch_app(app_id: str, request: Request) -> Dict[str, Any]:
         "kind": entry.kind,
         "stealth": stealth,
     }
+
+
+def _resume_id(body: Dict[str, Any]) -> Optional[str]:
+    """The Copilot conversation a launch names in ``resume_id``, ``None`` for
+    none; 400 for anything that is not a conversation id."""
+    raw = body.get("resume_id")
+    if raw in (None, ""):
+        return None
+    resume_id = conversation_link.normalize_id(raw)
+    if resume_id is None:
+        raise HTTPException(status_code=400, detail="resume_id must be a Copilot conversation id")
+    return resume_id
+
+
+async def _launch_coding_by_request(
+    entry: AppEntry, cfg: WebappConfig, request: Request, request_id: Any,
+) -> Any:
+    if request_id is None:
+        return await _launch_coding(entry, cfg, request)
+    return await _launch_coding_once(entry, cfg, request, request_id)
 
 
 def _launch_requests(state: Any) -> launch_requests.LaunchRequests:
@@ -433,7 +465,7 @@ async def _launch_coding(entry: AppEntry, cfg: WebappConfig, request: Request) -
     model_value = _validated_launch_model(agent, requested_model, cfg)
     effort = requested_launch_effort(body, agent, model_value)
     context = requested_launch_context(body, agent)
-    flags = _coding_flags(cfg, agent, resume, model_value, effort, context)
+    flags = _coding_flags(cfg, agent, resume, model_value, effort, context, _resume_id(body) or "")
 
     if mode == "remote":
         await ensure_copilot_remote(cfg, agent)
@@ -535,12 +567,19 @@ def _validated_launch_model(agent: str, requested_model: str, cfg: WebappConfig)
 
 def _coding_flags(
     cfg: WebappConfig, agent: str, resume: bool, model_value: str,
-    effort: Optional[str] = None, context: Optional[str] = None,
+    effort: Optional[str] = None, context: Optional[str] = None, resume_id: str = "",
 ) -> List[str]:
     """The agent's CLI flags for a Coding launch, or its resume invocation.
 
     ``effort`` and ``context`` are a launch preset's, already checked; an empty
-    ``model_value`` keeps the saved model."""
+    ``model_value`` keeps the saved model. ``resume_id``, a conversation the
+    launch route already checked, resumes that one instead of rendering the
+    picker."""
+    if resume_id:
+        return build_resume_flags(
+            cfg, agent, model_override=model_value or None, session_id=resume_id,
+            effort_override=effort, context_override=context,
+        )
     if resume:
         # Swap the normal flags for the agent's resume invocation; the
         # requested `mode` decides where its picker renders — a detached

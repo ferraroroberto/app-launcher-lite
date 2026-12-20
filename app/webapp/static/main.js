@@ -206,6 +206,7 @@ async function boot() {
   // card, drawer open — mutually exclusive with the session links by
   // construction (each link carries one param).
   const deepLinkSid = mirrorSid || sharedSessionSid;
+  const resumeLink = !deepLinkSid && resumeLinkInUrl();
   const boardSid = deepLinkSid ? null : consumeUrlParam('board');
   if (deepLinkSid) startSessionViews();
 
@@ -250,14 +251,36 @@ async function boot() {
   armPolls({ lists, listeners, running, webauthn, load, git });
   lists.then(function () { loadAfterList(status); });
 
+  // The resume link waits only on the passkey gate's state, never the lists.
+  const resumed = resumeLink ? Promise.all([status, webauthn]).then(openResumeLinkInUrl) : null;
+
   if (deepLinkSid) {
     await Promise.all([lists, status, webauthn]);
     openTerminal(listedRow(deepLinkSid) || { session_id: deepLinkSid, name: deepLinkSid });
   }
   // safe() never rejects, so neither does this: boot() resolves once every
   // boot fetch has settled.
-  await Promise.all([lists, skills, status, webauthn, git, listeners, running, load].concat(others));
+  await Promise.all([lists, skills, status, webauthn, git, listeners, running, load, resumed].concat(others));
 }
+
+// #resume/<conversation-id>: another fleet app's link to a conversation. It
+// yields to a session link, which names its session outright, and its code
+// loads only when the page's hash is one. Its one resolve call carries the
+// session row, so the view opens ahead of the lists.
+function resumeLinkInUrl() {
+  return window.location.hash.indexOf('#resume/') === 0;
+}
+
+function openResumeLinkInUrl() {
+  return import('./shared/conversation-link.js')
+    .then(function (m) { return m.openResumeLinkFromUrl(); })
+    .catch(function (exc) { console.warn('resume link did not load', exc); });
+}
+
+// A link followed while the page is already open (same tab, new hash).
+window.addEventListener('hashchange', function () {
+  if (resumeLinkInUrl()) openResumeLinkInUrl();
+});
 
 // What loads once the list has drawn: the views a tap opens and the terminal's
 // scripts (lazy-views.js; `status` says whether the terminal is reachable),

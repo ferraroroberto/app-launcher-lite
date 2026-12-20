@@ -222,6 +222,12 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "on-demand judge is loopback-only in its handler.",
     ),
     (
+        lambda p: p.startswith("/api/claude-code/resolve-conversation/"),
+        "passkey",
+        "The #resume/<id> deep link: names the live session running a conversation "
+        "and the project it belongs to, the first step of opening that session.",
+    ),
+    (
         lambda p: p == "/api/board/issues/start",
         "passkey",
         "Board drill-down (#301): issue-start spawns a coding session.",

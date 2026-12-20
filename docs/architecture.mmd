@@ -57,6 +57,7 @@ flowchart TB
       R_SESS["sessions.py — /api/claude-code/sessions, WS"]
       R_CC["claude_code.py — favorites, git-status, VS Code open"]
       R_TRANSCRIPT["session_transcript.py — a session's transcript page\n+ session_outbox_routes.py (agent-sent files;\na file a reply names: probe + read-only bytes,\nsrc/session_view/file_peek.py;\nwhat stays closed with open-anywhere on:\nsrc/session_view/protected_paths.py;\na folder it names: read-only listing,\nsrc/session_view/folder_view.py)"]
+      R_CONVLINK["conversation_link/ — /api/claude-code/resolve-conversation/{id}\nthe #resume/<id> deep link: the conversation's project + the live session on it"]
       R_REPODIFF["session_repo_diff/ — /api/claude-code/sessions/{sid}/repo-changes\nthe session checkout's git diff, read-only (Show repo diff)"]
       R_SCREEN["session_screen.py — reads the PTY screen, types keys\n+ session_folder_trust.py (answers Copilot's folder-trust prompt)\n+ session_answer.py (answers Copilot's ask_user form)\n+ session_plan_review.py (approves or refines a plan-mode lane's plan)\n+ session_permission.py (allows or denies a lane's tool-permission prompt)\n+ session_restart.py (Restart: stop, then resume the same conversation)
 + the model chip's switch (refuses at once, stores a job, types it in the background)"]
@@ -145,6 +146,8 @@ probes the session host, flags it with its restart command, never restarts it
   R_JOBS --> JOBS
   R_CONFIG --> CONFIG
   R_APPS --> SCANNER
+  R_APPS --> R_CONVLINK
+  R_CONVLINK --> SESSCLIENT
   R_TEAMOS --> SCANNER
   SESSCLIENT --> HOSTSERVER
 
