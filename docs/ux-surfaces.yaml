@@ -800,7 +800,7 @@ surfaces:
       - Compact sends /compact to the session and toasts the host's verdict
       - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
       - Download snapshot reads the whole transcript, then offers one offline HTML file of the messages and replies, with a Chat and Terminal switch and a link back
-      - Stop sends Esc over the live terminal, so the agent stops its current action and the session stays open; the toast says whether it was sent
+      - Stop sends Ctrl+C over the live terminal, so the agent stops its current action and the session stays open; the toast says whether it was sent, and a second Stop within 4 seconds sends nothing
       - Full screen hides the tab pill, the installed app's header band and, where the browser allows, its own bars, until tapped again or the session closes
       - every item records its tap in the usage log
     links:
