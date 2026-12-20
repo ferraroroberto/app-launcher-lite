@@ -13,7 +13,9 @@ finish and leaves every other event exactly where the chief's `inbox` finds it.
    on its default branch. "Nothing missing" means an excerpt exists and carries a finish line
    (`OWNER_CHECK=`, `PRIMARY=live`, a merged request...), no `VISUAL_PROOF=`, `OWNER_CHECK=`,
    `MERGE=` or `PRIMARY=` line reads anything but its clean value, and the lane hands no check or
-   question to the owner. A fact that cannot be read is `unknown`, never a pass.
+   question to the owner. A fact that cannot be read is `unknown`, never a pass; the exception is
+   the checkout read: the issue and its merge request are two independent reads that both say
+   merged, so an unreadable checkout closes the lane and the gap is the plan row's note.
 3. **Close it out.** Only then is that one event claimed, by id (`mailbox.claim_one`), and the
    existing verbs run in order: `stop` (when the session is still live), `plan set --status
    merged` (when the plan has the row), the sweep of finished worktrees, `ack`. A step that
@@ -144,6 +146,8 @@ class Verdict:
     action: str  # close | left | unknown | not-finished
     reason: str
     journal: bool = True
+    # Set when the close rests on the issue and the merge request alone: the plan row's note.
+    gap_note: Optional[str] = None
 
 
 @dataclass
@@ -268,8 +272,13 @@ def judge(event: Dict[str, Any], managed: Optional[Dict[str, Any]], facts: Facts
         return Verdict("unknown" if None in merged else "left",
                        "closing merge request unread" if None in merged else "closing merge request not merged")
     status, why = facts.verify(repo)
+    if status == "UNKNOWN":
+        # The issue and the closing merge request are two independent reads and both say merged, so a
+        # checkout that cannot be read must not hold the queue; the gap goes on the plan row.
+        note = f"verifier unknown ({why[:80]}); merge request merged, issue closed"
+        return Verdict("close", note, gap_note=note)
     if status != "CLEAN":
-        return Verdict("unknown" if status == "UNKNOWN" else "left", f"verify {status.lower()}: {why}")
+        return Verdict("left", f"verify {status.lower()}: {why}")
     return Verdict("close", "merged and verified")
 
 
@@ -299,7 +308,7 @@ def _read_board(base_url: str) -> Tuple[Optional[Dict[str, Any]], str]:
     return (None, unread) if unread else (board, "")
 
 
-def _stop_if_live(args: argparse.Namespace, sid: str) -> Optional[str]:
+def stop_if_live(args: argparse.Namespace, sid: str) -> Optional[str]:
     """Stop the lane when the Board shows it live; the failure reason, else None."""
     board, why = _read_board(args.base_url)
     if board is None:
@@ -310,10 +319,10 @@ def _stop_if_live(args: argparse.Namespace, sid: str) -> Optional[str]:
     return None if rc == 0 else f"stop not confirmed ({_first_line(out)})"
 
 
-def _mark_plan_merged(plan_path: Path, ref: str) -> Optional[str]:
-    """`plan set <ref> --status merged`, journalled as the autopilot's; None also when no row."""
+def mark_plan_merged(plan_path: Path, ref: str, note: Optional[str] = None, actor: str = ACTOR) -> Optional[str]:
+    """`plan set <ref> --status merged [--note ..]`, journalled as `actor`'s; None also when no row."""
     events: List[Tuple[str, str, Optional[str]]] = []
-    ns = argparse.Namespace(ref=ref, status=chief_plan.QueueStatus.MERGED.value, note=None, title=None,
+    ns = argparse.Namespace(ref=ref, status=chief_plan.QueueStatus.MERGED.value, note=note, title=None,
                             model=None, kind=None, brief=None, after=None)
     try:
         doc = chief_plan.load(plan_path)
@@ -323,7 +332,7 @@ def _mark_plan_merged(plan_path: Path, ref: str) -> Optional[str]:
     except (ValueError, OSError) as exc:
         return f"plan not updated ({type(exc).__name__}: {exc})"
     for kind, text, event_ref in events:
-        journal.log_transition(journal.journal_for_plan(plan_path), kind, text, event_ref, actor=ACTOR)
+        journal.log_transition(journal.journal_for_plan(plan_path), kind, text, event_ref, actor=actor)
     return None
 
 
@@ -341,15 +350,16 @@ def _sweep(args: argparse.Namespace) -> Optional[str]:
 
 
 def close_lane(args: argparse.Namespace, inbox: Path, path: Path, event: Dict[str, Any],
-               plan_path: Path) -> Tuple[str, str]:
-    """`(action, reason)` after running the close-out on one claimed event."""
+               plan_path: Path, note: Optional[str] = None) -> Tuple[str, str]:
+    """`(action, reason)` after running the close-out on one claimed event; the lane is stopped
+    first, so the drain that follows never meets it as the repo's live session."""
     held = mailbox.claim_one(inbox, path)
     if held is None:
         return "taken", "another reader claimed it first"
     ref = f"{event['repo']}#{event['number']}"
     steps: List[Callable[[], Optional[str]]] = [
-        lambda: _stop_if_live(args, str(event.get("launcher_sid") or "")),
-        lambda: _mark_plan_merged(plan_path, ref),
+        lambda: stop_if_live(args, str(event.get("launcher_sid") or "")),
+        lambda: mark_plan_merged(plan_path, ref, note),
         lambda: _sweep(args),
     ]
     for step in steps:
@@ -473,7 +483,7 @@ def _act_on(args: argparse.Namespace, inbox: Path, path: Path, event: Dict[str, 
     if action == "close" and args.dry_run:
         return "would-close", reason
     if action == "close":
-        action, reason = close_lane(args, inbox, path, event, plan_path)
+        action, reason = close_lane(args, inbox, path, event, plan_path, verdict.gap_note)
         if action == "closed":
             _journal("note", f"closed out {ref}: {reason}", ref, plan_path)
         elif action == "unknown":
