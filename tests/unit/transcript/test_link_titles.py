@@ -4,13 +4,16 @@ fatal. Every URL and title is synthetic; no test reaches a network or ``gh``.
 
 from __future__ import annotations
 
+import http.client
 import threading
 import time
 from typing import Any, Dict, List
 
 import pytest
 
+from src.safe_outbound import OutboundRefused, Response, fetch
 from src.session_view import link_titles as lt
+from tests.security._security_contract import redirecting_server
 
 
 @pytest.fixture(autouse=True)
@@ -115,41 +118,75 @@ def test_lookups_per_request_are_capped(monkeypatch):
     assert len(calls) == 3
 
 
-class _Resp:
-    def __init__(self, body: bytes, status: int = 200, ctype: str = "text/html"):
-        self._body = body
-        self.status_code = status
-        self.headers = {"content-type": ctype}
-        self.encoding = "utf-8"
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def iter_content(self, _n):
-        yield self._body
+def _page(body: bytes, status: int = 200, ctype: str = "text/html") -> Response:
+    return Response(status=status, headers={"content-type": ctype}, body=body, url="https://example.org/")
 
 
 @pytest.mark.parametrize("resp, expected", [
-    (_Resp(b"<html><head><title>\n  Report &amp; Plan \n</title></head>"), "Report & Plan"),
-    (_Resp(b"<title>Claude</title>"), None),
-    (_Resp(b"no title here"), None),
-    (_Resp(b"<title>Gone</title>", status=404), None),
-    (_Resp(b"<title>Data</title>", ctype="application/json"), None),
+    (_page(b"<html><head><title>\n  Report &amp; Plan \n</title></head>"), "Report & Plan"),
+    (_page("<title>Café</title>".encode("latin-1"), ctype="text/html; charset=ISO-8859-1"), "Café"),
+    (_page(b"<title>Odd</title>", ctype="text/html; charset=no-such-charset"), "Odd"),
+    (_page(b"<title>Claude</title>"), None),
+    (_page(b"no title here"), None),
+    (_page(b"<title>Gone</title>", status=404), None),
+    (_page(b"<title>Data</title>", ctype="application/json"), None),
 ])
 def test_page_title_reads_a_title_and_refuses_the_rest(monkeypatch, resp, expected):
-    monkeypatch.setattr(lt, "pooled_request", lambda *a, **k: resp)
+    monkeypatch.setattr(lt, "fetch", lambda *a, **k: resp)
     assert lt.page_title("https://example.org/") == expected
 
 
-def test_page_title_gives_up_quietly_on_a_network_error(monkeypatch):
-    def refuse(*a, **k):
-        raise lt.requests.ConnectionError("refused")
+@pytest.mark.parametrize("error", [
+    ConnectionRefusedError("refused"), TimeoutError("slow"), http.client.RemoteDisconnected("closed"),
+    OutboundRefused("private_address", "10.0.0.1"),
+])
+def test_page_title_gives_up_quietly_on_a_network_error(monkeypatch, error):
+    def fail(*a, **k):
+        raise error
 
-    monkeypatch.setattr(lt, "pooled_request", refuse)
-    assert lt.page_title("http://localhost:9/") is None
+    monkeypatch.setattr(lt, "fetch", fail)
+    assert lt.page_title("http://example.org:9/") is None
+
+
+def _refusals(monkeypatch, **fixed) -> List[str]:
+    """Run ``page_title`` over the real ``fetch`` and record why it refused."""
+    reasons: List[str] = []
+
+    def spy(url, **kwargs):
+        try:
+            return fetch(url, **kwargs, **fixed)
+        except OutboundRefused as exc:
+            reasons.append(exc.reason)
+            raise
+
+    monkeypatch.setattr(lt, "fetch", spy)
+    return reasons
+
+
+@pytest.mark.parametrize("url, reason", [
+    ("http://127.0.0.1:9/", "loopback_address"),
+    ("http://localhost:9/", "loopback_address"),
+    ("http://10.0.0.5/", "private_address"),
+    ("http://192.168.1.1/admin", "private_address"),
+    ("http://169.254.169.254/latest/meta-data/", "metadata_address"),
+])
+def test_a_link_to_this_pc_or_the_lan_is_never_fetched(monkeypatch, url, reason):
+    reasons = _refusals(monkeypatch)
+    assert lt.page_title(url) is None
+    assert reasons == [reason]
+
+
+@pytest.mark.parametrize("target, reason", [
+    ("http://169.254.169.254/latest/meta-data/", "metadata_address"),
+    ("http://192.168.1.1/", "private_address"),
+])
+def test_a_redirect_to_a_private_address_is_refused_before_it_is_followed(monkeypatch, target, reason):
+    # The first hop is this test's own loopback server, so loopback is allowed for the first hop only
+    # by the test; the redirect hop is the one under test.
+    reasons = _refusals(monkeypatch, allow_loopback=True)
+    with redirecting_server(target) as url:
+        assert lt.page_title(url) is None
+    assert reasons == [reason]
 
 
 def test_gitlab_title_asks_glab_for_the_item_and_survives_its_failure(monkeypatch):
@@ -171,6 +208,6 @@ def test_gitlab_title_asks_glab_for_the_item_and_survives_its_failure(monkeypatc
 
 
 def test_the_artifact_hosting_shells_generic_title_is_not_a_title(monkeypatch):
-    resp = _Resp(b"<title>Claude Artifact</title>")
-    monkeypatch.setattr(lt, "pooled_request", lambda *a, **k: resp)
+    resp = _page(b"<title>Claude Artifact</title>")
+    monkeypatch.setattr(lt, "fetch", lambda *a, **k: resp)
     assert lt.page_title("https://claude.ai/artifact/AbCdEfGh") is None

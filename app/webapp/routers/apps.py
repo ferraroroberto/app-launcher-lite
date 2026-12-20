@@ -735,6 +735,8 @@ def _probe_health_sync(tunnel_url: str) -> str:
     """Blocking GET ``<origin>/healthz`` → ``"up"`` | ``"down"``."""
     base = tunnel_url.split("?", 1)[0].rstrip("/")
     try:
+        # security-exempt: a GET of /healthz on a tunnel URL the owner registered in the apps list; the
+        # response never leaves this function, only "up" or "down" does, so it cannot be read back.
         resp = _health_session.get(f"{base}/healthz", timeout=3)
         return "up" if resp.status_code == 200 else "down"
     except requests.RequestException:

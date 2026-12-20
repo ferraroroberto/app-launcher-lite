@@ -635,6 +635,8 @@ class TrayApp:
             try:
                 from src.clients._loopback_http import pooled_request
 
+                # security-exempt: a POST to this tray's own webapp on 127.0.0.1 at its configured port;
+                # the body is a constant and nothing in the URL comes from a request.
                 resp = pooled_request(
                     "POST", url, json={"seconds": 300}, timeout=5, verify=False
                 )

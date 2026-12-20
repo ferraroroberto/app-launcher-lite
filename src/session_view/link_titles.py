@@ -15,18 +15,18 @@ fold already cleaned is ever requested, so nothing credential-shaped leaves.
 
 from __future__ import annotations
 
+import http.client
 import logging
 import re
+import ssl
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-import requests
-
 from src.clients import gitlab as forge
-from src.clients._loopback_http import pooled_request
+from src.safe_outbound import OutboundRefused, fetch
 from src.session_view.links import TITLE_TAG, clean_title
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,9 @@ FETCH_TIMEOUT = 3.0
 REQUEST_DEADLINE = 4.0
 MAX_LOOKUPS = 40
 READ_BYTES = 64 * 1024
+# safe_outbound reads a whole body and refuses one past this cap, so it bounds a page far above the
+# 64 KiB the title is searched in.
+MAX_PAGE_BYTES = 2 * 1024 * 1024
 CACHE_LIMIT = 512
 # A title that was found stays for hours; a miss is retried within minutes.
 HIT_TTL = 6 * 3600
@@ -53,20 +56,38 @@ _lock = threading.Lock()
 Fetcher = Callable[[str], Optional[str]]
 
 
+def _charset(content_type: str) -> str:
+    found = re.search(r"charset=([\w.-]+)", content_type, re.IGNORECASE)
+    return found.group(1) if found else "utf-8"
+
+
 def page_title(url: str) -> Optional[str]:
-    """The ``<title>`` of an HTML page, or ``None`` when it has none or the
-    server did not answer in time."""
+    """The ``<title>`` of an HTML page, or ``None`` when it has none, the
+    server did not answer in time or the address is one this PC must not
+    reach.
+
+    A link comes out of a transcript, so it can name any address. It is
+    fetched through ``safe_outbound``, which refuses this PC, the LAN and a
+    cloud metadata address at the first hop and at every redirect: a link to
+    a local server keeps its label with no title."""
     try:
-        with pooled_request(
-            "GET", url, timeout=FETCH_TIMEOUT, stream=True, allow_redirects=True,
+        resp = fetch(
+            url, timeout=FETCH_TIMEOUT, max_body=MAX_PAGE_BYTES,
             headers={"User-Agent": "Mozilla/5.0 (compatible; link-titles)", "Accept": "text/html"},
-        ) as resp:
-            if resp.status_code >= 400 or "html" not in resp.headers.get("content-type", "").lower():
-                return None
-            head = next(resp.iter_content(READ_BYTES), b"")
-            found = TITLE_TAG.search(head.decode(resp.encoding or "utf-8", errors="replace"))
-    except (requests.RequestException, ValueError):
+        )
+    except OutboundRefused as exc:
+        logger.info("ℹ️ link title not fetched (%s)", exc.reason)
         return None
+    except (OSError, ssl.SSLError, http.client.HTTPException, ValueError):
+        return None
+    content_type = resp.headers.get("content-type", "")
+    if resp.status >= 400 or "html" not in content_type.lower():
+        return None
+    try:
+        head = resp.body[:READ_BYTES].decode(_charset(content_type), errors="replace")
+    except LookupError:
+        head = resp.body[:READ_BYTES].decode("utf-8", errors="replace")
+    found = TITLE_TAG.search(head)
     title = clean_title(found.group(1)) if found else ""
     return title if title and title.lower() not in _WALL_TITLES else None
 

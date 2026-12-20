@@ -78,6 +78,8 @@ def fetch_version(port: int) -> Optional[Dict[str, Any]]:
     """``GET /api/version`` on the loopback webapp, or ``None`` when nothing answers."""
     for scheme in ("https", "http"):
         try:
+            # security-exempt: a GET of this webapp's own /api/version on 127.0.0.1 at the port the
+            # operator's config names; the command line is the only input.
             resp = pooled_request(
                 "GET", f"{scheme}://127.0.0.1:{port}/api/version",
                 timeout=_PROBE_TIMEOUT_S, verify=False,

@@ -59,6 +59,8 @@ def probe(base: str, samples: int, interval_s: float) -> Dict[str, Dict[str, obj
             etag: Optional[str] = None
             for i in range(samples + 1):
                 start = time.perf_counter()
+                # security-exempt: an operator-run timing probe; the base URL is the --base the operator
+                # typed (this PC's webapp by default) and the path is one of this module's ENDPOINTS.
                 resp = client.get(path)
                 elapsed_ms = (time.perf_counter() - start) * 1000
                 resp.raise_for_status()
@@ -79,6 +81,8 @@ def probe(base: str, samples: int, interval_s: float) -> Dict[str, Dict[str, obj
                 # Revalidation: a browser holding the page sends its ETag back.
                 status = None
                 if etag:
+                    # security-exempt: the same operator-chosen base URL and constant path as the timing
+                    # request above, sent again with the ETag it returned.
                     status = client.get(path, headers={"If-None-Match": etag}).status_code
                 entry["etag"] = bool(etag)
                 entry["revalidate_status"] = status
