@@ -123,6 +123,7 @@ function copilotValue(c) {
     c.model ? c.effort : '',
     c.autopilot ? 'autopilot' : '',
     c.skip_permissions ? 'skip prompts' : '',
+    c.subagent_model ? 'sub-agents ' + c.subagent_model : '',
   ]);
 }
 

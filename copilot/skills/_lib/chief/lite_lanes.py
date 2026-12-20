@@ -363,6 +363,21 @@ def _dispatch_in_hold(args: argparse.Namespace, ref: str) -> int:
         repo_hold.settle(args.repo, ref, token, spawn, partial(_board_lists, args.base_url))
 
 
+def clamped_model(asked: Optional[str], settings: Dict[str, Any]) -> Optional[str]:
+    """The Copilot model id a lane launches with; None sends no model.
+
+    With Lite's sub-agent model set, every lane runs on it: a lane is the
+    chief's sub-agent, and the owner chose that model so none runs on a
+    pricier one. A different ask is clamped, and the line says so.
+    """
+    asked = (asked or "").strip() or None
+    forced = str(settings.get("subagent_model") or "").strip()
+    if not forced or asked == forced:
+        return asked
+    print(f"MODEL_CLAMPED=asked={asked or 'default'} runs={forced} reason=Lite's sub-agent model is set")
+    return forced
+
+
 def _dispatch_held(args: argparse.Namespace, spawn: repo_hold.Spawn) -> int:
     """The rails, the start POST and its report; `spawn` says whether a lane may have started."""
     brief = None
@@ -380,11 +395,9 @@ def _dispatch_held(args: argparse.Namespace, spawn: repo_hold.Spawn) -> int:
     brief = plan_gate.with_plan_gate_stance(brief or "", args.plan_gate)
     brief = (lane_preamble(args.mode, skills_folder) + brief).rstrip() + "\n"
 
-    # Copilot is the only agent: a --model value is a Copilot model id, sent as typed.
-    model = args.model or None
-
     board = read_board(args.base_url)
     settings = launcher._request(args.base_url, "/api/board/chief/settings").get("settings") or {}
+    model = clamped_model(args.model, settings)
     reason = (dispatch_rail(args, board, settings)
               or _owner_check_refusal(args.repo, args.number)
               or lite_trust.trust_refusal(launcher.REPOS_ROOT / args.repo))

@@ -266,6 +266,9 @@ class WebappConfig:
     copilot_web_url_prefix: str = ""
     copilot_models: list = field(default_factory=lambda: list(DEFAULT_COPILOT_MODELS))
     copilot_model: str = DEFAULT_COPILOT_MODEL
+    # The one model every Copilot sub-agent runs on, written into Copilot's own
+    # settings (`src.launching.copilot_subagents`); "" leaves Copilot's defaults.
+    copilot_subagent_model: str = ""
     copilot_autopilot: bool = True
     # Remote access for every Copilot session Lite launches
     # (`src.launching.copilot_remote`): on by default, off starts sessions unshared.
@@ -806,6 +809,13 @@ def _validate(cfg: WebappConfig) -> None:
         )
     if not cfg.copilot_models or not all(str(m).strip() for m in cfg.copilot_models):
         raise ValueError("copilot_models must be a non-empty list of model ids")
+    _settle_copilot_picks(cfg)
+    _validate_chief_timers(cfg)
+    check_chief_triggers(cfg)
+
+
+def _settle_copilot_picks(cfg: WebappConfig) -> None:
+    """Fall back, never fail, for a saved Copilot pick the model list no longer offers."""
     # A saved model the edited list no longer offers falls back to Copilot's
     # own pick instead of failing the whole file; the chief's model is checked
     # at launch, where a missing id is a clear 400.
@@ -815,14 +825,18 @@ def _validate(cfg: WebappConfig) -> None:
             cfg.copilot_model,
         )
         cfg.copilot_model = ""
+    if cfg.copilot_subagent_model not in ("", *cfg.copilot_models):
+        logger.warning(
+            "⚠️ copilot_subagent_model %r is not in copilot_models; sub-agents keep Copilot's defaults",
+            cfg.copilot_subagent_model,
+        )
+        cfg.copilot_subagent_model = ""
     if cfg.board_dispatch_model and board_dispatch_problem(cfg.board_dispatch_model, cfg.copilot_models):
         logger.warning(
             "⚠️ board_dispatch_model %r is not offered by copilot_models; the Board starts on Default",
             cfg.board_dispatch_model,
         )
         cfg.board_dispatch_model = ""
-    _validate_chief_timers(cfg)
-    check_chief_triggers(cfg)
 
 
 def _validate_chief_timers(cfg: WebappConfig) -> None:

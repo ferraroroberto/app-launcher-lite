@@ -2221,6 +2221,7 @@ surfaces:
       - Coding agent in Agents
     holds:
       - Model, Effort and Context choices
+      - a Sub-agent model choice, Copilot's defaults or one offered model, with a line saying how many sub-agents carry it and naming any settings file it could not write
       - switches for Autopilot, Skip permission prompts and Remote session, with a line saying whether Copilot's own setting is on now
       - the sign-in instruction
       - Models offered, one id per line
@@ -2233,6 +2234,7 @@ surfaces:
       - Add appends the missing default models to the saved list
       - a preset is saved as it is added, edited, renamed on its row or removed, and then appears in the Coding launch dropdown; a refusal shows under the field it is about
       - Remote session is applied at each Copilot launch from Coding, Team OS and the Board; off starts sessions unshared
+      - a Sub-agent model is written into every listed sub-agent in Copilot's settings when saved and when Lite starts, and every chief lane runs on it; Copilot's defaults restores only the keys Lite wrote
     why: Copilot takes its model at launch from here and has no in-session switch the launcher drives
     links:
       - to: settings.preset-menu

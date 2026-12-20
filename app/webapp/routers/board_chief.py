@@ -529,6 +529,8 @@ def _chief_settings_payload(cfg: WebappConfig) -> Dict[str, Any]:
         # `chief_ops.py drain` picks an audit lane's model from these two.
         "lane_models": dict(cfg.chief_lane_models),
         "copilot_models": list(cfg.copilot_models),
+        # Set, `chief_ops.py dispatch` runs every lane on it whatever --model asks.
+        "subagent_model": cfg.copilot_subagent_model,
         "chief_fallback_minutes": cfg.chief_fallback_minutes,
         **chief_timings.values(cfg),
         **chief_triggers.settings_payload(cfg),

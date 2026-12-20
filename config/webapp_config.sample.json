@@ -74,6 +74,8 @@
     "mai-code-2-flash"
   ],
   "copilot_model": "mai-code-2-flash",
+  "_comment_copilot_subagent_model": "The one model every Copilot sub-agent runs on, one of copilot_models. Lite writes it into subagents.agents.<name>.model in the Copilot settings.json for every sub-agent it lists, on save and at start, keeping a .bak. Empty (the default) restores only the keys Lite wrote and leaves Copilot's own defaults. Chief lanes are clamped to it too.",
+  "copilot_subagent_model": "",
   "copilot_autopilot": true,
   "copilot_remote_session": true,
   "copilot_context": "long_context",

@@ -429,6 +429,26 @@ def copilot_remote_calls(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def copilot_subagent_syncs(monkeypatch):
+    """Never let a test rewrite the real Copilot settings' sub-agent models.
+
+    A Settings save of the sub-agent model writes ``~/.copilot/settings.json``;
+    each ``sync`` call is recorded (its model) instead. The module's own tests
+    keep a reference to the real function and point it at a temp home.
+    """
+    from src.launching import copilot_subagents
+
+    calls: list = []
+
+    def fake_sync(model, repo_roots, **_kw):
+        calls.append(model)
+        return copilot_subagents.SyncResult(state="unchanged", model=model, agents=0, builtins="found")
+
+    monkeypatch.setattr(copilot_subagents, "sync", fake_sync)
+    return calls
+
+
+@pytest.fixture(autouse=True)
 def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     """Never read or write the real chief pointer from a test (issue #675).
 

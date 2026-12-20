@@ -44,6 +44,7 @@ from app.webapp.restart_targets import build_restart_router, start_startup_check
 from app.webapp.route_pools import (
     APP_PROBES,
     JOBS_FILES,
+    MISC_FILES,
     OUTBOUND,
     SESSION_FILES,
     SESSION_HOST,
@@ -417,6 +418,14 @@ async def _coverage_cycle(cfg: object) -> None:
         )
 
 
+async def _sync_copilot_subagents(cfg: object) -> None:
+    """Write the sub-agent model once at start, so a sub-agent added since the last save is covered."""
+    try:
+        await run_on(MISC_FILES, config.sync_subagent_model, cfg)
+    except Exception:  # noqa: BLE001 — never take the lifespan down
+        _log.exception("❌ copilot sub-agent model sync at start failed")
+
+
 async def _coverage_tick(app: FastAPI) -> None:
     """Periodically reap stranded runs and scan schedule coverage.
 
@@ -574,6 +583,8 @@ async def _lifespan(app: FastAPI):
             lambda: getattr(app.state, "webapp_config", None)
         )))
         tasks.append(asyncio.create_task(worktree_sweep.tick_forever(app)))
+        # Canonical only: it rewrites the real Copilot settings file. A few file reads, awaited.
+        await _sync_copilot_subagents(cfg)
         # Each moving part of a session is probed; a flagged one shows on the
         # Board and lands in the chief's mailbox. It never restarts the session
         # host. Canonical only: it writes the real chief inbox.
