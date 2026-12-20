@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json as _json
 import re
 
 import pytest
@@ -325,6 +326,40 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
     journal.assert_unreadable_then_missing(authed_page, base_url, served_journal)
 
 
+def _assert_remove_question_and_undo(page: Page, dialog, current: dict) -> None:
+    """#1360: Remove question takes a question with an id off the plan on the version
+    the sheet showed, hides its block and offers Undo in the sheet's toast; Undo puts
+    it back. An id-less question has no Remove, and its Board row no swipe."""
+    full = current["plan"]
+    sent: list = []
+
+    def answer(verb: str, reply: dict):
+        def handle(route):
+            sent.append((verb, route.request.post_data_json if verb == "dismiss" else None))
+            current["plan"] = reply["plan"]
+            route.fulfill(status=200, content_type="application/json", body=_json.dumps(reply))
+        return handle
+
+    gone = {**full, "updated_at": "2026-09-27T09:05:00Z", "waiting_on_owner": full["waiting_on_owner"][1:]}
+    page.route(re.compile(r".*/api/board/questions/q-plans/dismiss$"),
+               answer("dismiss", {"removed": "q-plans", "plan": gone}))
+    page.route(re.compile(r".*/api/board/questions/q-plans/restore$"),
+               answer("restore", {"restored": "q-plans", "plan": full}))
+    rows = page.locator("#boardChiefPlan li.board-plan-waiting")
+    expect(page.locator("#boardChiefPlan li.board-plan-waiting.has-swipe")).to_have_count(2)
+    blocks = dialog.locator(".chief-answer")
+    expect(blocks.nth(2).locator(".chief-answer-remove")).to_have_count(0)
+    blocks.nth(0).locator(".chief-answer-remove").click()
+    expect(blocks.nth(0)).to_be_hidden()
+    toast = dialog.locator("#chiefAnswersToast")
+    expect(toast).to_contain_text("Question removed")
+    expect(rows).to_have_count(2)
+    toast.locator(".toast-action").click()
+    expect(blocks.nth(0)).to_be_visible()
+    expect(rows).to_have_count(3)
+    assert sent == [("dismiss", {"updated_at": full["updated_at"]}), ("restore", None)], sent
+
+
 def test_answer_sheet_with_no_chief_disables_done_and_says_why_an_attachment_failed(
     authed_page: Page, base_url: str, tmp_path
 ) -> None:
@@ -336,9 +371,12 @@ def test_answer_sheet_with_no_chief_disables_done_and_says_why_an_attachment_fai
     disabled with a plain note, answers typed or not, and nothing is sent.
 
     #1354: with no chief there is no session to store an attachment on; the
-    summary toast says so instead of a silent nothing."""
+    summary toast says so instead of a silent nothing.
+
+    #1360: Remove question needs no chief and messages none."""
     _mock_board(authed_page, _board_payload(with_chief=False))
-    _route_plan_from(authed_page, {"plan": _plan_with(tmp_path, _QUESTIONS)})
+    current = {"plan": _plan_with(tmp_path, _QUESTIONS)}
+    _route_plan_from(authed_page, current)
     posts = _capture_chief_input(authed_page)
     _open_board(authed_page, base_url)
 
@@ -356,6 +394,7 @@ def test_answer_sheet_with_no_chief_disables_done_and_says_why_an_attachment_fai
         "Uploaded 0 of 1 — 1 failed: e2e-stub-a.png (the chief is not running)")
     expect(also.locator(".composer-input")).to_have_value("")
 
+    _assert_remove_question_and_undo(authed_page, dialog, current)
     dialog.locator("#chiefAnswersClose").click()
     expect(dialog).to_be_hidden()
     assert posts == []

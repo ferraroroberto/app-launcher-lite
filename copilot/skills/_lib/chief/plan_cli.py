@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import chief_plan_dismiss
 from chief_plan import (
     LANE_STATUSES,
     QUEUE_STATUSES,
@@ -199,6 +200,15 @@ def _run(args: argparse.Namespace) -> int:
         pruned = prune_plan_file(path, args.status or (QueueStatus.MERGED,))
         print(f"PRUNED={pruned} " + _summary(load(path)))
         return 0
+    if action == "dismiss":
+        return _dismiss(args, path)
+    if action in ("wait", "ask"):
+        question = args.text if action == "wait" else args.question
+        repeated = chief_plan_dismiss.asked_again(path, question, getattr(args, "id", None))
+        if repeated is not None:
+            # The owner removed this question on the Board: asking it again would undo that.
+            print(f"ASK=dismissed id={repeated}")
+            return 0
     unknown = _check_group(args, path)
     added: List[str] = []
     events: List[JournalEvent] = []
@@ -214,6 +224,21 @@ def _run(args: argparse.Namespace) -> int:
     print(_summary(doc) + "".join(f" id={item}" for item in added))
     for line in unknown:
         print(line)
+    return 0
+
+
+def _dismiss(args: argparse.Namespace, path: Path) -> int:
+    """`plan dismiss <id> --updated-at <plan version>`: the Board's Remove question, journalled
+    `dismissed` by the writer. A stale version or an id not waiting writes nothing."""
+    try:
+        chief_plan_dismiss.dismiss_question_file(path, args.key, args.updated_at)
+    except chief_plan_dismiss.StalePlan:
+        print(f"DISMISS=stale id={args.key}")
+        return 0
+    except NothingWaiting:
+        print(f"DISMISS=none id={args.key}")
+        return 0
+    print(f"DISMISS=ok id={args.key} " + _summary(load(path)))
     return 0
 
 
@@ -298,6 +323,10 @@ def add_cli(parser: argparse.ArgumentParser) -> None:
 
     unwait = acts.add_parser("unwait", help="clear a waiting item (index, id, repo#N or text)")
     unwait.add_argument("key")
+
+    dismiss = acts.add_parser("dismiss", help="remove a question with no answer, so it is not asked again")
+    dismiss.add_argument("key", help="the question's id")
+    dismiss.add_argument("--updated-at", required=True, help="the plan version it was shown on")
 
     acts.add_parser("clear", help="reset to an empty plan")
     parser.set_defaults(func=_run)

@@ -338,3 +338,77 @@
 /* ---------- running sessions ---------- */
 .sessions-card .card-list { margin-top: 4px; }
 
+
+/* Swipe actions on a row (swipe-row.js, action-rows.js `swipe`).
+   The row's content is one opaque surface that slides over two panes; the
+   track clips both, so the row's own kebab menu is never clipped. The
+   surface takes the row's inline padding and lets vertical pans through
+   (touch-action: pan-y), so scrolling the list is never blocked. */
+.action-row.has-swipe { padding: 0; }
+.swipe-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  overflow: hidden;
+}
+.swipe-surface {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  background: var(--card);
+  touch-action: pan-y;
+  transition: transform 0.2s ease-out;
+}
+.action-row.is-dragging .swipe-surface { transition: none; }
+.swipe-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  visibility: hidden;
+}
+.swipe-pane--trailing { justify-content: flex-end; }
+.action-row[data-swipe="leading"] .swipe-pane--leading,
+.action-row[data-swipe="trailing"] .swipe-pane--trailing { visibility: visible; }
+.swipe-pane[data-tone="accent"] { background: var(--accent-fill); color: var(--accent-fg); }
+/* Mixed onto the card, not the translucent neutral-soft, which all but
+   vanishes against a dark row. */
+.swipe-pane[data-tone="neutral"] {
+  background: color-mix(in srgb, var(--muted) 32%, var(--card));
+  color: var(--fg);
+}
+.swipe-pane[data-tone="danger"] { background: var(--danger); color: var(--accent-fg); }
+.swipe-pane.is-disabled { background: var(--neutral-soft); color: var(--muted); }
+.swipe-pane-btn {
+  width: 88px;
+  min-height: var(--hit-min);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 6px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-caption);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.swipe-pane-btn:disabled { cursor: default; }
+.swipe-pane-btn .icon { width: 20px; height: 20px; transition: transform 0.15s ease-out; }
+/* Past the full-swipe line the pane arms: its glyph grows, so a release
+   there is seen to commit before it does. */
+.action-row.is-armed .swipe-pane-btn .icon { transform: scale(1.3); }
+@media (prefers-reduced-motion: reduce) {
+  .swipe-surface,
+  .swipe-pane-btn .icon { transition: none; }
+}
+

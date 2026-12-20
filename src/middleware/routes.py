@@ -246,6 +246,12 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "the owner's own glab login, and types into the chief's PTY.",
     ),
     (
+        lambda p: p.startswith("/api/board/questions/"),
+        "passkey",
+        "Board Remove question and its Undo: rewrite the plan file the chief "
+        "steers by, as /chief-plan/prune does.",
+    ),
+    (
         lambda p: p.startswith("/api/board/worktrees/") and p.endswith(("/keep", "/remove")),
         "passkey",
         "Board leftover worktrees: Remove deletes a working tree and its "

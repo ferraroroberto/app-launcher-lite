@@ -12,6 +12,8 @@
                                             (Tailscale + passkey)
     POST /api/board/chief-plan/prune      → clear the plan's merged rows through
                                             fleet-config's writer (Tailscale + passkey)
+    POST /api/board/questions/{id}/…      → Remove question and its Undo
+                                            (board_questions.py; Tailscale + passkey)
     POST /api/board/github/refresh        → run the gh searches now, and start the
                                             owner-check list's and the CI sweep's
                                             refresh (token-gated)
@@ -74,6 +76,7 @@ from app.webapp.routers import (
     board_lane,
     board_owner,
     board_playbooks,
+    board_questions,
     worktrees,
 )
 from app.webapp.routers._helpers import (
@@ -127,6 +130,7 @@ router.include_router(board_chief.router)
 router.include_router(board_owner.router)
 router.include_router(board_lane.router)
 router.include_router(board_playbooks.router)
+router.include_router(board_questions.router)
 router.include_router(worktrees.router)
 
 

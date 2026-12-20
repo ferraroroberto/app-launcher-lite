@@ -32,7 +32,7 @@ from fleet_core.hooks_state import atomic_write_text, state_dir  # noqa: E402
 LOGGER = logging.getLogger("chief_journal")
 
 JOURNAL_FILENAME = "chief-journal.jsonl"
-KINDS = ("merged", "dispatched", "filed", "parked", "asked", "answered", "failed", "note")
+KINDS = ("merged", "dispatched", "filed", "parked", "asked", "answered", "dismissed", "failed", "note")
 # One short line, the same cap the plan gives a queue title.
 MAX_TEXT = 200
 # The file holds whichever bound is tighter: this many entries or this many days.

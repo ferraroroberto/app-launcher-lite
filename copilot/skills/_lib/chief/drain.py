@@ -83,6 +83,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
 
 import chief_plan
+import chief_plan_dismiss
 import runtime_files
 from active_issue import _iso_z, _now, state_lock, write_rows
 from fleet_core.hooks_state import state_dir
@@ -732,6 +733,14 @@ def _launcher_says_cap_zero(base_url: str) -> bool:
         return False
 
 
+def _idle_dismissed(plan_path: Path, value: str) -> bool:
+    try:
+        return chief_plan_dismiss.idle_covered(plan_path, IDLE_ASK_ID, value)
+    except OSError as exc:
+        logger.warning("⚠️ chief slots-idle: dismissal record unreadable (%s); treating the slots as uncovered", exc)
+        return False
+
+
 def cmd_slots_idle(args: argparse.Namespace) -> int:
     """`chief_ops.py slots-idle`: the idle-slot line, from the last drain when it is under two
     minutes old, else counted now; plus `SLOTS_COVERED=<id>` when an open ask answers for it.
@@ -750,6 +759,9 @@ def cmd_slots_idle(args: argparse.Namespace) -> int:
         except ValueError as exc:
             logger.warning("⚠️ chief slots-idle: plan unreadable (%s); treating the slots as uncovered", exc)
             covered = None
+        # The owner removed the idle-slots question on the Board: that covers this count of idle slots.
+        if not covered and _idle_dismissed(plan_path, value):
+            covered = IDLE_ASK_ID
         if covered:
             print(f"SLOTS_COVERED={covered}")
     return 0
