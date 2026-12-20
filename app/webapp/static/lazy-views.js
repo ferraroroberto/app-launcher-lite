@@ -22,6 +22,21 @@ import { readApps } from './apps/apps-reads.js';
 import { wireUsageMenu } from './progress/usage-menu.js';
 import { resolveSessionMode, terminalAvailable } from './session-modes.js';
 
+// Settles when the page is visible: at once, or on its next return from the
+// background. A hidden tab reads nothing from the API, and wiring a view can
+// read it, so the background prefetch holds such a read until then.
+function whenVisible() {
+  if (!document.hidden) return Promise.resolve();
+  return new Promise(function (resolve) {
+    const onChange = function () {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', onChange);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', onChange);
+  });
+}
+
 // A group loads once; a failed load (a dropped connection) is retried by
 // the next call instead of staying failed.
 function group(load, adoptWire) {
@@ -210,9 +225,12 @@ const settingsPane = group(function () {
     import('./settings/web-push.js'),
     import('./settings/photo-compression.js'),
     // Bound before the pane counts as loaded, so a held tap on the Password
-    // row finds its listener.
+    // row finds its listener. Binding reads the password state, so it waits
+    // for a visible page.
     import('./settings/security.js').then(function (security) {
-      return security.wireSecurity(document.getElementById('securityPasswordRow'));
+      return whenVisible().then(function () {
+        return security.wireSecurity(document.getElementById('securityPasswordRow'));
+      });
     }),
   ]).then(function (m) {
     const s = { sheets: m[0], performance: m[1], lid: m[2], speech: m[10], network: m[11], mirror: m[12], presets: m[13], serving: m[14], photos: m[17] };
@@ -646,7 +664,7 @@ export function prefetchViews(statusReady) {
     [boardTab, boardDrawer, planNoteSheet, appsDialogs, composerKit, answerSheet, jobsTab, teamOsTab, settingsPane, screenView,
       progressSheet].forEach(prefetch);
   };
-  Promise.all([views, statusReady]).then(warmSessionOpen).then(function () {
+  Promise.all([views, statusReady]).then(warmSessionOpen).then(whenVisible).then(function () {
     if (typeof window.requestIdleCallback === 'function') {
       window.requestIdleCallback(run, { timeout: PREFETCH_IDLE_TIMEOUT_MS });
     } else {
