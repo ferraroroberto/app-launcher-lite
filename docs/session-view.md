@@ -16,6 +16,17 @@ The row's ⋮ menu offers **⌨ Terminal** (full-control rows only), **💬 Chat
 - A detached row opens in Chat.
 - The Board's drill-down drawer offers the same four actions.
 
+### Opening a conversation from another app
+
+Another fleet app links to a Copilot conversation as `https://<launcher>/#resume/<conversation-id>`, or `#resume/<conversation-id>?project=<coding project id>` when it knows the project. Opening the link shows that conversation in this session view, and the browser's Back returns to the app that linked it (the hash is cleared once read, so a reload never re-runs it). The page loads the link's code only when its hash is such a link.
+
+- One call, `GET /api/claude-code/resolve-conversation/<id>`, finds the conversation's folder (`~/.copilot/session-state/<id>/`), the Coding project whose folder its `workspace.yaml` names as `cwd`, and the live session already on it. The project hint names the project only for a conversation that records no folder.
+- **A live session on that conversation opens as it is.** No second session starts: a resume launch re-checks under a per-conversation lock and refuses with a 409 when one is live. A session is on the conversation when its `--resume <id>` launch flags or its event log say so. Where neither names it (several sessions share a folder), the `inuse.<pid>.lock` files a running Copilot process keeps in the conversation's folder still say a process holds it. The link then pairs that process with its session by start time, and when it can't, the toast says the conversation is already running and nothing is launched.
+- **Otherwise it launches that project resumed** (`copilot --resume <id>`) in the page and opens the new session. The launch skips the pull gate, since it reopens work in the folder it already ran in.
+- An unknown id, a folder that is not a Coding project, and a conversation nobody has typed in yet each get their own toast. An unreadable session list is a 503, and nothing launches while it is unreadable.
+- The link carries the id only, never a token; the route keeps the Tailscale and passkey gate of every session open.
+- Timing: the server logs `resolve-conversation <id8>: … (located N ms, total N ms)` and the page logs `[resume-link] live|launched <id8>: overlay open in N ms` to the console. On this box the resolve takes under 15 ms.
+
 ## The shared bar and menu
 
 The bar carries ‹ back, the title, an icon-only **Terminal ⇄ Chat** toggle and the **⋮** menu:
