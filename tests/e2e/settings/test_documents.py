@@ -280,6 +280,22 @@ def _assert_a_document_that_cannot_be_read_says_why_and_retry_works(page: Page) 
     expect(page.locator("#documentStateMessage")).to_have_text("Couldn't read this document: file not found")
     expect(page.locator("#documentBody")).to_be_empty()
 
+    # An id this PC's settings do not list names that cause and offers no
+    # Retry, since a retry cannot add it.
+    page.unroute_all()
+    _mock_documents(page, doc_status=404, doc_detail="this PC's settings don't list this document")
+    page.locator("#documentRetry").click()
+    expect(page.locator("#documentStateMessage")).to_have_text(
+        "Couldn't read this document: this PC's settings don't list this document"
+    )
+    expect(page.locator("#documentRetry")).to_be_hidden()
+    page.locator("#documentSheet [data-sheet-back]").click()
+    expect(page.locator("#documentSheet")).to_be_hidden()
+    page.unroute_all()
+    _mock_documents(page, doc_status=404, doc_detail="file not found")
+    page.locator("#documentsGroup [data-doc-id='guide']").click()
+    expect(page.locator("#documentRetry")).to_be_visible()
+
     page.unroute_all()
     _mock_documents(page)
     page.locator("#documentRetry").click()

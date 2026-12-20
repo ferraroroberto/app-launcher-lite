@@ -5,7 +5,9 @@ Every name, title and file here is invented.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -269,3 +271,35 @@ def test_relative_links_resolve_to_listed_documents_only():
         "./notes.md#part": "notes",
         "../../docs/guide.md": "guide",
     }
+
+
+_ROOT = Path(__file__).resolve().parents[3]
+
+
+def test_every_button_that_opens_a_document_resolves_with_an_empty_config():
+    """A machine-local config older than a button must not break it."""
+    pattern = re.compile(r"""data-open-document=["']([a-z0-9][a-z0-9-]*)["']""")
+    ids = {
+        ident
+        for path in (_ROOT / "app" / "webapp" / "static").rglob("*")
+        if path.suffix in {".html", ".js"}
+        for ident in pattern.findall(path.read_text(encoding="utf-8"))
+    }
+    assert "chief-prompt" in ids
+    for ident in sorted(ids):
+        assert documents.find_document(documents.effective_documents([]), ident), ident
+
+
+def test_the_sample_config_lists_exactly_the_built_in_documents():
+    sample = json.loads((_ROOT / "config" / "webapp_config.sample.json").read_text(encoding="utf-8"))
+    assert documents.parse_documents(sample["documents"]) == list(documents.BUILTIN_DOCUMENTS)
+
+
+def test_a_config_row_with_a_built_in_id_replaces_it_in_place():
+    mine = _row(id="chief-prompt", title="Mine")
+    merged = documents.effective_documents([mine, _row(id="extra")])
+    ids = [d.id for d in merged]
+    assert ids[:len(documents.BUILTIN_DOCUMENTS)] == [d.id for d in documents.BUILTIN_DOCUMENTS]
+    assert ids[-1] == "extra"
+    assert next(d for d in merged if d.id == "chief-prompt").title == "Mine"
+    assert len(ids) == len(documents.BUILTIN_DOCUMENTS) + 1

@@ -20,7 +20,7 @@
  * its long notes do not push the rest down. When no row names a section the
  * list is one group with no sub-heading, as before.
  *
- * The group is hidden when nothing is configured. A list that could not be
+ * The built-in documents are always listed. A list that could not be
  * read is a muted row with Retry, never an empty group.
  */
 
@@ -47,6 +47,8 @@ let rawText = null;
 // The documents a link was followed from, the nearest last, each with the
 // reading position Back returns to.
 const trail = [];
+// The server's answer for an id this PC's settings do not list (src/documents).
+const NOT_LISTED_DETAIL = "this PC's settings don't list this document";
 
 function changedText(iso) {
   const ago = agoText(iso);
@@ -219,7 +221,9 @@ async function loadDocument(id, top) {
     body = await terminalJsonApi('/api/documents/' + encodeURIComponent(id));
   } catch (exc) {
     if (mine !== openSeq) return;
-    showState("Couldn't read this document: " + (exc.message || exc), true);
+    // A retry cannot add a document to this PC's settings, so that answer has none.
+    const notListed = exc && exc.status === 404 && exc.message === NOT_LISTED_DETAIL;
+    showState("Couldn't read this document: " + (exc.message || exc), !notListed);
     return;
   }
   if (mine !== openSeq) return;

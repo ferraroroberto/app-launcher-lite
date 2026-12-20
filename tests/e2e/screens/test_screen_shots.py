@@ -135,6 +135,9 @@ _MOCKS = {
                             "reset_at": "2026-02-01T00:00:00+00:00", "source": "a fictional log",
                             "scope": "this machine", "reason": ""},
     # The build readout's restart sheet: answered, the readout gains its underline.
+    # The built-in documents are listed on every install, with ages read off
+    # this checkout's files, so the capture pins the list to none.
+    r"/api/documents": {"documents": []},
     r"/api/restart": {"targets": [{"id": "app", "label": "Restart app", "warning": ""}], "last": None},
 }
 

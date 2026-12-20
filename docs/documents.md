@@ -1,6 +1,6 @@
 # Documents
 
-Settings › **Documents** lists the documents you configure (guides, decision records, the chief's prompt) and opens each in a reading sheet, rendered live from the file on this PC, Mermaid diagrams included. It renders the same on any harness, because the app reads the repo's file itself.
+Settings › **Documents** lists the app's built-in documents and any you configure (guides, decision records, the chief's prompt) and opens each in a reading sheet, rendered live from the file on this PC, Mermaid diagrams included. It renders the same on any harness, because the app reads the repo's file itself.
 
 ## What the owner sees
 
@@ -10,13 +10,13 @@ Settings › **Documents** lists the documents you configure (guides, decision r
 - **A link to another listed document** is tappable and opens it in this sheet. Back (and Escape) returns to the document it was followed from, at the same reading position, and only then leaves the sheet; ✕ and Done close it at once. Any other relative link (a document not on the list, a code file, a `#heading` in the same document) shows its label as plain text, because nothing here can open it. `https://` links open in a new tab.
 - **Open on GitHub** opens the file's page on github.com in a new tab. It is hidden when the document's repo has no GitHub remote.
 - **Copy Markdown** (beside Open on GitHub, shown once the text has loaded) puts the document's raw file text on the clipboard, byte for byte as the file reads, not the rendered page.
-- Settings › Chief has a **Chief prompt** row, under How the chief works, whose Open button shows the `chief-prompt` document in this same sheet, stacked on the Chief sheet so Back returns there. Any control carrying `data-open-document="<id>"` opens that document the same way; an id missing from the configured list shows "no such document" with Retry.
-- No document configured: the group is hidden. The list cannot be read: one muted row with Retry, never an empty group.
+- Settings › Chief has a **Chief prompt** row, under How the chief works, whose Open button shows the `chief-prompt` document in this same sheet, stacked on the Chief sheet so Back returns there. Any control carrying `data-open-document="<id>"` opens that document the same way; an id that neither the built-in documents nor the configured list holds shows "this PC's settings don't list this document", with no Retry, since a retry cannot add it.
+- The built-in documents are always listed, so the group is hidden only when the list itself cannot be read. The list cannot be read: one muted row with Retry, never an empty group.
 - A document that cannot be read says why in the sheet ("file not found", the size limit, "Passkey unlock required") with Retry.
 
 ## Configuration
 
-`documents` in `config/webapp_config.json` (gitignored; `config/webapp_config.sample.json` has the entries below, and an existing install adds them to its live file by hand, `section` fields included):
+The five documents of this repo below are **built in** (`BUILTIN_DOCUMENTS` in `src/documents/`), so a live `config/webapp_config.json` written before an entry existed still serves every built-in button. `documents` in that file (gitignored; `config/webapp_config.sample.json` lists the same five) adds rows or overrides a built-in one: a row with a built-in's id replaces it in place, any other row is appended. A built-in names its repo `app-launcher-lite`; a clone with another folder name overrides the rows it needs:
 
 ```json
 "documents": [
@@ -47,7 +47,7 @@ The browser never sends a path. `GET /api/documents` returns `{documents: [{id, 
 - **Entry validation.** `repo` is one bare folder name (no separator, no leading dot, not a `-wt-N` worktree, so a worktree is never read); `path` has no `..`, `.`, empty segment, drive letter, leading slash or backslash.
 - **The jail.** The repo folder and the file are resolved with symlinks and junctions followed. The repo folder must sit directly under the fleet root and the file inside the repo folder, so a link pointing out is refused.
 
-A read can fail four distinct ways: no such id (`404 no such document`), file missing (`404 file not found`), outside the jail (`403`), over 512 KB (`413`, never truncated).
+A read can fail four distinct ways: no such id (`404`, "this PC's settings don't list this document"), file missing (`404 file not found`), outside the jail (`403`), over 512 KB (`413`, never truncated).
 
 The text is gated like the Team OS private files: private-network-only, refused over the public tunnel, passkey-required. The list carries titles and times only, stays on the bearer token and so draws without a passkey prompt. "Last changed" is the file's modification time, a plain `stat` with no `git` spawn.
 

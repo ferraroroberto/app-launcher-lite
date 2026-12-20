@@ -1,8 +1,8 @@
 """Settings > Documents: the fleet's sources of truth, read from disk.
 
-The owner lists documents in ``webapp_config.json`` as ``{id, title, repo,
-path}`` rows, each with an optional ``section`` that groups it in Settings. A
-browser never names a path: it asks for an ``id`` from this list, and this module is the only place an ``id`` becomes a file. Two layers
+The app's own documents are built in (:data:`BUILTIN_DOCUMENTS`); the owner adds
+or overrides rows in ``webapp_config.json`` as ``{id, title, repo, path}``, each
+with an optional ``section`` that groups it in Settings. A browser never names a path: it asks for an ``id`` from this list, and this module is the only place an ``id`` becomes a file. Two layers
 keep the read inside the fleet:
 
 - **Entry validation** (:func:`parse_documents`): ``repo`` is one bare folder
@@ -54,6 +54,10 @@ SECTIONS = ("Start here", "This app", "Chief", "Fleet")
 DEFAULT_SECTION = "Other"
 
 
+# What the page tells a person whose settings do not list the id they asked for.
+NOT_LISTED_DETAIL = "this PC's settings don't list this document"
+
+
 @dataclass(frozen=True)
 class Document:
     """One validated allowlist entry."""
@@ -63,6 +67,23 @@ class Document:
     repo: str
     path: str
     section: str = DEFAULT_SECTION
+
+
+# The documents the UI links to by id. They live in code so a machine-local
+# config written before an entry existed still serves every built-in button;
+# a config row with the same id replaces the built-in one.
+BUILTIN_DOCUMENTS = (
+    Document("start-here", "Start here: install and first run", "app-launcher-lite",
+             "docs/start-here.md", "Start here"),
+    Document("quick-reference", "Quick reference", "app-launcher-lite",
+             "docs/quick-reference.md", "Start here"),
+    Document("chief-prompt", "Chief prompt", "app-launcher-lite",
+             "copilot/.github/skills/chief/SKILL.md", "Chief"),
+    Document("chief-helpers", "Chief: helpers", "app-launcher-lite",
+             "copilot/docs/chief.md", "Chief"),
+    Document("chief-diagnostics", "Chief: diagnostics run", "app-launcher-lite",
+             "copilot/docs/chief-diagnostics.md", "Chief"),
+)
 
 
 class DocumentError(Exception):
@@ -146,6 +167,23 @@ def parse_documents(raw: Any) -> List[Document]:
         seen.add(ident)
         out.append(Document(ident, title, repo, path, _section_of(index, row.get("section"))))
     return out
+
+
+def effective_documents(raw: Any) -> List[Document]:
+    """The built-in documents with the config's rows merged over them.
+
+    A config row with a built-in's id replaces it in place; any other row is
+    appended in its configured order.
+    """
+    merged = list(BUILTIN_DOCUMENTS)
+    for doc in parse_documents(raw):
+        for index, built_in in enumerate(merged):
+            if built_in.id == doc.id:
+                merged[index] = doc
+                break
+        else:
+            merged.append(doc)
+    return merged
 
 
 def find_document(documents: Iterable[Document], doc_id: str) -> Optional[Document]:
