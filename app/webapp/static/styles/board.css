@@ -431,6 +431,8 @@ details:not([open]) > .collapse-summary:has(.board-lane-exception:not([hidden]))
 /* Remove question: a quiet ghost button under the answer, never beside the
    options it could be mistaken for. */
 .chief-answer-remove { margin-top: 8px; }
+/* Undo on the sheet's own toast: the ghost button's muted text falls under AA there. */
+.chief-answers-dialog .sheet-toast .toast-action { color: var(--fg); }
 .chief-answer-num {
   font-size: var(--font-caption);
   font-weight: 600;

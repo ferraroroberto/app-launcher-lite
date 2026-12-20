@@ -382,7 +382,11 @@
   background: color-mix(in srgb, var(--muted) 32%, var(--card));
   color: var(--fg);
 }
-.swipe-pane[data-tone="danger"] { background: var(--danger); color: var(--accent-fg); }
+/* The fill a step darker than --danger, so white text holds AA in both themes. */
+.swipe-pane[data-tone="danger"] {
+  background: rgb(from var(--danger) calc(r * 0.78) calc(g * 0.78) calc(b * 0.78));
+  color: var(--accent-fg);
+}
 .swipe-pane.is-disabled { background: var(--neutral-soft); color: var(--muted); }
 .swipe-pane-btn {
   width: 88px;
