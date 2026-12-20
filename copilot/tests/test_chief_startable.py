@@ -1,4 +1,4 @@
-"""`chief_ops.py startable`, the launcher fallback wake's read, and the stale-Board re-read (stdlib unittest).
+"""`chief_ops.py startable`, the launcher fallback wake's read, the stale-Board re-read and the Board's Remove question (stdlib unittest).
 
 Run:  python -m unittest discover -s tests -v
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -22,9 +23,11 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "skills" / "_lib"))
 
+import chief_ops  # noqa: E402
 import chief_plan  # noqa: E402
+import chief_plan_dismiss as dismiss  # noqa: E402
 
-from chief import drain, launcher  # noqa: E402
+from chief import drain, group_repos, launcher  # noqa: E402
 
 sys.path.append(str(Path(__file__).resolve().parent))
 from test_chief_lanes import DispatchCase, _board, _card, _ops  # noqa: E402
@@ -209,6 +212,84 @@ class StaleViewTests(DispatchCase):
         self.assertEqual(code, 0, out)
         self.assertIn("DRAIN_DISPATCHED=demo#7 session=lane-1", out)
         self.assertEqual(len(self.stub.posts), 1)
+
+
+# Remove question on the Board (`chief_plan_dismiss.py`, `plan dismiss`): the re-ask guard
+# and the dismissed idle-slots question `slots-idle` reads.
+class DismissTests(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.plan = Path(folder.name) / "chief-plan.json"
+        for patcher in (mock.patch.dict(os.environ, {"COPILOT_HOOKS_STATE_DIR": folder.name}),
+                        mock.patch.object(group_repos, "membership", return_value=(True, "g"))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        chief_plan.update(self.plan, lambda d: [chief_plan.add_question(d, q) for q in ("First?", "Merge it?")])
+
+    def _doc(self) -> dict:
+        return chief_plan.load(self.plan)
+
+    def _ops(self, *argv: str) -> str:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(chief_ops.main(["plan", "--plan-file", str(self.plan), *argv]), 0)
+        return out.getvalue()
+
+    def _journal(self) -> list:
+        lines = self.plan.with_name("chief-journal.jsonl").read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines]
+
+    def test_dismiss_removes_journals_dismissed_and_undo_restores_in_place(self) -> None:
+        row = dismiss.dismiss_question_file(self.plan, "q1", self._doc()["updated_at"])
+        self.assertEqual(row["text"], "First?")
+        self.assertEqual([w["id"] for w in self._doc()["waiting_on_owner"]], ["q2"])
+        self.assertEqual(self._journal()[-1]["kind"], "dismissed")
+        self.assertEqual(self._journal()[-1]["actor"], "board")
+        dismiss.restore_question_file(self.plan, "q1")
+        self.assertEqual([w["id"] for w in self._doc()["waiting_on_owner"]], ["q1", "q2"])
+        with self.assertRaises(chief_plan.NothingWaiting):
+            dismiss.restore_question_file(self.plan, "q1")
+
+    def test_a_plan_written_since_is_stale_and_nothing_is_removed(self) -> None:
+        shown = self._doc()["updated_at"]
+        chief_plan.update(self.plan, lambda d: None, now=chief_plan.datetime(2030, 1, 1))
+        with self.assertRaises(dismiss.StalePlan):
+            dismiss.dismiss_question_file(self.plan, "q1", shown)
+        self.assertEqual(len(self._doc()["waiting_on_owner"]), 2)
+        with self.assertRaises(chief_plan.NothingWaiting):
+            dismiss.dismiss_question_file(self.plan, "q9", self._doc()["updated_at"])
+
+    def test_the_chief_asking_the_same_question_again_writes_nothing(self) -> None:
+        self._ops("dismiss", "q2", "--updated-at", self._doc()["updated_at"])
+        self.assertIn("ASK=dismissed id=q2", self._ops("ask", "merge  it?"))
+        self.assertIn("ASK=dismissed id=q2", self._ops("wait", "Merge it?"))
+        self.assertEqual([w["id"] for w in self._doc()["waiting_on_owner"]], ["q1"])
+        self.assertIn("id=q2", self._ops("ask", "Another question?"))
+        # Undo with the auto id reissued meanwhile: the question returns under the next free id.
+        restored = dismiss.restore_question_file(self.plan, "q2")
+        self.assertEqual(restored["id"], "q3")
+        self.assertIn("DISMISS=stale", self._ops("dismiss", "q1", "--updated-at", "2000-01-01T00:00:00Z"))
+
+    def test_a_dismissed_idle_ask_covers_only_the_count_it_first_saw(self) -> None:
+        chief_plan.update(self.plan, lambda d: chief_plan.add_question(d, "Idle slots?", item_id="slots-idle"))
+        dismiss.dismiss_question_file(self.plan, "slots-idle", self._doc()["updated_at"])
+        self.assertIsNotNone(dismiss.asked_again(self.plan, "Other words", "slots-idle"))
+        args = argparse.Namespace(plan_file=str(self.plan), base_url="http://x")
+        with mock.patch.object(drain, "_launcher_says_cap_zero", return_value=False), \
+                mock.patch.object(drain, "read_last", side_effect=["SLOTS_IDLE=2 free=2", "SLOTS_IDLE=2 free=2",
+                                                                   "SLOTS_IDLE=3 free=3"]):
+            outs = []
+            for _ in range(3):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    drain.cmd_slots_idle(args)
+                outs.append(out.getvalue())
+        self.assertIn("SLOTS_COVERED=slots-idle", outs[0])
+        self.assertIn("SLOTS_COVERED=slots-idle", outs[1])
+        self.assertNotIn("SLOTS_COVERED", outs[2])
+        # The new count cleared the record: the chief may ask about it.
+        self.assertIsNone(dismiss.asked_again(self.plan, "Idle slots?", "slots-idle"))
 
 
 if __name__ == "__main__":

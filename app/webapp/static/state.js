@@ -245,6 +245,7 @@ export const els = {
   chiefAnswersAlso: document.getElementById('chiefAnswersAlso'),
   boardAnswerAttachTemplate: document.getElementById('boardAnswerAttachTemplate'),
   chiefAnswersNote: document.getElementById('chiefAnswersNote'),
+  chiefAnswersToast: document.getElementById('chiefAnswersToast'),
   chiefAnswersDone: document.getElementById('chiefAnswersDone'),
 
   fleetConfigDir: document.getElementById('fleetConfigDir'),

@@ -56,6 +56,7 @@ The Board's "Chief's plan" card renders your plan: lanes, the ordered queue, and
 - `plan lane <repo> building --item "#<N>"` at dispatch, or `--item skill:<name>` for a lane that runs a skill with no issue; `plan drop-lane <repo>` when the lane stops.
 - `plan set <ref> --status merged|parked|...`; `parked` needs `--kind umbrella` or `--kind 'blocked-by <repo>#<N>'`.
 - Every decision you need from the owner: `plan ask "<question>" --ref <repo>#<N> --detail "<context>" --recommend "<your pick and why>"`, plus up to four `--option "Label::description"` and `--recommended "Label"` when the choice is bounded. Never leave a decision only in chat prose.
+- `ASK=dismissed id=<id>` means the owner removed that question on the Board (Remove question): nothing was written. Drop it; never reword it to ask again. A dismissed `slots-idle` question covers the idle slots until their count changes.
 - Something the plan does not cover: `note "<one short public-safe line>" [--ref <repo>#<N>]`.
 
 A plan command that exits 2 wrote nothing. Read the `ERROR:` line, fix the arguments and rerun.

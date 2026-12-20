@@ -71,6 +71,8 @@ import {
   emptyOwnerDraft, ownerAnswerOf, ownerMessageLine, ownerNeedsChief, ownerSheetBlock, ownerSheetKey,
 } from './owner-answer.js';
 import { allJobs, answeringRefs, jobList, newAnswerKey, rememberJobs, shownJobs } from './answer-jobs.js';
+import { canDismiss, dismissQuestion } from './question-dismiss.js';
+import { icon } from '../_vendored/icons/icons.js';
 
 // Question and answer are joined by an arrow in the message the chief
 // parses. It is message text, never a rendered glyph, so it is spelled as an
@@ -326,8 +328,42 @@ function renderItem(item, index) {
   block.appendChild(other.row);
   block.appendChild(other.count);
   block.appendChild(other.files.extra);
+  if (canDismiss(item)) block.appendChild(removeButton(item, index, block));
   paint();
   return block;
+}
+
+// Remove question: the question goes from the plan with no answer and no chief
+// turn (question-dismiss.js). Its block hides at once; Undo shows it again.
+function removeButton(item, index, block) {
+  const btn = document.createElement('button');
+  btn.dataset.track = 'board.question-remove';
+  btn.type = 'button';
+  btn.className = 'button-ghost chief-answer-remove';
+  btn.innerHTML = icon('trash-2') + ' ';
+  btn.appendChild(document.createTextNode('Remove question'));
+  btn.addEventListener('click', function () {
+    const mine = sheet;
+    dismissQuestion(item, {
+      version: mine.version,
+      host: els.chiefAnswersToast,
+      onRemoved: function () { showBlock(mine, index, block, false); },
+      onRestored: function () { showBlock(mine, index, block, true); },
+    });
+  });
+  return btn;
+}
+
+// Hide or show one question's block in the sheet it was built in; a sheet
+// left with nothing to answer closes, so its Undo shows in the page's toast.
+function showBlock(mine, index, block, on) {
+  if (sheet !== mine) return;
+  block.hidden = !on;
+  const at = sheet.shown.indexOf(index);
+  if (!on && at !== -1) sheet.shown.splice(at, 1);
+  if (on && at === -1) sheet.shown.push(index);
+  syncDone();
+  if (!on && allSent() && els.chiefAnswersDialog.open) els.chiefAnswersDialog.close();
 }
 
 // A line of the chief's own words, its bare http(s) URLs made tappable: the

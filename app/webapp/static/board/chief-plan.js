@@ -17,6 +17,8 @@ import { DESKTOP_BOARD } from './board-columns.js';
 import { clearMergedButton, mergedCount } from './plan-prune.js';
 import { allJobs, jobRows, shownJobs } from './answer-jobs.js';
 import { CLOSED, NOT_LOADED, bucketIndex, bucketName, groupPlanRows } from './plan-buckets.js';
+import { canDismiss, dismissQuestion } from './question-dismiss.js';
+import { usage } from '../usage.js';
 
 // The fleet chief records its lanes, its queue and what waits on the owner in a
 // plan file (format v1, fleet-config's `chief_ops.py plan`); the server reads
@@ -396,7 +398,9 @@ function pendingQuestions(plan, answered, filter) {
 // it. One already answered says so and does nothing on tap: the sheet skips
 // it. The phone draws it on one line. The desktop grid puts the meta under the
 // title: sharing a line in a lane, a long title squeezes the issue number out
-// of the ref.
+// of the ref. On a touch screen a swipe either way removes an unanswered
+// question (question-dismiss.js); the sheet's Remove question button is the
+// route for a mouse and for assistive tech.
 function questionRow(plan, run, open, i, answered) {
   const w = plan.waiting_on_owner[i];
   const sent = answered.indexOf(itemKey(w, i)) !== -1;
@@ -415,7 +419,19 @@ function questionRow(plan, run, open, i, answered) {
     onMain: openSheet,
     inert: sent,
     trailing: sent ? null : chevron('chevron-right', openSheet),
+    swipe: !sent && canDismiss(w) ? removeSwipe(w) : null,
   }).li;
+}
+
+function removeSwipe(w) {
+  const remove = {
+    label: 'Remove', glyph: 'trash-2', tone: 'danger',
+    onCommit: function () {
+      usage.track('board.question-swipe-remove');
+      dismissQuestion(w);
+    },
+  };
+  return { leading: remove, trailing: remove };
 }
 
 // The owner-check sheet from an owner-check row or its group's button

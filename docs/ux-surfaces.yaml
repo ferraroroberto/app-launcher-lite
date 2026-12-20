@@ -1778,6 +1778,7 @@ surfaces:
     does:
       - Retry on a failed sent answer resends that answer alone
       - Dismiss on a not confirmed or failed sent answer drops its row and sends nothing
+      - on a touch screen, swiping an unanswered question row either way removes the question with no chief turn, with Undo in the toast
     links:
       - to: board.plan-note-sheet
         via: a row's note
@@ -2009,6 +2010,7 @@ surfaces:
       - on chief questions with a recommendation, one button reading Clear all or Pick all recommended
       - an owner check's command block with Copy and its expected result
       - an Other field on every item
+      - Remove question on every chief question the chief gave an id
       - an Anything else box
       - Send answers, which reads Close once every answer is sent
       - a row per sent answer at the top, its state in words, a Retry on a failed one and a Dismiss on a not confirmed or failed one
@@ -2018,6 +2020,7 @@ surfaces:
       - Close, once every answer is sent, closes the sheet; delivery stays tracked and a not confirmed answer stays on the Board
       - Retry on a failed row resends that answer alone, never a second time once it landed
       - Dismiss on a not confirmed or failed row drops it and sends nothing
+      - Remove question takes the question off the chief's plan with no answer and no chief turn, and the chief does not ask it again; Undo in the toast puts it back; on a plan the chief changed since the sheet opened it removes nothing and says so
       - Clear all empties the shown questions' picks, and an unpicked question is not sent; Pick all recommended puts them back; typed text and files stay
       - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
       - tap a web address in a question or its detail opens it in a new tab
