@@ -2103,7 +2103,7 @@ surfaces:
       - a row that shows a value opens its sheet; a switch saves when you tap anywhere on its row
       - Close or Escape returns to the tab underneath
     states:
-      - the Documents group is hidden until the server lists documents; each section is its own group labelled Documents and its name (Start here, This app, Chief, Fleet, Other), with the Chief section folded and showing its count; an unreadable list shows Couldn't read the documents list with Retry
+      - the Documents group lists the built-in documents and any the settings add, and is hidden only when the server lists none; each section is its own group labelled Documents and its name (Start here, This app, Chief, Fleet, Other), with the Chief section folded and showing its count; an unreadable list shows Couldn't read the documents list with Retry; a document id this PC's settings do not list shows that reason in the sheet with no Retry
     links:
       - to: settings.groups
         via: the groups

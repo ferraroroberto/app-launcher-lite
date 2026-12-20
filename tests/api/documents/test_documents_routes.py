@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from src import documents
 from src.middleware.routes import terminal_guard_level
 from tests._pc_trust import treat_testclient_as_pc
 
@@ -45,18 +46,47 @@ def docs_client(docs_env, monkeypatch):
     return docs_env
 
 
+def _configured(body):
+    """The list's rows that the config named, the built-in ones set aside."""
+    builtin = {d.id for d in documents.BUILTIN_DOCUMENTS}
+    return [d for d in body["documents"] if d["id"] not in builtin]
+
+
 def test_the_list_carries_only_valid_rows_and_no_text(docs_client):
     client, _, _ = docs_client
-    body = client.get("/api/documents").json()
-    assert [d["id"] for d in body["documents"]] == ["guide", "gone"]
-    assert body["documents"][0]["updated"] and body["documents"][1]["updated"] is None
-    assert "content" not in body["documents"][0]
+    rows = _configured(client.get("/api/documents").json())
+    assert [d["id"] for d in rows] == ["guide", "gone"]
+    assert rows[0]["updated"] and rows[1]["updated"] is None
+    assert "content" not in rows[0]
 
 
-def test_an_empty_config_lists_nothing(docs_client):
+def test_an_empty_config_lists_the_built_in_documents_only(docs_client):
     client, cfg, _ = docs_client
     cfg.documents = []
-    assert client.get("/api/documents").json() == {"documents": []}
+    ids = [d["id"] for d in client.get("/api/documents").json()["documents"]]
+    assert sorted(ids) == sorted(d.id for d in documents.BUILTIN_DOCUMENTS)
+
+
+@pytest.mark.parametrize("config_documents", [[], None])
+def test_a_built_in_document_is_served_when_the_config_does_not_list_it(
+    docs_client, config_documents
+):
+    client, cfg, fleet = docs_client
+    cfg.documents = config_documents
+    chief = fleet / "app-launcher-lite" / "copilot" / ".github" / "skills" / "chief"
+    chief.mkdir(parents=True)
+    (chief / "SKILL.md").write_text("# Chief prompt\n", encoding="utf-8")
+    resp = client.get("/api/documents/chief-prompt")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["content"].startswith("# Chief prompt")
+
+
+def test_a_config_row_replaces_the_built_in_one_with_its_id(docs_client):
+    client, cfg, _ = docs_client
+    cfg.documents = [{"id": "chief-prompt", "title": "Mine", "repo": "alpha", "path": "docs/guide.md"}]
+    resp = client.get("/api/documents/chief-prompt")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["title"] == "Mine"
 
 
 def test_a_listed_document_is_served(docs_client):
@@ -97,7 +127,7 @@ def test_a_missing_file_is_not_found_with_its_own_wording(docs_client):
     resp = client.get("/api/documents/gone")
     assert resp.status_code == 404
     assert resp.json()["detail"] == "file not found"
-    assert client.get("/api/documents/nothing").json()["detail"] == "no such document"
+    assert client.get("/api/documents/nothing").json()["detail"] == documents.NOT_LISTED_DETAIL
 
 
 def test_an_oversize_file_is_413_not_truncated(docs_client):
