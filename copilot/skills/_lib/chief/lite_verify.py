@@ -25,7 +25,9 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import git_run
 import gitlab_namespace
+import lite_git
 from git_run import run_git
 
 from . import launcher
@@ -62,7 +64,12 @@ def _git(repo_path: Path, *args: str) -> str:
 
 def tree_facts(repo_path: Path, default_branch: Optional[str]) -> Tuple[str, bool, str]:
     """`(current branch, porcelain empty, default branch)`."""
-    current = _git(repo_path, "branch", "--show-current")
+    try:
+        current = lite_git.current_branch(repo_path, timeout=GIT_TIMEOUT)
+    except subprocess.TimeoutExpired as exc:
+        raise Unknown("git symbolic-ref HEAD timed out") from exc
+    except git_run.Unreadable as exc:
+        raise Unknown(str(exc)) from exc
     clean = _git(repo_path, "status", "--porcelain") == ""
     if not default_branch:
         ref = _git(repo_path, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")

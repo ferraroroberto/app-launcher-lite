@@ -17,11 +17,13 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import git_run
+import lite_git
 from fleet_core import hooks_state, runtime_files
 
 from ui_proof import proof
@@ -63,7 +65,10 @@ def primary_root(repo: Path) -> Optional[Path]:
 
 
 def current_branch(repo: Path) -> Optional[str]:
-    return _git_out(repo, "branch", "--show-current") or None
+    try:
+        return lite_git.current_branch(repo, timeout=30) or None
+    except (git_run.Unreadable, subprocess.TimeoutExpired):
+        return None
 
 
 def safe_name(text: str) -> str:

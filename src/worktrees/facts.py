@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from src.git_utils import resolve_default_ref, run_git, run_git_proc
+from src.git_utils import current_branch, resolve_default_ref, run_git, run_git_proc
 
 # A status walk over a large tree outlasts the default budget on a loaded box.
 _TIMEOUT = 30.0
@@ -57,7 +57,7 @@ def read_facts(path: Path) -> Facts:
     # Without its own .git, git would answer for a parent repository.
     if not (path / ".git").exists():
         return Facts()
-    branch = run_git(path, ["branch", "--show-current"], timeout=_TIMEOUT)
+    branch = current_branch(path, timeout=_TIMEOUT)
     head = run_git(path, ["rev-parse", "HEAD"], timeout=_TIMEOUT)
     entries = _changed_paths(path)
     ref = resolve_default_ref(path, fallback_refs=("origin/main", "origin/master"), timeout=_TIMEOUT)
