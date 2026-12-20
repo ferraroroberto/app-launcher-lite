@@ -5,8 +5,10 @@
  * ✕ Kill or ↓ Jump control, so the bar fits a 390px phone without
  * scrolling.
  *
- *   ⋮ menu — Rename · Copy link · Download snapshot · Changed files · Show repo diff · [Hide/Show
- *   steps · Reload, Chat mode only] · Compact (a Copilot session, either mode) · Stop and kill. Copy link is the
+ *   ⋮ menu — Rename · Copy link · Download snapshot · Changed files · Show repo diff · Links ·
+ *   [Hide/Show steps · Hide/Show automatic, Chat mode only] · Full screen (narrow layout) ·
+ *   Compact (a Copilot session, either mode) · Stop (a PTY session) · Stop and kill. Every
+ *   item carries a data-track id, so each tap lands in the usage log. Copy link is the
  *   sessions list's copySessionLink. Built once on the vendored row-menu component
  *   (the same one as the sessions-list gear); the chat-only rows are
  *   declared with function-valued `hidden`, so the menu re-evaluates them
@@ -32,11 +34,14 @@ import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 import { createLatestPill } from '../latest-pill.js';
 import { refreshTerminalTitle, setTerminalTitleText } from './terminal-mirror.js';
 import {
-  automaticIsHidden, groupsAreHidden, loadNew, reloadNewest,
-  toggleAutomatic, toggleGroups,
+  automaticIsHidden, groupsAreHidden, toggleAutomatic, toggleGroups,
 } from '../chat/session-transcript.js';
+import { liveTerminalFor } from '../chat/chat-send.js';
 import { downloadSnapshot } from '../chat/snapshot-export.js';
 import { inChatMode } from '../session-overlay.js';
+import { isWideLayout } from '../layout.js';
+import { sessionFullscreenOn, toggleSessionFullscreen } from './session-fullscreen.js';
+import { KEY_BYTES } from './terminal-keys-bytes.js';
 
 // Drops below the overlay bar, right edges 8px in. The offset is measured
 // from the bar's border box, so 1 here puts the menu 2px under its padding
@@ -104,7 +109,7 @@ const REPO_DIFF_ITEM = {
 
 // Links: every artifact and URL the transcript mentioned, in both modes.
 const LINKS_ITEM = {
-  dataset: { item: 'overlay-links-btn' }, glyph: 'link', label: 'Links',
+  dataset: { item: 'overlay-links-btn', track: 'terminal.links' }, glyph: 'link', label: 'Links',
   ariaLabel: 'Show links',
   hidden: function () { return !hasLinks(currentSession()); },
   onTap: function () {
@@ -129,6 +134,27 @@ const HIDE_AUTOMATIC_ITEM = {
   onTap: toggleAutomatic,
 };
 
+// Full screen: the session view over the whole phone screen
+// (session-fullscreen.js). The wide layout docks the view beside the list, so
+// it has no use there.
+const FULLSCREEN_ITEM = {
+  dataset: { item: 'overlay-fullscreen-btn', track: 'terminal.fullscreen' },
+  glyph: 'maximize',
+  label: function () { return sessionFullscreenOn() ? 'Exit full screen' : 'Full screen'; },
+  hidden: isWideLayout,
+  onTap: toggleSessionFullscreen,
+};
+
+// Stop: interrupt the agent's current action and keep the session. Esc is
+// Copilot CLI's interrupt; it goes over the live terminal's input channel,
+// the same route the on-screen Esc key takes. A detached session has no PTY.
+const STOP_ITEM = {
+  dataset: { item: 'overlay-stop-action-btn', track: 'terminal.stop-action' },
+  glyph: 'square', label: 'Stop', ariaLabel: 'Stop current action',
+  hidden: function () { const s = currentSession(); return !s || s.kind === 'remote'; },
+  onTap: stopCurrentAction,
+};
+
 // The shared ↓ Latest pill (latest-pill.js) over the xterm buffer,
 // created by wireTerminalMenu().
 let latestPill = null;
@@ -136,10 +162,12 @@ let latestPill = null;
 export function wireTerminalMenu() {
   const menuEl = terminalMenu.attach('terminal', els.terminalMenu, [
     {
+      dataset: { track: 'terminal.rename' },
       glyph: 'pencil', label: 'Rename', ariaLabel: 'Rename session',
       onTap: renameCurrentSession,
     },
     {
+      dataset: { track: 'terminal.copy-link' },
       glyph: 'link', label: 'Copy link', ariaLabel: 'Copy session link',
       onTap: copyCurrentSessionLink,
     },
@@ -157,6 +185,7 @@ export function wireTerminalMenu() {
     // Changed files: every file this session edited, folded from
     // its transcript into the changes panel. In both modes.
     {
+      dataset: { track: 'terminal.changed-files' },
       glyph: 'file-diff', label: 'Changed files',
       hidden: function () { return !readsTranscript(currentSession()); },
       onTap: function () {
@@ -171,6 +200,7 @@ export function wireTerminalMenu() {
     // Terminal mode (function-valued `hidden`, the row menu). The step lines
     // show by default, so the item reads "Hide steps" first.
     {
+      dataset: { track: 'chat.hide-steps' },
       glyph: function () { return groupsAreHidden() ? 'eye' : 'eye-off'; },
       label: function () { return groupsAreHidden() ? 'Show steps' : 'Hide steps'; },
       ariaLabel: function () {
@@ -182,18 +212,7 @@ export function wireTerminalMenu() {
       onTap: toggleGroups,
     },
     HIDE_AUTOMATIC_ITEM,
-    // Load new: only what came after the newest turn shown, the
-    // live tick's own read, forced now. Reload stays as the full escape hatch.
-    {
-      glyph: 'arrow-down', label: 'Load new', ariaLabel: 'Load new messages',
-      hidden: notInChat,
-      onTap: loadNew,
-    },
-    {
-      glyph: 'rotate-ccw', label: 'Reload', ariaLabel: 'Reload transcript',
-      hidden: notInChat,
-      onTap: reloadNewest,
-    },
+    FULLSCREEN_ITEM,
     // Compact: /compact through the verified /input route Chat's Send uses, in
     // either mode, so the toast names the host's verdict instead of assuming
     // the send landed.
@@ -203,8 +222,9 @@ export function wireTerminalMenu() {
       hidden: function () { return !canCompact(currentSession()); },
       onTap: compactCurrentSession,
     },
+    STOP_ITEM,
     {
-      dataset: { item: 'action-stop-close' }, glyph: 'x', danger: true,
+      dataset: { item: 'action-stop-close', track: 'terminal.stop-kill' }, glyph: 'x', danger: true,
       label: 'Stop and kill', ariaLabel: 'Stop and kill session',
       // stopSession() keeps the chief confirm and closes the overlay
       // once the session it is showing stops.
@@ -263,6 +283,21 @@ function compactCurrentSession() {
     },
     function (exc) { apiFailToast('Compact failed', exc); }
   );
+}
+
+// The menu's Stop. The toast says what happened to the key: written to the
+// live terminal, or not sent because no terminal is connected yet (a view
+// opened straight into Chat connects it on the first Terminal tap).
+function stopCurrentAction() {
+  const s = currentSession();
+  if (!s) return;
+  const t = liveTerminalFor(s);
+  if (!t) {
+    toast('Stop not sent: show Terminal once to connect it', 'error', { icon: 'square' });
+    return;
+  }
+  t.ws.send(JSON.stringify({ type: 'input', data: KEY_BYTES.esc }));
+  toast('Stop: Esc sent to the agent, the session stays open', 'good', { icon: 'square' });
 }
 
 // The menu's Copy link: no await before the clipboard write (copySessionLink).

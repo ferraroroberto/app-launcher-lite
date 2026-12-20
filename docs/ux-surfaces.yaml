@@ -790,14 +790,19 @@ surfaces:
       - the kebab on the overlay bar
     holds:
       - Rename, Copy link, Download snapshot, Changed files, Show repo diff, Links
-      - in Chat mode Show or Hide steps, Show or Hide automatic, Load new and Reload
+      - in Chat mode Show or Hide steps, Show or Hide automatic
+      - Full screen or Exit full screen, outside the wide layout
       - Compact, for a Copilot session
+      - Stop, for a session with a terminal
       - Stop and kill
     does:
       - Show repo diff opens the changes overlay on the session's checkout, read-only, noting that it includes work from outside the session
       - Compact sends /compact to the session and toasts the host's verdict
       - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
       - Download snapshot reads the whole transcript, then offers one offline HTML file of the messages and replies, with a Chat and Terminal switch and a link back
+      - Stop sends Esc over the live terminal, so the agent stops its current action and the session stays open; the toast says whether it was sent
+      - Full screen hides the tab pill, the installed app's header band and, where the browser allows, its own bars, until tapped again or the session closes
+      - every item records its tap in the usage log
     links:
       - to: chrome.confirm-dialog
         via: Download snapshot (Save file)

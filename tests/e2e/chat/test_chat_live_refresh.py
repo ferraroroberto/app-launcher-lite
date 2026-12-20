@@ -16,7 +16,6 @@ from tests.e2e.chat._support import (
     _OTHER_SID,
     _SID,
     _boot,
-    _menu_item,
     _mock_sessions_list,
     _open_chat,
     _pull,
@@ -41,15 +40,21 @@ _SESSIONS_POLL_MS = 5_000
 _SENT_REFRESH_MS = 3_000
 
 
+def _pull_new(page: Page) -> None:
+    """A pull up past the bottom of the list: the forced forward read."""
+    page.evaluate("const b = document.getElementById('transcriptBody'); b.scrollTop = b.scrollHeight")
+    _pull(page, -120)
+
+
 def _check_forced_read_via_load_new(page: Page, tr, open_turn) -> None:
-    """Cover the forced read: Load new with nothing new, then with a new turn."""
+    """Cover the forced read: a pull with nothing new, then with a new turn."""
     # -- #1292: forcing a read, for when polling seems stuck --
-    # ⋮ Load new with nothing new says so, briefly, and rebuilds nothing.
+    # A pull with nothing new says so, briefly, and rebuilds nothing.
     # The note lives in the bottom strip (#1387), not over the transcript.
     newer = page.locator("#terminalActivity")
     expect(page.locator("#transcriptNewer")).to_have_count(0)
     page.evaluate("document.querySelector('#transcriptList .tr-turn')._kept = 1")
-    _menu_item(page, "Load new messages").click()
+    _pull_new(page)
     expect(newer).to_have_text("No new messages")
     _fake_clock.advance(page, 2_500)       # NEWER_NOTE_MS (2 s) in session-transcript.js
     expect(newer).to_be_hidden()
@@ -60,7 +65,7 @@ def _check_forced_read_via_load_new(page: Page, tr, open_turn) -> None:
     _tick(page, tr)
     tr.append(_turn("user", "and the second flake?", 350))
     before = tr.tail_calls()
-    _menu_item(page, "Load new messages").click()
+    _pull_new(page)
     expect(page.locator("#transcriptList")).to_contain_text("and the second flake?", timeout=1_500)
     assert tr.tail_calls() > before
     # Appended, never rebuilt: the first turn is the same node.
@@ -90,7 +95,7 @@ def _check_a_moved_log_reloads_its_whole_history(page: Page, tr) -> None:
     session to another, its history sits below that offset, so a tick that only
     appended would never show it.
 
-    A read asked for while that page is still on the wire (Load new, or the
+    A read asked for while that page is still on the wire (a pull, or the
     nudge after an answer) waits for it: made at once it would carry the old
     log's cursor, and its answer would drop what the page drew."""
     # Spend the last answer's nudge first: left armed it can fire during the
@@ -102,7 +107,7 @@ def _check_a_moved_log_reloads_its_whole_history(page: Page, tr) -> None:
     _tick(page, tr)
     wait_until(page, lambda: tr.held_pages, "the reload's page read")
     tr.hold = True
-    _menu_item(page, "Load new messages").click()
+    _pull_new(page)
     flush_requests(page)
     tr.release_pages()
     chat = page.locator("#transcriptList")
@@ -444,7 +449,7 @@ def test_overlapping_reads_append_once_a_transient_source_recovers_and_an_ended_
     Only an *ended session* is terminal. A live session reports
     `no_transcript` for as long as no log can be named for it — a condition that clears by itself,
     so refresh must back off and recover rather than latch off and make the
-    reader tap Reload. A session that ends stops refreshing and says so.
+    reader reopen the session. A session that ends stops refreshing and says so.
     """
     page = authed_page
     tr = _boot(page, base_url)

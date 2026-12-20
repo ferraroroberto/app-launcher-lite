@@ -55,6 +55,22 @@ body.terminal-open {
       var(--term-bg);
   }
 }
+/* ⋮ Full screen (session-fullscreen.js): the session view is all there is.
+   The tab pill goes at any width or pointer, and the installed app keeps
+   only the safe-area inset above the bar, not the header band. */
+body.session-fullscreen .tabs {
+  visibility: hidden;
+  pointer-events: none;
+}
+body.session-fullscreen .terminal-overlay {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@media (display-mode: standalone) and (pointer: coarse) and (max-width: 520px) {
+  body.session-fullscreen .terminal-overlay {
+    padding-top: env(safe-area-inset-top, 0px);
+    background: var(--term-bg);
+  }
+}
 .terminal-bar {
   position: relative;
   display: flex;

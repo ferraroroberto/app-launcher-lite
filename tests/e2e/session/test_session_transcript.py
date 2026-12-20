@@ -5,10 +5,11 @@ boot fetch stubbed **before** ``goto()`` (#510) so no poll rebuilds the row
 under a click. Since #982 the transcript is the **Chat mode** of the one
 session overlay (``#terminalOverlay[data-mode="chat"]``), opened from the
 gear's "Open chat" item; the pane's own ids (``#transcriptList`` …) are
-unchanged, and the bar's 👁 / 🔄 became the ⋮ menu's chat-only "Show tool
-calls" (now "Hide steps", the step lines showing by default since #1476) /
-"Reload transcript" (the ⇕ collapse-all was dropped — a turn still
-collapses on its own summary):
+unchanged, and the bar's 👁 became the ⋮ menu's chat-only "Show tool
+calls" (now "Hide steps", the step lines showing by default since #1476);
+the 🔄 reload left the menu with #1346, so a test re-reads by reopening the
+session (the ⇕ collapse-all was dropped — a turn still collapses on its own
+summary):
 
   * the row's single gear opens a floating menu (Terminal · Chat · Rename ·
     Stop for a full-control row) and any tap outside closes it; a detached
@@ -38,7 +39,11 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e._contrast import contrast_ratio
 from tests.e2e.chat._snapshot import check_snapshot_download
-from tests.e2e.fixtures.ui import open_session_row, stub_session_mirror
+from tests.e2e.fixtures.ui import (
+    open_session_row,
+    session_menu_rows,
+    stub_session_mirror,
+)
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, stable_eval, stable_read
 
 pytestmark = pytest.mark.smoke
@@ -151,6 +156,13 @@ def _open_chat(page: Page, row) -> None:
     # Chromium projection (#282).
     stub_session_mirror(page)
     open_session_row(page, row, mode="chat")
+
+
+def _reopen(page: Page) -> None:
+    """Read the transcript from scratch: back to the list, then the row again."""
+    page.locator("#terminalBack").click()
+    expect(page.locator("#terminalOverlay")).to_be_hidden()
+    _open_chat(page, _row(page))
 
 
 def _menu_item(page: Page, name: str):
@@ -367,9 +379,10 @@ def _assert_step_group_folds_and_items(authed_page: Page) -> None:
     expect(group).to_be_visible()
     menu = authed_page.locator(".terminal-menu")
     eye = _menu_item(authed_page, "Hide steps: tool calls and system entries")
-    expect(menu.locator(".row-menu-label")).to_have_text(
-        ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links", "Hide steps", "Hide automatic", "Load new", "Reload", "Compact", "Stop and kill"]
-    )
+    expect(menu.locator(".row-menu-label")).to_have_text(session_menu_rows(
+        authed_page,
+        ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links", "Hide steps", "Hide automatic", "Compact", "Stop", "Stop and kill"],
+    ))
     eye.click()
     expect(menu).to_be_hidden()
     expect(group).to_be_hidden()
@@ -507,10 +520,10 @@ def test_unavailable_reasons_are_distinct_sentences(authed_page: Page, base_url:
     expect(state).to_have_text("No transcript found for this session")
     expect(authed_page.locator("#transcriptOlder")).to_be_hidden()
 
-    # Same pane, a read failure after ⋮ → Reload: a different sentence, never
+    # Same pane, a read failure on reopening: a different sentence, never
     # "nothing".
     unavailable["reason"] = "read_failed"
-    _menu_item(authed_page, "Reload transcript").click()
+    _reopen(authed_page)
     expect(state).to_have_text("Couldn’t read the transcript")
 
     # A newest page that never answers (an error, or the wire giving up on a
@@ -521,7 +534,7 @@ def test_unavailable_reasons_are_distinct_sentences(authed_page: Page, base_url:
         route.fulfill(status=503, content_type="application/json", body='{"detail": "x"}')
 
     authed_page.route(failing, _fail)
-    _menu_item(authed_page, "Reload transcript").click()
+    _reopen(authed_page)
     expect(state).to_have_text("Couldn’t load the transcript")
     authed_page.unroute(failing, _fail)
 
@@ -530,7 +543,7 @@ def test_unavailable_reasons_are_distinct_sentences(authed_page: Page, base_url:
     # no caveat line cluttering every card.
     unavailable.clear()
     unavailable.update(_outcome_page(tool_errors="reported", failed=False))
-    _menu_item(authed_page, "Reload transcript").click()
+    _reopen(authed_page)
     group = authed_page.locator("#transcriptList .tr-step")
     expect(group).to_be_visible()
     group.locator("summary.tr-step-line").click()
@@ -675,7 +688,7 @@ def test_quote_fence_and_turn_copies_put_clean_text_on_the_clipboard(
     authed_page: Page, base_url: str
 ) -> None:
     """Every copy button in a reply, on one page: the transcript is swapped
-    through ⋮ → Reload between the blockquote, the fence and the turn cards,
+    by reopening the session between the blockquote, the fence and the turn cards,
     and the clipboard mock records every write in order."""
     quote_reply = "\n".join([
         "Here is a draft:", "",
@@ -711,7 +724,7 @@ def test_quote_fence_and_turn_copies_put_clean_text_on_the_clipboard(
     _assert_blockquote_copies_clean_text(authed_page)
 
     pages[None] = _reply_page(_assistant(fence_reply))
-    _menu_item(authed_page, "Reload transcript").click()
+    _reopen(authed_page)
     _assert_fence_copies_the_listing(authed_page)
 
     pages[None] = _reply_page(
@@ -719,7 +732,7 @@ def test_quote_fence_and_turn_copies_put_clean_text_on_the_clipboard(
          "text": "short prompt", "truncated": False, "sidechain": False},
         _assistant(_CAPPED_REPLY, offset=4096, truncated=True),
     )
-    _menu_item(authed_page, "Reload transcript").click()
+    _reopen(authed_page)
     _assert_turn_copies_and_a_truncated_reply_upgrades(authed_page)
 
 
@@ -801,9 +814,9 @@ def _assert_long_run_and_thumbnail_fit(authed_page: Page, pages: dict) -> None:
     # the nowrap title kept its full width as a flex item's minimum. Since
     # #1476 the label is the only part that gives way: the +N −M and the
     # duration trail it whole, inside the line, at phone width.
-    authed_page.set_viewport_size({"width": 390, "height": 844})
     pages[None] = _long_run_page()
-    _menu_item(authed_page, "Reload transcript").click()
+    _reopen(authed_page)
+    authed_page.set_viewport_size({"width": 390, "height": 844})
     long_group = authed_page.locator("#transcriptList .tr-step")
     expect(long_group.locator(".tr-step-label")).to_contain_text("stage-orchestrator-pipeline.js")
     expect(long_group.locator(".tr-step-delta")).to_be_visible()
@@ -843,6 +856,31 @@ def _assert_long_run_and_thumbnail_fit(authed_page: Page, pages: dict) -> None:
     }"""))
     assert abs(inset["thumbLeft"] - inset["textLeft"]) < 1, inset
     assert abs(inset["thumbBottomGap"] - inset["textBottomPad"]) < 1, inset
+    _assert_full_screen_and_chat_stop(authed_page)
+
+
+_FULLSCREEN = re.compile(r"\bsession-fullscreen\b")
+
+
+def _assert_full_screen_and_chat_stop(page: Page) -> None:
+    """#1346 at phone width: ⋮ Full screen hides the tab pill in both themes and
+    toggles back; leaving the session restores it too. Stop in a Chat view
+    with no terminal connected says it sent nothing."""
+    tabs, body = page.locator("nav.tabs"), page.locator("body")
+    _menu_item(page, "Stop current action").click()
+    expect(page.locator("#toast")).to_contain_text("Stop not sent: show Terminal once to connect it")
+    for theme in ("light", "dark"):
+        page.evaluate(f"document.documentElement.dataset.theme = '{theme}'")
+        _menu_item(page, "Full screen").click()
+        expect(body).to_have_class(_FULLSCREEN)
+        expect(tabs).to_have_css("visibility", "hidden")
+        _menu_item(page, "Exit full screen").click()
+        expect(body).not_to_have_class(_FULLSCREEN)
+    _menu_item(page, "Full screen").click()
+    expect(body).to_have_class(_FULLSCREEN)
+    page.locator("#terminalBack").click()
+    expect(body).not_to_have_class(_FULLSCREEN)
+    expect(tabs).to_have_css("visibility", "visible")
 
 
 @pytest.mark.iphone
@@ -921,7 +959,7 @@ def _assert_unreported_outcome_says_so(page: Page, pages: dict) -> None:
     quiet as it was before.
     """
     pages[None] = _outcome_page(tool_errors="none", failed=False)
-    _menu_item(page, "Reload transcript").click()
+    _reopen(page)
     group = page.locator("#transcriptList .tr-step")
     # …and the closed header is unchanged from a `reported` flavour: the
     # one step in plain words (#1532).

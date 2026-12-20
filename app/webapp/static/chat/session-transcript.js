@@ -32,7 +32,7 @@
  * This is one pane of #terminalOverlay, not its own overlay:
  * session-overlay.js opens/closes it and flips the overlay's data-mode;
  * the bar's ⋮ menu (terminal-bar.js) carries the pane's Hide-steps and
- * Reload actions. Switching panes never reloads: the pages and fold state
+ * Hide-automatic actions. Switching panes never reloads: the pages and fold state
  * loaded here survive a trip through Terminal mode.
  *
  * ## Live refresh
@@ -236,23 +236,9 @@ export function toggleAutomatic() {
   if (stick) els.transcriptBody.scrollTop = els.transcriptBody.scrollHeight;
 }
 
-// ⋮ menu — "Reload transcript": the newest page again, from scratch.
-//
-// Kept deliberately even though refresh is automatic. Live refresh is a
-// best-effort background tick that can stop for reasons the reader cannot
-// see: it backs off on repeated fetch failures, and it latches off entirely
-// when the session ends. This is the one control that restarts it, and it is
-// also the way back from the rare cosmetic drift a forward cursor can leave
-// (a harness that rewrites its history rather than appending to it). New
-// turns also arrive without it, so it earns its slot as the escape hatch,
-// not as the refresh button.
-export function reloadNewest() {
-  if (view) loadNewest();
-}
-
-// ⋮ menu — "Load new", and a pull up past the bottom of the list:
-// one forward read now, the same one the live tick makes, so what
-// arrives is appended without rebuilding the list. For when polling seems
+// A pull up past the bottom of the list: one forward read now, the same
+// one the live tick makes, so what arrives is appended without rebuilding
+// the list. For when polling seems
 // stuck: it runs whether or not a tick is due, and says what it found. A
 // tick already in flight is waited out first, never raced.
 export async function loadNew() {
@@ -472,7 +458,7 @@ export function syncLiveRefresh() {
 // clear on its own — most sharply `no_transcript`, which a *live* Claude
 // session reports for as long as its hook row is deleted and the filesystem
 // fallback can't name the file — so those keep ticking, backed off,
-// and recover without the reader having to tap Reload. Treating a transient
+// and recover without the reader having to reopen the session. Treating a transient
 // unknown as an ending would be the same mistake in reverse as treating an
 // unresolved check as a pass.
 function liveUnavailable(reason, missing) {
@@ -542,7 +528,7 @@ async function readForward(target, manual) {
     }
     // Quietly, and slower each time: a tick is background work the reader
     // did not ask for, so a failing one must not toast over the pane the way
-    // a tapped Reload does.
+    // a pulled read does.
     target.backoff = Math.min(
       LIVE_BACKOFF_MAX_MS, (target.backoff || livePollMs()) * 2
     );
@@ -938,7 +924,7 @@ export function wireChatPane() {
 // Pull gestures: a drag that starts and ends at one edge of the list
 // forces a fetch there — down at the top for older turns (which also covers
 // a list too short to scroll, where the scroll listener above never fires),
-// up past the bottom for new ones, the same read as ⋮ Load new. The
+// up past the bottom for new ones (loadNew). The
 // listeners are passive and only read the drag, so native scrolling, iOS
 // rubber-banding and the Latest pill are untouched; a drag that scrolled the
 // list ends away from the edge it started at and does nothing.

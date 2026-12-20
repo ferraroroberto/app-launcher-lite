@@ -90,6 +90,20 @@ def _assert_inpage_open_is_not_the_mirror(page: Page, sid: str) -> None:
     )
 
 
+def _assert_stop_keeps_the_session(page: Page) -> None:
+    """#1346: ⋮ Stop writes Esc to the live terminal and leaves the session open."""
+    page.evaluate("""() => {
+        const send = WebSocket.prototype.send;
+        window.__wsSent = [];
+        WebSocket.prototype.send = function (d) { window.__wsSent.push(d); return send.call(this, d); };
+    }""")
+    page.get_by_role("menuitem", name="Stop current action").click()
+    expect(page.locator("#toast")).to_contain_text("Esc sent to the agent, the session stays open")
+    sent = page.evaluate("window.__wsSent")
+    assert '{"type":"input","data":"\\u001b"}' in sent, sent
+    expect(page.locator("#terminalOverlay")).to_be_visible()
+
+
 def test_kill_from_terminal_view_stops_and_returns_to_list(
     authed_page: Page, base_url: str, launched_pty_session: str, browser_name: str
 ) -> None:
@@ -139,14 +153,17 @@ def test_kill_from_terminal_view_stops_and_returns_to_list(
     expect(authed_page.locator("#terminalKill")).to_have_count(0)
     expect(authed_page.locator("#terminalJumpEnd")).to_have_count(0)
 
-    # ⋮ opens Rename · Copy link · Changed files (#1349) · Links · Compact (a
-    # Copilot session) · Stop and kill, in that order.
+    # ⋮ opens Rename · Copy link · Changed files (#1349) · Links · Full screen
+    # (a phone) · Compact (a Copilot session) · Stop · Stop and kill, in that order.
     authed_page.locator("#terminalMenu").click()
     menu = authed_page.locator(".terminal-menu")
     expect(menu).to_be_visible()
     expect(menu.locator(".row-menu-label")).to_have_text(
-        ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links", "Compact", "Stop and kill"]
+        ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links",
+         "Full screen", "Compact", "Stop", "Stop and kill"]
     )
+    _assert_stop_keeps_the_session(authed_page)
+    authed_page.locator("#terminalMenu").click()
     # The overlay's own copy of the unified stop (#253) — the same path the
     # row menu's Stop calls, reached from inside the session view.
     expect(menu.locator("[data-item=action-stop-close]")).to_have_count(1)
