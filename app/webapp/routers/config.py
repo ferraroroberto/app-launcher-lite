@@ -56,6 +56,7 @@ from src.team_os.sources import (
     resolve_sources,
 )
 from src.webapp_config import (
+    COPILOT_SUBAGENT_INHERIT,
     MAX_CHIEF_AUTO_COMPACT_THRESHOLD,
     MAX_CHIEF_FALLBACK_MINUTES,
     MAX_CHIEF_WORKER_CAP,
@@ -312,7 +313,7 @@ def _checked_model_list(raw: Any) -> List[str]:
 def _checked_subagent_model(patch: Dict[str, Any], cfg: WebappConfig) -> None:
     """A 400 for a sub-agent model the (patched) model list does not offer."""
     model = patch.get("copilot_subagent_model")
-    if model and model not in patch.get("copilot_models", cfg.copilot_models):
+    if model and model != COPILOT_SUBAGENT_INHERIT and model not in patch.get("copilot_models", cfg.copilot_models):
         raise HTTPException(status_code=400, detail=f"copilot_subagent_model {model!r} is not in copilot_models")
 
 

@@ -23,7 +23,7 @@ import { els, state } from '../state.js';
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import { revealInCard } from '../dom-utils.js';
 import { wireModelCombo } from '../shared/model-combo.js';
-import { choice, fetchConfig, fillSelect, patchConfig, wireConfigSwitch } from './claude-options.js';
+import { SUBAGENT_INHERIT, choice, fetchConfig, fillSelect, patchConfig, wireConfigSwitch } from './claude-options.js';
 import { terminalJsonApi } from '../webauthn.js';
 import { setSwitch } from '../_vendored/switch/switch.js';
 import { fetchApps, fetchSkills } from '../lazy-views.js';
@@ -123,7 +123,8 @@ function copilotValue(c) {
     c.model ? c.effort : '',
     c.autopilot ? 'autopilot' : '',
     c.skip_permissions ? 'skip prompts' : '',
-    c.subagent_model ? 'sub-agents ' + c.subagent_model : '',
+    c.subagent_model === SUBAGENT_INHERIT ? 'sub-agents same model'
+      : c.subagent_model ? 'sub-agents ' + c.subagent_model : '',
   ]);
 }
 

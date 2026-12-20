@@ -45,6 +45,7 @@ from src.webapp_settings.config_file import read_json, refuse_unreadable
 from src.webapp_settings.loaders import load_field, retention_problem
 from src.webapp_settings.migrations import migrate_legacy_keys
 from src.webapp_settings.values import (  # noqa: F401 — re-exported for webapp_config.<name> callers
+    COPILOT_SUBAGENT_INHERIT,
     CREDENTIAL_KEYS,
     DEFAULT_CHIEF_AUTO_COMPACT_THRESHOLD,
     DEFAULT_CHIEF_AUTOPILOT,
@@ -267,7 +268,8 @@ class WebappConfig:
     copilot_models: list = field(default_factory=lambda: list(DEFAULT_COPILOT_MODELS))
     copilot_model: str = DEFAULT_COPILOT_MODEL
     # The one model every Copilot sub-agent runs on, written into Copilot's own
-    # settings (`src.launching.copilot_subagents`); "" leaves Copilot's defaults.
+    # settings (`src.launching.copilot_subagents`); "" leaves Copilot's defaults,
+    # COPILOT_SUBAGENT_INHERIT runs each one on its parent session's model.
     copilot_subagent_model: str = ""
     copilot_autopilot: bool = True
     # Remote access for every Copilot session Lite launches
@@ -825,7 +827,7 @@ def _settle_copilot_picks(cfg: WebappConfig) -> None:
             cfg.copilot_model,
         )
         cfg.copilot_model = ""
-    if cfg.copilot_subagent_model not in ("", *cfg.copilot_models):
+    if cfg.copilot_subagent_model not in ("", COPILOT_SUBAGENT_INHERIT, *cfg.copilot_models):
         logger.warning(
             "⚠️ copilot_subagent_model %r is not in copilot_models; sub-agents keep Copilot's defaults",
             cfg.copilot_subagent_model,

@@ -202,6 +202,11 @@ function fileName(path) {
   return String(path || '').split(/[\\/]/).slice(-2).join('/');
 }
 
+// Copilot's own sub-agent model keyword for "the parent session's model"
+// (src/webapp_settings/values.py COPILOT_SUBAGENT_INHERIT).
+export const SUBAGENT_INHERIT = 'inherit';
+const SUBAGENT_INHERIT_LABEL = 'Same as Coding agent';
+
 // What the last write of the sub-agent model into Copilot's settings did. A
 // file it could not write is named, never folded into "set".
 function subagentStateText(c) {
@@ -212,7 +217,8 @@ function subagentStateText(c) {
   const failed = (s.files || []).filter(function (f) { return f.state === 'error'; });
   const parts = [];
   if (s.model) {
-    if (s.state !== 'error') parts.push(s.model + ' is set on ' + s.agents + ' sub-agent' + (s.agents === 1 ? '' : 's') + '.');
+    const what = s.model === SUBAGENT_INHERIT ? SUBAGENT_INHERIT_LABEL : s.model;
+    if (s.state !== 'error') parts.push(what + ' is set on ' + s.agents + ' sub-agent' + (s.agents === 1 ? '' : 's') + '.');
     if (s.builtins === 'unknown') parts.push('Copilot\'s built-in sub-agents were not found, so only the named ones are covered.');
   } else if (s.state !== 'error') {
     parts.push(s.agents ? 'Copilot\'s defaults are back on ' + s.agents + ' sub-agent' + (s.agents === 1 ? '' : 's') + '.' : '');
@@ -244,9 +250,9 @@ export function renderClaudeOptions() {
     function (v) { patchConfig({ copilot_context: v }); });
   fillSelect(
     els.copilotSubagentModel,
-    [{ value: '', label: 'Copilot\'s defaults' }].concat((c.models_available || []).map(function (m) {
-      return { value: m, label: m };
-    })),
+    [{ value: SUBAGENT_INHERIT, label: SUBAGENT_INHERIT_LABEL }]
+      .concat((c.models_available || []).map(function (m) { return { value: m, label: m }; }))
+      .concat([{ value: '', label: 'Copilot\'s defaults' }]),
     c.subagent_model,
     function (v) { patchConfig({ copilot_subagent_model: v }); }
   );

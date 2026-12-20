@@ -136,9 +136,8 @@
   margin-bottom: 10px;
 }
 .opt-row[hidden] { display: none; }
-.opt-row .select-native { flex: 1; }
-.opt-row .input-native { flex: 1; min-width: 0; }
-.opt-row .model-combo { flex: 1; min-width: 0; }
+/* min-width: 0 lets a field shrink below its longest option on a narrow screen. */
+.opt-row .select-native, .opt-row .input-native, .opt-row .model-combo { flex: 1; min-width: 0; }
 .model-combo--settings .model-combo-trigger {
   flex: 1;
   min-width: 0;
