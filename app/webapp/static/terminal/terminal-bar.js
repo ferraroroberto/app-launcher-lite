@@ -41,7 +41,7 @@ import { downloadSnapshot } from '../chat/snapshot-export.js';
 import { inChatMode } from '../session-overlay.js';
 import { isWideLayout } from '../layout.js';
 import { sessionFullscreenOn, toggleSessionFullscreen } from './session-fullscreen.js';
-import { KEY_BYTES } from './terminal-keys-bytes.js';
+import { CTRL_KEY_BYTES } from './terminal-keys-bytes.js';
 
 // Drops below the overlay bar, right edges 8px in. The offset is measured
 // from the bar's border box, so 1 here puts the menu 2px under its padding
@@ -145,9 +145,10 @@ const FULLSCREEN_ITEM = {
   onTap: toggleSessionFullscreen,
 };
 
-// Stop: interrupt the agent's current action and keep the session. Esc is
-// Copilot CLI's interrupt; it goes over the live terminal's input channel,
-// the same route the on-screen Esc key takes. A detached session has no PTY.
+// Stop: interrupt the agent's current action and keep the session. Ctrl+C
+// is Copilot CLI's interrupt (its footer says so; Esc does not stop a running
+// tool call, probed on CLI 1.0.129); it goes over the live terminal's input
+// channel, the same route the on-screen keys take. A detached session has no PTY.
 const STOP_ITEM = {
   dataset: { item: 'overlay-stop-action-btn', track: 'terminal.stop-action' },
   glyph: 'square', label: 'Stop', ariaLabel: 'Stop current action',
@@ -285,9 +286,16 @@ function compactCurrentSession() {
   );
 }
 
+// Two Ctrl+C back to back make an idle Copilot exit, which would end the
+// session Stop promises to keep; a second press about 3 s later left it
+// running (probed on CLI 1.0.129). A Stop inside this window sends nothing.
+const STOP_REPEAT_GUARD_MS = 4000;
+let lastStop = { sid: null, at: 0 };
+
 // The menu's Stop. The toast says what happened to the key: written to the
-// live terminal, or not sent because no terminal is connected yet (a view
-// opened straight into Chat connects it on the first Terminal tap).
+// live terminal, held back because a Stop just went in, or not sent because
+// no terminal is connected yet (a view opened straight into Chat connects it
+// on the first Terminal tap).
 function stopCurrentAction() {
   const s = currentSession();
   if (!s) return;
@@ -296,8 +304,14 @@ function stopCurrentAction() {
     toast('Stop not sent: show Terminal once to connect it', 'error', { icon: 'square' });
     return;
   }
-  t.ws.send(JSON.stringify({ type: 'input', data: KEY_BYTES.esc }));
-  toast('Stop: Esc sent to the agent, the session stays open', 'good', { icon: 'square' });
+  const now = Date.now();
+  if (lastStop.sid === s.session_id && now - lastStop.at < STOP_REPEAT_GUARD_MS) {
+    toast('Stop already sent: a second Ctrl+C this soon would close Copilot', '', { icon: 'square' });
+    return;
+  }
+  lastStop = { sid: s.session_id, at: now };
+  t.ws.send(JSON.stringify({ type: 'input', data: CTRL_KEY_BYTES.c }));
+  toast('Stop: Ctrl+C sent to the agent, the session stays open', 'good', { icon: 'square' });
 }
 
 // The menu's Copy link: no await before the clipboard write (copySessionLink).

@@ -91,16 +91,21 @@ def _assert_inpage_open_is_not_the_mirror(page: Page, sid: str) -> None:
 
 
 def _assert_stop_keeps_the_session(page: Page) -> None:
-    """#1346: ⋮ Stop writes Esc to the live terminal and leaves the session open."""
+    """#1352: ⋮ Stop writes Ctrl+C to the live terminal and leaves the session
+    open; a second Stop straight after sends nothing, since a quick second
+    Ctrl+C makes an idle Copilot exit."""
     page.evaluate("""() => {
         const send = WebSocket.prototype.send;
         window.__wsSent = [];
         WebSocket.prototype.send = function (d) { window.__wsSent.push(d); return send.call(this, d); };
     }""")
     page.get_by_role("menuitem", name="Stop current action").click()
-    expect(page.locator("#toast")).to_contain_text("Esc sent to the agent, the session stays open")
+    expect(page.locator("#toast")).to_contain_text("Ctrl+C sent to the agent, the session stays open")
+    page.locator("#terminalMenu").click()
+    page.get_by_role("menuitem", name="Stop current action").click()
+    expect(page.locator("#toast")).to_contain_text("Stop already sent")
     sent = page.evaluate("window.__wsSent")
-    assert '{"type":"input","data":"\\u001b"}' in sent, sent
+    assert sent.count('{"type":"input","data":"\\u0003"}') == 1, sent
     expect(page.locator("#terminalOverlay")).to_be_visible()
 
 
