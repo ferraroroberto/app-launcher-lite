@@ -1635,7 +1635,7 @@ require_contract = true
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "317137eeabceb765c61abd555e25f1b11fccb3b4"
+synced_sha = "987734617a2444a7d5c56c478040536063b65653"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -3104,3 +3104,15 @@ reason = "already present: token writes already take the passkey step-up, the ru
 [[upstream.skipped]]
 sha = "317137eeabceb765c61abd555e25f1b11fccb3b4"
 reason = "already present: the repo diff and session changes are already named apart and shell deletions shown"
+
+[[upstream.skipped]]
+sha = "61052320f3a6a472fda427a10425e39ae77a9d35"
+reason = "already present: Lite has built-in documents as code-side defaults"
+
+[[upstream.skipped]]
+sha = "6746cb4cf23e52b5d45c00b593aa22c7e1ab38aa"
+reason = "already present: Lite session menu Stop sends Ctrl+C, Load new and Reload dropped"
+
+[[upstream.skipped]]
+sha = "987734617a2444a7d5c56c478040536063b65653"
+reason = "already present: Lite resume deep link opens or resumes a Copilot conversation"
