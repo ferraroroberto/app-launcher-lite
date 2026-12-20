@@ -291,15 +291,18 @@ async def _run_model_switch(cfg: WebappConfig, key: str, keys: List[Tuple[str, b
 @router.get("/api/claude-code/sessions/{sid}/context")
 async def session_context(sid: str, request: Request) -> Dict[str, Any]:
     """How full the session's context window is, as its terminal's footer
-    shows it now (Tailscale + passkey).
+    shows it now, or its event log where the footer is cut off (Tailscale +
+    passkey).
 
-    ``{"available", "percent", "percent_stale", "ai_credits", "reason"}``.
-    ``ai_credits`` is the float the footer shows as ``Session: N AIC used``,
-    ``None`` once the footer has shown none for
+    ``{"available", "percent", "percent_stale", "percent_estimated",
+    "ai_credits", "reason"}``. ``ai_credits`` is the float the footer shows as
+    ``Session: N AIC used`` (else the event log's total, the same figure),
+    ``None`` once neither has shown one for
     :data:`~src.session_view.copilot_figures.KEEP_S`. ``percent`` is the int it
-    shows as ``(NN%)``, the last one read kept and flagged ``percent_stale``
-    while the screen shows none; ``None`` when none was read since the session
-    started or was last compacted.
+    shows as ``(NN%)``, else the log's estimate flagged ``percent_estimated``;
+    the last one read is kept and flagged ``percent_stale`` while neither
+    shows one; ``None`` when none was read since the session started or was
+    last compacted.
     ``reason`` tells apart a session that is gone, an agent with no such
     figure, a detached one (no screen to read), a screen that can't be read
     (``no_screen``), and, with no percent to show, a footer that has shown no
@@ -335,10 +338,6 @@ async def _context_screen(
     return (None if lines is not None else "no_screen"), lines, session
 
 
-def _last_compaction(session: Dict[str, Any]) -> Optional[float]:
-    return copilot_session.last_compaction(copilot_session.event_log(session))
-
-
 async def _build_context(cfg: WebappConfig, sid: str, steps: BuildSteps) -> Dict[str, Any]:
     reason, lines, session = await _context_screen(cfg, sid, steps)
     if reason == "session_not_found":
@@ -346,15 +345,18 @@ async def _build_context(cfg: WebappConfig, sid: str, steps: BuildSteps) -> Dict
         copilot_figures.forget(sid)
         return {"available": False, "percent": None, "percent_stale": False,
                 "ai_credits": None, "reason": reason}
-    compacted_at = None if session is None else await run_on(SESSION_FILES, _last_compaction, session)
-    figures = copilot_figures.observe(sid, lines, compacted_at)
+    log = None if session is None else await run_on(SESSION_FILES, copilot_session.session_usage, session)
+    figures = copilot_figures.observe(sid, lines, log)
     if reason is None and figures.percent is None:
-        reason = "not_showing" if compacted_at is None else "compacted"
+        reason = "not_showing" if log is None or log.compacted_at is None else "compacted"
     state = reason or ("stale" if figures.percent_stale else "showing")
     detail = "" if figures.percent is None else f"{figures.percent}%"
+    if figures.percent_estimated:
+        detail += " estimated"
     if figures.ai_credits is not None:
         detail = f"{detail} {figures.ai_credits} AIC".strip()
     _log_context(sid, state, detail)
     return {"available": lines is not None, "percent": figures.percent,
-            "percent_stale": figures.percent_stale, "ai_credits": figures.ai_credits,
+            "percent_stale": figures.percent_stale, "percent_estimated": figures.percent_estimated,
+            "ai_credits": figures.ai_credits,
             "reason": reason}

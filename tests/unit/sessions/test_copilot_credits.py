@@ -9,14 +9,21 @@ from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
 
 from app.webapp import session_credits
-from src.session_view import copilot_figures
+from src.session_view import copilot_figures, copilot_session
 from src.session_view.copilot_credits import ai_credits_used
-from tests.unit.sessions.test_copilot_session import IDLE, NARROW, RULE
+from tests.unit.sessions.test_copilot_session import (
+    IDLE,
+    NARROW,
+    RULE,
+    session_start,
+    usage_record,
+)
 
 WIDE_FOOTER = (
     " ← open sidebar · Interactive · Manual Approval · / commands"
@@ -169,12 +176,14 @@ def reads(monkeypatch):
 
     class Reads:
         screen: Optional[List[str]] = _screen(WIDE_FOOTER)
+        log: Optional[Path] = None
 
     async def fake(port, sid, rows, cols):
         calls.append(sid)
         return Reads.screen
 
     monkeypatch.setattr(session_credits, "read_vt_screen", fake)
+    monkeypatch.setattr(copilot_session, "event_log", lambda session, fresh=False: Reads.log)
     session_credits._read_at.clear()
     copilot_figures.reset()
     session_credits._inflight.clear()
@@ -301,3 +310,22 @@ def test_a_session_that_is_gone_leaves_no_cache_entry(reads):
     asyncio.run(run())
     assert session_credits._read_at == {}
     assert copilot_figures.recall("s1").ai_credits is None
+
+
+def test_a_footer_cut_before_the_figure_carries_the_logs_credits(reads, tmp_path, monkeypatch):
+    """A narrow terminal shows no credits; the sessions poll then carries the
+    event log's total, the same figure the context route answers."""
+    log = tmp_path / "events.jsonl"
+    log.write_text(session_start("own") + usage_record("own", 40849, 572478000, "2026-12-19T10:05:00Z"),
+                   encoding="utf-8")
+    reads.log = log
+    reads.screen = NARROW
+
+    async def run():
+        session_credits.attach_ai_credits(1, [_session()])
+        await _settle()
+        sessions = [_session()]
+        session_credits.attach_ai_credits(1, sessions)
+        return sessions[0]["ai_credits"]
+
+    assert asyncio.run(run()) == 0.57

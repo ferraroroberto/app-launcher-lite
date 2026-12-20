@@ -746,7 +746,8 @@ surfaces:
       - the model chip hides when the model is not known
       - the context ring always shows, with the percentage beside it; an unknown value is an empty muted ring labelled "–" whose tooltip says why (not reported yet, not since a compaction, a detached session)
       - a percentage the screen no longer shows stays for the session, drawn faded, until a compaction
-      - a Copilot session whose footer shows its AI credits gets them in the label, such as 9% · 5.6 AIC; the credits drop one minute past a screen that shows none
+      - a terminal too narrow for Copilot's own percentage (a phone in portrait) shows one estimated from the session's event log
+      - a Copilot session that has spent AI credits gets them in the label, such as 9% · 5.6 AIC, read off its footer or else its event log; on the narrowest phones the AIC unit drops, never the percentage; the credits drop one minute past a reading that shows none
     phone: covers the page
     desktop: docks beside the session list in the wide layout
     links:
@@ -824,8 +825,8 @@ surfaces:
       - the context ring in the session view's bar
     holds:
       - the context window used, as a percentage or "–"
-      - a note saying why the value is unknown, or that it is the last one seen
-      - the AI credits used this session, only when a Copilot footer shows them
+      - a note saying why the value is unknown, that it is the last one seen, or that it is estimated because the terminal is too narrow to show Copilot's own
+      - the AI credits used this session, only when a Copilot footer or event log shows them
     does:
       - Done closes
 

@@ -213,7 +213,7 @@ def test_a_stalled_context_poll_answers_stale_and_a_fresh_one_is_unchanged(
         return first, second
 
     first, second = asyncio.run(run())
-    assert first == {"available": False, "percent": None, "percent_stale": False,
+    assert first == {"available": False, "percent": None, "percent_stale": False, "percent_estimated": False,
                      "ai_credits": None, "reason": "no_screen"}
     assert second["stale"] is True
     assert second["age_seconds"] >= 0

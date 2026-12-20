@@ -20,8 +20,17 @@ Probed live on Copilot CLI 1.0.114:
 
   ``(10%)`` matches ``/context``'s ``28k/272k tokens (10%)``. A narrow PTY
   cuts that line short (``MAI Code 2 Flash · M…`` at 46 columns), and then
-  there is no figure on screen: none is computed in its place, so the ring
-  shows the last one read, marked stale, or unknown.
+  there is no figure on screen.
+* Since 1.0.129 every model call writes ``session.usage_record``: its
+  ``inputTokens`` (the prompt it sent), ``maxPromptTokens`` (the denominator
+  of ``/context``'s ``42k/922k``) and ``copilotUsage.totalNanoAiu``. Calls a
+  sub-agent made carry another ``accounting.sourceSessionId`` than the
+  session's own (``session.start``'s ``sessionId``). The nano-AIU of every
+  call, sub-agents' included, add up to the footer's ``Session: N AIC`` (0.61
+  on both, probed live, resumed sessions included). The session's own last
+  prompt over its limit estimates the footer's percent within about a point
+  (4.3% from the log against ``/context``'s own 42.2k count, 5%): Copilot
+  counts the window itself, so the footer's figure wins wherever it shows.
 * A compaction writes ``session.compaction_complete`` to ``events.jsonl``; a
   figure read before it no longer describes the window.
 * While a turn runs the status line starts with ``Working``, and a ``/model``
@@ -55,7 +64,9 @@ _MODEL_EVENTS = {
 # ``data.source`` of a ``session.model_change`` that subagent routing wrote.
 _SUBAGENT_SOURCE = "agent"
 _COMPACTION_EVENT = "session.compaction_complete"
-_PREFILTER = tuple(f'"{name}"' for name in (*_MODEL_EVENTS, _COMPACTION_EVENT))
+_USAGE_EVENT = "session.usage_record"
+_PREFILTER = tuple(f'"{name}"' for name in (*_MODEL_EVENTS, _COMPACTION_EVENT, _USAGE_EVENT))
+_NANO_PER_CREDIT = 1e9
 
 # Copilot's own context-window percentage, ``(10%)`` closing a footer cell
 # (``(76% used)`` is the plan's, not the window's).
@@ -74,6 +85,22 @@ class _LogFacts(NamedTuple):
     model: Optional[str] = None
     # Epoch seconds of the last compaction that succeeded.
     compacted_at: Optional[float] = None
+    # ``session.start``'s ``sessionId``: whose calls fill this window.
+    own_id: Optional[str] = None
+    # The session's own last call: (prompt tokens, prompt limit, epoch seconds).
+    last_prompt: Optional[Tuple[int, int, float]] = None
+    # Every call's nano-AIU added up; ``None`` until a call carries one.
+    nano_aiu: Optional[int] = None
+
+
+class LogUsage(NamedTuple):
+    """What the event log says about the session's spend. ``None`` is unknown."""
+
+    compacted_at: Optional[float]
+    # The session's own last prompt over its limit, as a whole percent; ``None``
+    # with no prompt since the last compaction.
+    percent: Optional[int]
+    ai_credits: Optional[float]
 
 
 # Event logs read so far, by path. A poll reads only what was appended since,
@@ -140,13 +167,36 @@ def _model_in(event: dict) -> Optional[str]:
     return model.strip() if isinstance(model, str) and model.strip() else None
 
 
-def _compaction_in(event: dict) -> Optional[float]:
-    if event.get("type") != _COMPACTION_EVENT or event["data"].get("success") is False:
-        return None
+def _epoch(event: dict) -> Optional[float]:
     try:
         return datetime.fromisoformat(str(event.get("timestamp")).replace("Z", "+00:00")).timestamp()
     except ValueError:
         return None
+
+
+def _compaction_in(event: dict) -> Optional[float]:
+    if event.get("type") != _COMPACTION_EVENT or event["data"].get("success") is False:
+        return None
+    return _epoch(event)
+
+
+def _whole(value: Any) -> Optional[int]:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _usage_in(event: dict, facts: _LogFacts) -> _LogFacts:
+    """``facts`` with one ``session.usage_record`` added in."""
+    usage = event["data"].get("usage")
+    if not isinstance(usage, dict):
+        return facts
+    spent = _whole((usage.get("copilotUsage") or {}).get("totalNanoAiu"))
+    if spent is not None:
+        facts = facts._replace(nano_aiu=(facts.nano_aiu or 0) + spent)
+    source = (usage.get("accounting") or {}).get("sourceSessionId")
+    prompt, limit, at = _whole(usage.get("inputTokens")), _whole(usage.get("maxPromptTokens")), _epoch(event)
+    if source == facts.own_id and facts.own_id and prompt is not None and limit and at is not None:
+        facts = facts._replace(last_prompt=(prompt, limit, at))
+    return facts
 
 
 def _read_log(path: Any) -> _LogFacts:
@@ -171,13 +221,20 @@ def _read_log(path: Any) -> _LogFacts:
         return _LogFacts()
     # A torn last line is left for the next read to finish.
     complete = chunk[: chunk.rfind(b"\n") + 1]
-    model, compacted_at = facts.model, facts.compacted_at
     for line in complete.splitlines():
         event = _event_in(line)
-        if event:
-            model = _model_in(event) or model
-            compacted_at = _compaction_in(event) or compacted_at
-    facts = _LogFacts(facts.offset + len(complete), model, compacted_at)
+        if not event:
+            continue
+        kind = event.get("type")
+        if kind == "session.start" and isinstance(event["data"].get("sessionId"), str):
+            facts = facts._replace(own_id=event["data"]["sessionId"])
+        if kind == _USAGE_EVENT:
+            facts = _usage_in(event, facts)
+        facts = facts._replace(
+            model=_model_in(event) or facts.model,
+            compacted_at=_compaction_in(event) or facts.compacted_at,
+        )
+    facts = facts._replace(offset=facts.offset + len(complete))
     with _facts_lock:
         _facts[key] = facts
         _facts.move_to_end(key)
@@ -192,11 +249,24 @@ def current_model(path: Any) -> Optional[str]:
     return _read_log(path).model
 
 
-def last_compaction(path: Any) -> Optional[float]:
-    """When the session's context was last compacted (epoch seconds), or
-    ``None`` when the log records no compaction or can't be read. Blocking
-    file IO."""
-    return _read_log(path).compacted_at
+def log_usage(path: Any) -> LogUsage:
+    """The session's last compaction (epoch seconds), the context percent its
+    own last prompt filled and the credits every call spent, each ``None``
+    when the log does not say or can't be read. Blocking file IO."""
+    facts = _read_log(path)
+    percent = None
+    if facts.last_prompt is not None:
+        prompt, limit, at = facts.last_prompt
+        if facts.compacted_at is None or at > facts.compacted_at:
+            share = round(100 * prompt / limit)
+            percent = share if share <= 100 else None
+    credits = None if facts.nano_aiu is None else round(facts.nano_aiu / _NANO_PER_CREDIT, 2)
+    return LogUsage(facts.compacted_at, percent, credits)
+
+
+def session_usage(session: Mapping[str, Any]) -> LogUsage:
+    """:func:`log_usage` of the live session's own event log. Blocking file IO."""
+    return log_usage(event_log(session))
 
 
 def _status_line(lines: List[str]) -> Optional[str]:

@@ -7,7 +7,9 @@
  * ("9% · 5.6 AIC") and as a second line on the sheet; without the figure,
  * nothing is drawn for it, never a zero. The value is Copilot's own: the
  * server reads it off the footer on the session's terminal screen
- * (GET /api/claude-code/sessions/{sid}/context).
+ * (GET /api/claude-code/sessions/{sid}/context). Where a narrow terminal cuts
+ * the footer's percent off, the server estimates it from the session's event
+ * log (percent_estimated), and the sheet says so.
  *
  * The ring is never hidden: the chat sits beside it, and a missing ring says
  * nothing. An unknown value is an empty muted ring labelled "–", and its
@@ -48,7 +50,7 @@ const UNKNOWN_WHY = {
 // number read for one session from showing over another.
 let poll = null;
 let pollSid = null;
-// What the ring last drew: {percent, credits, stale, why}.
+// What the ring last drew: {percent, credits, stale, estimated, why}.
 let drawn = {};
 
 // The open session as the list knows it (kind / agent), falling back to the
@@ -92,6 +94,7 @@ function render(reading) {
   btn.dataset.tier = tier === 'warn' || tier === 'danger' ? tier : 'normal';
   let label = known ? 'Context window ' + percent + '% used'
     : 'Context use unknown: ' + (reading.why || NOT_REPORTED);
+  if (known && reading.estimated) label += ', estimated';
   if (known && reading.stale) label += ', last seen';
   if (credits != null) label += ', ' + fmtCredits(credits, 2) + ' AI credits used';
   if (els.contextRingLabel) {
@@ -100,12 +103,12 @@ function render(reading) {
     if (credits == null) {
       els.contextRingLabel.append(shown);
     } else {
-      // The percent part drops on the narrowest phones (CSS): the ring and the
-      // sheet still carry it, and the credits are the part the bar has no other way to show.
-      const pct = document.createElement('span');
-      pct.className = 'context-ring-pct';
-      pct.textContent = shown + ' · ';
-      els.contextRingLabel.append(pct, fmtCredits(credits) + ' AIC');
+      // The unit drops on the narrowest phones (CSS), so the percent and the
+      // credits both still fit; the sheet names the unit.
+      const unit = document.createElement('span');
+      unit.className = 'context-ring-unit';
+      unit.textContent = ' AIC';
+      els.contextRingLabel.append(shown + ' · ' + fmtCredits(credits), unit);
     }
   }
   btn.title = label;
@@ -135,6 +138,7 @@ async function readContext(sid) {
     percent: body.percent,
     credits: body.ai_credits,
     stale: body.percent_stale || body.stale || !body.available,
+    estimated: !!body.percent_estimated,
     why: UNKNOWN_WHY[body.reason],
   });
   // A session that is gone won't come back: stop asking until it is reopened.
@@ -173,9 +177,10 @@ function openContextSheet() {
   row.hidden = credits == null;
   row.querySelector('dd').textContent = credits == null ? '' : fmtCredits(credits, 2) + ' AIC';
   const note = document.getElementById('contextSheetNote');
-  note.hidden = percent != null && !drawn.stale;
+  note.hidden = percent != null && !drawn.stale && !drawn.estimated;
   note.textContent = percent == null ? 'Unknown: ' + (drawn.why || NOT_REPORTED) + '.'
-    : 'Last seen value: there is no current reading.';
+    : drawn.stale ? 'Last seen value: there is no current reading.'
+      : 'Estimated from Copilot’s last request: the terminal is too narrow to show its own figure.';
   if (!sheet.open) sheet.showModal();
 }
 

@@ -1,9 +1,10 @@
 """The AI credits a Copilot session has spent, read off its terminal's footer.
 
 Copilot CLI paints the running total in its footer, for example
-``Session: 5.62 AIC used``. That number is the only source: nothing Copilot
-writes to disk carries it, and this repo does no accounting of its own, so a
-session that restarts starts again from whatever its screen says.
+``Session: 5.62 AIC used``. That number is read first; where the footer shows
+none, the session's event log carries the same total
+(:func:`~src.session_view.copilot_session.log_usage`, Copilot CLI 1.0.129 on).
+This repo does no accounting of its own.
 
 The figure is picked by its label and unit from any footer row
 (:mod:`src.session_view.copilot_footer`), the rows under the input box before
