@@ -135,7 +135,7 @@ function projectMenuItems(a, gs) {
   //   · Open in VS Code — the project's sibling `.code-workspace`,
   //     created server-side first if missing. Greyed when the `code` CLI
   //     isn't on PATH.
-  //   · Show changes — the read-only working-tree viewer (changes-
+  //   · Show diff — the read-only working-tree viewer (changes-
   //     overlay.js). Hidden once git-status says the folder isn't a repo.
   //   · Pull — a fast-forward, only when the server would do one.
   //   · Open folder — the project directory in Explorer on the PC.
@@ -164,7 +164,7 @@ function projectMenuItems(a, gs) {
     },
     {
       dataset: { item: 'project-changes-btn' }, glyph: 'git-branch',
-      label: 'Show changes',
+      label: 'Show diff',
       hidden: !!(gs && !gs.is_git),
       onTap: function () { openChanges(a, function () { refreshGitStatus({ quiet: true, fresh: true }); }); },
     },

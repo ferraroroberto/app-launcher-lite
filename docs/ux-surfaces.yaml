@@ -229,7 +229,7 @@ surfaces:
     root: data-surface
     reach:
       - stopping a session or a running app, removing a job, running a job that asks for confirmation, and other destructive or costly actions
-      - discarding a project's changes in Show changes (the sheet names the files and any live session in that folder)
+      - discarding a project's changes in Show diff (the sheet names the files and any live session in that folder)
       - removing a leftover worktree on the Board (the sheet names what is lost)
       - saving a session snapshot once it is built (Save file downloads it to this device)
     holds:
@@ -502,13 +502,13 @@ surfaces:
     reach:
       - a project row's kebab
     holds:
-      - the issues link, Open in VS Code, Show changes, Pull and Open folder
+      - the issues link, Open in VS Code, Show diff, Pull and Open folder
     does:
       - items the project cannot do are greyed with a hint
-      - Show changes opens the working-tree overlay
+      - Show diff opens the working-tree overlay
     links:
       - to: code.changes-overlay
-        via: Show changes
+        via: Show diff
 
   - id: code.git-sync-sheet
     area: code
@@ -658,8 +658,8 @@ surfaces:
     title: Changes overlay
     root: data-surface
     reach:
-      - Show changes in the project menu
-      - Changed files in a session menu
+      - Show diff in the project menu
+      - Changed files and Show repo diff in a session menu
       - See changes on the Board's Leftover worktrees card, read-only
       - a file chip or the Edited N files card in Chat
     holds:
@@ -671,6 +671,8 @@ surfaces:
     does:
       - a project shows git's unified diff, tinted per line; a session shows each of its own edits in order, folded from the transcript
       - a session also lists files only git status shows it changed (a command wrote them), marked from git status, with git's diff
+      - a session lists a file a shell rm, git rm, mv or git mv removed or moved as D or R with the command; a command it cannot read adds a footer with a Show repo diff button
+      - opened from a session's Show repo diff, the panel is the project view on the session's checkout, read-only, with a note that it includes work from outside the session
       - a project's files can be discarded, each after a confirmation; nothing here stages or commits, and a session's files are never discarded
     states:
       - empty - nothing changed
@@ -698,7 +700,7 @@ surfaces:
     title: Project changed file menu
     root: data-surface
     reach:
-      - the kebab at the end of a file row in a project's Show changes
+      - the kebab at the end of a file row in a project's Show diff
     holds:
       - Discard changes, for a tracked file (back to the last commit)
       - Delete file, for an untracked or newly added file (to the Recycle Bin)
@@ -787,11 +789,12 @@ surfaces:
     reach:
       - the kebab on the overlay bar
     holds:
-      - Rename, Copy link, Download snapshot, Changed files, Links
+      - Rename, Copy link, Download snapshot, Changed files, Show repo diff, Links
       - in Chat mode Show or Hide steps, Show or Hide automatic, Load new and Reload
       - Compact, for a Copilot session
       - Stop and kill
     does:
+      - Show repo diff opens the changes overlay on the session's checkout, read-only, noting that it includes work from outside the session
       - Compact sends /compact to the session and toasts the host's verdict
       - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
       - Download snapshot reads the whole transcript, then offers one offline HTML file of the messages and replies, with a Chat and Terminal switch and a link back
@@ -803,7 +806,7 @@ surfaces:
       - to: terminal.links-sheet
         via: Links
       - to: code.changes-overlay
-        via: Changed files
+        via: Changed files, Show repo diff
       - to: chrome.confirm-dialog
         via: Stop and kill
 
