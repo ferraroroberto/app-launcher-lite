@@ -1635,7 +1635,7 @@ require_contract = true
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "987734617a2444a7d5c56c478040536063b65653"
+synced_sha = "f87bf5a4e733480c602ff7e0e4f9c907458822bb"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -3116,3 +3116,19 @@ reason = "already present: Lite session menu Stop sends Ctrl+C, Load new and Rel
 [[upstream.skipped]]
 sha = "987734617a2444a7d5c56c478040536063b65653"
 reason = "already present: Lite resume deep link opens or resumes a Copilot conversation"
+
+[[upstream.skipped]]
+sha = "8f93dfbf60a28f2a46ecf3f89b5fbe58102ac352"
+reason = "already present: Lite's Board fresh=1 read with its longer deadline landed on its own"
+
+[[upstream.skipped]]
+sha = "7e7c033c52c7850d6ba0b4ca6c1314b4871adc79"
+reason = "already present: Lite's run troubleshooting names the Board fresh=1 read"
+
+[[upstream.skipped]]
+sha = "c3a85a8447cf6c94c144d95d13e8249053bb0b0f"
+reason = "already present: Lite pins the Answer the chief title and close button while scrolling"
+
+[[upstream.skipped]]
+sha = "f87bf5a4e733480c602ff7e0e4f9c907458822bb"
+reason = "already present: Lite removes a chief question by swipe or button with no chief turn"
