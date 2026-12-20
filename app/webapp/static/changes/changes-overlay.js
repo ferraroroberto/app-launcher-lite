@@ -1,9 +1,11 @@
-/* "Show changes" overlay: a phone-first view of one project's working
+/* "Show diff" overlay: a phone-first view of one project's working
  * tree — what a red (dirty) Coding tile actually means, without opening
  * VS Code just to look. The same panel also
  * shows a session's **Changed files** (the session ⋮ menu): every file that
  * session's edits touched, folded from its transcript rather than git, so it
- * still works once the work is committed or the worktree is gone.
+ * still works once the work is committed or the worktree is gone. The
+ * session ⋮ menu's **Show repo diff** opens the same git view on the
+ * session's own checkout, read-only and labelled as repo-wide.
  *
  * Shape borrowed from GitHub's "Files changed": each file a collapsible row
  * (status badge · path · +N −N) whose diff loads lazily on first open. A
@@ -43,25 +45,13 @@ import { onThePc } from '../chat/transcript-render.js';
 import { saveAs } from '../shared/save-as.js';
 import { clearDiscardTarget, discardAllItems, discardRowKebab, setDiscardTarget } from './changes-discard.js';
 import { fileFilter, forgetList, narrow, registerList, setSummary, sumCounts, typeItems } from './changes-narrow.js';
-
-// Why a session's Changed files could not be read, in the panel's words.
-const SESSION_REASON = {
-  no_transcript: 'No transcript for this session',
-  unsupported_agent: 'Changed files is not available for this agent',
-  session_not_found: 'This session has ended',
-  session_host_unreachable: 'The session host is unreachable',
-};
-
-// Why the File view can't show a file, one sentence per reason.
-const FILE_REASON = {
-  file_not_found: 'This session didn’t edit this file',
-  deleted: 'This file is no longer on disk',
-  not_text: 'Not a text file',
-  read_failed: 'Couldn’t read this file',
-};
+import {
+  FILE_REASON, REPO_DIFF_NOTE, SESSION_REASON, fileReasonText, rowNote, splitPath, stepLabel,
+} from './changes-text.js';
 
 // null while closed, else what is shown: a project or a read-only leftover
-// worktree ({kind, id, name, base, onDiscard}; `dir` once loaded) or a session ({kind: 'session', sid, name, project}). `seq` guards a slow
+// worktree ({kind, id, name, base, onDiscard}; `dir` once loaded; a session's repo diff is
+// a worktree with `outside` and the session's `sid`) or a session ({kind: 'session', sid, name, project}). `seq` guards a slow
 // response from an earlier load; it restarts at 0 in every open, so a load also
 // keeps the view it began in and compares identity as well as the number. A session opened
 // from an Edited card also carries `turn` (its files and how to draw a step),
@@ -156,9 +146,8 @@ async function loadProjectDiff(file, body) {
   const seq = target.seq;
   let res;
   try {
-    res = await jsonApi(
-      view.base + '/diff?path=' + encodeURIComponent(file.path)
-    );
+    const query = '/diff?path=' + encodeURIComponent(file.path);
+    res = view.outside ? await sessionApi('/repo-changes' + query) : await jsonApi(view.base + query);
   } catch (exc) {
     if (view !== target || view.seq !== seq) return;
     body.innerHTML = note('Couldn’t read the diff');
@@ -222,11 +211,8 @@ async function loadSessionDiff(file, body) {
   }
   body.innerHTML = '';
   steps.forEach(function (step, i) {
-    body.appendChild(stepHead(
-      step.deleted ? 'Deleted' : step.created ? 'Created' : 'Edit ' + (i + 1) + ' of ' + file.steps,
-      step.timestamp
-    ));
-    if (!step.deleted) body.appendChild(renderHunks(step.diff, file.path));
+    body.appendChild(stepHead(stepLabel(step, i, file), step.timestamp));
+    if (!step.deleted && !step.renamed_from) body.appendChild(renderHunks(step.diff, file.path));
   });
   noteLargeDiff(body);
   // Most agents record only an edit's own text, so their diffs have no line
@@ -262,18 +248,6 @@ function renderTurnDiff(file, body) {
 // else the list's key (the recorded path, made absolute by the fold).
 function requestPath(file) {
   return file.edits ? file.path : (file.key || file.path);
-}
-
-function tooLarge(size) {
-  const kb = Math.ceil((size || 0) / 1024);
-  return 'Too large to show here' + (kb ? ' (' + kb + ' KB)' : '') + '. The limit is 256 KB';
-}
-
-// The sentence for a file the File view can't show; Download toasts the same.
-function fileReasonText(res) {
-  const why = res && res.reason;
-  return why === 'too_large' ? tooLarge(res.size)
-    : FILE_REASON[why] || SESSION_REASON[why] || 'Couldn’t read this file';
 }
 
 // `read` is the file's memoised read (sessionFileBody), so the File pane,
@@ -504,14 +478,6 @@ function sessionFileBody(file, body) {
   loadSessionDiff(file, panes.diff);
 }
 
-// "dir/name" → {dir, base}.
-function splitPath(path) {
-  const slash = path.lastIndexOf('/');
-  return slash >= 0
-    ? { dir: path.slice(0, slash), base: path.slice(slash + 1) }
-    : { dir: '', base: path };
-}
-
 function fileRow(file) {
   const det = document.createElement('details');
   det.className = 'chg-file';
@@ -520,7 +486,7 @@ function fileRow(file) {
   sum.dataset.track = 'changes.file-fold';
   sum.appendChild(fileBadge(file.status));
   const parts = file.base != null ? file : splitPath(file.path);
-  const hint = file.old_path ? 'renamed from ' + file.old_path : file.source === 'git' ? 'from git status' : '';
+  const hint = rowNote(file) || (file.source === 'git' ? 'from git status' : '');
   sum.appendChild(fileName(parts.base, parts.dir, hint, file.path));
   if (file.staged) {
     const pip = document.createElement('span');
@@ -577,13 +543,15 @@ function renderProject(body) {
     (body.branch ? '<span class="chg-branch">' + icon('git-branch') + escapeHtml(body.branch) + '</span>' : '');
   const files = body.files || [];
   if (!files.length) {
-    showState(icon('git-branch') + '<div>Working tree clean</div>');
+    showState(icon('git-branch') + '<div>Working tree clean</div>' +
+      (view.outside ? '<div class="muted small">' + escapeHtml(REPO_DIFF_NOTE) + '</div>' : ''));
     return;
   }
   hideState();
   if (view.kind === 'project') setDiscardTarget(view, body, afterDiscard);
   const summary = summaryLine(files, body.counts || {});
   list.appendChild(summary);
+  if (view.outside) list.insertAdjacentHTML('beforeend', note(REPO_DIFF_NOTE));
   const tracked = files.filter(function (f) { return f.status !== 'U'; });
   const untracked = files.filter(function (f) { return f.status === 'U'; });
   const groups = [];
@@ -677,6 +645,24 @@ function renderTurn() {
   showFocus(files, built.rows);
 }
 
+// A shell command the fold could not read (a glob, a variable, xargs) may have
+// removed or moved files the list lacks; the repo diff reads the disk instead.
+function unsureNote() {
+  const box = document.createElement('div');
+  box.className = 'chg-note muted small chg-unsure';
+  box.append('A shell command may have removed or moved files this list can’t name. ');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'chg-older';
+  btn.dataset.track = 'changes.unsure-repo-diff';
+  btn.textContent = 'Show repo diff';
+  btn.addEventListener('click', function () {
+    if (view) openRepoDiff({ session_id: view.sid }, view.title);
+  });
+  box.appendChild(btn);
+  return box;
+}
+
 // One flat list: a session's files are all "what this session changed", so
 // there is nothing to group, and the summary names the source it read.
 function renderSession(body, refocus) {
@@ -700,6 +686,7 @@ function renderSession(body, refocus) {
   }
   const built = fileList(files);
   list.appendChild(built.wrap);
+  if (body.unsure) list.appendChild(unsureNote());
   registerList(view, files, summary, body.counts || {}, tail, [built]);
   if (files.length > FILTER_ABOVE_ROWS) built.wrap.before(fileFilter(files.length));
   narrow();
@@ -742,7 +729,7 @@ async function loadProject(target, seq) {
   showState(icon('git-branch') + '<div>Reading working tree…</div>');
   let body;
   try {
-    body = await jsonApi(view.base);
+    body = view.outside ? await sessionApi('/repo-changes') : await jsonApi(view.base);
   } catch (exc) {
     if (view !== target || view.seq !== seq) return;
     const status = exc && exc.status;
@@ -811,8 +798,20 @@ export function openSessionChanges(s, title, opts) {
   const o = opts || {};
   open({
     kind: 'session', sid: s.session_id, name: 'Changed files · ' + (title || s.name || 'session'), seq: 0,
+    title: title || s.name || 'session',
     project: s.project_dir || null,
     turn: o.turn || null, scope: o.turn ? 'turn' : 'session', focus: o.focus || null,
+  });
+}
+
+// The session ⋮ menu's Show repo diff: the project panel on the session's own
+// checkout (its worktree when it has one), read-only. `s` is a session row;
+// `title` what the session bar shows for it.
+export function openRepoDiff(s, title) {
+  open({
+    kind: 'worktree', outside: true, sid: s.session_id, id: s.session_id,
+    name: 'Repo diff · ' + (title || s.name || 'session'),
+    base: sessionRoute(s.session_id, '/repo-changes'), seq: 0, onDiscard: null,
   });
 }
 

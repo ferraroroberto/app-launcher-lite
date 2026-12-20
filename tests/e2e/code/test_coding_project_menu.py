@@ -3,11 +3,11 @@
 Every Coding-tab project row is exactly three controls wide: the star, the row
 itself (which launches Copilot) and this ⋯ anchor. The menu holds everything
 else: the GitLab issues entry, then the three project actions (Open in VS
-Code, Show changes — the read-only working-tree overlay, pinned separately in
+Code, Show diff — the read-only working-tree overlay, pinned separately in
 test_coding_changes_overlay.py — and Open folder, Explorer on the PC).
 
 The VS Code item is greyed with a hover hint when the `code` CLI isn't on
-PATH; Show changes is hidden for a folder git-status says isn't a repository.
+PATH; Show diff is hidden for a folder git-status says isn't a repository.
 
 /api/apps, /api/agents and /api/claude-code/git-status are mocked so the
 row, the agent set, the `code`-installed flag and the git state are
@@ -150,7 +150,7 @@ def test_row_carries_three_controls_and_the_menu_holds_the_rest(
         [
             "GitLab issues",
             "Open in VS Code",
-            "Show changes",
+            "Show diff",
             "Open folder",
         ]
     )
@@ -213,7 +213,7 @@ def test_vscode_item_disabled_when_cli_missing_and_show_changes_needs_a_repo(
     authed_page: Page, base_url: str
 ) -> None:
     """The VS Code item is greyed with a hint when the `code` CLI is missing,
-    and Show changes is offered only for a git repository."""
+    and Show diff is offered only for a git repository."""
     posted = _install_routes(authed_page, vscode_available=False)
     authed_page.goto(f"{base_url}/", wait_until="domcontentloaded")
     _open_projects(authed_page)
@@ -226,7 +226,7 @@ def test_vscode_item_disabled_when_cli_missing_and_show_changes_needs_a_repo(
     authed_page.keyboard.press("Escape")
     assert posted["vscode"] == []
 
-    # `plain` isn't a git repo (mocked git-status): no Show changes item,
+    # `plain` isn't a git repo (mocked git-status): no Show diff item,
     # the other two still there.
     _anchor(authed_page, "plain").click()
     menu = _menu(authed_page)

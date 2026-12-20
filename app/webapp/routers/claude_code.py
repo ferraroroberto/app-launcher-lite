@@ -121,7 +121,7 @@ async def open_project_in_vscode(project_id: str, request: Request) -> Dict[str,
 
 @router.get("/api/claude-code/changes/{project_id}")
 async def project_changes(project_id: str, request: Request) -> Dict[str, Any]:
-    """The working-tree file list behind the row menu's *Show changes*.
+    """The working-tree file list behind the row menu's *Show diff*.
 
     Read-only and on demand — never folded into the 45 s ``git-status``
     poll, whose payload stays a cheap ``dirty`` bool per project. A folder

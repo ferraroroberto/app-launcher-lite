@@ -5,7 +5,7 @@
  * ✕ Kill or ↓ Jump control, so the bar fits a 390px phone without
  * scrolling.
  *
- *   ⋮ menu — Rename · Copy link · Download snapshot · Changed files · [Hide/Show
+ *   ⋮ menu — Rename · Copy link · Download snapshot · Changed files · Show repo diff · [Hide/Show
  *   steps · Reload, Chat mode only] · Compact (a Copilot session, either mode) · Stop and kill. Copy link is the
  *   sessions list's copySessionLink. Built once on the vendored row-menu component
  *   (the same one as the sessions-list gear); the chat-only rows are
@@ -25,7 +25,7 @@ import {
   copySessionLink, detachedSendRefused, openSessionRename, sendOutcome,
   sendSessionMessage, sessionTitle, stopSession,
 } from '../sessions.js';
-import { openSessionChanges } from '../changes/changes-overlay.js';
+import { openRepoDiff, openSessionChanges } from '../changes/changes-overlay.js';
 import { openLinks } from '../links/links-sheet.js';
 import { hasLinks, hasTranscriptReader } from '../session-modes.js';
 import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
@@ -90,6 +90,18 @@ function canCompact(s) {
   return COMPACT_AGENTS.indexOf(String(s.agent || 'copilot').toLowerCase()) !== -1;
 }
 
+// Show repo diff: git's view of the whole checkout the session runs in, so it
+// also holds work from outside this session. Any session with a folder, in either mode.
+const REPO_DIFF_ITEM = {
+  dataset: { item: 'overlay-repo-diff-btn', track: 'terminal.repo-diff' },
+  glyph: 'git-branch', label: 'Show repo diff',
+  hidden: function () { const s = currentSession(); return !s || !s.project_dir; },
+  onTap: function () {
+    const s = currentSession();
+    if (s) openRepoDiff(s, sessionTitle(s));
+  },
+};
+
 // Links: every artifact and URL the transcript mentioned, in both modes.
 const LINKS_ITEM = {
   dataset: { item: 'overlay-links-btn' }, glyph: 'link', label: 'Links',
@@ -143,7 +155,7 @@ export function wireTerminalMenu() {
       },
     },
     // Changed files: every file this session edited, folded from
-    // its transcript into the Show changes panel. In both modes.
+    // its transcript into the changes panel. In both modes.
     {
       glyph: 'file-diff', label: 'Changed files',
       hidden: function () { return !readsTranscript(currentSession()); },
@@ -152,6 +164,7 @@ export function wireTerminalMenu() {
         if (s) openSessionChanges(s, sessionTitle(s));
       },
     },
+    REPO_DIFF_ITEM,
     LINKS_ITEM,
     // Chat-only: the transcript bar's 👁 and 🔄 moved here when the
     // transcript became a pane of this overlay. Absent from the DOM in
