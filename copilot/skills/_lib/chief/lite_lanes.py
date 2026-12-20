@@ -44,6 +44,7 @@ from chief.steer_delivery import (
 
 from . import (
     digest,
+    dispatch_retry,
     launcher,
     lite_stop,
     lite_trust,
@@ -332,9 +333,21 @@ def _board_lists(base_url: str, sid: str) -> Optional[bool]:
 
 
 def cmd_dispatch(args: argparse.Namespace) -> int:
+    """One dispatch, refused when it retries a refused start as `yolo`; every outcome is noted so
+    the next retry keeps the mode it was first asked in."""
+    ref = f"{args.repo}#{args.number}"
+    escalation = dispatch_retry.escalation_refusal(ref, args.mode)
+    if escalation is not None:
+        print(f"REFUSED={escalation}")
+        return 1
+    rc = _dispatch_in_hold(args, ref)
+    dispatch_retry.record(ref, args.mode, rc == 0)
+    return rc
+
+
+def _dispatch_in_hold(args: argparse.Namespace, ref: str) -> int:
     """One dispatch behind the repo's hold, taken before the occupancy read so a second dispatch
     path cannot read the repo as free before this lane is on the Board."""
-    ref = f"{args.repo}#{args.number}"
     token = uuid.uuid4().hex
     reason = repo_hold.take(args.repo, ref, token)
     if reason is not None:

@@ -73,6 +73,11 @@ Subcommands
   verify <repo> --expect mr-open|merged [--branch B]
       `STATUS=CLEAN|DIRTY|UNKNOWN`: a clean checkout plus the lane's GitLab
       merge request open (or merged and back on the default branch).
+  crosscheck <repo>#<N> [--sid S] [--why REASON]
+      After `verify` printed `STATUS=UNKNOWN`: reads the issue and its closing merge request.
+      `CROSSCHECK=merged` stops the lane `--sid` (when live) and marks the plan row merged with
+      the verifier gap as its note; `CROSSCHECK=asked` files one Board question when the sources
+      disagree or one could not be read (`ASKED=<id>`); `CROSSCHECK=not-merged` changes nothing.
 
   leftovers [--root DIR] [--apply] [--check PATH]   `sweep` in JSON for
       app-launcher-lite's Board (`chief/lite_leftovers.py`): session rows on stdin,
@@ -138,6 +143,7 @@ from chief import (  # noqa: E402
     launcher,
     lite_commands,
     lite_compact,
+    lite_crosscheck,
     lite_email,
     lite_file,
     lite_lanes,
@@ -166,6 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     lite_file.add_parser(sub)
     lite_email.add_parser(sub)
     lite_verify.add_parser(sub)
+    lite_crosscheck.add_parser(sub)
     lite_merge.add_parser(sub)
     lite_rerun.add_parser(sub)
     lite_sweep.add_parser(sub)
