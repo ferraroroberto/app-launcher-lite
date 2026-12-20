@@ -55,6 +55,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import active_issue  # noqa: E402
 import git_run  # noqa: E402
+import lite_git  # noqa: E402
 import worktree_residue  # noqa: E402
 from worktree_residue import WT_SEP  # noqa: E402
 
@@ -237,7 +238,7 @@ def classify_worktree(
         return Finding(name, path, ORPHAN_EMPTY, "empty folder, not a git worktree")
 
     try:
-        branch = git_run.current_branch(path)
+        branch = lite_git.current_branch(path)
         dirty = len([line for line in _git(path, "status", "--porcelain").splitlines() if line.strip()])
         head = _git(path, "rev-parse", "HEAD")
         ref = git_run.resolve_default_branch_ref(path, candidates=DEFAULT_REF_CANDIDATES, final_fallback="")

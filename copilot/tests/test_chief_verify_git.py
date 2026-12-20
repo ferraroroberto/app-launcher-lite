@@ -17,6 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "skills" / "_lib"))
 
 import git_run  # noqa: E402
+import lite_git  # noqa: E402
 
 from chief import lite_verify  # noqa: E402
 
@@ -45,14 +46,14 @@ class CurrentBranchTests(unittest.TestCase):
         _git(self.repo, "checkout", "-q", "-b", "feat/1-x")
 
     def test_names_the_branch_and_is_empty_when_detached(self) -> None:
-        self.assertEqual(git_run.current_branch(self.repo), "feat/1-x")
+        self.assertEqual(lite_git.current_branch(self.repo), "feat/1-x")
         _git(self.repo, "checkout", "-q", "--detach")
-        self.assertEqual(git_run.current_branch(self.repo), "")
+        self.assertEqual(lite_git.current_branch(self.repo), "")
 
     def test_a_folder_that_is_no_repository_is_unreadable_not_detached(self) -> None:
         with tempfile.TemporaryDirectory() as bare:
             with self.assertRaises(git_run.Unreadable):
-                git_run.current_branch(Path(bare))
+                lite_git.current_branch(Path(bare))
 
     def test_verify_merged_still_gives_a_verdict_on_a_git_without_the_flag(self) -> None:
         real = git_run.run_git

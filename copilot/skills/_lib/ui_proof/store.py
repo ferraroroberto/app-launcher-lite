@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import git_run
+import lite_git
 from fleet_core import hooks_state, runtime_files
 
 from ui_proof import proof
@@ -65,7 +66,7 @@ def primary_root(repo: Path) -> Optional[Path]:
 
 def current_branch(repo: Path) -> Optional[str]:
     try:
-        return git_run.current_branch(repo, timeout=30) or None
+        return lite_git.current_branch(repo, timeout=30) or None
     except (git_run.Unreadable, subprocess.TimeoutExpired):
         return None
 

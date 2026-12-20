@@ -2,7 +2,7 @@
 
 That flag exists only from Git 2.22. An older Git answers it with a usage error, which the chief's
 merge verification read as an unknown tree after every merge and held the queue on. The branch
-comes from ``git_utils.current_branch`` (``src/``) or ``git_run.current_branch`` (``copilot/``),
+comes from ``git_utils.current_branch`` (``src/``) or ``lite_git.current_branch`` (``copilot/``),
 both ``symbolic-ref --quiet --short HEAD``.
 """
 
@@ -38,7 +38,7 @@ def _hits() -> set[str]:
 def test_nothing_but_the_exempt_vendored_file_uses_show_current():
     unexpected = _hits() - EXEMPT
     assert not unexpected, (
-        f"`{NEEDLE}` needs Git 2.22: use `git_utils.current_branch` (src/) or `git_run.current_branch` "
+        f"`{NEEDLE}` needs Git 2.22: use `git_utils.current_branch` (src/) or `lite_git.current_branch` "
         "(copilot/) -- " + ", ".join(sorted(unexpected))
     )
 
