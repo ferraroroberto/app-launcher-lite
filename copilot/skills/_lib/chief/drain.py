@@ -557,13 +557,23 @@ def _intake(args: argparse.Namespace, plan_path: Path, ledger_path: Path,
     return doc, ledger, adds
 
 
+def _board_unusable(board: Dict[str, Any]) -> Optional[str]:
+    """The `reason=` for a board whose session list was not read, or is a stale copy, else None.
+    A stale copy can miss a lane just started, so it never says a row is dispatchable."""
+    unread = lite_rails.sessions_unread_refusal(board)
+    if unread:
+        return unread
+    return lite_rails.SESSIONS_STALE if lite_rails.stale_board_refusal(board) else None
+
+
 def _drain_unread(args: argparse.Namespace, added: int, unread: str) -> int:
-    """No row is previewed or started and no slot counted on a session list that was not read."""
+    """No row is previewed or started and no slot counted on a session list not read, or stale."""
     line = f"SLOTS_IDLE=unknown reason={unread}"
     if args.dry_run:
         print(f"DRAIN=dry-run added={added} dispatched=unknown free_slots=unknown")
     else:
-        print(f"DRAIN=unknown reason=sessions-unread added={added}")
+        token = lite_rails.SESSIONS_STALE if unread == lite_rails.SESSIONS_STALE else "sessions-unread"
+        print(f"DRAIN=unknown reason={token} added={added}")
         record_last(line)
     print(line)
     return 1
@@ -592,8 +602,8 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
         print(f"DRAIN=unknown reason=intake-failed ({exc})")
         return 1
 
-    board = launcher._request(args.base_url, "/api/board")
-    unread = lite_rails.sessions_unread_refusal(board)
+    board = lite_rails.read_board(args.base_url)
+    unread = _board_unusable(board)
     if unread:
         return _drain_unread(args, len(adds), unread)
     columns = board.get("columns") or {}
@@ -688,12 +698,13 @@ def live_idle_line(args: argparse.Namespace, plan_path: Path) -> str:
     if off is not None:
         return _switch_off_line(off)
     try:
+        # One plain read: the Stop hook allows this check seconds, not a fresh build's wait.
         board = launcher._request(args.base_url, "/api/board")
         doc = chief_plan.load(plan_path)
         known = {ref.lower() for ref in load_ledger(ledger_file())}
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return "SLOTS_IDLE=unknown reason=state-unreadable"
-    unread = lite_rails.sessions_unread_refusal(board)
+    unread = _board_unusable(board)
     if unread:
         return f"SLOTS_IDLE=unknown reason={unread}"
     columns = board.get("columns") or {}
@@ -762,7 +773,7 @@ def startable_line(args: argparse.Namespace, plan_path: Path) -> str:
         board = launcher._request(args.base_url, "/api/board")
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
         return f"STARTABLE=unknown reason=state-unreadable ({exc})"
-    unread = lite_rails.sessions_unread_refusal(board)
+    unread = _board_unusable(board)
     if unread:
         return f"STARTABLE=unknown reason={unread}"
     columns = board.get("columns") or {}

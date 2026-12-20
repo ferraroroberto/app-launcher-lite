@@ -9,11 +9,22 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from typing import Any, Dict, Optional, Set, Tuple
 
 import chief_managed
 
-from . import rails
+from . import launcher, rails
+
+logger = logging.getLogger(__name__)
+
+# The read that waits for a board built after it asked (`app/webapp/hot_poll.py`'s
+# FRESH_DEADLINE_S, 20 s); the timeout leaves room for the answer to travel back.
+FRESH_BOARD_PATH = "/api/board?fresh=1"
+FRESH_BOARD_TIMEOUT = 30.0
+
+# The drain, idle-slot and startable lines' reason for a stale copy: unknown, never free slots.
+SESSIONS_STALE = "sessions-stale"
 
 
 def _chief_managed_sids() -> Tuple[Optional[Set[str]], str]:
@@ -60,7 +71,7 @@ def sessions_unread_refusal(board: Dict[str, Any]) -> Optional[str]:
     return "session list not read: live lanes and repo occupancy unknown" + (f" ({error})" if error else "")
 
 
-def _stale_board_refusal(board: Dict[str, Any]) -> Optional[str]:
+def stale_board_refusal(board: Dict[str, Any]) -> Optional[str]:
     """Why the board answer cannot vouch for a lane just started, else None.
 
     `stale: true` is the earlier copy the launcher serves when a fresh read runs past its
@@ -79,7 +90,19 @@ def _stale_board_refusal(board: Dict[str, Any]) -> Optional[str]:
 
 def board_refusal(board: Dict[str, Any]) -> Optional[str]:
     """Why no lane may start on this board answer: its session list unread, or stale."""
-    return sessions_unread_refusal(board) or _stale_board_refusal(board)
+    return sessions_unread_refusal(board) or stale_board_refusal(board)
+
+
+def read_board(base_url: str) -> Dict[str, Any]:
+    """`/api/board` for a decision to start a lane: a stale copy is read once more, waiting for a
+    fresh build. Reads only, so the repeat starts nothing; a copy still stale stays stale here
+    for `board_refusal` to refuse."""
+    board = launcher._request(base_url, "/api/board")
+    if sessions_unread_refusal(board) is not None or stale_board_refusal(board) is None:
+        return board
+    logger.info("ℹ️ chief: the Board copy is stale (age %s s); reading once more for a fresh one",
+                board.get("age_seconds"))
+    return launcher._request(base_url, FRESH_BOARD_PATH, timeout=FRESH_BOARD_TIMEOUT)
 
 
 def _owner_asked_refusal(board: Dict[str, Any], self_sid: Optional[str]) -> Optional[str]:

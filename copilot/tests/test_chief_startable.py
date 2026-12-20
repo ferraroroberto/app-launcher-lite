@@ -1,4 +1,4 @@
-"""`chief_ops.py startable`, the launcher fallback wake's read (stdlib unittest).
+"""`chief_ops.py startable`, the launcher fallback wake's read, and the stale-Board re-read (stdlib unittest).
 
 Run:  python -m unittest discover -s tests -v
 
@@ -26,6 +26,9 @@ import chief_plan  # noqa: E402
 
 from chief import drain, launcher  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parent))
+from test_chief_lanes import DispatchCase, _board, _card, _ops  # noqa: E402
+
 CHIEF_SID = "chief-sid"
 # The chief's own card and one live lane, in `busy-repo`.
 COLUMNS = {"claude_turn": [{"alive": True, "session_id": "lane", "project": "busy-repo"}],
@@ -39,7 +42,7 @@ class StartableTests(unittest.TestCase):
         self.plan = Path(folder.name) / "chief-plan.json"
         self.issues: dict = {}
         self.reads: list = []
-        self.board: object = {"columns": COLUMNS, "live_sessions": {"available": True}}
+        self.board: object = {"columns": COLUMNS, "live_sessions": {"available": True}, "stale": False}
         for patcher in (
             mock.patch.dict(os.environ, {"COPILOT_HOOKS_STATE_DIR": folder.name,
                                          "APP_LAUNCHER_SESSION_ID": CHIEF_SID}),
@@ -113,6 +116,99 @@ class StartableTests(unittest.TestCase):
         self._queue("app#6")
         self.assertEqual(self._line(), "STARTABLE=yes ref=app#6")
         self.assertEqual(self.reads, [])
+
+
+# ---- a stale Board copy before a lane starts --------------------------------------
+# On a box whose every Board build runs past the launcher's 1.5 s deadline, `/api/board` keeps
+# answering with an earlier copy (`stale: true`). `dispatch`, `open` and `drain` read once more with
+# `?fresh=1`, which waits for a build started after it asked; the idle-slot and startable lines
+# never count free slots on a stale copy.
+
+FRESH = "/api/board?fresh=1"
+_STALE = _board(stale=True, age_seconds=35.8)
+
+
+class StaleDispatchTests(DispatchCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.stub.routes["/api/board"] = _STALE
+        self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
+
+    def _dispatch(self) -> tuple:
+        return _ops("dispatch", "demo", "7", "--base-url", self.stub.url)
+
+    def test_a_stale_copy_is_read_once_more_and_a_fresh_one_dispatches(self) -> None:
+        self.stub.routes[FRESH] = _board()
+        code, out = self._dispatch()
+        self.assertEqual(code, 0, out)
+        self.assertIn("DISPATCHED session=lane-1 repo=demo issue=7", out)
+        self.assertEqual(self.stub.paths.count(FRESH), 1)
+        self.assertEqual(len(self.stub.posts), 1)
+
+    def test_a_copy_still_stale_after_the_re_read_is_refused(self) -> None:
+        self.stub.routes[FRESH] = _STALE
+        code, out = self._dispatch()
+        self.assertEqual(code, 1, out)
+        self.assertIn("REFUSED=sessions stale", out)
+        self.assertEqual(self.stub.paths.count(FRESH), 1)
+        self.assertEqual(self.stub.posts, [])
+
+    def test_repeated_retries_on_stale_copies_never_open_a_second_lane(self) -> None:
+        self.stub.routes[FRESH] = _board()
+        self.assertEqual(self._dispatch()[0], 0)
+        # The plain poll still serves the copy from before lane-1; the fresh read lists it.
+        self.stub.routes[FRESH] = _board(_card("lane-1", "demo"))
+        for _ in range(3):
+            code, out = self._dispatch()
+            self.assertEqual(code, 1, out)
+            self.assertIn("REFUSED=repo already has a live session", out)
+        self.stub.routes[FRESH] = _STALE
+        for _ in range(3):
+            self.assertIn("REFUSED=sessions stale", self._dispatch()[1])
+        self.assertEqual(len(self.stub.posts), 1)
+
+
+class StaleViewTests(DispatchCase):
+    """A stale copy with a queued row: `unknown reason=sessions-stale`, never a dispatch hint."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.stub.routes.update({
+            "/api/board": _STALE, FRESH: _STALE,
+            "/api/board/chief/settings": (200, {"settings": {"worker_cap": 3, "worker_cap_scope": "all",
+                                                             "auto_drain": True}}),
+        })
+        self.plan = self.state / "chief-plan.json"
+        brief = self.state / "brief.md"
+        brief.write_text("Fix it.", encoding="utf-8")
+        chief_plan.update(self.plan, lambda doc: chief_plan.add_item(doc, "demo#7", "A row", brief=str(brief)))
+        patcher = mock.patch.object(drain, "fetch_open_issues", return_value=([], []))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _view(self, *argv: str) -> tuple:
+        return _ops(*argv, "--plan-file", str(self.plan), "--base-url", self.stub.url)
+
+    def test_slots_idle_and_startable(self) -> None:
+        self.assertEqual(self._view("slots-idle")[1].splitlines()[0], "SLOTS_IDLE=unknown reason=sessions-stale")
+        self.assertEqual(self._view("startable")[1].strip(), "STARTABLE=unknown reason=sessions-stale")
+        self.assertNotIn(FRESH, self.stub.paths)  # the Stop hook's few seconds allow no wait
+
+    def test_a_drain_on_a_copy_still_stale_starts_nothing_and_says_so(self) -> None:
+        code, out = self._view("drain")
+        self.assertEqual(code, 1, out)
+        self.assertIn("DRAIN=unknown reason=sessions-stale", out)
+        self.assertNotIn("dispatchable", out)
+        self.assertEqual(self.stub.posts, [])
+        self.assertTrue(self._view("slots-idle")[1].startswith("SLOTS_IDLE=unknown reason=sessions-stale"))
+
+    def test_a_drain_dispatches_when_the_re_read_is_fresh(self) -> None:
+        self.stub.routes[FRESH] = _board()
+        self.stub.routes["/api/board/issues/start"] = (200, {"session": {"session_id": "lane-1"}})
+        code, out = self._view("drain")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DRAIN_DISPATCHED=demo#7 session=lane-1", out)
+        self.assertEqual(len(self.stub.posts), 1)
 
 
 if __name__ == "__main__":

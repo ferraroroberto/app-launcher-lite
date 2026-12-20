@@ -179,7 +179,7 @@ class DispatchTests(DispatchCase):
             200, {"settings": {"worker_cap": cap, "worker_cap_scope": scope}})
 
     def _live(self, *cards: dict, **board) -> None:
-        self.stub.routes["/api/board"] = _board(*cards, **board)
+        self.stub.routes["/api/board"] = self.stub.routes["/api/board?fresh=1"] = _board(*cards, **board)
 
     def _owner_asked(self, repo: str = "demo") -> tuple:
         return _ops("dispatch", repo, "7", "--owner-asked", "--base-url", self.stub.url)
@@ -255,7 +255,7 @@ class DispatchTests(DispatchCase):
                 self.assertIn("REFUSED=sessions stale: the Board answered with a copy 4.2s old", out)
                 self.assertIn("retry", out)
         self._cap(3)
-        self.stub.routes["/api/board"] = (200, {"columns": {}, "live_sessions": {"available": True}})
+        self._live(stale=None)  # an answer that does not say it is fresh
         code, out = _ops("dispatch", "demo", "7", "--base-url", self.stub.url)
         self.assertIn("REFUSED=sessions stale not ruled out", out)
         self.assertEqual(self.stub.posts, [])
@@ -579,7 +579,7 @@ class OpenTests(StubbedLauncherCase):
         self.assertEqual(self.stub.posts, [])
 
     def test_a_stale_board_copy_is_refused_before_any_post(self) -> None:
-        self.stub.routes["/api/board"] = _board(stale=True, age_seconds=3.0)
+        self.stub.routes["/api/board"] = self.stub.routes["/api/board?fresh=1"] = _board(stale=True, age_seconds=3.0)
         code, out = self._open()
         self.assertEqual(code, 1, out)
         self.assertIn("REFUSED=sessions stale", out)
