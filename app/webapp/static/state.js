@@ -378,6 +378,8 @@ export const els = {
   copilotModel: document.getElementById('copilotModel'),
   copilotEffort: document.getElementById('copilotEffort'),
   copilotContext: document.getElementById('copilotContext'),
+  copilotSubagentModel: document.getElementById('copilotSubagentModel'),
+  copilotSubagentState: document.getElementById('copilotSubagentState'),
   copilotAutopilot: document.getElementById('copilotAutopilot'),
   privateLanToggle: document.getElementById('privateLanToggle'),
   screenPrivateLanToggle: document.getElementById('screenPrivateLanToggle'),

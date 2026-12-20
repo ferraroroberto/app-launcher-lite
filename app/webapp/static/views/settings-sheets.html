@@ -29,6 +29,12 @@
               <span class="opt-name">Context</span>
               <select data-track="copilot.context" id="copilotContext" class="select-native" aria-label="Copilot context window"></select>
             </div>
+            <div class="opt-row">
+              <span class="opt-name">Sub-agent model</span>
+              <select data-track="copilot.subagent-model" id="copilotSubagentModel" class="select-native" aria-label="Copilot sub-agent model" aria-describedby="copilotSubagentHelp copilotSubagentState"></select>
+            </div>
+            <p id="copilotSubagentHelp" class="field-help">One model for every Copilot sub-agent, chief lanes included, written into Copilot's own settings when saved and when Lite starts. Copilot's defaults puts back only what Lite wrote.</p>
+            <p id="copilotSubagentState" class="opt-hint" role="status"></p>
             <div class="toggles">
               <span class="switch-row"><span>Autopilot</span><button data-track="copilot.autopilot" type="button" id="copilotAutopilot" class="toggle" role="switch" aria-checked="false" aria-label="Copilot autopilot"><span class="knob"></span><span class="toggle-label">OFF</span></button></span>
               <span class="switch-row"><span>Skip permission prompts</span><button data-track="copilot.skip-permissions" type="button" id="copilotSkipPerms" class="toggle" role="switch" aria-checked="false" aria-label="Skip Copilot permission prompts"><span class="knob"></span><span class="toggle-label">OFF</span></button></span>

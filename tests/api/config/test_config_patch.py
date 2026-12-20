@@ -476,6 +476,23 @@ class TestPatchConfig:
         assert "gpt-6-luna" in after["models_available"]
         assert after["models_missing_defaults"] == []
 
+    def test_the_subagent_model_saves_writes_and_refuses_an_unoffered_id(
+        self, webapp_client, copilot_subagent_syncs
+    ):
+        client, app, _ = webapp_client
+        offered = app.state.webapp_config.copilot_models[0]
+        resp = client.post("/api/config", json={"copilot_subagent_model": f" {offered} "})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["copilot"]["subagent_model"] == offered
+        assert copilot_subagent_syncs == [offered]
+        assert client.post("/api/config", json={"copilot_subagent_model": "not-offered"}).status_code == 400
+        assert app.state.webapp_config.copilot_subagent_model == offered
+        # Dropping the model from the list falls back to Copilot's defaults, and that is written too.
+        rest = [m for m in app.state.webapp_config.copilot_models if m != offered]
+        assert client.post("/api/config", json={"copilot_models": rest}).status_code == 200
+        assert app.state.webapp_config.copilot_subagent_model == ""
+        assert copilot_subagent_syncs == [offered, ""]
+
     @pytest.mark.parametrize(
         "key", ["copilot_skip_permissions", "copilot_autopilot", "copilot_remote_session"]
     )

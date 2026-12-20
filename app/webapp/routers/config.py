@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 
 from app.webapp import perf_apply
 from app.webapp.chief_explainer import explainer_payload
-from app.webapp.route_pools import OUTBOUND, run_on
+from app.webapp.route_pools import MISC_FILES, OUTBOUND, run_on
 from app.webapp.routers._helpers import (
     PROJECT_ROOT,
     cert_present,
@@ -34,7 +34,7 @@ from src.chief.autopilot import autopilot_mode, checked_mode
 from src.chief.launch_settings import chief_model_problem
 from src.clients import gitlab_check, hub_endpoint, hub_health
 from src.desktop import lid_keep_awake, prevent_lock
-from src.launching import copilot_remote
+from src.launching import copilot_remote, copilot_subagents
 from src.launching.flags import build_copilot_flags, missing_default_copilot_models
 from src.launching.presets import (
     PRESET_CONTEXTS,
@@ -250,6 +250,10 @@ def copilot_payload(cfg: WebappConfig) -> Dict[str, Any]:
         "models_available": list(cfg.copilot_models),
         "models_missing_defaults": missing_default_copilot_models(cfg),
         "model": cfg.copilot_model,
+        # The one sub-agent model ("" = Copilot's defaults) and what the last
+        # write into Copilot's settings did, failures included.
+        "subagent_model": cfg.copilot_subagent_model,
+        "subagent_sync": copilot_subagents.last_payload(),
         "autopilot": cfg.copilot_autopilot,
         "remote_session": cfg.copilot_remote_session,
         "remote_cli_state": copilot_remote.read_state(),
@@ -303,6 +307,13 @@ def _checked_model_list(raw: Any) -> List[str]:
         raise HTTPException(status_code=400, detail="copilot_models needs at least one model id")
     return models
 
+
+
+def _checked_subagent_model(patch: Dict[str, Any], cfg: WebappConfig) -> None:
+    """A 400 for a sub-agent model the (patched) model list does not offer."""
+    model = patch.get("copilot_subagent_model")
+    if model and model not in patch.get("copilot_models", cfg.copilot_models):
+        raise HTTPException(status_code=400, detail=f"copilot_subagent_model {model!r} is not in copilot_models")
 
 
 def _checked_board_dispatch_model(patch: Dict[str, Any], cfg: WebappConfig) -> None:
@@ -394,6 +405,7 @@ _PATCH_KEYS = frozenset({
     "copilot_skip_permissions",
     "copilot_models",
     "copilot_model",
+    "copilot_subagent_model",
     "board_dispatch_model",
     "copilot_autopilot",
     "copilot_remote_session",
@@ -552,11 +564,12 @@ async def patch_config(request: Request) -> Any:
         patch["copilot_models"] = _checked_model_list(patch["copilot_models"])
     _checked_board_dispatch_model(patch, cfg)
     for key in (
-        "skills_dir", "gitlab_group", "gitlab_host", "copilot_model", "copilot_context", "copilot_effort",
-        "speech_base_url", "speech_model", "speech_api_key", "serve_over",
+        "skills_dir", "gitlab_group", "gitlab_host", "copilot_model", "copilot_subagent_model",
+        "copilot_context", "copilot_effort", "speech_base_url", "speech_model", "speech_api_key", "serve_over",
     ):
         if key in patch:
             patch[key] = str(patch[key] or "").strip()
+    _checked_subagent_model(patch, cfg)
     for key in ("mirror_term_list_path", "gitlab_token_location"):
         # Explorer's "Copy as path" wraps the path in quotes. A path with nothing
         # behind it is saved as typed: its reader then names the problem.
@@ -601,13 +614,28 @@ async def patch_config(request: Request) -> Any:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     request.app.state.webapp_config = new_cfg
-    _note_hub_url_change(request.app, cfg.llm_hub_url, new_cfg.llm_hub_url)
+    await _apply_saved(request.app, patch, cfg, new_cfg)
+    return {"ok": True, "copilot": copilot_payload(new_cfg)}
+
+
+async def _apply_saved(app: Any, patch: Dict[str, Any], old: WebappConfig, new: WebappConfig) -> None:
+    """What a saved setting changes outside the config file."""
+    _note_hub_url_change(app, old.llm_hub_url, new.llm_hub_url)
     if "prevent_lock" in patch:
         # The loop applies the switch at once, so off releases the keep-awake request now.
         prevent_lock.poke()
     if any(key in patch for key in performance.KEYS):
-        perf_apply.apply(new_cfg)
-    return {"ok": True, "copilot": copilot_payload(new_cfg)}
+        perf_apply.apply(new)
+    # A model-list edit that drops the sub-agent model clears it, which is written too.
+    if "copilot_subagent_model" in patch or new.copilot_subagent_model != old.copilot_subagent_model:
+        await run_on(MISC_FILES, sync_subagent_model, new)
+
+
+def sync_subagent_model(cfg: WebappConfig) -> copilot_subagents.SyncResult:
+    """Write the saved sub-agent model into Copilot's settings for every fleet repo's sub-agents."""
+    return copilot_subagents.sync(
+        cfg.copilot_subagent_model, copilot_subagents.repo_roots(cfg.projects_dir),
+    )
 
 
 @router.post("/api/settings/team-os-root", response_model=None)

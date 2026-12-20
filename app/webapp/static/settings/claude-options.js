@@ -198,6 +198,29 @@ function remoteStateText(c) {
     + 'Copilot\'s settings are ' + now + ' now; type /remote show in a session to see its own state.';
 }
 
+function fileName(path) {
+  return String(path || '').split(/[\\/]/).slice(-2).join('/');
+}
+
+// What the last write of the sub-agent model into Copilot's settings did. A
+// file it could not write is named, never folded into "set".
+function subagentStateText(c) {
+  const s = c.subagent_sync || {};
+  if (s.state === 'unknown' || !s.state) {
+    return c.subagent_model ? 'Not written yet since Lite started.' : '';
+  }
+  const failed = (s.files || []).filter(function (f) { return f.state === 'error'; });
+  const parts = [];
+  if (s.model) {
+    if (s.state !== 'error') parts.push(s.model + ' is set on ' + s.agents + ' sub-agent' + (s.agents === 1 ? '' : 's') + '.');
+    if (s.builtins === 'unknown') parts.push('Copilot\'s built-in sub-agents were not found, so only the named ones are covered.');
+  } else if (s.state !== 'error') {
+    parts.push(s.agents ? 'Copilot\'s defaults are back on ' + s.agents + ' sub-agent' + (s.agents === 1 ? '' : 's') + '.' : '');
+  }
+  failed.forEach(function (f) { parts.push('Not written to ' + fileName(f.path) + ': ' + f.error + '.'); });
+  return parts.filter(Boolean).join(' ');
+}
+
 export function renderClaudeOptions() {
   setTeamOsModelOptions();
   // The launch toolbars' preset pickers redraw (shared/launch-presets.js).
@@ -219,6 +242,15 @@ export function renderClaudeOptions() {
   if (els.copilotEffort) els.copilotEffort.disabled = !c.model;
   fillSelect(els.copilotContext, (c.contexts_available || []).map(choice), c.context,
     function (v) { patchConfig({ copilot_context: v }); });
+  fillSelect(
+    els.copilotSubagentModel,
+    [{ value: '', label: 'Copilot\'s defaults' }].concat((c.models_available || []).map(function (m) {
+      return { value: m, label: m };
+    })),
+    c.subagent_model,
+    function (v) { patchConfig({ copilot_subagent_model: v }); }
+  );
+  if (els.copilotSubagentState) els.copilotSubagentState.textContent = subagentStateText(c);
   setSwitch(els.copilotAutopilot, !!c.autopilot);
   setSwitch(els.copilotSkipPerms, !!c.skip_permissions);
   setSwitch(els.copilotRemote, !!c.remote_session);

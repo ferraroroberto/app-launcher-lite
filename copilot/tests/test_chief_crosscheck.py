@@ -1,4 +1,4 @@
-"""Tests for the unknown-verifier close-out, `chief_ops.py crosscheck` and the yolo retry guard.
+"""Tests for the unknown-verifier close-out, `chief_ops.py crosscheck`, the yolo retry guard and the lane model clamp.
 
 Run:  python -m unittest discover -s tests -v
 """
@@ -171,6 +171,31 @@ class RetryKeepsItsModeTests(DispatchCase):
         self.assertEqual(code, 1, out)
         self.assertIn("yolo retry not ruled out", out)
         self.assertEqual(self._dispatch()[0], 0)
+
+
+class LaneModelClampTests(DispatchCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.stub.routes[START] = (200, {"session": {"session_id": "lane-1"}})
+        self.stub.routes["/api/board/chief/settings"] = (200, {"settings": {
+            "worker_cap": 2, "worker_cap_scope": "all", "subagent_model": "mai-code-2-flash"}})
+
+    def _dispatch(self, *extra: str) -> str:
+        self.stub.posts.clear()
+        (self.state / "chief-managed.json").unlink(missing_ok=True)
+        code, out = _ops("dispatch", "demo", "7", *extra, "--base-url", self.stub.url)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.stub.posts[0][1]["model"], "mai-code-2-flash")
+        return out
+
+    def test_a_set_subagent_model_clamps_every_lane_and_says_so(self) -> None:
+        out = self._dispatch("--model", "gpt-6-luna")
+        self.assertIn("MODEL_CLAMPED=asked=gpt-6-luna runs=mai-code-2-flash", out)
+        out = self._dispatch()
+        self.assertIn("MODEL_CLAMPED=asked=default runs=mai-code-2-flash", out)
+
+    def test_the_subagent_model_itself_is_sent_without_a_clamp_line(self) -> None:
+        self.assertNotIn("MODEL_CLAMPED", self._dispatch("--model", "mai-code-2-flash"))
 
 
 if __name__ == "__main__":

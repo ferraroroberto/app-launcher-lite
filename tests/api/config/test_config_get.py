@@ -53,7 +53,7 @@ class TestCopilotBlock:
         cp = client.get("/api/config").json()["copilot"]
         assert set(cp) == {
             "skip_permissions", "models_available", "models_missing_defaults", "model", "autopilot",
-            "remote_session", "remote_cli_state", "context",
+            "remote_session", "remote_cli_state", "context", "subagent_model", "subagent_sync",
             "contexts_available", "effort", "efforts_available", "computed_flags",
             "preset_efforts", "preset_contexts",
             "monthly_credits", "monthly_credits_min", "monthly_credits_max",
