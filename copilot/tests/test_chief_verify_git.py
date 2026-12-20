@@ -27,25 +27,26 @@ def _glab_merged(args):
     return subprocess.CompletedProcess(args, 0, stdout='[{"iid": 1, "state": "merged"}]', stderr="")
 
 
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, timeout=30,
+                   creationflags=NO_WINDOW)
+
+
 class CurrentBranchTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._td = tempfile.TemporaryDirectory()
-        self.addCleanup(self._td.cleanup)
-        self.repo = Path(self._td.name) / "demo"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name) / "demo"
         self.repo.mkdir()
-        # A user-level core.hooksPath (author allowlists, signing) must not reach a throwaway repo.
-        for cmd in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.com"],
-                    ["config", "user.name", "t"], ["config", "core.hooksPath", str(self.repo / ".no-hooks")],
-                    ["commit", "-q", "--allow-empty", "-m", "x"], ["checkout", "-q", "-b", "feat/1-x"]):
-            self._git(*cmd)
-
-    def _git(self, *args: str) -> None:
-        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True,
-                       timeout=30, creationflags=NO_WINDOW)
+        _git(self.repo, "init", "-q", "-b", "main")
+        # Identity and an empty hooks path per command, so a user-level hook cannot reach a throwaway repo.
+        commit = ["-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "core.hooksPath=NUL"]
+        _git(self.repo, *commit, "commit", "-q", "--allow-empty", "-m", "x")
+        _git(self.repo, "checkout", "-q", "-b", "feat/1-x")
 
     def test_names_the_branch_and_is_empty_when_detached(self) -> None:
         self.assertEqual(git_run.current_branch(self.repo), "feat/1-x")
-        self._git("checkout", "-q", "--detach")
+        _git(self.repo, "checkout", "-q", "--detach")
         self.assertEqual(git_run.current_branch(self.repo), "")
 
     def test_a_folder_that_is_no_repository_is_unreadable_not_detached(self) -> None:
@@ -61,7 +62,7 @@ class CurrentBranchTests(unittest.TestCase):
                 return subprocess.CompletedProcess(args, 129, stdout="", stderr="error: unknown option `show-current'\n")
             return real(args, **kw)
 
-        self._git("checkout", "-q", "main")
+        _git(self.repo, "checkout", "-q", "main")
         args = SimpleNamespace(repo=str(self.repo), expect="merged", branch="feat/1-x", default_branch="main",
                                owner="me", project=None)
         with mock.patch.object(git_run, "run_git", git_before_2_22), \
