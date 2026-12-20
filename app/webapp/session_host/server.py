@@ -46,8 +46,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterable, Optional, Tuple
-from urllib.parse import urlsplit
+from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import JSONResponse
@@ -420,26 +419,25 @@ async def session_large_file(
     return {"ok": True, "path": path, "bytes": size}
 
 
-def _gate_refuses(websocket: WebSocket) -> bool:
-    """Is this handshake another site's page open in this PC's browser?
+def _browser_page_gate(headers: Mapping[str, str]) -> bool:
+    """True when a browser page sent this request, which is never a caller here.
 
-    The host binds loopback and takes no credential, but a browser sends a
-    WebSocket handshake to loopback without asking and WebSockets have no CORS.
-    The webapp's proxy and the PC's scripts send neither header below, so they
-    pass. Kept to the headers (no ``src.middleware`` import) so the host's
-    import closure stays as declared in ``CLAUDE.md``.
+    Every caller is this machine's own webapp or console tooling, none of
+    which sends an ``Origin`` or ``Sec-Fetch-Site`` header; a browser always
+    sends ``Origin`` on a socket handshake and on a cross-site write, and
+    ``Sec-Fetch-Site`` on every request. A page open in this PC's browser could
+    otherwise reach the loopback port and type into a live terminal, and a
+    page on a rebound hostname would pass a check that only compares
+    ``Origin`` with ``Host``. Kept to the headers (no ``src.middleware``
+    import) so the host's import closure stays as declared in ``CLAUDE.md``.
     """
-    headers = websocket.headers
-    if headers.get("sec-fetch-site", "") == "cross-site":
-        return True
-    origin, host = headers.get("origin", ""), headers.get("host", "")
-    return bool(origin and host and urlsplit(origin).netloc.lower() != host.lower())
+    return bool(headers.get("origin") or headers.get("sec-fetch-site"))
 
 
 @router.websocket("/sessions/{sid}/ws")
 async def session_ws(websocket: WebSocket, sid: str) -> None:
-    if _gate_refuses(websocket):
-        await websocket.close(code=4403, reason="refuses another site's page")
+    if _browser_page_gate(websocket.headers):
+        await websocket.close(code=4403, reason="a browser page may not open a terminal")
         return
     session = manager.get(sid)
     if session is None:
@@ -513,8 +511,15 @@ async def session_ws(websocket: WebSocket, sid: str) -> None:
 
 
 def create_app() -> FastAPI:
-    # security-exempt: a JSON and socket API on loopback for the webapp's proxy; it serves no page to frame.
+    # security-exempt: answers JSON and a terminal socket only, never a document a browser could frame or sniff; a browser's own request is refused outright by the origin gate below.
     app = FastAPI(title="Launcher session-host", version="0.1.0", lifespan=_lifespan)
+
+    @app.middleware("http")
+    async def refuse_browser_pages(request: Request, call_next):
+        if _browser_page_gate(request.headers):
+            return JSONResponse(status_code=403, content={"detail": "a browser page may not call the session-host"})
+        return await call_next(request)
+
     app.include_router(router)
     return app
 
