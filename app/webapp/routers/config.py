@@ -122,6 +122,7 @@ def _chief_config_payload(cfg: WebappConfig) -> Dict[str, Any]:
         # The same panel's loop, live values and asks and never lists.
         "chief_explainer": explainer_payload(cfg),
         "chief_auto_drain": cfg.chief_auto_drain,
+        "chief_ask_when_lane_free": cfg.chief_ask_when_lane_free,
         # The chief tick's close-out pass: off (default), dry-run or on.
         "chief_autopilot": autopilot_mode(cfg),
         "chief_job_failures": cfg.chief_job_failures,
@@ -342,6 +343,7 @@ _SWITCH_KEYS = (
     "open_sessions_in_chat",
     "chief_doorbell",
     "chief_auto_drain",
+    "chief_ask_when_lane_free",
     "chief_job_failures",
     "chief_trigger_label",
     "chief_trigger_ci",
@@ -396,6 +398,7 @@ _PATCH_KEYS = frozenset({
     *chief_timings.TUNABLE_KEYS,
     "chief_doorbell",
     "chief_auto_drain",
+    "chief_ask_when_lane_free",
     "chief_autopilot",
     "chief_job_failures",
     "chief_trigger_label",

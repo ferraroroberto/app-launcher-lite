@@ -525,6 +525,7 @@ def _chief_settings_payload(cfg: WebappConfig) -> Dict[str, Any]:
         "worker_cap": cfg.chief_worker_cap,
         "worker_cap_scope": cfg.chief_worker_cap_scope,
         "auto_drain": cfg.chief_auto_drain,
+        "chief_ask_when_lane_free": cfg.chief_ask_when_lane_free,
         "chief_autopilot": autopilot_mode(cfg),
         # `chief_ops.py drain` picks an audit lane's model from these two.
         "lane_models": dict(cfg.chief_lane_models),

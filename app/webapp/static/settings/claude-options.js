@@ -71,6 +71,9 @@ export async function fetchConfig(shouldApply) {
   if (els.chiefAutoDrainToggle) {
     setSwitch(els.chiefAutoDrainToggle, body.chief_auto_drain !== false);
   }
+  if (els.chiefAskWhenLaneFreeToggle) {
+    setSwitch(els.chiefAskWhenLaneFreeToggle, body.chief_ask_when_lane_free === true);
+  }
   if (els.chiefJobFailuresToggle) {
     setSwitch(els.chiefJobFailuresToggle, body.chief_job_failures !== false);
   }

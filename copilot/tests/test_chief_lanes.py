@@ -420,7 +420,7 @@ class UnreadViewTests(StubbedLauncherCase):
 
     def setUp(self) -> None:
         super().setUp()
-        settings = {"worker_cap": 3, "worker_cap_scope": "all", "auto_drain": True}
+        settings = {"worker_cap": 3, "worker_cap_scope": "all", "auto_drain": True, "chief_ask_when_lane_free": True}
         self.stub.routes.update({
             "/api/board": _board(live_sessions={"available": False, "error": "session-host unreachable"}),
             "/api/board/chief/settings": (200, {"settings": settings}),

@@ -324,6 +324,10 @@ class WebappConfig:
     # Settings > Chief turns it off; readers take auto_drain from the
     # chief settings payload.
     chief_auto_drain: bool = True
+    # "Ask when a lane is free": off, the chief raises no idle-slot question and its
+    # turn end is not held for free slots. Queued, agreed work drains either way.
+    # Readers take it from the chief settings payload; missing or unreadable is off.
+    chief_ask_when_lane_free: bool = False
     # The chief tick's close-out pass (src.chief.autopilot): off, dry-run or on.
     # Checked on save only, so a hand-edited value reads as off instead of
     # failing the load.
