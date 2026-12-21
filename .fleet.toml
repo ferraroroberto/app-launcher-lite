@@ -1635,7 +1635,7 @@ require_contract = true
 # Written by /upstream-sync and /downstream-sync (skills/_lib/upstream_sync); never by hand.
 url = "https://github.com/ferraroroberto/app-launcher"
 branch = "main"
-synced_sha = "f87bf5a4e733480c602ff7e0e4f9c907458822bb"
+synced_sha = "02c2b3913e2fa45ba7e44d61de3fe31ccc606fe6"
 
 [[upstream.skipped]]
 sha = "e6da43596a03b660e9efb10bda8c73150846c5f8"
@@ -3132,3 +3132,11 @@ reason = "already present: Lite pins the Answer the chief title and close button
 [[upstream.skipped]]
 sha = "f87bf5a4e733480c602ff7e0e4f9c907458822bb"
 reason = "already present: Lite removes a chief question by swipe or button with no chief turn"
+
+[[upstream.skipped]]
+sha = "79ded660a6a5bea2c4d4d41e276c7efe396a1a80"
+reason = "already in Lite: trash-icon Remove question with confirm delete shipped through its own Lite issue"
+
+[[upstream.skipped]]
+sha = "02c2b3913e2fa45ba7e44d61de3fe31ccc606fe6"
+reason = "already in Lite: Board sheets open focused on the title; the idea sheet is not carried over, the rest match"
