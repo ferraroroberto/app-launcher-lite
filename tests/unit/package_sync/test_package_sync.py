@@ -1,0 +1,215 @@
+"""Package sync against sandbox repos: each failure case ends as the issue states, with its reason.
+
+The install into a ``.venv`` is faked (the pin names an invented wheel URL); git, the gate,
+the branch, the merge and the push all run for real on throwaway repos.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import List
+
+import pytest
+
+from src.package_sync import journal, pins, preflight
+from src.package_sync import move as move_mod
+from src.package_sync.move import Context, decide, failing_stage, move
+from src.package_sync.run import run_all
+from src.progress.run_tracker import DONE, RunProgress
+from src.team_mirror import forge
+from tests._git_helper import GIT_HEAVY, git
+from tests._package_sync_repos import (
+    PIN,
+    PKG,
+    gate_line,
+    isolate_git,
+    make_repo,
+    make_source,
+    row_of,
+)
+
+pytestmark = GIT_HEAVY
+VERSIONS = ["1.0.0", "1.0.1", "1.1.0", "2.0.0"]
+
+
+@pytest.fixture(autouse=True)
+def _own_git(tmp_path, monkeypatch):
+    isolate_git(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def installs(monkeypatch) -> List[str]:
+    calls: List[str] = []
+
+    def fake(row, spec, ctx):
+        calls.append(spec)
+        return "no matching distribution" if "9.9.9" in spec else ""
+
+    monkeypatch.setattr(move_mod, "_install", fake)
+    return calls
+
+
+def _ctx(tmp_path: Path, sessions=None, processes=lambda: []) -> Context:
+    return Context(sessions=lambda: [] if sessions is None else sessions, processes=processes,
+                   journal_file=tmp_path / "journal.jsonl", log_dir=tmp_path / "logs")
+
+
+def _pin_on(repo: Path, ref: str) -> str:
+    return pins.pinned(PKG, git(repo, "show", f"{ref}:requirements.txt"))
+
+
+def test_a_pin_moves_in_its_tag_and_its_wheel_name():
+    text = "a\n" + PIN.format(v="1.0.0") + "\nb\n"
+    moved = pins.repin(PKG, text, "1.2.3")
+    assert moved == "a\n" + PIN.format(v="1.2.3") + "\nb\n"
+    assert pins.pinned(PKG, moved) == "1.2.3" and pins.pinned(PKG, "fleet-ratchets==1.0.0\n") is None
+    assert [pins.bump_kind("1.0.0", v) for v in ("1.0.1", "1.1.0", "2.0.0")] == ["patch", "minor", "major"]
+    assert pins.bump_kind("1.1.0", "1.0.0") == "minor"
+
+
+def test_released_versions_come_from_the_tags_oldest_first(tmp_path):
+    src = make_source(tmp_path, ("1.10.0", "1.2.0", "1.9.1"))
+    git(src, "tag", "unrelated-v3.0.0")
+    assert pins.released_versions(PKG, str(src), tmp_path) == ["1.2.0", "1.9.1", "1.10.0"]
+    with pytest.raises(pins.SourceError):
+        pins.released_versions(PKG, str(tmp_path / "gone"), tmp_path)
+
+
+def test_a_passing_patch_merges_only_where_auto_merge_is_on(tmp_path, installs):
+    src = make_source(tmp_path)
+    on = make_repo(tmp_path, src, name="merges", auto_merge=True)
+    off = make_repo(tmp_path, src, name="waits")
+    res = move(row_of(on), "1.0.1", VERSIONS, _ctx(tmp_path))
+    assert (res.outcome, res.kind) == ("merged", "patch"), res.reason
+    assert _pin_on(on, "main") == "1.0.1" and _pin_on(tmp_path / "origins" / "merges.git", "main") == "1.0.1"
+    assert git(on, "branch", "--show-current") == "main" and not git(on, "branch", "--list", "package-sync/*")
+    res = move(row_of(off), "1.0.1", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == "open" and "auto-merge is off" in res.reason
+    assert _pin_on(off, "main") == "1.0.0" and _pin_on(off, res.branch) == "1.0.1"
+    assert git(off, "branch", "--show-current") == "main"
+    assert "ratchets-v1.0.0" in installs[-1], "the .venv goes back to the base's pin"
+
+
+def test_a_major_never_merges_itself(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    res = move(row_of(repo), "2.0.0", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == "open" and "major" in res.reason and _pin_on(repo, "main") == "1.0.0"
+    assert decide("minor", True)[0] and not decide("major", True)[0] and not decide("patch", False)[0]
+
+
+def test_a_dirty_or_off_branch_checkout_is_skipped(tmp_path, installs):
+    src = make_source(tmp_path)
+    dirty = make_repo(tmp_path, src, name="dirty")
+    (dirty / "scratch.txt").write_text("x", encoding="utf-8")
+    off = make_repo(tmp_path, src, name="off")
+    git(off, "checkout", "-q", "-b", "feature")
+    for repo, words in ((dirty, "uncommitted"), (off, "on feature, not main")):
+        res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path))
+        assert res.outcome == "skipped" and words in res.reason
+    assert installs == []
+
+
+def test_a_live_session_or_an_unlisted_roster_skips_the_repo(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path))
+    live = [{"project_dir": str(repo / "sub")}]
+    assert "live session" in move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, sessions=live)).reason
+    ctx = _ctx(tmp_path)
+    ctx.sessions = lambda: None
+    res = move(row_of(repo), "1.0.1", VERSIONS, ctx)
+    assert res.outcome == "skipped" and "could not be listed" in res.reason
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_a_process_served_from_the_checkout_skips_it_and_is_never_touched(tmp_path, installs, platform):
+    repo = make_repo(tmp_path, make_source(tmp_path))
+    if platform == "win32":
+        row = preflight.ProcessRow(41, "python.exe", "", str(repo / ".venv" / "Scripts" / "python.exe"))
+    else:  # a macOS framework Python re-runs from the framework: only its working folder names the checkout
+        row = preflight.ProcessRow(41, "Python", str(repo), "/Library/Frameworks/Python.framework/Python.app/Python")
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, processes=lambda: [row]))
+    assert res.outcome == "skipped" and "never restarted" in res.reason
+    unread = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, processes=lambda: None))
+    assert unread.outcome == "skipped" and "could not be read" in unread.reason
+
+
+def test_an_install_failure_fails_and_keeps_the_branch(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path, ("1.0.0", "9.9.9")))
+    res = move(row_of(repo), "9.9.9", ["1.0.0", "9.9.9"], _ctx(tmp_path))
+    assert res.outcome == "failed" and "install failed" in res.reason and "is kept" in res.reason
+    assert git(repo, "branch", "--list", res.branch)
+
+
+def test_a_failing_gate_names_its_stage(tmp_path, installs):
+    gate = gate_line(1, out="security ratchet: FAIL (security baseline)")
+    repo = make_repo(tmp_path, make_source(tmp_path), gate=gate, auto_merge=True)
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == "failed" and res.stage == "security ratchet: FAIL (security baseline)"
+    assert _pin_on(repo, "main") == "1.0.0" and (tmp_path / "logs").is_dir()
+    assert failing_stage("ok\nGATE-RESULT: FAIL\nstage x: FAILED\n") == "stage x: FAILED"
+
+
+@pytest.mark.parametrize("gate,timeout", [(gate_line(3), 120), (gate_line(0, sleep=30), 2)])
+def test_an_unknown_or_timed_out_gate_is_unknown_never_a_pass(tmp_path, installs, gate, timeout):
+    repo = make_repo(tmp_path, make_source(tmp_path), gate=gate, auto_merge=True, timeout=timeout)
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == "unknown" and _pin_on(repo, "main") == "1.0.0"
+
+
+def test_a_refused_push_leaves_the_move_open(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    other = tmp_path / "other-clone"
+    git(tmp_path, "clone", "-q", str(tmp_path / "origins" / "sample-app.git"), str(other))
+    (other / "x.txt").write_text("moved on", encoding="utf-8")
+    git(other, "add", "-A")
+    git(other, "commit", "-q", "-m", "elsewhere")
+    git(other, "push", "-q", "origin", "main")
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == "open" and "refused" in res.reason and _pin_on(repo, "main") == "1.0.0"
+
+
+def test_a_version_the_source_lacks_fails_and_a_current_pin_is_current(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path))
+    assert move(row_of(repo), "3.0.0", VERSIONS, _ctx(tmp_path)).outcome == "failed"
+    assert move(row_of(repo), "1.0.0", VERSIONS, _ctx(tmp_path)).outcome == "current"
+
+
+@pytest.mark.parametrize("result,outcome", [(forge.UNCONFIRMED, "unknown"), (forge.QUEUED, "open"),
+                                            (forge.MERGED, "merged")])
+def test_a_gitlab_origin_merges_through_its_merge_request(tmp_path, installs, monkeypatch, result, outcome):
+    repo = make_repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    monkeypatch.setattr(forge, "source_of", lambda origin, host="": forge.GITLAB)
+    asked = []
+
+    def fake_open(remote, head, base, title, body, merge):
+        asked.append((head, base, merge))
+        return forge.PrResult("https://git.example.invalid/g/p/-/merge_requests/7", result, "note")
+
+    monkeypatch.setattr(forge, "open_and_merge", fake_open)
+    res = move(row_of(repo), "1.1.0", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == outcome and asked == [(res.branch, "main", True)] and res.url.endswith("/7")
+
+
+def test_a_source_that_stops_answering_stops_the_run_and_reports_it_partial(tmp_path, installs, monkeypatch):
+    src = make_source(tmp_path, ("1.0.0", "1.0.1"))
+    first = row_of(make_repo(tmp_path, src, name="a-first", auto_merge=True))
+    second = row_of(make_repo(tmp_path, src, name="b-second"))
+    calls = {"n": 0}
+    real = pins.released_versions
+
+    def drops(package, source, cwd):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise pins.SourceError("the package source did not answer in time")
+        return real(package, source, cwd)
+
+    monkeypatch.setattr("src.package_sync.run.released_versions", drops)
+    progress = RunProgress()
+    progress.begin()
+    out = run_all([(first, None), (second, None)], _ctx(tmp_path), progress, tmp_path)
+    assert [r["outcome"] for r in out] == ["merged", "unknown"] and out[1]["reason"].startswith("not run")
+    snap = progress.snapshot()
+    assert snap["state"] == DONE and snap["done"] == 2 and "stopped" in snap["error"]
+    lines = journal.read(tmp_path / "journal.jsonl")
+    assert [(e["repo"], e["outcome"]) for e in lines] == [("a-first", "merged"), ("b-second", "unknown")]
+    assert journal.revert_target(lines, "a-first", PKG.name, "1.0.1") == "1.0.0"
+    assert journal.revert_target(lines, "a-first", PKG.name, "1.0.0") is None

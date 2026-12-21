@@ -579,6 +579,39 @@ surfaces:
       - a failure in one app does not stop the rest
       - closing mid-run leaves the run going, with a toast of the totals and Report when it ends; closing a finished run reads the list again
 
+  - id: code.package-sync
+    area: code
+    title: Packages
+    root: data-surface
+    reach:
+      - the card after Team mirrors on the Code tab, closed by default
+    holds:
+      - the heading's count - the repos behind, or Syncing N of M while a run is out
+      - Sync packages, counting the repos behind, and Refresh
+      - one row per project folder and package it pins - the pinned version, the latest release, one chip (patch, minor or major behind, current, or latest unknown), and an auto-merge chip where it is on
+      - a revert button (Revert to the version a row's last merged move came from), when it has one
+      - a footer saying auto-merge is set per repo in .fleet.toml
+    does:
+      - reads only while open; Refresh reads the package sources again
+      - Revert asks first, then runs the same steps for that repo alone
+    links:
+      - to: code.package-sync-run
+        via: Sync packages, Revert, or the Report on the totals toast
+
+  - id: code.package-sync-run
+    area: code
+    title: Sync packages sheet
+    root: data-surface
+    reach:
+      - Sync packages in Packages, or Report on the totals toast
+    holds:
+      - before a run, every row with what the run will do - already current, a patch or minor that merges itself or waits for you on a pass, a major that waits for you
+      - while running, each finished repo's result chip (merged, waits for you, failed, skipped, unknown or current) with from, to and the reason, and the repo in progress
+      - at the end, the totals per result naming their repos, or that the run stopped early and why
+      - one full-width button - Sync packages, Syncing while the run is out, Close once it ends
+    does:
+      - one confirm starts the run on the server, one repo at a time; closing the sheet leaves it going, with the card's count and a toast of the totals when it ends
+
   - id: code.team-mirror-link
     area: code
     title: Link team repo sheet

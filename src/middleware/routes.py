@@ -304,6 +304,14 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "draw its rows without a passkey.",
     ),
     (
+        lambda p: p.startswith("/api/package-sync/"),
+        "passkey",
+        "Package sync: a run commits a pin, installs it, runs each repo's gate and "
+        "pushes or merges with this computer's git sign-in. The list at "
+        "/api/package-sync and the count at /api/package-sync-progress stay "
+        "token-gated so the Code card can draw its rows and counter without a passkey.",
+    ),
+    (
         lambda p: p == "/api/team-os/file" or p.startswith("/api/team-os/file/"),
         "passkey",
         "Team OS private-content browser: file read, delete and rename surface "

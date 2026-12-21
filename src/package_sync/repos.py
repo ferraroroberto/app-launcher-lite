@@ -1,0 +1,119 @@
+"""Which project folders pin a package, at which version, and each one's own sync settings.
+
+A repo is found by its pin line: the requirements file (``requirements.txt`` unless its
+``[ratchets_update] requirements`` says otherwise) holds ``<package> @ ...<tag_prefix><X.Y.Z>...``.
+Its settings come from the same ``.fleet.toml`` table project-scaffolding's update bot reads,
+so one committed switch decides both: ``auto_merge`` (off unless the table says true),
+``source``, ``base``, ``gate`` and ``gate_timeout``. A table that cannot be read leaves the row
+listed with auto-merge off and the reason, never a guess.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from src.package_sync.pins import PACKAGES, Package, pin_spec, pinned
+from src.scanner import ProjectDir
+
+TABLE = "ratchets_update"
+DEFAULT_REQUIREMENTS = "requirements.txt"
+#: A repo's full gate can take most of an hour on a loaded machine; past this it is reported unknown.
+DEFAULT_GATE_TIMEOUT_S = 3600
+
+
+@dataclass(frozen=True)
+class Settings:
+    auto_merge: bool = False
+    requirements: str = DEFAULT_REQUIREMENTS
+    source: str = ""  # empty: the package's own source
+    base: str = ""  # empty: the repo's default branch
+    gate: Tuple[str, ...] = ()  # empty: the repo's verify-before-ship script, else its ratchets
+    gate_timeout: int = DEFAULT_GATE_TIMEOUT_S
+    error: str = ""  # why the table could not be read; the defaults above then apply
+
+
+@dataclass(frozen=True)
+class PinnedRepo:
+    id: str
+    name: str
+    path: Path
+    package: Package
+    pinned: str
+    spec: str  # the pin line as it stands
+    settings: Settings = field(default_factory=Settings)
+
+    @property
+    def source(self) -> str:
+        return self.settings.source or self.package.source
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id, "name": self.name, "package": self.package.name, "pinned": self.pinned,
+            "auto_merge": self.settings.auto_merge, "settings_error": self.settings.error or None,
+        }
+
+
+def _str(table: Dict[str, Any], key: str, default: str) -> str:
+    value = table.get(key, default)
+    if not isinstance(value, str):
+        raise ValueError(f"[{TABLE}] {key} must be a string")
+    return value
+
+
+def read_settings(repo: Path) -> Settings:
+    """The repo's ``[ratchets_update]`` table; the defaults, with the reason, when it cannot be read."""
+    path = repo / ".fleet.toml"
+    if not path.is_file():
+        return Settings()
+    try:
+        table = tomllib.loads(path.read_text(encoding="utf-8")).get(TABLE, {})
+        if not isinstance(table, dict):
+            raise ValueError(f"[{TABLE}] is not a table")
+        auto_merge = table.get("auto_merge", False)
+        if not isinstance(auto_merge, bool):
+            raise ValueError(f"[{TABLE}] auto_merge must be true or false")
+        gate = table.get("gate", [])
+        if not isinstance(gate, list) or not all(isinstance(g, str) for g in gate):
+            raise ValueError(f"[{TABLE}] gate must be a list of strings")
+        timeout = table.get("gate_timeout", DEFAULT_GATE_TIMEOUT_S)
+        if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
+            raise ValueError(f"[{TABLE}] gate_timeout must be a positive number of seconds")
+        return Settings(
+            auto_merge=auto_merge,
+            requirements=_str(table, "requirements", DEFAULT_REQUIREMENTS),
+            source=_str(table, "source", ""),
+            base=_str(table, "base", ""),
+            gate=tuple(gate),
+            gate_timeout=timeout,
+        )
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, ValueError) as exc:
+        return Settings(error=f".fleet.toml could not be read ({exc}); auto-merge stays off")
+
+
+def pinned_repos(projects: Sequence[ProjectDir], packages: Sequence[Package] = PACKAGES) -> List[PinnedRepo]:
+    """One row per project folder and package it pins, A to Z by folder name."""
+    rows: List[PinnedRepo] = []
+    for project in projects:
+        settings = read_settings(project.project_dir)
+        req = project.project_dir / settings.requirements
+        try:
+            text = req.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for package in packages:
+            ver = pinned(package, text)
+            if ver is None:
+                continue
+            spec = pin_spec(package, text) or ""
+            rows.append(PinnedRepo(project.id, project.name, project.project_dir, package, ver, spec, settings))
+    return sorted(rows, key=lambda r: (r.name.lower(), r.package.name))
+
+
+def find(rows: Sequence[PinnedRepo], project_id: str, package: Optional[str] = None) -> Optional[PinnedRepo]:
+    for row in rows:
+        if row.id == project_id and (package is None or row.package.name == package):
+            return row
+    return None

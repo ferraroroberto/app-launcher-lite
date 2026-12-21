@@ -78,6 +78,7 @@ LAZY_VIEWS = (
     "/static/settings/launch-presets-settings.js",
     "/static/settings/serving.js",
     "/static/apps/apps-dialogs.js",
+    "/static/apps/package-sync.js",
     "/static/quote-copy.js",
     "/static/_vendored/build-watch/build-watch.js",
     "/static/_vendored/page-foot/page-foot.js",
