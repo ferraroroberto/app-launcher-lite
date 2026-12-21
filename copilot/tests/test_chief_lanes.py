@@ -371,11 +371,11 @@ class DispatchTests(DispatchCase):
         self.assertIn(f"REFUSED={why}", out)
         self.assertEqual(self.stub.posts, [])
 
-    def test_an_unanswered_skills_check_is_not_confirmed_and_refused(self) -> None:
+    def test_a_failed_skills_check_is_not_confirmed_and_refused(self) -> None:
         del self.stub.routes["/api/board/chief/skills"]
         code, out = _ops("dispatch", "demo", "7", "--base-url", self.stub.url)
         self.assertEqual(code, 1)
-        self.assertIn("REFUSED=issue skills not confirmed", out)
+        self.assertIn("REFUSED=issue skills not confirmed: the launcher's skills check answered http-404", out)
         self.assertEqual(self.stub.posts, [])
 
     def test_a_4xx_start_prints_the_launchers_reason(self) -> None:

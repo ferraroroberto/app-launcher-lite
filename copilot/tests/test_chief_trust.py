@@ -75,6 +75,58 @@ class TrustRailTests(DispatchCase):
         self.assertIn("DISPATCHED session=lane-1 repo=demo issue=7", out)
         self.assertEqual(len(self.stub.posts), 1)
 
+    def test_refusal_names_the_config_file_it_read(self) -> None:
+        self._config(json.dumps({"trustedFolders": []}))
+        _, out = self._dispatch()
+        self.assertIn(str(self.copilot_home / "config.json"), out)
+
+    def _assert_trusted(self, entry: str) -> None:
+        self._config(json.dumps({"trustedFolders": [entry]}))
+        code, out = self._dispatch()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.stub.posts), 1)
+
+    def test_a_trusted_parent_folder_covers_the_repo(self) -> None:
+        # Copilot 1.0.129 skips its prompt in a subfolder of a trusted entry.
+        self._assert_trusted(str(self.repos))
+
+    def test_trailing_separator_and_forward_slashes_match(self) -> None:
+        for entry in (str(self.repos / "demo") + os.sep, (self.repos / "demo").as_posix()):
+            with self.subTest(entry=entry):
+                self.stub.posts.clear()
+                self._assert_trusted(entry)
+
+    def test_a_name_prefix_is_not_a_parent(self) -> None:
+        self._config(json.dumps({"trustedFolders": [str(self.repos / "dem")]}))
+        code, out = self._dispatch()
+        self.assertEqual((code, self.stub.posts), (1, []), out)
+        self.assertIn("REFUSED=folder not trusted", out)
+
+    def test_a_linked_projects_folder_matches_either_spelling(self) -> None:
+        # The launcher starts Copilot in `<projects_dir>/<repo>` as spelled, the chief reads the folder resolved.
+        link = self.state / "linked-repos"
+        try:
+            os.symlink(self.repos, link, target_is_directory=True)
+        except OSError:
+            if os.name != "nt":
+                raise
+            import subprocess
+            subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(link), str(self.repos)], check=True,
+                           capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        self._assert_trusted(str(link / "demo"))
+        self.stub.posts.clear()
+        with mock.patch.object(launcher, "REPOS_ROOT", link):
+            self._assert_trusted(str(self.repos / "demo"))
+
+    def test_a_launcher_that_does_not_answer_is_unknown_never_not_trusted(self) -> None:
+        url = self.stub.url
+        self.stub.close()  # the port now refuses, as WinError 10061 does
+        self.trust.side_effect = AssertionError("trust must not be judged without the launcher")
+        code, out = _ops("dispatch", "demo", "7", "--base-url", url)
+        self.assertEqual(code, 1, out)
+        self.assertIn("REFUSED=issue skills unknown: the launcher did not answer (", out)
+        self.assertNotIn("not trusted", out)
+
 
 if __name__ == "__main__":
     unittest.main()

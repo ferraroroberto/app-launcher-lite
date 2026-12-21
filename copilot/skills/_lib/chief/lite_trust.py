@@ -9,9 +9,14 @@ This reads one key and nothing else: `config.json` also holds signed-in accounts
 value is kept, logged or printed. It never writes; Copilot records trust itself (the Board's
 **Trust this folder**, or answering the dialog once by hand).
 
-The match is the folder's own entry, compared as a normalised path (case-insensitive on Windows).
-A trusted ancestor is not counted: Copilot's docs say trust covers the files below a folder but not
-how an entry matches a subfolder, so that case is refused rather than assumed trusted.
+A folder counts as trusted the way Copilot itself counts it, probed live on Copilot CLI 1.0.129
+with a throwaway `COPILOT_HOME`: an entry trusts its own folder and every folder below it, matched
+by whole path parts (`projects/re` does not cover `projects/repo`), case-insensitively on Windows,
+with a trailing separator or forward slashes ignored, and a linked folder (a junction) matched by
+the folder it points to whichever side of the comparison holds the link. Copilot records the
+folder as it was started in, unresolved, so both the entry and the folder are compared as spelled
+and as resolved. Answering the prompt "Yes" without "remember" writes nothing, so that folder is
+asked again next launch and reads as not trusted here, as it is.
 """
 
 from __future__ import annotations
@@ -29,8 +34,22 @@ KEY = "trustedFolders"
 _COMMENT_PREFIX = "//"
 
 
-def _norm(path: str | Path) -> str:
-    return os.path.normcase(os.path.normpath(str(path)))
+def _spellings(path: str | Path) -> set:
+    """The path as spelled and as resolved, each normalised (case-folded on Windows)."""
+    spelled = os.path.normcase(os.path.normpath(str(path)))
+    try:
+        resolved = os.path.normcase(os.path.realpath(str(path)))
+    except (OSError, ValueError):
+        return {spelled}
+    return {spelled, resolved}
+
+
+def _covers(entry: str, folder: str) -> bool:
+    """True when `entry` is `folder` or one of its ancestors, compared by whole path parts."""
+    try:
+        return os.path.commonpath([entry, folder]) == entry
+    except ValueError:  # different drives, or one relative and one absolute
+        return False
 
 
 def _read_trusted(config: Path) -> Tuple[Optional[list], str]:
@@ -57,19 +76,29 @@ def _read_trusted(config: Path) -> Tuple[Optional[list], str]:
     return entries, ""
 
 
+def config_path(home: Optional[Path] = None) -> Path:
+    """The file trust is read from: `config.json` in the Copilot home that Copilot writes to."""
+    return (home or copilot_home()) / CONFIG_NAME
+
+
 def trust_refusal(folder: Path, home: Optional[Path] = None) -> Optional[str]:
     """Why a lane may not start in `folder` (`folder not trusted`, `folder trust unknown`), else None.
 
-    An unreadable file or key is `unknown`, never trusted: nothing here proves the dialog stays away."""
-    config = (home or copilot_home()) / CONFIG_NAME
+    Every refusal names the config file it read, so a chief whose Copilot home differs from the
+    one the owner's Copilot wrote to shows the mismatch. An unreadable file or key is `unknown`,
+    never trusted: nothing here proves the dialog stays away."""
+    config = config_path(home)
     entries, why = _read_trusted(config)
     if entries is None:
-        return f"folder trust unknown ({why})"
+        return f"folder trust unknown ({why}; read {config})"
     if not folder.is_dir():
-        return f"folder trust unknown (no folder {folder.name!r} to check)"
-    # Both spellings: a linked projects folder resolves to a different path than Copilot recorded.
-    wanted = {_norm(folder), _norm(folder.resolve())}
-    if any(isinstance(entry, str) and _norm(entry) in wanted for entry in entries):
-        return None
-    return (f"folder not trusted ({folder.name}: Copilot would wait at its trust prompt; trust it once from "
-            f"the Board's Trust this folder or by answering the prompt with remember)")
+        return f"folder trust unknown (no folder {folder.name!r} to check; read {config})"
+    wanted = _spellings(folder)
+    for entry in entries:
+        if isinstance(entry, str) and entry.strip() and any(
+                _covers(have, want) for have in _spellings(entry.strip()) for want in wanted):
+            return None
+    return (f"folder not trusted ({folder.name}: no entry in {KEY} of {config} covers {folder}; Copilot would "
+            f"wait at its trust prompt. Trust it once from the Board's Trust this folder, or answer the "
+            f"prompt with \"Yes, and remember this folder\": a plain Yes trusts that one session only. "
+            f"If you already did, that Copilot uses another Copilot home than this chief)")
