@@ -115,7 +115,7 @@ The only `.env` setting is an optional `GITLAB_TOKEN` ([sign-in](docs/gitlab.md#
 | `webapp_config.json` | `speech_keep_recordings_hours` | `24` | Hours each dictation take stays on disk under the gitignored `webapp/recordings/`, from 0 (keep none) to 720. Older takes are pruned at start-up and when a new take begins, but never while the file cannot be read, since the window is then unknown. |
 | `webapp_config.json` | `gitlab_host` | `""` | Self-hosted GitLab (rides glab's `GITLAB_HOST`). Empty means glab's default context. |
 | `webapp_config.json` | `sessions_state_file` | `~/.copilot/app-launcher-lite-state/sessions-state.json` | Session-status file written by the session-state hook (`copilot/hooks/`). |
-| `webapp_config.json` | `copilot_models` | `["gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "mai-code-2-flash", "claude-sonnet-5.6"]` | Model ids the pickers offer. Edited here, read-only in the UI. |
+| `webapp_config.json` | `copilot_models` | `["gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "mai-code-2-flash", "claude-sonnet-5.6"]` | Model ids the pickers offer. |
 | `webapp_config.json` | `auth_token` | `""` | Bearer token required from every caller but the PC itself; empty refuses every other device. |
 | `webapp_config.json` | `tailnet_allowlist` | `[]` | Extra IPs/CIDRs allowed on terminal routes beyond loopback and the Tailscale range. |
 | `webapp_config.json` | `terminal_allow_private_lan` | `false` | Trust every private-network address on terminal routes (a PC with no Tailscale on a trusted LAN); Settings › Terminal has the switch. |
