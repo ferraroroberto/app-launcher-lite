@@ -39,6 +39,7 @@ from app.tray.self_heal import RestartBudget, SelfHealer, should_heal_webapp
 from app.tray.single_instance import SingleInstance
 from app.tray.watchdog import (
     DEFAULT_FAILURES_TO_ALERT,
+    BreadcrumbLog,
     HealthWatchdog,
     RespawnGuard,
     RespawnOutcome,
@@ -185,9 +186,8 @@ def _ts_debug(msg: str) -> None:
 
 
 def _wd_log(msg: str) -> None:
-    """Append a breadcrumb to the watchdog log (best-effort)."""
-    logger.debug(f"watchdog: {msg}")
-    _breadcrumb(WATCHDOG_LOG, msg)
+    """Append a breadcrumb to the watchdog log (best-effort, rolled to ``.1`` past 1 MB)."""
+    BreadcrumbLog(WATCHDOG_LOG).write(msg)
 
 
 def _notify(title: str, message: str) -> None:

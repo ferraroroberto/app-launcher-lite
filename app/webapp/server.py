@@ -108,6 +108,7 @@ from src.launching import launcher
 from src.middleware import BearerTokenMiddleware
 from src.middleware.security_headers import SecurityHeadersMiddleware
 from src.middleware.unreadable_config import guard_unreadable_config
+from src.monitoring import stall_watch
 from src.static_bundles.js_bundle import BUNDLE_DIR as JS_BUNDLE_DIR
 from src.static_bundles.js_bundle import BundleError, build_js_bundle
 from src.static_versioning import (
@@ -542,7 +543,7 @@ async def _lifespan(app: FastAPI):
     # The jobs runtime snapshot behind /api/jobs and /api/board. It
     # only walks while those polls are asking, so every instance runs it:
     # the reads it serves happen on every instance too.
-    tasks = [asyncio.create_task(jobs_snapshot.tick_forever())]
+    tasks = [asyncio.create_task(tick) for tick in (jobs_snapshot.tick_forever(), stall_watch.watch_forever())]
     # The header's CPU reading: one shared sampler, awake only while
     # a page polls /api/system/load.
     tasks.append(asyncio.create_task(system_load.tick_forever()))

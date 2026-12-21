@@ -61,5 +61,5 @@ def test_launch_command_names_the_configured_server():
     edit plus `tray.bat --restart`."""
     for server in ("hypercorn", "uvicorn"):
         cmd = WebappManager(WebappManagerConfig(server=server))._build_command()
-        assert cmd[1:3] == ["-m", "app.webapp.serve"]
+        assert cmd[3:5] == ["-m", "app.webapp.serve"]
         assert cmd[cmd.index("--server") + 1] == server

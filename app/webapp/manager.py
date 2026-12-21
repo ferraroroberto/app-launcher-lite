@@ -44,6 +44,7 @@ from app.webapp.serve_modes import SERVE_MODES_MODULE, ServePlan, serve_plan
 from src.app_config import DEFAULT_WEBAPP_PORT, webapp_port
 from src.diagnostics import listener_pids
 from src.launching.process_checkout import FOREIGN, OURS, port_owner
+from src.monitoring import webapp_stderr
 from src.subprocess_flags import NO_WINDOW, NO_WINDOW_NEW_GROUP
 from src.webapp_settings.values import ALL_INTERFACES, DEFAULT_HOST
 
@@ -338,11 +339,12 @@ class WebappManager:
             env["PYTHONIOENCODING"] = "utf-8"
             env["PYTHONUTF8"] = "1"
 
+            log_handle = webapp_stderr.open_for_spawn()
             try:
                 popen_kwargs: Dict[str, Any] = dict(
                     cwd=str(PROJECT_ROOT),
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stdout=log_handle or subprocess.DEVNULL,
+                    stderr=subprocess.STDOUT if log_handle else subprocess.DEVNULL,
                     env=env,
                     creationflags=NO_WINDOW_NEW_GROUP,
                 )
@@ -351,6 +353,10 @@ class WebappManager:
                 raise RuntimeError(f"❌ python launcher not found: {exc}") from exc
             except Exception as exc:
                 raise RuntimeError(f"❌ failed to launch webapp: {exc}") from exc
+            finally:
+                # The child has its own duplicate of the handle.
+                if log_handle is not None:
+                    log_handle.close()
 
             if wait:
                 self.wait_until_ready()
@@ -442,6 +448,9 @@ class WebappManager:
         py = sys.executable
         cmd: List[str] = [
             py,
+            # A hard crash leaves its stack in webapp-stderr.log.
+            "-X",
+            "faulthandler",
             "-m",
             module,
             "--host",
@@ -498,10 +507,10 @@ class WebappManager:
     def _port_holder_detail(self) -> str:
         """Who holds the port, as a clause for a failed start's log line.
 
-        The spawned webapp's stderr goes nowhere, so a bind failure (Windows
-        ``WinError 10013``: the port is held exclusively or sits in an excluded
-        range) leaves no trace beyond "did not become ready". The child's exit
-        code plus the listener pids make the next occurrence diagnosable.
+        A bind failure (Windows ``WinError 10013``: the port is held exclusively
+        or sits in an excluded range) reads only as "did not become ready" here;
+        the child's own error is in ``webapp-stderr.log``. Its exit code plus the
+        listener pids say who had the port at that moment.
         """
         pids = listener_pids(self.config.port)
         if pids is None:

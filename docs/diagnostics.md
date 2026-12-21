@@ -22,20 +22,22 @@ The file opens with a snapshot taken at the moment it is saved:
 - the build: the checkout's git sha and, from Settings, the sha the running webapp loaded;
 - the processes: the webapp, the session-host (by the ports they listen on) and the tray, each with its pid and start time;
 - the chief mailbox: each pending and claimed event file with its age;
-- the lane marks (`chief-managed.json`) and the session rows (`sessions-state.json`).
+- the lane marks (`chief-managed.json`) and the session rows (`sessions-state.json`);
+- the last failed self-heal with its traceback, and the last 400 lines of `webapp-stderr.log` and of its `.1`, whatever window was picked.
 
 Then every log record from the window, oldest first, each line tagged with its source:
 
 | Source tag | Written by | What it holds |
 |---|---|---|
 | `webapp-warnings` | webapp | every warning and error the webapp logs (rotated `.log.N` files too) |
+| `webapp-stderr` | webapp | its own output: startup tracebacks, crash stacks, event-loop stall dumps |
 | `slow-requests` | webapp | slow and over-budget requests, in-flight spikes, hot-poll step timings |
 | `chief-doorbell` | webapp | each doorbell and fallback ring with its delivery verdict and reason, each skip reason |
 | `chief-events` | webapp | the mailbox events the webapp publishes (job failed, cap raised, script missing, a lane's missed turn end) and why one was skipped, and each lane mark a Board dispatch writes |
 | `chief-decisions` | Copilot hooks and chief helpers | each mailbox event written or skipped, each claim and ack, each lane mark `chief_ops.py` writes |
 | `terminal_audit` | webapp | session starts and stops |
 | `session-host` | session-host | its own output, tracebacks included |
-| `watchdog`, `restart`, `startup`, `registered_trays` | tray and `tray.bat` | the tray's tracking, self-heal and restart lines |
+| `watchdog`, `restart`, `startup`, `registered_trays` | tray and `tray.bat` | the tray's tracking, self-heal (a failed restart's traceback included) and restart lines |
 | `channel-autostart`, `auth`, others | webapp | any other `*.log` in `webapp/` |
 
 A line without a timestamp of its own (a traceback, a server's bare warning) stays with the line above it. A log with no timestamps at all contributes its last 50 lines, stamped with the time the file last changed, and only when it changed inside the window.
