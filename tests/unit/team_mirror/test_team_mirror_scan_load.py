@@ -1,4 +1,4 @@
-"""The privacy scanner's first load: other threads wait for it, and a failed one leaves nothing behind."""
+"""The privacy scanner's first load: other threads wait for it, and a failed one blocks."""
 
 from __future__ import annotations
 
@@ -45,14 +45,13 @@ def test_threads_loading_the_cold_scanner_all_get_the_whole_module(monkeypatch):
     assert whole == [True] * 6
 
 
-@pytest.mark.parametrize("body", ["raise ValueError('broken')", "raise SystemExit(3)"])
-def test_a_scanner_load_that_raises_leaves_no_entry_and_blocks(monkeypatch, tmp_path: Path, body: str):
-    broken = tmp_path / "broken_ratchet.py"
-    broken.write_text(body + "\n", encoding="utf-8")
-    monkeypatch.delitem(sys.modules, scan._MODULE_NAME, raising=False)
-    monkeypatch.setattr(scan, "_RATCHET", broken)
+@pytest.mark.parametrize("raised", [ValueError("broken"), SystemExit(3)])
+def test_a_scanner_load_that_raises_blocks(monkeypatch, tmp_path: Path, raised: BaseException):
+    def broken(name: str):
+        raise raised
+
+    monkeypatch.setattr(scan.importlib, "import_module", broken)
 
     result = scan.scan([("a.md", b"text")], tmp_path, ())
 
     assert result.state == scan.UNKNOWN and list(result.unknown) == ["scanner"]
-    assert scan._MODULE_NAME not in sys.modules
