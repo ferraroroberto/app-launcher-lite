@@ -10,10 +10,10 @@ import time
 from typing import Any, Dict, List
 
 import pytest
+from fleet_ratchets.security_contract import redirecting_server
 
 from src.safe_outbound import OutboundRefused, Response, fetch
 from src.session_view import link_titles as lt
-from tests.security._security_contract import redirecting_server
 
 
 @pytest.fixture(autouse=True)

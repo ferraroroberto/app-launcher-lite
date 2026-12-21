@@ -1,6 +1,6 @@
 """Security contract: the outbound, webhook-replay and socket-ticket checks, each driven through this app's own code.
 
-Contract: docs/security-ratchet.md ("Safe remote control"); the checks: tests/security/_security_contract.py.
+Contract: docs/security-ratchet.md ("Safe remote control"); the checks: the package module fleet_ratchets.security_contract.
 """
 
 from __future__ import annotations
@@ -11,6 +11,12 @@ import time
 from typing import Any
 
 import pytest
+from fleet_ratchets.security_contract import (
+    assert_redirect_to_metadata_refused,
+    assert_replayed_delivery_refused,
+    assert_ticket_single_use,
+    redirecting_server,
+)
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -20,12 +26,6 @@ from src.jobs_kinds import http_check_probe
 from src.safe_outbound import OutboundRefused, fetch
 from tests._auth import FIXTURE_AUTH_TOKEN
 from tests._url_ticket import MINT_HOST, mint_ticket
-from tests.security._security_contract import (
-    assert_redirect_to_metadata_refused,
-    assert_replayed_delivery_refused,
-    assert_ticket_single_use,
-    redirecting_server,
-)
 
 WEBHOOK_SECRET = "contract-secret"
 # A real gated socket route for a run that does not exist: a ticket the gate admits closes 4404 (the

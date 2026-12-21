@@ -26,7 +26,7 @@ A Lite machine may have no `~/.claude`. Every reference is one of these, and non
 |---|---|---|
 | `copilot/install.py` `claude_skills` | Claude-only, guarded | links the lane skills into `~/.claude/skills` only when that is a real folder; never written through a link, never created |
 | `copilot/hooks/chief_guard.py` `FULL_FLEET_PATH_RE` | pattern | recognises a foreign full-fleet skill path in a command so the guard can refuse it; reads nothing |
-| `scripts/box_lock_gate.ps1`, `scripts/design_lint_ratchet.py`, `scripts/instruction_ratchet.py` | vendored, guarded | byte-for-byte from project-scaffolding; a missing helper reads `NOT CONFIRMED` and the gate runs without it (box lock, design lint), and the global instructions file is read only when `repeated_text_global` is set, which this repo leaves off |
+| `scripts/box_lock_gate.ps1` | vendored, guarded | byte-for-byte from project-scaffolding; a missing helper reads `NOT CONFIRMED` and the gate runs without it (box lock) |
 | `copilot/skills/_lib/**` docstrings naming `~/.claude/hooks/state` | port | the lane helpers are byte-identical to the full fleet's except `fleet_core/hooks_state.py`, which resolves the Copilot state folder; the text is the upstream wording |
 | `.claude/skills` folders in `src/skill_repo`, `src/team_os`, `config/webapp_config.sample.json` | data | a skill pack's own layout, read when present |
 | `scripts/tray_lifecycle.ps1`, `app/webapp/static/styles/base.css` | comment | name where the shared copy and the design spec live |

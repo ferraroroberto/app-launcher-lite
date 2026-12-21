@@ -1,7 +1,7 @@
 """The privacy scan over a snapshot, with the personal-data ratchet's own rules.
 
-The rules and the machine-local term list are the vendored
-``scripts/personal_data_ratchet.py``: user paths, personal email addresses,
+The rules and the machine-local term list are the pinned package's
+``fleet_ratchets.personal_data_ratchet``: user paths, personal email addresses,
 the owner's handle as a value, and every term in the list (the webapp config's
 ``mirror_term_list_path``, else ``PERSONAL_DATA_TERMS``, else
 ``~/.config/personal-data/terms.toml``). The webapp config's
@@ -16,10 +16,9 @@ the owner's sheet alone: it is never logged, saved, committed or sent on.
 from __future__ import annotations
 
 import hashlib
-import importlib.util
+import importlib
 import logging
 import os
-import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -29,15 +28,13 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
-_RATCHET = Path(__file__).resolve().parents[2] / "scripts" / "personal_data_ratchet.py"
-_MODULE_NAME = "personal_data_ratchet"
+_MODULE_NAME = "fleet_ratchets.personal_data_ratchet"
 EXTRA_RULE = "term-mirror"
 # The ``unknown`` key for a term list that is absent or unusable; the page shows its sentence on its own.
 TERM_LIST = "term-list"
-# The vendored ratchet takes its list's path from one module function, swapped
+# The ratchet takes its list's path from one module function, swapped
 # for the length of a load, so two loads must not overlap.
 _TERMS_LOCK = threading.Lock()
-_LOAD_LOCK = threading.Lock()
 # A shorter word matches ordinary text everywhere; the ratchet's own minimum.
 MIN_TERM = 3
 # How much of a matched line the sheet shows: about three lines on a phone.
@@ -92,25 +89,8 @@ class ScanResult:
 
 
 def _ratchet() -> ModuleType:
-    """The vendored ratchet, loaded by path once (``scripts/`` is not a package)."""
-    # The entry must be in ``sys.modules`` while the module runs (its dataclasses
-    # look themselves up there), so the lock covers the lookup too: it is what
-    # keeps another thread from taking the half-run module.
-    with _LOAD_LOCK:
-        loaded = sys.modules.get(_MODULE_NAME)
-        if loaded is not None:
-            return loaded
-        spec = importlib.util.spec_from_file_location(_MODULE_NAME, _RATCHET)
-        if spec is None or spec.loader is None:
-            raise ImportError(f"cannot load {_RATCHET.name}")
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[_MODULE_NAME] = module
-        try:
-            spec.loader.exec_module(module)
-        except BaseException:
-            sys.modules.pop(_MODULE_NAME, None)
-            raise
-        return module
+    """The pinned package's personal-data ratchet; the import system serialises its first load."""
+    return importlib.import_module(_MODULE_NAME)
 
 
 def clean_terms(raw: object) -> Tuple[str, ...]:
