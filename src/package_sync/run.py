@@ -1,9 +1,10 @@
 """One package sync run: every chosen repo in turn, counted in a :class:`RunProgress`, journalled.
 
-Before each repo the package source's tags are read again. A source that stops answering is
-the network dropping (or a source that never answered): the run stops there, the repo it was
-on and every later one are reported unknown, not run, and the run's ``error`` says why, so a
-partial run reads as partial, never as done.
+Before each repo the package source's tags are read again. A source that does not answer (the
+network dropped, or this computer cannot reach it) is not asked again in the run: that repo and
+every later one that reads the same source are reported unknown, not run. Repos on another source
+go on. When nothing ran after it, the run stopped early and its ``error`` says why, so a partial
+run reads as partial, never as done.
 """
 
 from __future__ import annotations
@@ -40,20 +41,23 @@ def run_all(items: Sequence[Item], ctx: Context, progress: RunProgress, cwd: Pat
     """Move each item in order; ``progress`` must already be begun. Ends the progress itself."""
     progress.counted(len(items))
     results: List[Dict[str, object]] = []
-    stopped: Optional[str] = None
+    dead: Dict[str, str] = {}  # a source that did not answer -> why
+    first_dead: Optional[str] = None
+    went_on = False  # a repo ran after that: the run did not stop early
     try:
         for row, target in items:
             progress.started(row.name)
-            if stopped:
-                results.append(_record(progress, _not_run(row, target, stopped), ctx))
+            if row.source not in dead:
+                try:
+                    versions = released_versions(row.package, row.source, cwd)
+                except SourceError as exc:
+                    dead[row.source] = str(exc)
+                    logger.warning("⚠️ package sync: run %s: no release list for %s (%s)", ctx.run, row.name, exc)
+            if row.source in dead:
+                first_dead = first_dead or dead[row.source]
+                results.append(_record(progress, _not_run(row, target, dead[row.source]), ctx))
                 continue
-            try:
-                versions = released_versions(row.package, row.source, cwd)
-            except SourceError as exc:
-                stopped = f"{exc}; the run stopped here"
-                logger.warning("⚠️ package sync: run %s stopped at %s (%s)", ctx.run, row.name, exc)
-                results.append(_record(progress, _not_run(row, target, stopped), ctx))
-                continue
+            went_on = first_dead is not None
             if not versions:
                 res = Result(row.id, row.name, row.package.name, row.pinned, target or "", FAILED,
                              "the package source lists no release")
@@ -69,5 +73,5 @@ def run_all(items: Sequence[Item], ctx: Context, progress: RunProgress, cwd: Pat
     except BaseException as exc:  # the progress must end, or a poller waits on it for ever
         progress.finish(f"{type(exc).__name__}: {exc}")
         raise
-    progress.finish(stopped)
+    progress.finish(f"{first_dead}; the run stopped here" if first_dead and not went_on else None)
     return results

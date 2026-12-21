@@ -13,7 +13,8 @@ The steps, in order (docs/package-sync.md has the table of outcomes):
    a patch or a minor; a major never merges itself. A repo whose ``origin`` is on GitLab
    merges through a merge request (Team Mirror's forge helper); any other repo merges
    locally and pushes the base to its ``origin`` when it has one. No deploy, no restart.
-7. Otherwise the branch stays for the owner.
+7. Otherwise the branch stays for the owner. A move whose pin was never committed leaves
+   nothing: the requirements file is put back and the empty branch is removed.
 
 Whatever the outcome, the checkout ends on its base branch, and a ``.venv`` left holding the
 new version by a move that did not merge is put back to the base's pin.
@@ -56,7 +57,7 @@ INSTALL_TIMEOUT_S = 900
 GIT_TIMEOUT_S = 120
 #: Gate exit code for "could not establish the result": never a pass.
 GATE_UNKNOWN_EXIT = 3
-_STAGE_LINE = re.compile(r"\bFAIL(ED)?\b")
+_STAGE_LINE = re.compile(r"\bFAIL(ED)?\b|\bCONFIG ERROR\b")
 _RESULT_LINE = re.compile(r"GATE-RESULT")
 _STAGE_CHARS = 200
 
@@ -304,9 +305,10 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
     if exists.returncode == 0:
         res.outcome, res.reason = SKIPPED, f"branch {branch} is already there: an earlier move waits for the owner"
         return res
-    installed = False
+    cut = committed = installed = False
     try:
         _git(row.path, ["checkout", "-b", branch], "cut the branch")
+        cut = True
         req = row.path / row.settings.requirements
         text = req.read_text(encoding="utf-8")
         # runtime-write-exempt: the move edits the pin line in the target repo's own checkout, its whole purpose
@@ -315,6 +317,7 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
         title = f"chore: move {row.package.name} to {target}"
         _git(row.path, ["commit", "-m", title, "-m", f"From {row.pinned}, a {res.kind} move, by package sync."],
              "commit the pin")
+        committed = True
         spec = pin_spec(row.package, req.read_text(encoding="utf-8")) or ""
         installed = True
         error = _install(row, spec, ctx)
@@ -345,23 +348,36 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
             res.outcome, res.reason, res.url = _leave_open(row, branch, base, title, body, why, ctx)
         return res
     except (_StepError, OSError, UnicodeDecodeError, ValueError) as exc:
-        res.outcome, res.reason = FAILED, f"{exc}; branch {branch} is kept"
+        res.outcome, res.reason = FAILED, f"{exc}; " + (f"branch {branch} is kept" if committed else "nothing was changed")
         return res
     finally:
-        _finish(row, base, branch, res, installed, ctx)
+        empty = cut and not committed  # this move's own branch, holding nothing
+        if empty:
+            _undo_pin(row, res)
+        _finish(row, base, branch, res, empty, installed, ctx)
 
 
-def _finish(row: PinnedRepo, base: str, branch: str, res: Result, installed: bool, ctx: Context) -> None:
-    """End on the base branch; drop a merged branch; put back a ``.venv`` a move left on the new version."""
+def _undo_pin(row: PinnedRepo, res: Result) -> None:
+    """Put back a pin line that was never committed; left in place it would follow the checkout to the base."""
+    proc = run_git_proc(row.path, ["restore", "--source=HEAD", "--staged", "--worktree", "--",
+                                   row.settings.requirements], timeout=GIT_TIMEOUT_S)
+    if proc is None or proc.returncode != 0:
+        res.reason += f"; {row.settings.requirements} could not be put back, so it still holds the new pin"
+
+
+def _finish(row: PinnedRepo, base: str, branch: str, res: Result, empty: bool, installed: bool, ctx: Context) -> None:
+    """End on the base branch; drop a merged or empty branch; put back a ``.venv`` left on the new version."""
     proc = run_git_proc(row.path, ["checkout", base], timeout=GIT_TIMEOUT_S)
     if proc is None or proc.returncode != 0:
         res.reason += f"; the checkout could not return to {base}, so it is still on {branch}"
         if res.outcome == MERGED:
             res.outcome = UNKNOWN
         return
-    if res.outcome == MERGED:
+    if res.outcome == MERGED or empty:
         run_git_proc(row.path, ["branch", "-D", branch], timeout=GIT_TIMEOUT_S)
-    elif installed:
+        if empty:
+            res.branch = ""
+    if res.outcome != MERGED and installed:
         res.reason += _restore(row, ctx)
     logger.info("ℹ️ package sync: %s %s %s -> %s: %s (%s)", row.name, row.package.name, row.pinned, res.target,
                 res.outcome, res.reason)

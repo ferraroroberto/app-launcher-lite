@@ -102,7 +102,9 @@ def released_versions(package: Package, source: str, cwd: Path) -> List[str]:
         raise SourceError("the package source did not answer in time")
     if proc.returncode != 0:
         lines = [line.strip() for line in (proc.stderr or "").splitlines() if line.strip()]
-        raise SourceError(f"the package source could not be read: {lines[-1] if lines else 'exit ' + str(proc.returncode)}")
+        # git follows its error with advice, so the last line alone reads "and the repository exists."
+        said = next((line for line in lines if line.startswith(("fatal:", "error:"))), lines[-1] if lines else "")
+        raise SourceError(f"the package source could not be read: {said or 'exit ' + str(proc.returncode)}")
     found = []
     for line in proc.stdout.splitlines():
         ref = line.split("\t", 1)[-1].strip()
