@@ -3102,3 +3102,19 @@ reason = "already in Lite: trash-icon Remove question with confirm delete shippe
 [[upstream.skipped]]
 sha = "02c2b3913e2fa45ba7e44d61de3fe31ccc606fe6"
 reason = "already in Lite: Board sheets open focused on the title; the idea sheet is not carried over, the rest match"
+
+# ---------------------------------------------------------------------------
+# fleet-ratchets update bot (project-scaffolding docs/ratchets-package.md, "Update bot").
+# A daily local job opens a pull request here when a newer ratchets-v release is tagged,
+# with the changelog entry and the gate result in its body. auto_merge is the owner's
+# switch: off, every bump waits for a person; on, a passing patch or minor merges itself.
+# A major never merges itself. This checkout's main integrates through GitHub pull requests
+# and is mirrored to GitLab, so the bump goes to GitHub; a copy that has only GitLab sets
+# forge = "gitlab" and remote = its GitLab remote, and the bot goes through glab.
+[ratchets_update]
+enabled    = true
+auto_merge = false
+forge      = "github"
+remote     = "origin"
+base       = "main"
+gate       = ["{python}", "-m", "fleet_ratchets.run_ratchets"]
