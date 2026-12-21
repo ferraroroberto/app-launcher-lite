@@ -44,7 +44,7 @@ def check_package_sync(page: Page) -> None:
 
     card = page.locator("#packageSyncCard")
     card.locator("summary").click()
-    expect(card.locator(".action-row-meta").first).to_contain_text("fleet-ratchets 1.0.0 · latest 1.1.0")
+    expect(card.locator(".action-row-meta").first).to_contain_text("1.0.0 · latest 1.1.0 · fleet-ratchets")
     expect(card.locator("#packageSyncMeta")).to_have_text("2")
     expect(card.get_by_role("button", name="Revert to 0.8.0")).to_be_visible()
 

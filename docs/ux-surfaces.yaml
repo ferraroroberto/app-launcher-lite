@@ -588,9 +588,9 @@ surfaces:
     holds:
       - the heading's count - the repos behind, or Syncing N of M while a run is out
       - Sync packages, counting the repos behind, and Refresh
-      - one row per project folder and package it pins - the pinned version, the latest release, auto-merge on or off, and one chip (patch, minor or major behind, current, or latest unknown)
-      - Revert to the version a row's last merged move came from, when it has one
-      - a footer saying auto-merge is set in each repo's .fleet.toml and a major never merges itself
+      - one row per project folder and package it pins - the pinned version, the latest release, one chip (patch, minor or major behind, current, or latest unknown), and an auto-merge chip where it is on
+      - a revert button (Revert to the version a row's last merged move came from), when it has one
+      - a footer saying auto-merge is set per repo in .fleet.toml
     does:
       - reads only while open; Refresh reads the package sources again
       - Revert asks first, then runs the same steps for that repo alone

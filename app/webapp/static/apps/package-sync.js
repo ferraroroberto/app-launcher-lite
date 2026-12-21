@@ -63,9 +63,11 @@ function running() {
 function revertButton(row) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'button-surface';
+  btn.className = 'icon-button action-row-verb';
   btn.dataset.track = 'package-sync.revert';
-  btn.textContent = 'Revert to ' + row.revert_to;
+  btn.innerHTML = icon('rotate-ccw');
+  btn.title = 'Revert ' + row.name + ' to ' + row.revert_to;
+  btn.setAttribute('aria-label', 'Revert to ' + row.revert_to);
   btn.disabled = running();
   btn.addEventListener('click', function () { revert(row); });
   return btn;
@@ -75,12 +77,13 @@ function rowItem(row) {
   const kind = kindOf(row);
   const chips = !row.latest ? [chip('latest unknown', 'attention')]
     : kind ? [chip(kind + ' behind', kind === 'major' ? 'danger' : 'attention')] : [chip('current', 'neutral')];
+  if (row.auto_merge) chips.push(chip('auto-merge', 'neutral'));
   return actionRow({
     id: row.id + ':' + row.package,
     title: row.name,
     userTitle: true,
-    meta: row.package + ' ' + row.pinned + ' · latest ' + (row.latest || 'unknown') +
-      ' · auto-merge ' + (row.auto_merge ? 'on' : 'off') + (row.settings_error ? ' · ' + row.settings_error : ''),
+    meta: row.pinned + ' · latest ' + (row.latest || 'unknown') + ' · ' + row.package +
+      (row.settings_error ? ' · ' + row.settings_error : ''),
     chips: chips,
     inert: true,
     trailing: row.revert_to ? revertButton(row) : null,
@@ -105,7 +108,7 @@ function renderList() {
   el('packageSyncList').replaceChildren(...view.repos.map(rowItem));
   const footer = el('packageSyncFooter');
   footer.hidden = !view.listed;
-  footer.textContent = 'Auto-merge is set in each repo\'s .fleet.toml; a major never merges itself.';
+  footer.textContent = 'Auto-merge is set per repo in .fleet.toml.';
 }
 
 async function load(refresh) {
