@@ -178,6 +178,7 @@ DEFAULT_CHIEF_AUTOPILOT = "off"
 # edited per install in Settings. "" (or "default") omits `--model`.
 DEFAULT_COPILOT_MODELS = [
     "gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "mai-code-2-flash",
+    "claude-sonnet-5.6",
 ]
 DEFAULT_COPILOT_MODEL = "mai-code-2-flash"
 # The sub-agent model that runs each sub-agent on its parent session's model:
