@@ -57,7 +57,7 @@ INSTALL_TIMEOUT_S = 900
 GIT_TIMEOUT_S = 120
 #: Gate exit code for "could not establish the result": never a pass.
 GATE_UNKNOWN_EXIT = 3
-_STAGE_LINE = re.compile(r"\bFAIL(ED)?\b")
+_STAGE_LINE = re.compile(r"\bFAIL(ED)?\b|\bCONFIG ERROR\b")
 _RESULT_LINE = re.compile(r"GATE-RESULT")
 _STAGE_CHARS = 200
 

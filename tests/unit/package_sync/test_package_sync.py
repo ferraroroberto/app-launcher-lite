@@ -147,6 +147,8 @@ def test_a_failing_gate_names_its_stage(tmp_path, installs):
     assert res.outcome == "failed" and res.stage == "security ratchet: FAIL (security baseline)"
     assert _pin_on(repo, "main") == "1.0.0" and (tmp_path / "logs").is_dir()
     assert failing_stage("ok\nGATE-RESULT: FAIL\nstage x: FAILED\n") == "stage x: FAILED"
+    # A ratchet that cannot run (exit 2) says CONFIG ERROR, never FAIL.
+    assert failing_stage(">> docs ratchet\ndocs ratchet: CONFIG ERROR: x\n") == "docs ratchet: CONFIG ERROR: x"
 
 
 @pytest.mark.parametrize("gate,timeout", [(gate_line(3), 120), (gate_line(0, sleep=30), 2)])
