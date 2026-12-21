@@ -197,6 +197,12 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
             status=200, content_type="application/json", body='{"state": "local", "this_pc": true}'
         ),
     )
+    # The built-in documents are listed on every install, which would add a
+    # Documents group; pin the list to none (test_documents.py covers the group).
+    authed_page.route(
+        re.compile(r".*/api/documents$"),
+        lambda route: route.fulfill(status=200, content_type="application/json", body='{"documents": []}'),
+    )
     schema_asks = mock_schema(authed_page)
     posted = _route_password(authed_page)
     authed_page.goto(base_url, wait_until="domcontentloaded")
