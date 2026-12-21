@@ -16,7 +16,7 @@ Every git folder under the projects folder whose requirements file holds a pin l
 fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v1.0.0/fleet_ratchets-1.0.0-py3-none-any.whl
 ```
 
-The release list is the source repo's `ratchets-v<X.Y.Z>` tags, read with `git ls-remote`, so it works against any host or a local folder and needs no forge account. The list keeps a source's answer for ten minutes; **Refresh** reads it again.
+The release list is the source repo's `ratchets-v<X.Y.Z>` tags, read with `git ls-remote`, so it works against any host or a local folder and needs no forge account. A computer with no route to GitHub sets `source` to a copy of the package source it can reach, and pins from it (a `git+https://...@ratchets-vX.Y.Z` pin line installs from the tag). The list keeps a source's answer for ten minutes; **Refresh** reads it again.
 
 Each repo's settings come from the `[ratchets_update]` table of its `.fleet.toml`, the table project-scaffolding's update bot reads, so one reviewed switch decides both:
 
@@ -58,7 +58,7 @@ Whatever the result, the checkout ends on its base branch, and a `.venv` left on
 | passing patch or minor, auto-merge on | merged | removed |
 | origin refused the push, or GitLab would not merge | open, with the refusal | kept |
 | GitLab merge not confirmed | unknown | kept |
-| the release source stops answering mid-run | unknown, not run, for that repo and every later one; the run reports it stopped early | none |
+| a release source does not answer | unknown, not run, for every repo that reads that source; repos on another source go on, and a run with nothing left to run reports it stopped early | none |
 
 ## Revert
 

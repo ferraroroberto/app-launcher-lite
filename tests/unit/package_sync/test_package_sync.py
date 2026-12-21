@@ -71,7 +71,8 @@ def test_released_versions_come_from_the_tags_oldest_first(tmp_path):
     src = make_source(tmp_path, ("1.10.0", "1.2.0", "1.9.1"))
     git(src, "tag", "unrelated-v3.0.0")
     assert pins.released_versions(PKG, str(src), tmp_path) == ["1.2.0", "1.9.1", "1.10.0"]
-    with pytest.raises(pins.SourceError):
+    # The reason is git's own error line, not the tail of its advice that follows it.
+    with pytest.raises(pins.SourceError, match="could not be read: fatal: "):
         pins.released_versions(PKG, str(tmp_path / "gone"), tmp_path)
 
 
@@ -213,3 +214,15 @@ def test_a_source_that_stops_answering_stops_the_run_and_reports_it_partial(tmp_
     assert [(e["repo"], e["outcome"]) for e in lines] == [("a-first", "merged"), ("b-second", "unknown")]
     assert journal.revert_target(lines, "a-first", PKG.name, "1.0.1") == "1.0.0"
     assert journal.revert_target(lines, "a-first", PKG.name, "1.0.0") is None
+
+
+def test_one_dead_source_does_not_stop_the_repos_of_another(tmp_path, installs):
+    """A repo pinned to a source this computer cannot reach must not hold back the rest."""
+    src = make_source(tmp_path, ("1.0.0", "1.0.1"))
+    first = row_of(make_repo(tmp_path, tmp_path / "unreachable-source", name="a-first"))
+    second = row_of(make_repo(tmp_path, src, name="b-second", auto_merge=True))
+    progress = RunProgress()
+    progress.begin()
+    out = run_all([(first, None), (second, None)], _ctx(tmp_path), progress, tmp_path)
+    assert [r["outcome"] for r in out] == ["unknown", "merged"] and out[0]["reason"].startswith("not run")
+    assert not progress.snapshot()["error"], "the run went on, so it did not stop early"
