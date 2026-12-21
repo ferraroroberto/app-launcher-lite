@@ -168,6 +168,18 @@ def test_a_refused_push_leaves_the_move_open(tmp_path, installs):
     assert res.outcome == "open" and "refused" in res.reason and _pin_on(repo, "main") == "1.0.0"
 
 
+def test_a_refused_commit_leaves_the_checkout_as_it_was(tmp_path, installs):
+    """A commit hook or a missing git identity refuses the pin commit: nothing may stay behind."""
+    repo = make_repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    hook = repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\necho blocked >&2\nexit 1\n", encoding="utf-8", newline="\n")
+    hook.chmod(0o755)
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == "failed" and "commit the pin" in res.reason and "nothing was changed" in res.reason
+    assert git(repo, "status", "--porcelain") == "" and row_of(repo).pinned == "1.0.0"
+    assert git(repo, "branch", "--list", "package-sync/*") == "" and not res.branch and installs == []
+
+
 def test_a_version_the_source_lacks_fails_and_a_current_pin_is_current(tmp_path, installs):
     repo = make_repo(tmp_path, make_source(tmp_path))
     assert move(row_of(repo), "3.0.0", VERSIONS, _ctx(tmp_path)).outcome == "failed"

@@ -37,7 +37,7 @@ The repos run one at a time, in the repo's own checkout:
 
 1. **Preflight.** The checkout is clean (untracked files count), on its base branch, has no live session in it (the session host's list), and serves no running process (no process has its working folder or program inside it). Anything off skips the repo; a check that cannot be made (no session list, no process table) skips it too, never passes it.
 2. **Branch.** `package-sync/<package>-v<version>` is cut off the base. A branch of that name already there is an earlier move waiting for you, and the repo is skipped.
-3. **Pin.** The one pin line moves (the version in the tag and in the wheel name) and is committed.
+3. **Pin.** The one pin line moves (the version in the tag and in the wheel name) and is committed. A commit that is refused (a hook, no git identity) leaves nothing behind: the requirements file is put back and the empty branch is removed.
 4. **Install.** The pin is installed into the repo's own `.venv`.
 5. **Gate.** Exit 0 passes; exit 3 or a timeout is unknown, never a pass; anything else fails, and the result names the first line of the gate's output that reports a failure. The full output is kept in the runtime data root under `package-sync-logs/`.
 6. **Merge.** A pass merges only where `auto_merge` is on and the move is a patch or a minor. A repo whose `origin` is on GitLab (gitlab.com or the host Settings > GitLab names) pushes the branch and merges through a merge request, read back the way [Team Mirror](team-mirror.md#where-it-publishes) does. Any other repo pushes the branch onto its base at `origin` (never forced) when it has one, then fast-forwards its local base. A pass that may not merge waits for you: a merge request on GitLab, else the kept branch.
@@ -51,6 +51,7 @@ Whatever the result, the checkout ends on its base branch, and a `.venv` left on
 | already on the target | current | none |
 | dirty checkout, another branch, a live session, a running service, or a check that could not be made | skipped, with the reason | none |
 | target version not among the source's releases | failed | none |
+| the pin could not be committed | failed, nothing changed | none |
 | install failed | failed | kept |
 | gate failed | failed, naming the failing line | kept |
 | gate exit 3 or timed out | unknown | kept |
