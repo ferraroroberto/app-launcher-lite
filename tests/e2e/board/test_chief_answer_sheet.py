@@ -348,8 +348,21 @@ def _assert_remove_question_and_undo(page: Page, dialog, current: dict) -> None:
     rows = page.locator("#boardChiefPlan li.board-plan-waiting")
     expect(page.locator("#boardChiefPlan li.board-plan-waiting.has-swipe")).to_have_count(2)
     blocks = dialog.locator(".chief-answer")
-    expect(blocks.nth(2).locator(".chief-answer-remove")).to_have_count(0)
-    blocks.nth(0).locator(".chief-answer-remove").click()
+    expect(blocks.nth(2).locator(".tr-ask-remove")).to_have_count(0)
+    trash = blocks.nth(0).locator(".tr-ask-other .tr-ask-remove")
+    # The trash ends the Other row, after the mic and paperclip, and a tap only arms it.
+    expect(blocks.nth(0).locator(".chief-answer-remove")).to_have_count(0)
+    expect(trash).to_have_attribute("aria-label", "Remove question")
+    trash.click()
+    expect(trash).to_have_attribute("aria-label", "Confirm delete")
+    expect(trash).to_contain_text("Confirm delete")
+    assert sent == [], sent
+    # A tap elsewhere disarms it; the next tap arms it again.
+    dialog.locator(".chief-answer").nth(0).locator(".tr-ask-input").click()
+    expect(trash).to_have_attribute("aria-label", "Remove question")
+    trash.click()
+    expect(trash).to_have_attribute("aria-label", "Confirm delete")
+    trash.click()
     expect(blocks.nth(0)).to_be_hidden()
     toast = dialog.locator("#chiefAnswersToast")
     expect(toast).to_contain_text("Question removed")

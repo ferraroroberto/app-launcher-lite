@@ -90,8 +90,9 @@ export function dictationMics() {
 // files). `onInput(input)` runs on each keystroke or transcript, so it reads the
 // field's text. `count` is the hint to append under the row: it fills in near
 // `maxLength`, so a limit is seen before Done. `recount` refreshes it after the
-// form sets the field's text itself.
-export function otherRow({ value, placeholder, ariaLabel, files, mic, onInput, maxLength = ANSWER_TEXT_MAX }) {
+// form sets the field's text itself. `trailing` is one more icon button, at the
+// row's right end after the paperclip.
+export function otherRow({ value, placeholder, ariaLabel, files, mic, trailing, onInput, maxLength = ANSWER_TEXT_MAX }) {
   const input = el('input', 'tr-ask-input');
   input.type = 'text';
   input.maxLength = maxLength;
@@ -115,6 +116,7 @@ export function otherRow({ value, placeholder, ariaLabel, files, mic, onInput, m
     files.wirePaste(input);
     row.appendChild(files.button);
   }
+  if (trailing) row.appendChild(trailing);
   return { input: input, row: row, count: count, files: files, recount: recount };
 }
 

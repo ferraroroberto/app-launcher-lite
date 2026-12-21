@@ -73,6 +73,7 @@ import {
 import { allJobs, answeringRefs, jobList, newAnswerKey, rememberJobs, shownJobs } from './answer-jobs.js';
 import { canDismiss, dismissQuestion } from './question-dismiss.js';
 import { icon } from '../_vendored/icons/icons.js';
+import { usage } from '../usage.js';
 
 // Question and answer are joined by an arrow in the message the chief
 // parses. It is message text, never a rendered glyph, so it is spelled as an
@@ -286,6 +287,7 @@ function renderItem(item, index) {
     ariaLabel: (options.length ? 'Other answer to: ' : 'Answer to: ') + (question || 'the question'),
     files: itemFiles(draft, 'question ' + (planPosition(item, index) + 1)),
     mic: otherMics.hook(),
+    trailing: canDismiss(item) ? removeButton(item, index, block) : null,
     onInput: function (field) {
       draft.other = field.value;
       // Single-select: typing is the answer, so it drops a pick.
@@ -328,28 +330,52 @@ function renderItem(item, index) {
   block.appendChild(other.row);
   block.appendChild(other.count);
   block.appendChild(other.files.extra);
-  if (canDismiss(item)) block.appendChild(removeButton(item, index, block));
   paint();
   return block;
 }
 
 // Remove question: the question goes from the plan with no answer and no chief
 // turn (question-dismiss.js). Its block hides at once; Undo shows it again.
+// A trash icon ends the Other row like the mic and paperclip; the first tap
+// only arms it ("Confirm delete", in the danger tone) and the second removes,
+// so a stray tap on a phone cannot lose a question. A pause or a tap anywhere
+// else disarms it.
+const ARM_MS = 4000;
+
 function removeButton(item, index, block) {
+  // untracked-control-exempt: the first tap only arms it; the removal is counted on success as board.question-remove
   const btn = document.createElement('button');
-  btn.dataset.track = 'board.question-remove';
   btn.type = 'button';
-  btn.className = 'button-ghost chief-answer-remove';
-  btn.innerHTML = icon('trash-2') + ' ';
-  btn.appendChild(document.createTextNode('Remove question'));
+  btn.className = 'icon-button danger tr-ask-remove';
+  btn.title = 'Remove question';
+  const paint = function (armed) {
+    btn.classList.toggle('is-armed', armed);
+    btn.setAttribute('aria-label', armed ? 'Confirm delete' : 'Remove question');
+    btn.innerHTML = icon('trash-2') + (armed ? '<span class="tr-ask-remove-text">Confirm delete</span>' : '');
+  };
+  let timer = 0;
+  const away = function (e) { if (!btn.contains(e.target)) disarm(); };
+  function disarm() {
+    clearTimeout(timer);
+    document.removeEventListener('pointerdown', away, true);
+    paint(false);
+  }
+  paint(false);
   btn.addEventListener('click', function () {
+    if (!btn.classList.contains('is-armed')) {
+      paint(true);
+      timer = setTimeout(disarm, ARM_MS);
+      document.addEventListener('pointerdown', away, true);
+      return;
+    }
+    disarm();
     const mine = sheet;
     dismissQuestion(item, {
       version: mine.version,
       host: els.chiefAnswersToast,
       onRemoved: function () { showBlock(mine, index, block, false); },
       onRestored: function () { showBlock(mine, index, block, true); },
-    });
+    }).then(function (removed) { if (removed) usage.track('board.question-remove'); });
   });
   return btn;
 }
