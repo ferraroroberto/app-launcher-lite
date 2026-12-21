@@ -18,6 +18,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from typing import Optional
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
@@ -30,7 +31,7 @@ import chief_plan_dismiss as dismiss  # noqa: E402
 from chief import drain, group_repos, launcher  # noqa: E402
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from test_chief_lanes import DispatchCase, _board, _card, _ops  # noqa: E402
+from test_chief_lanes import DispatchCase, StubbedLauncherCase, _board, _card, _ops  # noqa: E402
 
 CHIEF_SID = "chief-sid"
 # The chief's own card and one live lane, in `busy-repo`.
@@ -179,7 +180,8 @@ class StaleViewTests(DispatchCase):
         self.stub.routes.update({
             "/api/board": _STALE, FRESH: _STALE,
             "/api/board/chief/settings": (200, {"settings": {"worker_cap": 3, "worker_cap_scope": "all",
-                                                             "auto_drain": True}}),
+                                                             "auto_drain": True,
+                                                             "chief_ask_when_lane_free": True}}),
         })
         self.plan = self.state / "chief-plan.json"
         brief = self.state / "brief.md"
@@ -276,7 +278,7 @@ class DismissTests(unittest.TestCase):
         dismiss.dismiss_question_file(self.plan, "slots-idle", self._doc()["updated_at"])
         self.assertIsNotNone(dismiss.asked_again(self.plan, "Other words", "slots-idle"))
         args = argparse.Namespace(plan_file=str(self.plan), base_url="http://x")
-        with mock.patch.object(drain, "_launcher_says_cap_zero", return_value=False), \
+        with mock.patch.object(drain, "_fixed_idle_line", return_value=None), \
                 mock.patch.object(drain, "read_last", side_effect=["SLOTS_IDLE=2 free=2", "SLOTS_IDLE=2 free=2",
                                                                    "SLOTS_IDLE=3 free=3"]):
             outs = []
@@ -290,6 +292,127 @@ class DismissTests(unittest.TestCase):
         self.assertNotIn("SLOTS_COVERED", outs[2])
         # The new count cleared the record: the chief may ask about it.
         self.assertIsNone(dismiss.asked_again(self.plan, "Idle slots?", "slots-idle"))
+
+
+class AskWhenLaneFreeTests(StubbedLauncherCase):
+
+    """The global "Ask when a lane is free" setting: only a literal true asks about idle slots."""
+
+
+
+    def setUp(self) -> None:
+
+        super().setUp()
+
+        self.plan = self.state / "chief-plan.json"
+
+        chief_plan.update(self.plan, lambda doc: chief_plan.add_item(doc, "demo#7", "A row"))
+
+        # A free slot and a startable row: the case that raises the idle-slot question today.
+
+        self.stub.routes["/api/board"] = _board()
+
+        for target, value in (("fetch_open_issues", ([], [])),):
+
+            patcher = mock.patch.object(drain, target, return_value=value)
+
+            patcher.start()
+
+            self.addCleanup(patcher.stop)
+
+
+
+    def _slots_idle(self, settings: Optional[dict], **route) -> str:
+
+        reply = (200, {"settings": settings}) if settings is not None else route.get("reply", (500, {}))
+
+        self.stub.routes["/api/board/chief/settings"] = reply
+
+        _code, out = _ops("slots-idle", "--plan-file", str(self.plan), "--base-url", self.stub.url)
+
+        return out
+
+
+
+    def _base(self, **extra) -> dict:
+
+        return {"worker_cap": 3, "worker_cap_scope": "all", "auto_drain": True, **extra}
+
+
+
+    def test_off_prints_ask_off_and_counts_nothing(self) -> None:
+
+        out = self._slots_idle(self._base(chief_ask_when_lane_free=False))
+
+        self.assertEqual(out.strip(), "SLOTS_IDLE=off reason=ask-off")
+
+        self.assertNotIn("/api/board", self.stub.paths[1:])
+
+
+
+    def test_missing_is_off(self) -> None:
+
+        self.assertEqual(self._slots_idle(self._base()).strip(), "SLOTS_IDLE=off reason=ask-off")
+
+
+
+    def test_unreadable_is_off(self) -> None:
+
+        self.assertEqual(self._slots_idle(None).strip(), "SLOTS_IDLE=off reason=ask-off")
+
+
+
+    def test_a_value_that_is_not_a_boolean_is_off(self) -> None:
+
+        for junk in ("true", 1, None):
+
+            out = self._slots_idle(self._base(chief_ask_when_lane_free=junk))
+
+            self.assertEqual(out.strip(), "SLOTS_IDLE=off reason=ask-off", junk)
+
+
+
+    def test_on_counts_the_idle_slots_as_before(self) -> None:
+
+        out = self._slots_idle(self._base(chief_ask_when_lane_free=True))
+
+        self.assertTrue(out.startswith("SLOTS_IDLE=3 reason="), out)
+
+
+
+    def test_a_cap_of_zero_still_wins(self) -> None:
+
+        out = self._slots_idle({"worker_cap": 0, "chief_ask_when_lane_free": True})
+
+        self.assertEqual(out.strip(), "SLOTS_IDLE=0")
+
+
+
+    def test_a_recorded_line_never_outlives_the_switch(self) -> None:
+
+        drain.record_last("SLOTS_IDLE=2 reason=no-eligible-rows")
+
+        out = self._slots_idle(self._base(chief_ask_when_lane_free=False))
+
+        self.assertEqual(out.strip(), "SLOTS_IDLE=off reason=ask-off")
+
+
+
+    def test_drain_prints_the_off_line_for_free_slots(self) -> None:
+
+        for setting, expected in ((False, "SLOTS_IDLE=off reason=ask-off"), (True, "SLOTS_IDLE=3 reason=")):
+
+            chief_plan.update(self.plan, lambda doc: chief_plan.set_item(doc, "demo#7", status="parked", kind="umbrella"))
+
+            self.stub.routes["/api/board/chief/settings"] = (
+
+                200, {"settings": self._base(chief_ask_when_lane_free=setting, copilot_models=[])})
+
+            _code, out = _ops("drain", "--dry-run", "--plan-file", str(self.plan), "--base-url", self.stub.url)
+
+            self.assertIn(expected, out, out)
+
+            self.assertEqual(out.count("SLOTS_IDLE="), 1, out)
 
 
 if __name__ == "__main__":

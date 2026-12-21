@@ -93,6 +93,8 @@
   "chief_fallback_minutes": 30,
   "_comment_chief_autopilot": "The chief tick's close-out pass: off (default), dry-run (only writes to the Board journal what it would do) or on (the launcher closes out a finished lane and starts the next one without waking the chief). Also set from Settings > Chief.",
   "chief_autopilot": "off",
+  "_comment_chief_ask_when_lane_free": "Settings > Chief > Ask when a lane is free (default false). Off, the chief raises no idle-slot question, its turn end is not held for free slots and it files no filler work for them; queued, agreed work still drains. Missing or unreadable is off.",
+  "chief_ask_when_lane_free": false,
   "_comment_chief_timings": "The chief's tunable timings, also set from Settings > Chief > Timings: chief_rering_seconds (doorbell re-ring, 30-600), chief_unread_alert_minutes (unread mail alert, 5-240), chief_reoffer_minutes (claimed mail offered again, 10-120) and chief_hold_minutes (turn-end hold window, 5-60).",
   "chief_rering_seconds": 60,
   "chief_unread_alert_minutes": 15,

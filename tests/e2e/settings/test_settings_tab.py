@@ -371,6 +371,7 @@ def _open_chief_sheet(page: Page, base_url: str) -> None:
 _CHIEF_SWITCHES = [
     ("chiefAutoDrain", "chief_auto_drain", "Auto-drain queue", "worker slot", True),
     ("chiefDoorbell", "chief_doorbell", "Chief doorbell", "mailbox", False),
+    ("chiefAskWhenLaneFree", "chief_ask_when_lane_free", "Ask when a lane is free", "filler work", False),
 ]
 
 

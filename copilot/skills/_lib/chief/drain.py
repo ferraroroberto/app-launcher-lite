@@ -60,7 +60,9 @@ reads it back while it is under two minutes old, else counts the slots itself.
 A session list the launcher could not read is `unknown`, never a count: drain starts
 nothing and prints `DRAIN=unknown reason=sessions-unread` (a dry run:
 `free_slots=unknown`), and `slots-idle` and `startable` print `unknown` with the reason.
-At a worker cap of 0 no slot is ever idle: `slots-idle` says `SLOTS_IDLE=0`.
+At a worker cap of 0 no slot is ever idle: `slots-idle` says `SLOTS_IDLE=0`. Unless the settings carry a
+literal `true` for `chief_ask_when_lane_free` ("Ask when a lane is free"), no idle slot is asked about
+either: drain's idle line and `slots-idle` both read `SLOTS_IDLE=off reason=ask-off`.
 
 **Startable rows** (Lite). `startable` is the launcher fallback wake's question before it rings
 for free slots: can any queued row start? It runs drain's own row rule without the brief checks
@@ -100,6 +102,9 @@ LAST_FILENAME = "chief-drain-last.json"
 LAST_FRESH_SECONDS = 120
 # The `plan ask --id` that answers for idle slots when no agreed work is left to queue.
 IDLE_ASK_ID = "slots-idle"
+# The global chief setting "Ask when a lane is free"; off by default, so idle slots raise no question.
+ASK_KEY = "chief_ask_when_lane_free"
+ASK_OFF_LINE = "SLOTS_IDLE=off reason=ask-off"
 BRIEF_DIRNAME = "chief-drain-briefs"
 BRIEF_TEMPLATE = Path(__file__).with_name("drain_brief.md")
 # Where the audit run section starts in the template; a trigger kind swaps everything after it.
@@ -138,6 +143,12 @@ def cap_is_zero(reply: Any) -> bool:
     """True only when the settings say the worker cap is 0; a missing or unreadable cap is not 0."""
     settings = reply.get("settings") if isinstance(reply, dict) else None
     return isinstance(settings, dict) and settings.get("worker_cap") == 0
+
+
+def ask_when_free(reply: Any) -> bool:
+    """True only when the settings carry a literal `true`; off, missing, unreadable or not a boolean is off."""
+    settings = reply.get("settings") if isinstance(reply, dict) else None
+    return isinstance(settings, dict) and settings.get(ASK_KEY) is True
 
 
 def lane_model(tier: str, settings: Dict[str, Any]) -> str:
@@ -663,6 +674,7 @@ def cmd_drain(args: argparse.Namespace, fetch: Optional[Callable] = None) -> int
     else:
         print(f"DRAIN=done added={len(adds)} dispatched={dispatched}")
     line = idle_line(None if free is None else free - dispatched, reasons, blockers, stopped=stopped)
+    line = line and (line if ask_when_free(reply) else ASK_OFF_LINE)
     if line:
         print(line)
     if not args.dry_run:
@@ -726,11 +738,17 @@ def live_idle_line(args: argparse.Namespace, plan_path: Path) -> str:
     return idle_line(free, reasons, blockers, dispatchable=dispatchable) or "SLOTS_IDLE=0"
 
 
-def _launcher_says_cap_zero(base_url: str) -> bool:
+def _fixed_idle_line(base_url: str) -> Optional[str]:
+    """The idle-slot line settings alone decide, else None: a cap of 0 is `SLOTS_IDLE=0`, and "Ask when
+    a lane is free" off (or unreadable) is `off reason=ask-off`. Read before any recorded line, so a
+    line kept before the owner saved either setting never holds a turn."""
     try:
-        return cap_is_zero(launcher._request(base_url, "/api/board/chief/settings"))
+        reply = launcher._request(base_url, "/api/board/chief/settings")
     except (urllib.error.URLError, TimeoutError, ValueError):
-        return False
+        return ASK_OFF_LINE
+    if cap_is_zero(reply):
+        return "SLOTS_IDLE=0"
+    return None if ask_when_free(reply) else ASK_OFF_LINE
 
 
 def _idle_dismissed(plan_path: Path, value: str) -> bool:
@@ -746,11 +764,7 @@ def cmd_slots_idle(args: argparse.Namespace) -> int:
     minutes old, else counted now; plus `SLOTS_COVERED=<id>` when an open ask answers for it.
     The chief's Stop hook holds the turn end on it."""
     plan_path = Path(args.plan_file) if args.plan_file else chief_plan.plan_file()
-    # The cap is read first: a line recorded before a save of 0 must not hold a turn.
-    if _launcher_says_cap_zero(args.base_url):
-        line = "SLOTS_IDLE=0"
-    else:
-        line = read_last(time.time()) or live_idle_line(args, plan_path)
+    line = _fixed_idle_line(args.base_url) or read_last(time.time()) or live_idle_line(args, plan_path)
     print(line)
     value = line[len("SLOTS_IDLE="):].split()[0]
     if value not in ("0", "off"):

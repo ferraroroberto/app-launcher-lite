@@ -613,6 +613,7 @@ function wireChiefDoorbell() {
     });
   });
   wireConfigSwitch(els.chiefAutoDrainToggle, 'chief_auto_drain', { label: 'Auto-drain queue' });
+  wireConfigSwitch(els.chiefAskWhenLaneFreeToggle, 'chief_ask_when_lane_free', { label: 'Ask when a lane is free' });
   const autopilot = els.chiefAutopilotSelect;
   if (autopilot) {
     autopilot.addEventListener('change', function () {

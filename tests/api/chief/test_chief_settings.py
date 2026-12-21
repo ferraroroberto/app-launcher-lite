@@ -80,6 +80,7 @@ class TestChiefSettings:
             "worker_cap": 3,
             "worker_cap_scope": "chief",
             "auto_drain": True,
+            "chief_ask_when_lane_free": False,
             "lane_models": {},
             "copilot_models": list(DEFAULT_COPILOT_MODELS),
             "subagent_model": "",
@@ -174,6 +175,22 @@ class TestChiefSettings:
         ).json()["settings"]["auto_drain"] is False
         resp = client.put("/api/board/chief/settings", json={"worker_cap": 4})
         assert resp.json()["settings"]["auto_drain"] is False
+
+    def test_ask_when_lane_free_defaults_off_and_the_toggle_persists(self, webapp_client, _bypass_gate):
+        """A fresh config serves chief_ask_when_lane_free as false; the switch persists
+        and a later cap save leaves it alone."""
+        from src.webapp_config import load_webapp_config
+
+        client, _, overrides = webapp_client
+        key = "chief_ask_when_lane_free"
+        assert client.get("/api/board/chief/settings").json()["settings"][key] is False
+        assert client.get("/api/config").json()[key] is False
+        assert client.post("/api/config", json={key: True}).status_code == 200
+        assert client.get("/api/board/chief/settings").json()["settings"][key] is True
+        assert load_webapp_config(overrides["tmp_webapp_cfg_path"]).chief_ask_when_lane_free is True
+        resp = client.put("/api/board/chief/settings", json={"worker_cap": 4})
+        assert resp.json()["settings"][key] is True
+        assert client.post("/api/config", json={"chief_ask_when_lane_free": "true"}).status_code == 400
 
     def test_autopilot_saves_only_a_known_mode(self, webapp_client, _bypass_gate):
         client, app, _ = webapp_client

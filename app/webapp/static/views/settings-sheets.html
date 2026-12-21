@@ -360,6 +360,11 @@
             <button data-track="chief.auto-drain" type="button" id="chiefAutoDrainToggle" class="toggle" role="switch" aria-checked="true" aria-label="Auto-drain queue" aria-describedby="chiefAutoDrainHelp" title="Let the chief start unattended audit fixes when a worker slot frees"><span class="knob"></span><span class="toggle-label">ON</span></button>
           </div>
           <p id="chiefAutoDrainHelp" class="field-help">The chief queues unattended audit fixes and starts them when a worker slot frees. Off, it leaves them for you to start.</p>
+          <div class="row">
+            <span>Ask when a lane is free</span>
+            <button data-track="chief.ask-when-lane-free" type="button" id="chiefAskWhenLaneFreeToggle" class="toggle" role="switch" aria-checked="false" aria-label="Ask when a lane is free" aria-describedby="chiefAskWhenLaneFreeHelp" title="Let the chief ask you what to do when a worker slot is free"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          </div>
+          <p id="chiefAskWhenLaneFreeHelp" class="field-help">Off, the chief never asks what to do when a worker slot is free and files no filler work for it; queued work still starts. On, it asks you when slots sit free and its turn end waits on that question.</p>
           <label class="row">
             <span>Autopilot</span>
             <select data-track="chief.autopilot" id="chiefAutopilotSelect" class="select-native" aria-describedby="chiefAutopilotHelp">

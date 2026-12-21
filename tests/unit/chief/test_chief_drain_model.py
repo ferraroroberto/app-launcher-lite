@@ -108,6 +108,7 @@ def run_drain(tmp_path, monkeypatch):
 
 
 def _cfg(**fields) -> WebappConfig:
+    fields = {"chief_ask_when_lane_free": True, **fields}
     return replace(WebappConfig(), copilot_models=["gpt-a", "gpt-b"], chief_auto_drain=True, **fields)
 
 
@@ -160,3 +161,10 @@ def test_a_recorded_idle_line_holds_only_while_the_cap_allows_a_lane(run_drain, 
         json.dumps({"at": time.time(), "line": "SLOTS_IDLE=2 reason=no-eligible-rows"}), encoding="utf-8")
     out, _posted, _plan = run_drain(_cfg(chief_worker_cap=cap), verb="slots-idle")
     assert expected in out, out
+
+
+def test_a_recorded_idle_line_is_ignored_while_ask_when_a_lane_is_free_is_off(run_drain, tmp_path):
+    (tmp_path / _DRAIN_LAST).write_text(
+        json.dumps({"at": time.time(), "line": "SLOTS_IDLE=2 reason=no-eligible-rows"}), encoding="utf-8")
+    out, _posted, _plan = run_drain(_cfg(chief_ask_when_lane_free=False), verb="slots-idle")
+    assert "SLOTS_IDLE=off reason=ask-off" in out and "SLOTS_IDLE=2" not in out, out

@@ -142,6 +142,10 @@ class GuardTests(unittest.TestCase):
         out = chief_guard.on_agent_stop(self.chief_payload(), "chief-1")
         self.assertIn("SLOTS_IDLE=2", out["reason"])
 
+    def test_ask_off_never_holds_the_turn_end(self) -> None:
+        self.lines["slots-idle"] = "SLOTS_IDLE=off reason=ask-off\n"
+        self.assertIsNone(chief_guard.on_agent_stop(self.chief_payload(), "chief-1"))
+
     def test_unknown_slots_are_never_called_free(self) -> None:
         self.lines["slots-idle"] = "SLOTS_IDLE=unknown reason=session list not read\n"
         reason = chief_guard.on_agent_stop(self.chief_payload(), "chief-1")["reason"]
