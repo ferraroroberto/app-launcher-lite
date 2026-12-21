@@ -428,9 +428,19 @@ details:not([open]) > .collapse-summary:has(.board-lane-exception:not([hidden]))
   background: transparent;
 }
 .chief-answer-head { flex-wrap: wrap; }
-/* Remove question: a quiet ghost button under the answer, never beside the
-   options it could be mistaken for. */
-.chief-answer-remove { margin-top: 8px; }
+/* Remove question: the trash icon ending the Other row, the mic's and
+   paperclip's own icon-button. Armed, it grows a "Confirm delete" label in the
+   danger tone and the field gives up the room. */
+.tr-ask-remove { --icon-btn-box: var(--hit-min); }
+.tr-ask-remove.is-armed {
+  width: auto;
+  gap: 6px;
+  padding: 0 8px;
+  color: var(--danger-text);
+  font-size: var(--font-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
 /* Undo on the sheet's own toast: the ghost button's muted text falls under AA there. */
 .chief-answers-dialog .sheet-toast .toast-action { color: var(--fg); }
 .chief-answer-num {
