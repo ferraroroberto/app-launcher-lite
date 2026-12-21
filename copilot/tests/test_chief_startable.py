@@ -18,7 +18,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
@@ -28,7 +28,7 @@ import chief_ops  # noqa: E402
 import chief_plan  # noqa: E402
 import chief_plan_dismiss as dismiss  # noqa: E402
 
-from chief import drain, group_repos, launcher  # noqa: E402
+from chief import drain, group_repos, journal, launcher  # noqa: E402
 
 sys.path.append(str(Path(__file__).resolve().parent))
 from test_chief_lanes import DispatchCase, StubbedLauncherCase, _board, _card, _ops  # noqa: E402
@@ -413,6 +413,113 @@ class AskWhenLaneFreeTests(StubbedLauncherCase):
             self.assertIn(expected, out, out)
 
             self.assertEqual(out.count("SLOTS_IDLE="), 1, out)
+
+
+_UNBLOCK_CLOSED = {"state": "CLOSED", "labels": []}
+_UNBLOCK_OPEN = {"state": "OPEN", "labels": []}
+
+
+# ---- a parked blocked-by row goes back to queued when its blocker closes --------------
+
+
+class UnblockTests(DispatchCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.stub.routes["/api/board/chief/settings"] = (200, {"settings": {
+            "worker_cap": 3, "worker_cap_scope": "all", "auto_drain": True, "chief_ask_when_lane_free": True}})
+        self.plan = self.state / "chief-plan.json"
+        self.brief = self.state / "brief.md"
+        self.brief.write_text("Fix it.", encoding="utf-8")
+        self.states: Dict[str, dict] = {}
+        self.reads: list = []
+        patcher = mock.patch.object(launcher, "fetch_issue_state", self._issue)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _issue(self, repo: str, number: int, owner: object = None) -> dict:
+        self.reads.append(f"{repo}#{number}")
+        return self.states.get(f"{repo}#{number}", _UNBLOCK_OPEN)
+
+    def _park(self, ref: str, kind: str, blocker: str = "") -> None:
+        repo, local = chief_plan.split_ref(ref)
+        row = {"repo": repo, "ref": local, "title": f"title {ref}", "status": "parked", "kind": kind,
+               "brief": str(self.brief)}
+        if blocker:
+            row["blocked_by"] = blocker
+        chief_plan.update(self.plan, lambda doc: doc["queue"].append(row))
+
+    def _run(self, verb: str = "drain", dry_run: bool = False) -> str:
+        args = argparse.Namespace(dry_run=dry_run, plan_file=str(self.plan), base_url=self.stub.url)
+        func = {"drain": lambda: drain.cmd_drain(args, fetch=lambda: ([], [])),
+                "slots-idle": lambda: drain.cmd_slots_idle(args),
+                "startable": lambda: drain.cmd_startable(args)}[verb]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            func()
+        return out.getvalue()
+
+    def _rows(self) -> dict:
+        return {f"{row['repo']}{row['ref']}": row for row in chief_plan.load(self.plan)["queue"]}
+
+    def _notes(self) -> list:
+        path = journal.journal_for_plan(self.plan)
+        lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        return [e["text"] for e in map(json.loads, filter(None, lines)) if e["text"].startswith("unblocked:")]
+
+    def test_a_closed_blocker_requeues_the_row_and_only_that_one(self) -> None:
+        self.states["dep#10"] = _UNBLOCK_CLOSED
+        self.states["dep#30"] = {"error": "glab timed out"}
+        self._park("app#1", "blocked-by", "dep#10")
+        self._park("app#2", "blocked-by", "dep#20")  # still open
+        self._park("app#3", "blocked-by", "dep#30")  # unreadable
+        self._park("app#4", "owner")
+        self._park("app#5", "umbrella")
+        before = {ref: dict(row) for ref, row in self._rows().items()}
+
+        out = self._run()
+
+        rows = self._rows()
+        self.assertEqual(rows["app#1"]["status"], "queued")
+        self.assertNotIn("kind", rows["app#1"])
+        self.assertNotIn("blocked_by", rows["app#1"])
+        for ref in ("app#2", "app#3", "app#4", "app#5"):
+            self.assertEqual(rows[ref], before[ref], ref)
+        self.assertIn("DRAIN_UNBLOCKED=app#1 blocker=dep#10", out)
+        self.assertEqual(out.count("DRAIN_UNBLOCKED"), 1)
+        self.assertEqual(self._notes(), ["unblocked: app#1 (blocker dep#10 closed)"])
+
+    def test_a_blocker_merged_in_the_plan_costs_no_forge_read(self) -> None:
+        self._park("app#1", "blocked-by", "dep#10")
+        chief_plan.update(self.plan, lambda doc: chief_plan.add_item(doc, "dep#10", "The blocker"))
+        chief_plan.update(self.plan, lambda doc: chief_plan.set_item(doc, "dep#10", status="merged"))
+        out = self._run()
+        self.assertEqual(self._rows()["app#1"]["status"], "queued")
+        self.assertIn("DRAIN_UNBLOCKED=app#1 blocker=dep#10", out)
+        self.assertNotIn("dep#10", self.reads)
+
+    def test_a_second_pass_changes_nothing(self) -> None:
+        self.states["dep#10"] = _UNBLOCK_CLOSED
+        self._park("app#1", "blocked-by", "dep#10")
+        self._run()
+        self.assertNotIn("DRAIN_UNBLOCKED", self._run())
+        self.assertEqual(len(self._notes()), 1)
+
+    def test_a_dry_run_previews_and_writes_nothing(self) -> None:
+        self.states["dep#10"] = _UNBLOCK_CLOSED
+        self._park("app#1", "blocked-by", "dep#10")
+        out = self._run(dry_run=True)
+        self.assertIn("DRAIN_WOULD_UNBLOCK=app#1 blocker=dep#10", out)
+        self.assertEqual(self._rows()["app#1"]["status"], "parked")
+        self.assertEqual(self._notes(), [])
+
+    def test_slots_idle_and_startable_count_the_row_without_writing_it(self) -> None:
+        self._park("app#1", "blocked-by", "dep#10")
+        self.assertNotIn("reason=dispatchable-rows", self._run("slots-idle"))
+        self.assertEqual(self._run("startable").strip(), "STARTABLE=no reason=rows-held queued=0")
+        self.states["dep#10"] = _UNBLOCK_CLOSED
+        self.assertIn("reason=dispatchable-rows", self._run("slots-idle"))
+        self.assertEqual(self._run("startable").strip(), "STARTABLE=yes ref=app#1")
+        self.assertEqual(self._rows()["app#1"]["status"], "parked")
 
 
 if __name__ == "__main__":
