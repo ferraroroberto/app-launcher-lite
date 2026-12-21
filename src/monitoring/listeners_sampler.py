@@ -21,7 +21,7 @@ lifespan) runs the scan on the sampler's own one-thread pool.
   ``value=None`` with a reason, never an empty list.
 
 Breadcrumbs go to ``webapp/slow-requests.log`` (the ``launcher.slowreq``
-logger): the live webapp's own stdout is discarded by the tray.
+logger): the live webapp's own stdout carries no INFO line.
 """
 
 from __future__ import annotations

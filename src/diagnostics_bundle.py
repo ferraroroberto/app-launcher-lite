@@ -12,7 +12,9 @@ processes write into one plain-text file a person can read, search or send:
   claim and ack and each lane mark, written by the Copilot hooks and the
   chief's helpers;
 * a snapshot taken now: the build sha, each process's pid and start time, the
-  mailbox's pending and claimed events, the lane marks and the session rows.
+  mailbox's pending and claimed events, the lane marks and the session rows;
+* whatever the window, the tail of the webapp's own output
+  (``webapp-stderr.log``) and the last failed self-heal with its traceback.
 
 Each log line is tagged with its source and the lines are merged in time
 order. A line with no timestamp of its own (a traceback, a server's bare
@@ -42,6 +44,7 @@ from src._json_io import read_json_or
 from src.app_config import resolve_session_host_port, resolve_webapp_port
 from src.build_info import build_identity
 from src.diagnostics import listener_pids
+from src.monitoring import webapp_stderr
 
 try:
     import psutil  # type: ignore
@@ -67,6 +70,12 @@ MAX_TAIL_BYTES = 4 * 1024 * 1024
 #: A file with no timestamps at all contributes only this many last lines,
 #: stamped with its modification time, and only when it changed in the window.
 UNTIMED_TAIL_LINES = 50
+
+#: One stall dump holds every thread's stack, a few hundred lines on a busy webapp.
+STDERR_TAIL_LINES = 400
+
+#: The words the tray's self-heal logs when a restart raised (``app/tray/self_heal.py``).
+_HEAL_FAILED = " restart failed: "
 
 #: Log files the pre-ship gate writes for its disposable instances, not this PC's Lite.
 _SKIPPED_PREFIXES = ("e2e-", "verify-progress")
@@ -324,6 +333,43 @@ def process_lines(webapp_port: int, session_host_port: int, tray_pid_file: Path)
     return out
 
 
+def stderr_tail_lines(log_dir: Path) -> List[str]:
+    """The end of the webapp's own output: the previous run's, then this one's."""
+    current = log_dir / webapp_stderr.LOG_PATH.name
+    out: List[str] = []
+    for path in (webapp_stderr.previous_path(current), current):
+        try:
+            changed = datetime.fromtimestamp(path.stat().st_mtime)
+            lines = tail_lines(path)
+        except FileNotFoundError:
+            out.append(f"{path.name}: absent")
+            continue
+        except OSError as exc:
+            out.append(f"{path.name}: unreadable ({exc})")
+            continue
+        kept = lines[-STDERR_TAIL_LINES:]
+        out.append(f"{path.name}: last {len(kept)} of {len(lines)} lines, file changed {changed:%Y-%m-%d %H:%M:%S}")
+        out.extend(f"  {line}" for line in kept)
+    return out
+
+
+def last_heal_failure_lines(log_dir: Path) -> List[str]:
+    """The newest failed self-heal in the watchdog log, traceback included."""
+    for name in ("watchdog.log", "watchdog.log.1"):
+        try:
+            lines = tail_lines(log_dir / name)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            return [f"{name}: unreadable ({exc})"]
+        found = [i for i, line in enumerate(lines) if "SELF-HEAL " in line and _HEAL_FAILED in line]
+        if found:
+            rest = lines[found[-1] + 1:]
+            end = next((i for i, line in enumerate(rest) if _ISO_STAMP.match(line)), len(rest))
+            return [lines[found[-1]], *rest[:end]]
+    return ["none recorded"]
+
+
 # ------------------------------------------------------------------- assembly
 
 
@@ -379,6 +425,8 @@ def build_text(sources: Sources, minutes: int, *, now: Optional[datetime] = None
         ("Chief mailbox now", mailbox_lines(sources.inbox_dir, end)),
         ("Lane marks now", json_rows_lines(sources.managed_file)),
         ("Sessions now", json_rows_lines(sources.sessions_file)),
+        ("Last failed self-heal", last_heal_failure_lines(sources.log_dir)),
+        ("Webapp output, last lines", stderr_tail_lines(sources.log_dir)),
     ]
     entries: List[Entry] = []
     for path in log_files(sources.log_dir, sources.decisions_logs):

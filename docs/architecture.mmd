@@ -32,6 +32,7 @@ flowchart TB
   TRAY -->|reclaim by .venv-scoped pid| TRAYPS["scripts/tray_lifecycle.ps1\n(vendored, no external dependency)"]
 
   TRAY -->|spawns, owns subtree| WEBAPPPROC["webapp process :8465"]
+  WEBAPPPROC -->|own output, crash stacks, stall dumps| STDERRLOG["src/monitoring/webapp_stderr.py + stall_watch.py\nwebapp/webapp-stderr.log, capped"]
   TRAY -->|spawns DETACHED, re-adopts on start\nexcluded from the tray reclaim sweep| HOSTPROC["session-host process :8466"]
   TRAY -->|optional| TUNNEL["cloudflared tunnel"]
 

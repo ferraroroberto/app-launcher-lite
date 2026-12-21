@@ -144,6 +144,23 @@ def test_a_log_with_no_timestamps_contributes_its_tail(sources, tmp_path):
     assert text.count("Invalid HTTP request received.") == 3
 
 
+def test_the_last_failed_heal_and_the_webapp_output_ignore_the_window(sources, tmp_path):
+    old = "2026-01-01T10:00:00 SELF-HEAL webapp restart failed: "
+    _write(sources.log_dir / "watchdog.log", [
+        f"{old}ValueError: older", "  Traceback older",
+        f"{old}SystemError: newest", "  OSError errno=13 winerror=10013",
+        "2026-01-01T10:01:00 RECOVERED webapp",
+    ])
+    _write(sources.log_dir / "webapp-stderr.log", [f"line {n}" for n in range(db.STDERR_TAIL_LINES + 5)])
+    text = _save(sources, tmp_path, minutes=1)
+    heal = text.split("== Last failed self-heal ==")[1].split("\n\n==")[0]
+    assert "SystemError: newest\n  OSError errno=13 winerror=10013" in heal
+    assert "older" not in heal and "RECOVERED" not in heal
+    output = text.split("== Webapp output, last lines ==")[1].split("\n\n==")[0]
+    assert "webapp-stderr.log.1: absent" in output
+    assert "  line 5\n" in output and "  line 4\n" not in output and output.endswith("line 404")
+
+
 def test_time_only_stamps_take_the_file_day():
     day = datetime(2026, 3, 4, 0, 5, 0)
     assert db.parse_stamp("00:04:00 [INFO] x", day) == datetime(2026, 3, 4, 0, 4, 0)

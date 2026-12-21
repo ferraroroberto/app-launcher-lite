@@ -1,8 +1,7 @@
 """Slow-request breadcrumbs for the webapp.
 
-The webapp runs under ``--log-level warning`` and the tray spawns it with
-stdout/stderr DEVNULL'd, so when :8465 wedges there is zero evidence trail.
-This middleware leaves one, in ``webapp/slow-requests.log``:
+The webapp runs under ``--log-level warning``, so its own output says nothing
+about requests when :8465 wedges. This middleware leaves that trail, in ``webapp/slow-requests.log``:
 
 * one line per request slower than ``LAUNCHER_SLOW_REQUEST_S`` (default 3 s):
   method, path, status, elapsed, and how many other requests were still in
@@ -185,10 +184,10 @@ def ensure_scheduler_log_handler() -> None:
 def ensure_warning_log_handler() -> None:
     """Persist every WARNING+ record the webapp logs to the rotating
     ``webapp/webapp-warnings.log``. Idempotent — safe to call from
-    ``create_app()`` on every boot. The tray spawns the webapp with stderr
-    DEVNULL'd, so a warning from a module with no file handler of its own
-    (the server's errors included, since hypercorn's logger propagates)
-    would otherwise reach ``logging.lastResort`` and vanish. Attached to the
+    ``create_app()`` on every boot. The tray points the webapp's stderr at
+    ``webapp-stderr.log``, which keeps only the current and the previous run,
+    so a warning from a module with no file handler of its own (the server's
+    errors included, since hypercorn's logger propagates) needs this longer trail. Attached to the
     root logger at WARNING only, leaving the root level untouched, so no
     module's INFO lands here."""
     root = logging.getLogger()

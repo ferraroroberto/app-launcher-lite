@@ -22,7 +22,7 @@ none of them ever reads ``ok``.
 
 A transition into or out of ``unknown`` leaves one breadcrumb on the
 ``launcher.slowreq`` logger, which persists to ``webapp/slow-requests.log``: the
-live webapp's own stdout is discarded by the tray.
+live webapp's own stdout carries no INFO line.
 """
 
 from __future__ import annotations

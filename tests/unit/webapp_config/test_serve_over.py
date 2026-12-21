@@ -44,10 +44,10 @@ def _command(monkeypatch, mode, certs):
 
 def test_the_launch_carries_each_modes_arguments(monkeypatch):
     https = _command(monkeypatch, "https", CERTS)
-    assert https[1:3] == ["-m", "app.webapp.serve"] and "--ssl-certfile" in https
+    assert https[3:5] == ["-m", "app.webapp.serve"] and "--ssl-certfile" in https
     assert "--ssl-certfile" not in _command(monkeypatch, "http", CERTS)
     both = _command(monkeypatch, "both", CERTS)
-    assert both[1:3] == ["-m", SERVE_MODES_MODULE]
+    assert both[3:5] == ["-m", SERVE_MODES_MODULE]
     assert both[both.index("--port") + 1] == "8465"
     assert both[both.index("--http-port") + 1] == "8467"
     assert both[both.index("--ssl-certfile") + 1] == "c.pem"
