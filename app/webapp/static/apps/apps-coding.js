@@ -356,6 +356,18 @@ function checkGitNow() {
 
 // The Projects card's controls, wired from apps.js::wireApps so this
 // module owns every listener that reads its own state.
+// A card whose code `load()` imports on its first open, then `wire(card)`.
+function lazyCard(id, name, load, wire) {
+  const card = document.getElementById(id);
+  if (!card) return;
+  const first = function () {
+    if (!card.open) return;
+    card.removeEventListener('toggle', first);
+    load().then(function (m) { m[wire](card); }, function (exc) { apiFailToast('Could not load ' + name, exc); });
+  };
+  card.addEventListener('toggle', first);
+}
+
 export function wireCoding() {
   // No projects found: its fix is the Projects folder.
   const claudeEmptyAction = document.getElementById('claudeEmptyAction');
@@ -376,18 +388,9 @@ export function wireCoding() {
     });
   }
   wireGitSync();
-  // The Team mirrors card's code loads on its first open: most visits never open it.
-  const mirrorCard = document.getElementById('teamMirrorCard');
-  if (mirrorCard) {
-    const loadMirror = function () {
-      if (!mirrorCard.open) return;
-      mirrorCard.removeEventListener('toggle', loadMirror);
-      import('./team-mirror.js').then(function (m) { m.wireTeamMirror(mirrorCard); }, function (exc) {
-        apiFailToast('Could not load Team mirrors', exc);
-      });
-    };
-    mirrorCard.addEventListener('toggle', loadMirror);
-  }
+  // The Team mirrors and Packages cards' code loads on first open: most visits never open them.
+  lazyCard('teamMirrorCard', 'Team mirrors', function () { return import('./team-mirror.js'); }, 'wireTeamMirror');
+  lazyCard('packageSyncCard', 'Packages', function () { return import('./package-sync.js'); }, 'wirePackageSync');
   if (els.favFilterBtn) {
     els.favFilterBtn.addEventListener('click', function (event) {
       // The trailing star inside the filter field. The field is a

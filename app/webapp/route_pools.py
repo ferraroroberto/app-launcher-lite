@@ -31,7 +31,9 @@ fills only the pool of its kind:
 * :data:`SWEEP`: the worktree sweep's passes and removals, one at a time: a
   pass spawns git and a ``glab`` or ``gh`` read per leftover;
 * :data:`MIRROR_CHECKS`: one Team Mirror row check each, a fetch of a team
-  repo that may hang, so a slow one holds its own thread and no one else's.
+  repo that may hang, so a slow one holds its own thread and no one else's;
+* :data:`PACKAGE_SYNC`: the one package sync run, which holds its thread for
+  as long as every repo's gate takes.
 
 The pools are :class:`TimedExecutor`, so a request's ``Server-Timing``
 names the pool its time went to. A pool's threads start on first use.
@@ -67,6 +69,8 @@ MISC_FILES = TimedExecutor("misc-files", max_workers=4)
 SWEEP = TimedExecutor("worktree-sweep", max_workers=1)
 # As many as the card asks for at once (apps/team-mirror.js), plus one.
 MIRROR_CHECKS = TimedExecutor("mirror-checks", max_workers=4)
+# One run at a time, one repo at a time.
+PACKAGE_SYNC = TimedExecutor("package-sync", max_workers=1)
 
 
 async def run_on(pool: TimedExecutor, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:

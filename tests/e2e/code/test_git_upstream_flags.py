@@ -4,7 +4,8 @@ A project behind its remote carries a "behind N" chip apart from the dirty
 chip, and launching it asks to pull first (one tap: Pull and launch). A
 behind project that cannot be pulled (dirty, diverged) says why and offers
 only "Launch anyway", which is the one way past the server's refusal. Sync
-all counts the projects while it runs and keeps a report until Done.
+all counts the projects while it runs and keeps a report until Done. The
+Packages card runs its own check on the same page (_package_sync.py).
 
 Every endpoint is mocked before navigation with fictional projects, so no
 real repo is fetched or pulled.
@@ -19,6 +20,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e import _fake_clock
+from tests.e2e.code._package_sync import check_package_sync
 
 pytestmark = pytest.mark.smoke
 
@@ -141,3 +143,6 @@ def test_behind_chips_pull_first_gate_and_sync_all(authed_page: Page, base_url: 
     expect(sheet.locator('li[data-outcome="failed"]')).to_contain_text("index.lock exists")
     sheet.locator("#gitSyncDone").click()
     expect(sheet).not_to_be_visible()
+
+    # The Packages card, on the same mocked Code tab.
+    check_package_sync(page)

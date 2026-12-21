@@ -66,6 +66,7 @@ app-launcher-lite/
 │   ├── installer.py            # setup.bat's work, vendored: venv, requirements, configs from samples (never overwriting), checklist
 │   ├── installer_*.py          # setup.bat -MigrateFrom / -Replace / -InPlace and their [install.migrate] declaration, vendored
 │   ├── git_upstream/           # ahead/behind against origin, the guarded fast-forward, ref_memo.py (a ref answer kept until the ref files change)
+│   ├── package_sync/           # Packages card: the pin lines (pins.py), the repos that pin one (repos.py), the preflight, one repo's move (move.py), the run and its journal
 │   ├── worktrees/              # leftover lane worktrees: contract.py (the copilot folder's sweep and safe remover, run as commands), facts.py, service.py (passes, Keep, Remove)
 │   ├── documents/              # Settings > Documents: allowlist validation, path jail, read
 │   ├── data_structure/         # Settings > Data structure: which of the app's SQLite files are shown (read by the vendored schema_routes.py)
