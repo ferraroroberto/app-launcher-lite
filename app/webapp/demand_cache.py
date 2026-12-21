@@ -19,7 +19,7 @@ Every answer comes with its age, measured from the moment its build started
 (the age of its oldest data). Builds are single-flight. A build over
 :data:`SLOW_BUILD_S`, and a read that had to wait while the tick should have
 kept the answer fresh, leave a line in ``webapp/slow-requests.log`` (the live
-webapp's own stdout carries no INFO line).
+webapp's own output keeps only two runs).
 """
 
 from __future__ import annotations
