@@ -88,15 +88,15 @@ def _assert_options_card_is_gone_and_toggles_live_on_projects_card(
     ``test_home_head.py::test_options_card_is_last_and_toggles_live_on_projects_card``."""
     # The Options card is gone from the Coding tab: its controls moved into
     # Settings › Launch defaults (#1435), and the tab ends on the Projects card
-    # followed by the Team mirrors card.
+    # followed by the Team mirrors and Packages cards.
     expect(page.locator("#codingOptions")).to_have_count(0)
     tail = page.evaluate(
         "(() => { const last = document.getElementById('paneClaude').lastElementChild;"
-        " return [last.previousElementSibling.className, last.className]; })()"
+        " const mid = last.previousElementSibling;"
+        " return [mid.previousElementSibling.className, mid.className, last.id]; })()"
     )
-    assert "projects-card" in tail[0].split() and "team-mirror-card" in tail[1].split(), (
-        f"the Code tab must end on Projects, then Team mirrors, got {tail!r}"
-    )
+    assert "projects-card" in tail[0].split() and "team-mirror-card" in tail[1].split() \
+        and tail[2] == "packageSyncCard", f"the Code tab must end on Projects, Team mirrors, Packages, got {tail!r}"
 
     # Detached + Resume live on the Projects card — the surface sessions are
     # launched from — in its toolbar since #1132, not its <summary>.
