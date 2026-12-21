@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from src import runtime_files
 from src.git_utils import run_git_proc
 from src.installer import venv_python
+from src.launching import ps_script
 from src.package_sync import journal, preflight
 from src.package_sync.pins import bump_kind, pin_spec, repin
 from src.package_sync.repos import PinnedRepo
@@ -109,11 +110,12 @@ def _git(repo: Path, args: Sequence[str], step: str, *, network: bool = False) -
     return proc.stdout.strip()
 
 
-def _child_env(ctx: Context) -> Dict[str, str]:
+def _child_env(ctx: Context, extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     """The webapp's environment without its own interpreter settings, so the repo's tools are its own."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
     env.update({"PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "GIT_TERMINAL_PROMPT": "0"})
     env.update(ctx.extra_env)
+    env.update(extra or {})
     return env
 
 
@@ -129,12 +131,13 @@ def _kill_tree(pid: int) -> None:
         pass
 
 
-def _run(argv: Sequence[str], cwd: Path, timeout: int, log: Optional[Path], ctx: Context) -> Tuple[Optional[int], str]:
+def _run(argv: Sequence[str], cwd: Path, timeout: int, log: Optional[Path], ctx: Context,
+         extra_env: Optional[Dict[str, str]] = None) -> Tuple[Optional[int], str]:
     """Run a command to its end; (exit code or None on a timeout or a spawn failure, its output)."""
     try:
         proc = subprocess.Popen(
             list(argv), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-            text=True, encoding="utf-8", errors="replace", env=_child_env(ctx), creationflags=NO_WINDOW,
+            text=True, encoding="utf-8", errors="replace", env=_child_env(ctx, extra_env), creationflags=NO_WINDOW,
         )
     except OSError as exc:
         return None, f"{argv[0]} could not run: {exc}"
@@ -155,16 +158,19 @@ def _run(argv: Sequence[str], cwd: Path, timeout: int, log: Optional[Path], ctx:
     return code, out or ""
 
 
-def gate_argv(row: PinnedRepo) -> Tuple[List[str], str]:
-    """The repo's gate and a short name for it: the table's, else its verify script, else its ratchets."""
+def gate_argv(row: PinnedRepo) -> Tuple[List[str], Dict[str, str], str]:
+    """The repo's gate, its extra environment and a short name: the table's, else its verify script, else its ratchets.
+
+    The verify script starts through :mod:`src.launching.ps_script`, which honours the machine's execution policy.
+    """
     py = str(venv_python(row.path))
     if row.settings.gate:
-        return [g.replace("{python}", py) for g in row.settings.gate], "the [ratchets_update] gate"
+        return [g.replace("{python}", py) for g in row.settings.gate], {}, "the [ratchets_update] gate"
     script = row.path / "scripts" / "verify-before-ship.ps1"
     if script.is_file() and sys.platform == "win32":
-        shell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
-        return [str(shell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)], "verify-before-ship"
-    return [py, "-m", "fleet_ratchets.run_ratchets"], "the ratchets"
+        argv, env = ps_script.script_command(script, policy=ps_script.effective_policy())
+        return argv, env, "verify-before-ship"
+    return [py, "-m", "fleet_ratchets.run_ratchets"], {}, "the ratchets"
 
 
 def failing_stage(output: str) -> str:
@@ -315,10 +321,10 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
         if error:
             res.outcome, res.reason = FAILED, f"the install failed: {error}; branch {branch} is kept"
             return res
-        argv, gate_name = gate_argv(row)
+        argv, gate_env, gate_name = gate_argv(row)
         log = (ctx.log_dir or journal.log_dir()) / f"{row.name}-{row.package.name}-{target}.log"
         logger.info("ℹ️ package sync: %s gate (%s) started", row.name, gate_name)
-        code, out = _run(argv, row.path, row.settings.gate_timeout, log, ctx)
+        code, out = _run(argv, row.path, row.settings.gate_timeout, log, ctx, gate_env)
         if code is None or code == GATE_UNKNOWN_EXIT:
             res.outcome = UNKNOWN
             res.reason = (f"{gate_name} " + ("timed out" if code is None else "could not establish its result")
