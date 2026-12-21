@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import urllib.error
 from typing import Any, Dict, Optional, Set, Tuple
 
 import chief_managed
@@ -148,3 +149,23 @@ def dispatch_rail(args: argparse.Namespace, board: Dict[str, Any], settings: Dic
         worker_cap,
         args.yolo_confirmed,
     )
+
+
+def skills_folder_check(base_url: str) -> Tuple[Optional[str], Optional[str]]:
+    """`(folder, None)` when all four issue skills are found (folder None = bundled), else `(None, why)`.
+
+    Not established is a refusal too: a lane launched on an unknown answer may have no
+    `/issue-start` to run."""
+    try:
+        reply = launcher._request(base_url, "/api/board/chief/skills")
+    except urllib.error.HTTPError as exc:
+        return None, f"issue skills not confirmed: the launcher's skills check answered http-{exc.code}"
+    except (TimeoutError, urllib.error.URLError, ConnectionError) as exc:
+        # No answer at all: nothing about the skills, the folder or the lane was learned.
+        reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+        return None, f"issue skills unknown: the launcher did not answer ({reason}); retry once it is up"
+    except ValueError as exc:
+        return None, f"issue skills not confirmed: the launcher's skills check was unreadable ({exc})"
+    if not reply.get("ready"):
+        return None, str(reply.get("refusal") or "issue skills not confirmed: the launcher gave no reason")
+    return (str(reply.get("folder")) if reply.get("source") == "skills_dir" else None), None

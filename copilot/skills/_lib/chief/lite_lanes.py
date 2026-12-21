@@ -59,6 +59,7 @@ from .lite_rails import (
     dispatch_rail,
     read_board,
     sessions_unread_refusal,
+    skills_folder_check,
     worker_cap_inputs,
 )
 
@@ -286,20 +287,6 @@ def lane_preamble(mode: str, skills_folder: Optional[str] = None) -> str:
     )
 
 
-def _skills_folder(base_url: str) -> Tuple[Optional[str], Optional[str]]:
-    """`(folder, None)` when all four issue skills are found (folder None = bundled), else `(None, why)`.
-
-    Not established is a refusal too: a lane launched on an unknown answer may have no
-    `/issue-start` to run."""
-    try:
-        reply = launcher._request(base_url, "/api/board/chief/skills")
-    except (TimeoutError, urllib.error.URLError, ValueError) as exc:
-        return None, f"issue skills not confirmed: the launcher's skills check did not answer ({exc})"
-    if not reply.get("ready"):
-        return None, str(reply.get("refusal") or "issue skills not confirmed: the launcher gave no reason")
-    return (str(reply.get("folder")) if reply.get("source") == "skills_dir" else None), None
-
-
 def _http_refusal(exc: Exception) -> Optional[str]:
     """The launcher's own words for a 4xx start, else None."""
     if not isinstance(exc, urllib.error.HTTPError) or exc.code >= 500:
@@ -390,7 +377,7 @@ def _dispatch_held(args: argparse.Namespace, spawn: repo_hold.Spawn) -> int:
             print(f"REFUSED={exc}")
             return 1
     fleet_wide = rails.is_fleet_wide_brief(brief)
-    skills_folder, skills_refusal = _skills_folder(args.base_url)
+    skills_folder, skills_refusal = skills_folder_check(args.base_url)
     if skills_refusal:
         print(f"REFUSED={skills_refusal}")
         return 1
