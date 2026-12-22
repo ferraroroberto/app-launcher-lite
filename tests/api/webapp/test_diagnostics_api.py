@@ -68,7 +68,7 @@ def test_heal_incidents_are_listed_newest_first_and_redacted(diag_client, tmp_pa
                             "evidence": {"before the restart": {"log": ["a log line"]}}})
     rows = client.get("/api/heal-incidents").json()["incidents"]
     assert [r["at"][:10] for r in rows] == [f"2026-03-0{n}" for n in (5, 4, 3, 2)]
-    assert rows[0]["reason"] == "down for 5 min · restart: OSError: token=[REDACTED]"
+    assert rows[0]["reason"] == "down for 5 min · first restart failed: OSError: token=[REDACTED]"
     assert rows[0]["outcome"] == "Came back in 4s"
     assert rows[0]["cause"] == "Port refused: process alive, not listening"
     assert "a log line" not in str(rows)

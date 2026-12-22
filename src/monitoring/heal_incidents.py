@@ -130,9 +130,9 @@ def page_row(row: Dict[str, Any]) -> Dict[str, str]:
     parts = [str(row.get("saw") or "state unknown")]
     if still:
         # The error is left to the saved file, so the record stays within its lines.
-        parts += ["restart failed" if error else "", f"still failing: {still}"]
+        parts += ["first restart failed" if error else "", f"still failing: {still}"]
     else:
-        parts.append(f"restart: {clip(error, PAGE_ERROR_MAX)}" if error else str(row.get("trigger") or ""))
+        parts.append(f"first restart failed: {clip(error, PAGE_ERROR_MAX)}" if error else str(row.get("trigger") or ""))
     return {
         "cause": clip(str(row.get("cause") or "Cause unknown: not recorded"), PAGE_CAUSE_MAX),
         "at": str(row.get("at") or ""),
