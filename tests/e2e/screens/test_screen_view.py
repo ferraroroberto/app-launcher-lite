@@ -27,7 +27,7 @@ from typing import Dict, List
 
 import pytest
 from PIL import Image
-from playwright.sync_api import BrowserContext, Page, WebSocketRoute, expect
+from playwright.sync_api import BrowserContext, Error, Page, WebSocketRoute, expect
 
 from tests.e2e.fixtures.waits import wait_until
 
@@ -93,6 +93,22 @@ def _stub_screen(context: BrowserContext, on_connect=None) -> Dict[str, List]:
     return seen
 
 
+def _close_view(opener: Page, page: Page) -> None:
+    """Close the view; the desktop pop-out closes its own window, which can be
+    gone before the click call returns."""
+    button = page.locator("#screenViewClose")
+    if page is opener:
+        button.click()
+        expect(page.locator("#screenView")).to_be_hidden()
+        return
+    with page.expect_event("close"):
+        try:
+            button.click()
+        except Error as exc:
+            if "has been closed" not in str(exc):
+                raise
+
+
 def _open_from_sheet(page: Page, base_url: str) -> Page:
     """Tap the CPU reading, then the sheet's Screen row; the page the view is in."""
     page.goto(f"{base_url}/", wait_until="domcontentloaded")
@@ -116,7 +132,6 @@ def test_the_sheet_opens_a_live_view_of_the_chosen_display(
 ) -> None:
     seen = _stub_screen(authed_page.context)
     view_page = _open_from_sheet(authed_page, base_url)
-    popped_out = view_page is not authed_page
 
     dialog = view_page.locator("#screenView")
     expect(dialog).to_be_visible()
@@ -166,12 +181,7 @@ def test_the_sheet_opens_a_live_view_of_the_chosen_display(
     view_page.evaluate(_PINCH_JS)
     expect(image).to_have_css("transform", re.compile(r"matrix\(3, 0, 0, 3,"))
 
-    if popped_out:
-        with view_page.expect_event("close"):
-            view_page.locator("#screenViewClose").click()
-    else:
-        view_page.locator("#screenViewClose").click()
-        expect(dialog).to_be_hidden()
+    _close_view(authed_page, view_page)
 
 
 def test_a_locked_screen_and_a_refusal_each_say_so(
@@ -832,8 +842,7 @@ def test_trackpad_moves_a_cursor_clicks_at_it_and_is_remembered(
     _set_mode(page, "control")
     expect(trackpad).to_have_attribute("aria-pressed", "true")
     if page is not authed_page:
-        with page.expect_event("close"):
-            page.locator("#screenViewClose").click()
+        _close_view(authed_page, page)
     page = _open_from_sheet(authed_page, base_url)
     expect(page.locator('#screenMode .segmented-item[data-mode="view"]')).to_have_attribute(
         "aria-pressed", "true"
