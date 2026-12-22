@@ -22,6 +22,8 @@ ALLOWED_ORPHANS = {  # ``path:name`` -> why production not naming it is fine
     "src/board/proof_judge.py:handle_starttag": "HTMLParser callback: the parser calls it by name, no caller names it",
     "src/board/proof_judge.py:handle_data": "HTMLParser callback: the parser calls it by name, no caller names it",
     "src/board/proof_judge.py:handle_endtag": "HTMLParser callback: the parser calls it by name, no caller names it",
+    "src/team_mirror/_vendored/ratchet_baseline.py:packaged_helpers": "byte copy of the scaffold module; "
+        "its caller is a ratchet Lite does not carry",
 }
 
 
