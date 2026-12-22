@@ -185,7 +185,7 @@ classify_e2e = { src = "scripts/classify_e2e.py", sha = "f911e1c5adc679fee1522e7
 icon-button = { src = "app/webapp/static/_vendored/icon-button", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "app/webapp/static/_vendored/icon-button" }
 data-structure = { src = "app/webapp/static/_vendored/data-structure", sha = "b2aee10ff3db033495dc535e6993ec6a331b98b6", dest = "app/webapp/static/_vendored/data-structure" }
 usage-log = { src = "app/webapp/static/_vendored/usage-log", sha = "78635aa74a92b9622326cb53992e0634fbaf6246", dest = "app/webapp/static/_vendored/usage-log" }
-# Runtime copies for the Publish privacy scan, at the fleet-ratchets release requirements.txt
+# Runtime copies for the Publish privacy scan, at the fleet-ratchets release requirements-gate.txt
 # pins: an update does not install the gate's package, so a runtime import of it can fail.
 personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", sha = "0ca3ee603c625903d64e48e546453a17ca699893", dest = "src/team_mirror/_vendored/personal_data_ratchet.py" }
 ratchet_baseline = { src = "scripts/ratchets/ratchet_baseline.py", sha = "0ca3ee603c625903d64e48e546453a17ca699893", dest = "src/team_mirror/_vendored/ratchet_baseline.py" }
@@ -272,7 +272,7 @@ ready_selector = "#homeHeadStatus"
 # `views`: the simulator smoke needs a `[design.review.synthetic] command`.
 [ci.nightly]
 python       = "3.14"
-requirements = ["requirements.txt"]
+requirements = ["requirements.txt", "requirements-gate.txt"]
 samples      = "config"
 unit         = ["tests", "--ignore=tests/e2e"]
 e2e          = ["tests/e2e", "--e2e-autoboot"]
@@ -1040,6 +1040,14 @@ label      = "cli-dispatcher"
 tier  = "full"
 path  = "requirements.txt"
 label = "dependencies"
+[[e2e.rule]]
+tier  = "full"
+path  = "requirements-gate.txt"
+label = "gate-dependencies"
+[[e2e.rule]]
+tier   = "full"
+prefix = "assets/wheels/"
+label  = "vendored-wheel"
 
 # --- the e2e suite itself, and the shared root conftest -> full -------------
 [[e2e.rule]]
@@ -3098,6 +3106,7 @@ reason = "already in Lite: Board sheets open focused on the title; the idea shee
 # forge = "gitlab" and remote = its GitLab remote, and the bot goes through glab.
 [ratchets_update]
 enabled    = true
+requirements = "requirements-gate.txt"
 auto_merge = false
 forge      = "github"
 remote     = "origin"
@@ -3105,6 +3114,8 @@ base       = "main"
 gate       = ["{python}", "-m", "fleet_ratchets.run_ratchets"]
 
 # Bumps the fleet-helpers pin; project-scaffolding's docs/helpers-package.md.
+# Lite pins a committed wheel (assets/wheels/), which the bot cannot move yet and reports as an error:
+# bump by hand until project-scaffolding#1380. `enabled` stays on so the release step still runs this gate.
 [helpers_update]
 enabled    = true
 auto_merge = false

@@ -1,0 +1,7 @@
+# What only the Gate needs and downloads from github.com. It is kept out of requirements.txt so that
+# installing and running the app needs no route to github.com.
+#
+#   .venv\Scripts\python.exe -m pip install -r requirements-gate.txt
+
+# The gate's ratchets (stdlib only, Python 3.11+); an update edits the version in this one line.
+fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v1.1.0/fleet_ratchets-1.1.0-py3-none-any.whl

@@ -72,10 +72,10 @@ pytest-xdist>=3.6
 # (fleet_ratchets.static_ratchet); the script selects F401,F841 itself.
 ruff>=0.15.21
 
-# The gate's ratchets (stdlib only, Python 3.11+); an update edits the version in this one line.
-fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v1.1.0/fleet_ratchets-1.1.0-py3-none-any.whl
 # The shared src/ helpers (project-scaffolding docs/helpers-package.md); src/__init__.py puts them on `src`.
-fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.0.1/fleet_helpers-1.0.1-py3-none-any.whl
+# The wheel is committed, so installing needs no route to github.com. pip reads this path from the folder it
+# runs in: install from the repo root.
+fleet-helpers @ file:./assets/wheels/fleet_helpers-1.0.1-py3-none-any.whl
 
 # End-to-end browser smoke tests (tests/e2e). After install:
 #   .venv\Scripts\python.exe -m playwright install chromium webkit

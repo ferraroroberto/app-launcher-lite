@@ -113,7 +113,7 @@ app-launcher-lite/
 ├── docs/                       # durable reference, one topic per file; architecture.mmd is the structural diagram
 │
 ├── config/                     # *.sample.json committed, real files gitignored (config, webapp_config, apps, jobs)
-├── assets/                     # tray icon and Stream Deck button image, committed
+├── assets/                     # tray icon and Stream Deck button image, committed; wheels/ holds the pinned fleet-helpers wheel
 │
 └── webapp/                     # runtime state, gitignored except samples
     ├── certificates/           # cert.pem / key.pem from gen_tailscale_cert
@@ -149,9 +149,9 @@ app-launcher-lite/
 
 ## Structure ratchet
 
-`fleet_ratchets.structure_ratchet` (the pinned `fleet-ratchets` package, one line in `requirements.txt`) runs in the pre-ship gate. It fails a new file over 1,000 lines, a new function over 100 lines, a directory past 40 modules, a `src` file that imports `app`, and a root folder the declared shape does not list. A finding already in `.structure-ratchet-baseline.json` may not grow past its recorded size. Shrinking one means lowering the baseline with `--update-baseline`; raising or adding an entry needs `--allow-additions`, which shows in review.
+`fleet_ratchets.structure_ratchet` (the pinned `fleet-ratchets` package, one line in `requirements-gate.txt`) runs in the pre-ship gate. It fails a new file over 1,000 lines, a new function over 100 lines, a directory past 40 modules, a `src` file that imports `app`, and a root folder the declared shape does not list. A finding already in `.structure-ratchet-baseline.json` may not grow past its recorded size. Shrinking one means lowering the baseline with `--update-baseline`; raising or adding an entry needs `--allow-additions`, which shows in review.
 
-- **Shared helpers are not in the tree:** the ones every fleet app uses (build identity, sign-in, restart and Pull, usage log and the rest) come from the pinned `fleet-helpers` package, which `src/__init__.py` puts on `src`, so `from src.build_info import ...` works as for a local file. A local file of the same name wins.
+- **Shared helpers are not in the tree:** the ones every fleet app uses (build identity, sign-in, restart and Pull, usage log and the rest) come from the pinned `fleet-helpers` package, which `src/__init__.py` puts on `src`, so `from src.build_info import ...` works as for a local file. A local file of the same name wins. The package's release wheel is committed in `assets/wheels/` and installed from there.
 - **Where new code goes:** a view's browser code in `app/webapp/static/`, its API in `app/webapp/routers/`, logic with no UI import in `src/`, tests under `tests/unit/<domain>/` (logic), `tests/api/<router>/` (routers) or `tests/e2e/<tab>/` (browser), never loose in `tests/` or `tests/e2e/`, which hold only shared helpers and the conftests. A new module in a full directory goes in a subpackage (`src/notify/`, `src/jobs_kinds/` and `src/transcript_flavors/` are the pattern), never loose in the directory.
 - **Second HTTP surface:** the session-host is `app/webapp/session_host/`, the shape's home for a separately bound listener: it has its own `server.py` and entry point (`scripts/launcher.py session-host`), and the webapp only reaches it over loopback HTTP through `src/clients/session.py`.
 - **Declared shape:** `webapp-tray`, with `webapp/` and `copilot/` as extra roots. `webapp/` is the tray's runtime-state folder, and almost all of it is gitignored. The preset itself lists `assets/` and `config/`.

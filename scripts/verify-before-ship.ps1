@@ -248,11 +248,11 @@ if (-not (Test-Path $python)) {
     Fail ".venv missing -- run setup.bat first."
 }
 
-# The ratchets are the pinned fleet-ratchets package (requirements.txt); a venv from before the pin
+# The ratchets are the pinned fleet-ratchets package (requirements-gate.txt); a venv from before the pin
 # would otherwise fail every stage with a bare "No module named" exit 1.
 & $python -c "import fleet_ratchets.run_ratchets" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Fail "fleet-ratchets is not installed in .venv -- run .venv\Scripts\python.exe -m pip install -r requirements.txt."
+    Fail "fleet-ratchets is not installed in .venv -- run .venv\Scripts\python.exe -m pip install -r requirements-gate.txt."
 }
 
 Push-Location $repoRoot

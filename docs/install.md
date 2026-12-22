@@ -16,7 +16,7 @@ cd app-launcher-lite
 `setup.bat` runs `src/installer.py`, which reads the `[install]` tables of `.fleet.toml` and:
 
 1. creates `.venv` when it is missing;
-2. installs `requirements.txt`, and later reinstalls only when that file changed (its hash is kept inside `.venv`);
+2. installs `requirements.txt`, and later reinstalls only when that file changed (its hash is kept inside `.venv`). Nothing in it comes from github.com, so a network that blocks it still installs and starts the app: the shared helpers install from the wheel committed in [`assets/wheels/`](../assets/wheels/README.md). The other packages come from the usual Python package index, and `requirements-gate.txt` (the Gate only) is not installed;
 3. creates each ignored config (`config/config.json`, `config/webapp_config.json`, `config/apps.json`, `config/jobs.json`) from its tracked sample when it is missing;
 4. ends with two lists: the required items, each `ok`, `missing` or `unknown`, and the optional features, each `available`, `off` or `unknown` with what it unlocks.
 
