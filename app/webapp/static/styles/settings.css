@@ -29,6 +29,10 @@
   color: var(--muted);
 }
 
+/* Diagnostics: the last forced restarts, all on one phone screen. */
+.heal-incidents { margin: 0; padding: 0; list-style: none; font-size: var(--font-body-sm); overflow-wrap: anywhere; }
+.heal-incidents li { padding: var(--space-sm) 0; border-top: 1px solid var(--line-muted); }
+
 /* A sheet's header adds a back button before its title. The toast a sheet
    carries is placed against its footer, so the footer stays positioned. */
 .settings-sheet .detail-actions { position: relative; }

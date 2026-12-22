@@ -2552,6 +2552,9 @@ surfaces:
     holds:
       - a Window choice of Last 15 minutes, Last hour and Last 3 hours, with a help line naming what is collected and that secrets are removed
       - Save diagnostics
+      - Forced restarts, the last 4 times the tray force-restarted the webapp, each with when, how it ended and a short reason
+    states:
+      - with no forced restart kept, the list says None recorded; when it could not be read, it says Not known
     does:
       - Save diagnostics writes one redacted text file of every Lite log in the window on the PC and shows its record count, size and path
       - Download the file appears once a file is saved and hands it to the browser

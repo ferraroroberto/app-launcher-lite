@@ -8,7 +8,7 @@ app-launcher-lite/
 │
 ├── app/
 │   ├── cli/                   # argparse dispatcher (commands/): tray | webapp | scan | session-host | run-job
-│   ├── tray/                  # pystray icon: owns the webapp + cloudflared + session-host; watchdog, self-heal, Tailscale helper
+│   ├── tray/                  # pystray icon: owns the webapp + cloudflared + session-host; watchdog, self-heal, the one forced restart after it (escalation.py), Tailscale helper
 │   └── webapp/
 │       ├── server.py          # FastAPI app: route registration, auth gating, WS proxy
 │       ├── restart_targets.py # the build readout's restart sheet: its two targets (app, session-host + live session count) and the passkey guard
@@ -54,7 +54,7 @@ app-launcher-lite/
 │   ├── request_timing.py       # per-request queue/worker time, the budget table, in-flight peaks
 │   ├── health_snapshot.py      # the read-only `scripts/launcher.py health` report
 │   ├── performance_health.py   # the read-only health line under Settings > Performance
-│   ├── monitoring/             # background samplers behind the read-only readings: the Apps tab port listeners and the hub's machine health (listeners_sampler.py); and the webapp's own output on disk (webapp_stderr.py) with the event-loop stall dumps (stall_watch.py)
+│   ├── monitoring/             # background samplers behind the read-only readings: the Apps tab port listeners and the hub's machine health (listeners_sampler.py); and the webapp's own output on disk (webapp_stderr.py) with the event-loop stall dumps (stall_watch.py); the last forced webapp restarts (heal_incidents.py)
 │   ├── static_versioning.py    # content-hash query strings for asset cache-busting
 │   ├── stylesheet_bundle.py    # the linked stylesheets concatenated into the one /static/bundle.css
 │   ├── static_bundles/         # js_bundle.py: main.js's module graph bundled at start by a pinned esbuild into /static/js-bundle/
@@ -70,7 +70,7 @@ app-launcher-lite/
 │   ├── auth/                   # job-scoped API tokens, the passkey (WebAuthn) gate, the self-signed TLS certificate
 │   ├── middleware/             # the webapp's auth gate: trust (loopback / tailnet), credentials, route guard table, bearer, the unreadable-config refusal
 │   ├── clients/                # loopback HTTP clients (shared base, session-host), the local hub address (hub_endpoint.py, Lite's binding of the vendored src/hub_endpoint.py, read by every hub client) and the GitLab client (gitlab.py, via glab), the folder-explorer status read behind Settings > Email (folder_explorer.py)
-│   ├── launching/              # agent launch: Copilot flags (flags.py), the sub-agent model written into Copilot's settings (copilot_subagents.py), the `--model` of every headless Copilot run (headless_model.py), spawn helpers (launcher.py), the tray-restart check and which checkout a process runs from (process_checkout.py), the refusal to start a standalone webapp on a port already in use (port_guard.py, run by scripts/webapp.bat), the PowerShell script launcher (ps_script.py), setup.bat's app-side probes (install_checks.py)
+│   ├── launching/              # agent launch: Copilot flags (flags.py), the sub-agent model written into Copilot's settings (copilot_subagents.py), the `--model` of every headless Copilot run (headless_model.py), spawn helpers (launcher.py), the tray-restart check and which checkout a process runs from (process_checkout.py), the refusal to start a standalone webapp on a port already in use (port_guard.py, run by scripts/webapp.bat), the PowerShell script launcher (ps_script.py), setup.bat's app-side probes (install_checks.py), the package check before each start (requirements_sync.py)
 │   ├── board/                  # Board backend: column assembly, session-state join, card summaries (card_summary.py), drawer exchange, proof reports, owner checks, the morning digest's gate (morning_digest.py), the viewed Board's single-flight forge refresh (view_refresh.py)
 │   ├── chief/                  # the chief's plan, journal, answers, dispatch briefs and the named playbooks kept from them
 │   ├── session_view/           # a live session's views: transcript pages, changed files, the Chat outbox, the screen renderer, the dialogs read off it (folder_trust.py, plan_review.py, permission_prompt.py)

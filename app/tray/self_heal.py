@@ -13,6 +13,9 @@ a restart from turning into a crash loop. Two rules:
   next one, and an hourly cap stops a webapp that exits immediately from
   being respawned forever.
 
+A webapp restart that fails or does not help is handed to
+:mod:`app.tray.escalation`.
+
 Every decision leaves a ``SELF-HEAL`` line in ``webapp/watchdog.log`` through
 the injected ``log`` callable, so the next wedge is diagnosable from disk.
 """
@@ -103,8 +106,8 @@ class RestartBudget:
         self._attempts: Deque[float] = deque()
         self._streak = 0
 
-    def blocked_reason(self) -> Optional[str]:
-        """``None`` when an attempt may run now, else why it may not."""
+    def cap_reason(self) -> Optional[str]:
+        """Why the hourly cap refuses another attempt now, or ``None``."""
         now = self._clock()
         while self._attempts and now - self._attempts[0] >= _HOUR_S:
             self._attempts.popleft()
@@ -114,6 +117,14 @@ class RestartBudget:
                 f"hourly cap reached ({self._max_per_hour} attempts in the last "
                 f"hour), next allowed in {wait:.0f}s"
             )
+        return None
+
+    def blocked_reason(self) -> Optional[str]:
+        """``None`` when an attempt may run now, else why it may not."""
+        capped = self.cap_reason()
+        if capped is not None:
+            return capped
+        now = self._clock()
         if self._streak and self._attempts:
             backoff = min(
                 self._base_backoff_s * 2 ** (self._streak - 1), self._max_backoff_s
@@ -151,6 +162,8 @@ class SelfHealer:
         self._budget = budget
         self._log = log
         self._deferral_logged = False
+        #: What the last attempt's restart raised; ``None`` when it did not.
+        self.last_error: Optional[BaseException] = None
 
     def attempt(self, trigger: str) -> bool:
         """Restart if the budget allows. Returns True when the action ran."""
@@ -162,11 +175,13 @@ class SelfHealer:
                 self._log(f"SELF-HEAL {self._name} deferred ({trigger}): {reason}")
             return False
         self._deferral_logged = False
+        self.last_error = None
         self._budget.record()
         self._log(f"SELF-HEAL {self._name} restarting ({trigger})")
         try:
             outcome = self._action()
         except Exception as exc:  # noqa: BLE001 — a failed restart is logged, never raised into the watchdog thread
+            self.last_error = exc
             self._log(f"SELF-HEAL {self._name} restart failed: {failure_detail(exc)}")
             return True
         self._log(f"SELF-HEAL {self._name} {outcome}")

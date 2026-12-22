@@ -30,29 +30,34 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Optional
 
 from app.tray import registered_trays, tailscale
+from app.tray.escalation import Escalation, ForcedRestart
 from app.tray.self_heal import RestartBudget, SelfHealer, should_heal_webapp
 from app.tray.single_instance import SingleInstance
 from app.tray.watchdog import (
     DEFAULT_FAILURES_TO_ALERT,
+    DEFAULT_INTERVAL_S,
     BreadcrumbLog,
     HealthWatchdog,
     RespawnGuard,
     RespawnOutcome,
 )
 from app.webapp.manager import (
+    HEALTH_ANSWERING,
     HEALTH_BOUND_NOT_ANSWERING,
     OWNERSHIP_OURS,
     WebappManager,
     load_config,
 )
-from src import AppConfig, runtime_files
+from src import AppConfig, runtime_files, web_push
 from src._tunnel_config import read_tunnel_hostname
 from src.app_config import resolve_webapp_port
+from src.launching import requirements_sync
 from src.launching.process_checkout import FOREIGN, OURS, port_owner
 from src.launching.ps_script import run_script
 from src.subprocess_flags import NO_WINDOW, NO_WINDOW_NEW_GROUP
@@ -84,6 +89,10 @@ RECLAIM_TIMEOUT_S = 10
 # Bound on `clip` copying a short URL or token into the clipboard: it returns in
 # milliseconds, so a wedged clipboard owner must not freeze the tray menu thread.
 CLIP_TIMEOUT_S = 10
+# How long a forced restart waits for the webapp before its alert says it did not
+# come back: two watchdog intervals, past a cold start on a slow PC.
+FORCED_READY_WAIT_S = 2 * DEFAULT_INTERVAL_S
+FORCED_READY_POLL_S = 1.0
 
 # The loopback PTY session-host. It is a *linked-but-independent* child:
 # it hosts the user's Coding PTYs and MUST survive a
@@ -204,6 +213,12 @@ def _notify(title: str, message: str) -> None:
         logger.debug(f"winotify failed: {exc}")
 
 
+def _alert(key: str, title: str, message: str) -> None:
+    """A toast here and a push to each phone that has failures on; ``key`` names the event."""
+    _notify(title, message)
+    web_push.notify(web_push.KIND_FAILED, f"webapp:{key}", title, message)
+
+
 class TrayApp:
     """Owns the webapp + tunnel + session-host lifecycle behind the tray icon.
 
@@ -220,6 +235,8 @@ class TrayApp:
         self.app_config = app_config
         self.instance = instance
         self.manager = WebappManager(load_config(app_config.webapp))
+        self.manager.before_spawn = self._check_packages
+        self._package_failure: Optional[str] = None
         self.tunnel_hostname = read_tunnel_hostname(TUNNEL_CONFIG_PATH)
         self.tunnel_proc: Optional[subprocess.Popen] = None
         self.starter_exc: Optional[Exception] = None
@@ -234,9 +251,11 @@ class TrayApp:
         # still importing, port not yet bound) must never be answered with a
         # second spawn, which would leave two copies sharing the port.
         self.respawn_guard = RespawnGuard(_wd_log)
+        webapp_budget = RestartBudget()
         self.webapp_healer = SelfHealer(
-            "webapp", self._restart_webapp_for_heal, RestartBudget(), _wd_log
+            "webapp", self._restart_webapp_for_heal, webapp_budget, _wd_log
         )
+        self.escalation = Escalation(self._force_restart_webapp, webapp_budget, _wd_log, _alert)
         self.watchdog = HealthWatchdog(
             probe=self.manager.is_reachable,
             on_wedge=self._on_webapp_wedge,
@@ -417,10 +436,12 @@ class TrayApp:
     def _on_webapp_recover(self) -> None:
         self.webapp_healer.recovered()
         self.respawn_guard.mark_healthy()
+        already_told = self.escalation.recovered()
         msg = f"webapp on :{self.manager.config.port} answering /healthz again"
         logger.info(f"✅ {msg}")
-        _wd_log(f"RECOVERED {msg}")
-        _notify("Launcher Lite webapp recovered", msg)
+        _wd_log(f"RECOVERED {msg} (pid {self.manager.child_pid() or 'unknown'})")
+        if not already_told:
+            _notify("Launcher Lite webapp recovered", msg)
 
     def _webapp_exit_detail(self) -> str:
         code = self.manager.child_exit_code()
@@ -431,21 +452,31 @@ class TrayApp:
         return "exit code unknown (no live child of this tray)"
 
     def _heal_webapp(self, failures: int) -> None:
-        """Watchdog ``on_failing``: restart the webapp once it is due."""
+        """Watchdog ``on_failing``: restart the webapp once it is due, and force
+        it once when that restart failed or did not help."""
         if not self.manager.config.enabled:
             return
         health = self.manager.probe_health()
+        failing_for_s = failures * DEFAULT_INTERVAL_S
+        if health != HEALTH_ANSWERING and self.escalation.due():
+            self.escalation.run(health, failing_for_s)
+            return
         if not should_heal_webapp(health, failures, DEFAULT_FAILURES_TO_ALERT):
             return
         if self.respawn_guard.is_starting():
             return  # a child we spawned is still booting; a restart would stack a copy
-        self.webapp_healer.attempt(
+        if not self.webapp_healer.attempt(
             f"{failures} failed probes, health={health}, {self._webapp_exit_detail()}"
-        )
+        ):
+            return
+        self.escalation.restarted(self.webapp_healer.last_error)
+        if self.escalation.due():
+            self.escalation.run(health, failing_for_s)
 
     def _restart_webapp_for_heal(self) -> str:
         """Free the webapp port the way tray.bat --restart does, then start fresh."""
         port = self.manager.config.port
+        old_pid = self.manager.child_pid()
         if self.manager.probe_health() == HEALTH_BOUND_NOT_ANSWERING:
             self.manager.stop()  # terminates a wedge this tray spawned
         if self.manager.probe_health() == HEALTH_BOUND_NOT_ANSWERING:
@@ -456,7 +487,39 @@ class TrayApp:
         # times out would drop the child's pid and let the next spawn double it.
         if self.respawn_guard.respawn(self._spawn_webapp) is RespawnOutcome.STARTING:
             return f"refused: webapp pid {self.respawn_guard.pid} is still starting"
-        return f"spawned webapp pid {self.respawn_guard.pid}"
+        return f"stopped pid {old_pid or 'none'}, started webapp pid {self.respawn_guard.pid}"
+
+    def _force_restart_webapp(self) -> ForcedRestart:
+        """Kill the webapp process this tray launched, start a fresh one and wait for it.
+
+        No port reclaim: a process this tray did not launch is never touched, and
+        one still holding the port makes the start raise.
+        """
+        stopped = self.manager.kill_child()
+        self.respawn_guard.respawn(self._spawn_webapp)
+        began = time.monotonic()
+        # request-budget-exempt: a one-shot wait inside one restart, capped by FORCED_READY_WAIT_S
+        while True:
+            answering = self.manager.is_reachable()
+            waited = time.monotonic() - began
+            gone = self.manager.child_exit_code() is not None
+            if answering or gone or waited >= FORCED_READY_WAIT_S or self.watchdog_stop.wait(FORCED_READY_POLL_S):
+                return ForcedRestart(stopped, self.respawn_guard.pid, answering, waited)
+
+    def _check_packages(self) -> None:
+        """The manager's step before each spawn: install what requirements.txt asks for."""
+        result = requirements_sync.sync()
+        if result.state == requirements_sync.CURRENT:
+            self._package_failure = None
+            return
+        _wd_log(f"PACKAGES {result.text()}")
+        if result.state != requirements_sync.FAILED:
+            return
+        logger.error(f"❌ {result.text()}")
+        # The same failure is met again by every restart until it is fixed: alert once.
+        if result.detail != self._package_failure:
+            self._package_failure = result.detail
+            _alert(f"packages:{time.time():.0f}", "Launcher Lite package install failed", result.text())
 
     def _on_session_host_down(self, failures: int) -> None:
         msg = (

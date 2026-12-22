@@ -5,9 +5,12 @@
  * landed. Download fetches that file back (GET /api/diagnostics/<name>) and
  * hands it to the browser, so the phone can keep or send it. Both calls carry
  * the passkey terminal token: the file holds terminal-grade content.
+ *
+ * Under them, the last webapp restarts the tray had to force (GET
+ * /api/heal-incidents), read each time the sheet opens.
  */
 import { els } from '../state.js';
-import { apiFailToast, apiRaw } from '../api.js';
+import { apiFailToast, apiRaw, jsonApi } from '../api.js';
 import { runBusy } from '../_vendored/button/busy.js';
 import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { saveAs } from '../shared/save-as.js';
@@ -49,7 +52,46 @@ async function download() {
   }
 }
 
+function line(text, muted) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  if (muted) div.className = 'muted';
+  return div;
+}
+
+function incidentRow(incident) {
+  const li = document.createElement('li');
+  // The PC's own clock, as the saved file's lines are stamped.
+  const at = incident.at.slice(0, 16).replace('T', ' ');
+  li.append(line([at, incident.outcome].filter(Boolean).join(' · ')), line(incident.reason, true));
+  return li;
+}
+
+// A failed read says so: an empty list would claim nothing ever happened.
+async function loadIncidents(list) {
+  let rows;
+  try {
+    const incidents = (await jsonApi('/api/heal-incidents')).incidents;
+    rows = incidents.length ? incidents.map(incidentRow) : [line('None recorded.', true)];
+  } catch (_) {
+    rows = [line('Not known: the launcher did not answer.', true)];
+  }
+  list.replaceChildren(...rows.map(function (row) {
+    if (row.tagName === 'LI') return row;
+    const li = document.createElement('li');
+    li.append(row);
+    return li;
+  }));
+}
+
 export function wireDiagnostics() {
+  const sheet = document.getElementById('diagnosticsSheet');
+  const list = document.getElementById('healIncidents');
+  if (sheet && list) {
+    new MutationObserver(function () {
+      if (sheet.open) loadIncidents(list);
+    }).observe(sheet, { attributes: true, attributeFilter: ['open'] });
+  }
   if (els.diagnosticsSave) els.diagnosticsSave.addEventListener('click', save);
   if (els.diagnosticsDownload) els.diagnosticsDownload.addEventListener('click', download);
 }

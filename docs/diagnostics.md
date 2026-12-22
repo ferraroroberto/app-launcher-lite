@@ -15,6 +15,10 @@ When App Launcher Lite misbehaves on a computer you cannot sit at, its logs are 
 
 Each file lands in `webapp/diagnostics/diagnostics-<date>-<time>.txt` (gitignored with the rest of `webapp/`'s runtime state). Nothing is uploaded; old files stay until you delete them.
 
+## Forced restarts
+
+The same sheet lists the last 4 incidents the tray ended by [force-restarting the webapp](run-troubleshooting.md#if-the-webapp-stops-answering), newest first and short enough for one phone screenshot: when, how it ended, what the probes saw and for how long, the error of the restart that failed, and where the event loop was stuck when a stall dump exists. The list needs no passkey; it is redacted like the file. Any window that covers an incident has its dated lines in the saved file.
+
 ## What it collects
 
 The file opens with a snapshot taken at the moment it is saved:
@@ -23,6 +27,7 @@ The file opens with a snapshot taken at the moment it is saved:
 - the processes: the webapp, the session-host (by the ports they listen on) and the tray, each with its pid and start time;
 - the chief mailbox: each pending and claimed event file with its age;
 - the lane marks (`chief-managed.json`) and the session rows (`sessions-state.json`);
+- the last 4 forced webapp restarts, each with its reason and the pids stopped and started;
 - the last failed self-heal with its traceback, and the last 400 lines of `webapp-stderr.log` and of its `.1`, whatever window was picked.
 
 Then every log record from the window, oldest first, each line tagged with its source:
@@ -37,7 +42,7 @@ Then every log record from the window, oldest first, each line tagged with its s
 | `chief-decisions` | Copilot hooks and chief helpers | each mailbox event written or skipped, each claim and ack, each lane mark `chief_ops.py` writes |
 | `terminal_audit` | webapp | session starts and stops |
 | `session-host` | session-host | its own output, tracebacks included |
-| `watchdog`, `restart`, `startup`, `registered_trays` | tray and `tray.bat` | the tray's tracking, self-heal (a failed restart's traceback included) and restart lines |
+| `watchdog`, `restart`, `startup`, `registered_trays` | tray and `tray.bat` | the tray's tracking, self-heal (a failed restart's traceback included), forced-restart, package-install and restart lines |
 | `channel-autostart`, `auth`, others | webapp | any other `*.log` in `webapp/` |
 
 A line without a timestamp of its own (a traceback, a server's bare warning) stays with the line above it. A log with no timestamps at all contributes its last 50 lines, stamped with the time the file last changed, and only when it changed inside the window.

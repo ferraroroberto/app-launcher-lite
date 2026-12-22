@@ -17,6 +17,7 @@
       owned port held by another checkout's process (or replaces that checkout
       with -ReplaceOtherCheckout), waits for the owned ports to be free, and its
       build check passes only when the answering pid runs from this checkout.
+      A start or restart first brings the .venv in line with requirements.txt.
       Port listeners are read from netstat, and an unreadable table fails.
       Vendored for the lite fork so the tray has zero external dependencies;
       this repo-local copy replaces the machine-shared
@@ -482,6 +483,24 @@ function Start-TrayProcess {
     if ($started) { $script:NewPid = $started.Id }
 }
 
+# Packages first: the tray and the webapp both import from this .venv, and this is the one moment
+# neither is running. The module only installs what requirements.txt asks for and the .venv lacks,
+# within its own time budget; a failure is written to webapp\restart.log and never stops the start.
+function Sync-Requirements {
+    $python = Join-Path $VenvDir "Scripts\python.exe"
+    $module = Join-Path $ScriptDir "src\launching\requirements_sync.py"
+    if (-not (Test-Path -LiteralPath $python) -or -not (Test-Path -LiteralPath $module)) { return }
+    Push-Location -LiteralPath $ScriptDir
+    try {
+        & $python -m src.launching.requirements_sync | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { Write-Host "NOTE: the package check did not finish cleanly; starting on the installed packages." }
+    } catch {
+        Write-Host ("NOTE: the package check could not run: {0}" -f $_.Exception.Message)
+    } finally {
+        Pop-Location
+    }
+}
+
 function Get-GitHead {
     if (-not $ScriptDir) { throw "version verification requires -ScriptDir" }
     $head = (& git -C $ScriptDir rev-parse HEAD 2>$null)
@@ -658,6 +677,7 @@ switch ($Action) {
             }
 
             $script:Phase = 'launch'
+            if ($ScriptDir) { Sync-Requirements }
             Start-TrayProcess
             $script:Phase = 'readiness'
             Wait-VersionMatchesHead

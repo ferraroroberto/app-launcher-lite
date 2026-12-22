@@ -33,7 +33,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import requests
 
@@ -67,6 +67,9 @@ TAILSCALE_CERT_CHECK_TIMEOUT_S = 90
 # A loopback connect to a bound port completes at once, so this only bounds the
 # wait on a closed one (a judged value, not a measured one).
 _PORT_PROBE_TIMEOUT_S = 0.2
+
+# A killed process ends in milliseconds; past this Windows is not letting go of it.
+KILL_WAIT_S = 10
 
 
 @dataclass(frozen=True)
@@ -170,6 +173,11 @@ class WebappManager:
     def __init__(self, config: Optional[WebappManagerConfig] = None) -> None:
         self.config = config or WebappManagerConfig()
         self._proc: Optional[subprocess.Popen] = None
+        # The last process spawned here, kept when stop() lets go of `_proc`: a stop
+        # that raised leaves it alive, and the open handle keeps its pid from being reused.
+        self._spawned: Optional[subprocess.Popen] = None
+        #: Runs before every spawn, inside the start lock; the tray checks the packages here.
+        self.before_spawn: Optional[Callable[[], None]] = None
         self._plan: Optional[ServePlan] = None
         self._session = requests.Session()
         self._session.verify = False
@@ -331,6 +339,8 @@ class WebappManager:
                 logger.info(f"🔗 Adopting external webapp at {current.base_url}")
                 return current
 
+            if self.before_spawn is not None:
+                self.before_spawn()
             check_tailscale_cert()
             cmd = self._build_command()
             logger.info(f"🚀 Starting webapp: {' '.join(cmd)}")
@@ -348,7 +358,7 @@ class WebappManager:
                     env=env,
                     creationflags=NO_WINDOW_NEW_GROUP,
                 )
-                self._proc = subprocess.Popen(cmd, **popen_kwargs)
+                self._proc = self._spawned = subprocess.Popen(cmd, **popen_kwargs)
             except FileNotFoundError as exc:
                 raise RuntimeError(f"❌ python launcher not found: {exc}") from exc
             except Exception as exc:
@@ -435,6 +445,20 @@ class WebappManager:
             base_url=self.base_url,
             detail="stopped",
         )
+
+    def kill_child(self) -> Optional[int]:
+        """Kill the last process this manager launched and return its pid; ``None`` when none is alive.
+
+        Acts on the process handle, never on a port, a name or a stored pid, so
+        nothing this manager did not launch can be hit. Raises when it survives.
+        """
+        child, self._proc = self._spawned, None
+        if child is None or child.poll() is not None:
+            return None
+        logger.warning(f"🛑 Killing webapp (pid={child.pid})")
+        child.kill()
+        child.wait(timeout=KILL_WAIT_S)
+        return child.pid
 
     def _build_command(self) -> List[str]:
         plan = current_serve_plan()

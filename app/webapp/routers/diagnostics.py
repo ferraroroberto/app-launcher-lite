@@ -3,6 +3,7 @@
 ``POST /api/diagnostics``          ``{minutes}`` -> ``{name, path, records, bytes}``
 ``GET  /api/request-stats``        in-flight peak, budget verdicts per class, git-status cache age
 ``GET  /api/performance/health``   CPU, free memory, in-flight, agent processes, lanes against the worker cap
+``GET  /api/heal-incidents``       the last forced webapp restarts, one short reason each
 ``GET  /api/diagnostics/{name}``   -> that saved file, as plain text
 
 The file is written on this PC by :mod:`src.diagnostics_bundle`, redacted
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
@@ -25,6 +26,7 @@ from app.webapp.route_pools import APP_PROBES, MISC_FILES, run_on
 from src import diagnostics_bundle, request_timing
 from src import performance_health as performance_health_module
 from src.build_info import build_identity
+from src.monitoring import heal_incidents
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
@@ -87,6 +89,23 @@ async def performance_health(request: Request) -> Dict[str, Any]:
     """
     cfg: WebappConfig = request.app.state.webapp_config
     return await run_on(APP_PROBES, performance_health_module.read, cfg)
+
+
+def _incidents() -> List[Dict[str, str]]:
+    return [
+        {key: diagnostics_bundle.redact(text) for key, text in heal_incidents.page_row(row).items()}
+        for row in heal_incidents.read()
+    ]
+
+
+@router.get("/api/heal-incidents")
+async def list_heal_incidents() -> Dict[str, Any]:
+    """The incidents the tray ended with a forced restart, newest first.
+
+    Token-gated like the health line, not passkey-gated: a time, a state and an
+    error's own words, redacted, with no log text.
+    """
+    return {"incidents": await run_on(MISC_FILES, _incidents)}
 
 
 @router.post("/api/diagnostics")

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import List
 
 from app.tray import tray
+from app.tray.escalation import Escalation
 from app.tray.self_heal import (
     MAX_TRACEBACK_LINES,
     WEDGE_GRACE_PROBES,
@@ -209,9 +210,9 @@ def _tray(
         stop_tree=table.stop_tree,
         clock=table.clock,
     )
-    app.webapp_healer = SelfHealer(
-        "webapp", app._restart_webapp_for_heal, RestartBudget(), lines.append
-    )
+    budget = RestartBudget()
+    app.webapp_healer = SelfHealer("webapp", app._restart_webapp_for_heal, budget, lines.append)
+    app.escalation = Escalation(app._force_restart_webapp, budget, lines.append, lambda *_a: None)
     return app
 
 
@@ -226,7 +227,7 @@ def test_wedged_webapp_is_stopped_then_reclaimed_then_started(monkeypatch):
     assert reclaimed == [18445]
     assert lines[0].startswith("SELF-HEAL webapp restarting (13 failed probes, health=bound_not_answering")
     assert "process exited with code 1" in lines[0]
-    assert lines[1] == "SELF-HEAL webapp spawned webapp pid 101"
+    assert lines[1] == "SELF-HEAL webapp stopped pid none, started webapp pid 101"
 
 
 def test_a_second_spawn_is_refused_while_the_first_child_is_still_starting(monkeypatch):
@@ -237,7 +238,7 @@ def test_a_second_spawn_is_refused_while_the_first_child_is_still_starting(monke
     app = _tray(manager, monkeypatch, lines, table)
     table.alive.add(101)
 
-    assert app._restart_webapp_for_heal() == "spawned webapp pid 101"
+    assert app._restart_webapp_for_heal() == "stopped pid none, started webapp pid 101"
     table.now = 120.0  # well inside the startup window, child still alive
     assert app._restart_webapp_for_heal() == "refused: webapp pid 101 is still starting"
     assert manager.calls == ["start"]
@@ -254,7 +255,7 @@ def test_a_child_past_its_startup_window_is_stopped_before_the_next_spawn(monkey
     table.alive.add(102)
     table.now = 301.0
 
-    assert app._restart_webapp_for_heal() == "spawned webapp pid 102"
+    assert app._restart_webapp_for_heal() == "stopped pid 101, started webapp pid 102"
     assert table.stopped == [101]
     assert manager.calls == ["start", "start"]
 

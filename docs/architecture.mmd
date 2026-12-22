@@ -24,7 +24,7 @@ flowchart TB
   subgraph tray["app/tray/"]
     TRAY["tray.py\nmenu: open/copy URL, restart, status, quit"]
     TRAYREGTRAYS["registered_trays.py\nautostart boot sequence"]
-    TRAYHEAL["watchdog.py + self_heal.py\nhealth probes, bounded restart"]
+    TRAYHEAL["watchdog.py + self_heal.py + escalation.py\nhealth probes, bounded restart, one forced restart"]
   end
   TRAYCMD --> TRAY
   TRAY --> TRAYREGTRAYS
