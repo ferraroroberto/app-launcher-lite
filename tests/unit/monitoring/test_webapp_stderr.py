@@ -21,7 +21,7 @@ CAP = 2_000
 
 # Runs in a child whose stderr is the log, as the tray spawns the webapp.
 _PRELUDE = """
-import asyncio, sys, time
+import asyncio, ctypes, sys, time
 from pathlib import Path
 from src.monitoring import stall_watch, webapp_stderr
 webapp_stderr.LOG_PATH = Path(sys.argv[1])
@@ -30,9 +30,12 @@ webapp_stderr.LOG_PATH = Path(sys.argv[1])
 _STALL = _PRELUDE + """
 def python_block(): time.sleep(1.5)
 def gil_block():
-    # One C call that never yields, sized on this machine to about 2 s.
-    start = time.monotonic(); sum(range(10**6))
-    sum(range(int(10**6 * 2 / (time.monotonic() - start))))
+    # One C call that keeps the interpreter for 2 s on any machine: unlike
+    # CDLL, PyDLL does not release it, and a sleep needs no sizing.
+    if sys.platform == "win32":
+        ctypes.PyDLL("kernel32").Sleep(2000)
+    else:
+        ctypes.PyDLL(None).sleep(2)
 async def main():
     assert stall_watch._log_fd() is not None
     watch = stall_watch.StallWatch(asyncio.get_running_loop(), 2, tick_s=0.1, stall_s=0.5, timer_margin_s=0.3)
