@@ -148,8 +148,6 @@ shared = ["app-launcher-lite"]
 extra_junctions = ["webapp/certificates"]
 
 [vendored]
-webhook_replay = { src = "src/webhook_replay.py", sha = "6eb88a26d3de361324c6af0d2e617a7de18a4b1c", dest = "src/webhook_replay.py" }
-safe_outbound = { src = "src/safe_outbound.py", sha = "6eb88a26d3de361324c6af0d2e617a7de18a4b1c", dest = "src/safe_outbound.py" }
 security_ratchet_doc = { src = "docs/security-ratchet.md", sha = "ed092e26e7588cd77ae80a376ab73d7d0eb663cf", dest = "docs/security-ratchet.md" }
 design_lint_ratchet_doc = { src = "docs/design-lint-ratchet.md", sha = "0dc5decb43d52217b60e229af04dba65bb521e6b", dest = "docs/design-lint-ratchet.md" }
 installer = { src = "src/installer.py", sha = "1dfb7afd31a2e7e536c91729c559438037b99ef0", dest = "src/installer.py" }
@@ -158,8 +156,6 @@ installer_declaration = { src = "src/installer_declaration.py", sha = "48169b83d
 installer_inplace = { src = "src/installer_inplace.py", sha = "37d9deb1fc986c12a5a0b2ed0454b486aa6f5230", dest = "src/installer_inplace.py" }
 ports_scan = { src = "src/ports_scan.py", sha = "3edf826135cbc9e5fbf37ca25dc97fe06ed704aa", dest = "src/ports_scan.py" }
 setup_bat = { src = "scripts/templates/setup.bat", sha = "a9eb7670170105521070877f3b18c5f60a0dce66", dest = "setup.bat" }
-hub_endpoint = { src = "src/hub_endpoint.py", sha = "d67ec150cab809a627379ce8fec036d0da96e4e6", dest = "src/hub_endpoint.py" }
-fleet_paths = { src = "src/fleet_paths.py", sha = "eabcdd8a39162786466f16865395142a432572dc", dest = "src/fleet_paths.py" }
 icons = { src = "app/webapp/static/_vendored/icons", sha = "480893038d0adb33031aa7cb388617cce0f39ea7", dest = "app/webapp/static/_vendored/icons" }
 fullscreen = { src = "app/webapp/static/_vendored/fullscreen", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "app/webapp/static/_vendored/fullscreen" }
 switch = { src = "app/webapp/static/_vendored/switch", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "app/webapp/static/_vendored/switch" }
@@ -181,23 +177,15 @@ row-menu = { src = "app/webapp/static/_vendored/row-menu", sha = "a592025570c170
 # tests/unit/repo/test_vendored_manifest.py pins that. icons joined on 2026-10-15 (the owner's
 # decision, project-scaffolding#390): the 16 app-launcher-only glyphs were upstreamed
 # in project-scaffolding#391 and the sprite is now the scaffold's copy, byte for byte.
-# src/build_info.py is declared below: it is the scaffold's copy, and the
-# app-side extras live in src/git_utils.py.
+# src.build_info comes from the pinned fleet-helpers package; the app-side extras live in
+# src/git_utils.py.
 browser_sweep = { src = "tests/e2e/_browser_sweep.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "tests/e2e/_browser_sweep.py" }
 geometry = { src = "tests/e2e/_geometry.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "tests/e2e/_geometry.py" }
-runtime_data = { src = "src/runtime_data.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "src/runtime_data.py" }
-compression = { src = "src/compression.py", sha = "d930466848d17d47261261c490c4e9c1cce9399e", dest = "src/compression.py" }
 classify_e2e = { src = "scripts/classify_e2e.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "scripts/classify_e2e.py" }
 icon-button = { src = "app/webapp/static/_vendored/icon-button", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "app/webapp/static/_vendored/icon-button" }
-schema_routes = { src = "src/schema_routes.py", sha = "b2aee10ff3db033495dc535e6993ec6a331b98b6", dest = "src/schema_routes.py" }
 data-structure = { src = "app/webapp/static/_vendored/data-structure", sha = "b2aee10ff3db033495dc535e6993ec6a331b98b6", dest = "app/webapp/static/_vendored/data-structure" }
-notify = { src = "src/notify", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "src/notify" }
 usage-log = { src = "app/webapp/static/_vendored/usage-log", sha = "78635aa74a92b9622326cb53992e0634fbaf6246", dest = "app/webapp/static/_vendored/usage-log" }
-usage_log = { src = "src/usage_log.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "src/usage_log.py" }
 surface_capture = { src = "tests/e2e/_surface.py", sha = "c52594aa8229d12e99c71e7553bb392eae65ec15", dest = "tests/e2e/_surface.py" }
-build_info = { src = "src/build_info.py", sha = "a37f157cda14dda408c36df50335125bed8ce465", dest = "src/build_info.py" }
-health_routes = { src = "src/health_routes.py", sha = "6eb88a26d3de361324c6af0d2e617a7de18a4b1c", dest = "src/health_routes.py" }
-local_caller = { src = "src/local_caller.py", sha = "6eb88a26d3de361324c6af0d2e617a7de18a4b1c", dest = "src/local_caller.py" }
 box_lock_gate = { src = "scripts/box_lock_gate.ps1", sha = "de5b351ecbc58f0908bc1cbdcdf76fd41f36005d", dest = "scripts/box_lock_gate.ps1" }
 synthetic_host = { src = "tests/host/_synthetic_host.py", sha = "160b54e2e0bcf76541d0a5f9bb4d6265dd493c31", dest = "tests/host/_synthetic_host.py" }
 paced_browser = { src = "tests/e2e/_paced_browser.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "tests/e2e/_paced_browser.py" }
@@ -210,14 +198,8 @@ shot_baseline = { src = "scripts/shot_baseline.py", sha = "4a06ca84fc9c5005d4be7
 layout_lint = { src = "tests/e2e/_layout_lint.py", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "tests/e2e/_layout_lint.py" }
 page-foot = { src = "app/webapp/static/_vendored/page-foot", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "app/webapp/static/_vendored/page-foot" }
 security-settings = { src = "app/webapp/static/_vendored/security-settings", sha = "954dd62088a59fb13ba2ac758daea68bd8b05fe6", dest = "app/webapp/static/_vendored/security-settings" }
-security_routes = { src = "src/security_routes.py", sha = "954dd62088a59fb13ba2ac758daea68bd8b05fe6", dest = "src/security_routes.py" }
 auto-update = { src = "app/webapp/static/_vendored/auto-update", sha = "a592025570c170c016e8af40a2d109c23523c53c", dest = "app/webapp/static/_vendored/auto-update" }
 settings-group = { src = "app/webapp/static/_vendored/settings-group", sha = "978ef661f001567a1df31c29a7f7a885b69de1a2", dest = "app/webapp/static/_vendored/settings-group" }
-self_restart = { src = "src/self_restart.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "src/self_restart.py" }
-self_update = { src = "src/self_update.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "src/self_update.py" }
-login_lockout = { src = "src/login_lockout.py", sha = "ea4e1e80f83c4f5a1a6b33e8a029e46ca63150c5", dest = "src/login_lockout.py" }
-login_alert = { src = "src/login_alert.py", sha = "ce64203b017ba636c82737ee7f768c9ef6f422cd", dest = "src/login_alert.py" }
-password = { src = "src/password.py", sha = "954dd62088a59fb13ba2ac758daea68bd8b05fe6", dest = "src/password.py" }
 webapp_serve = { src = "app/webapp/serve.py", sha = "b2aee10ff3db033495dc535e6993ec6a331b98b6", dest = "app/webapp/serve.py" }
 tray_watchdog = { src = "app/tray/watchdog.py", sha = "072d7355da45001255c3d53db00f80c3a3393900", dest = "app/tray/watchdog.py" }
 toast = { src = "app/webapp/static/_vendored/toast", sha = "8d158466f990d070308b1d1a66fc80b295ea4a86", dest = "app/webapp/static/_vendored/toast" }
@@ -995,10 +977,6 @@ path = "src/runtime_files.py"
 label = "session-host/launcher"
 [[e2e.rule]]
 tier = "full"
-path = "src/build_info.py"
-label = "session-host/launcher"
-[[e2e.rule]]
-tier = "full"
 path = "src/chief_session_end.py"
 label = "session-host/launcher"
 [[e2e.rule]]
@@ -1468,12 +1446,6 @@ detail = "editor-modal header contract violated (design.md modal wants a heading
 reason = "#copilotSheet and #foldersSheet each carry the header close and one full-width Done; their only Cancels are #launchPresetCancel and #skillSourceCancel, inline body buttons shown while a row is being edited, which abandon that edit and leave the sheet open"
 
 # Declared state machines: the state rules never report a module listed here.
-[[state_machines]]
-name   = "self-restart run"
-module = "src/self_restart.py"
-type   = "RestartState"
-derive = "derive_restart_state"
-
 [[state_machines]]
 name   = "board-card-status"
 module = "src/board/card_status.py"
@@ -3124,3 +3096,12 @@ forge      = "github"
 remote     = "origin"
 base       = "main"
 gate       = ["{python}", "-m", "fleet_ratchets.run_ratchets"]
+
+# Bumps the fleet-helpers pin; project-scaffolding's docs/helpers-package.md.
+[helpers_update]
+enabled    = true
+auto_merge = false
+forge      = "github"
+remote     = "origin"
+base       = "main"
+gate       = ["{python}", "-m", "pytest", "-q", "tests", "--ignore=tests/e2e"]

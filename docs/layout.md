@@ -39,8 +39,6 @@ app-launcher-lite/
 │   ├── app_config.py           # log level, webapp embed section, the webapp port
 │   ├── webapp_config.py        # host / scan paths / agent settings / secrets / terminal knobs
 │   ├── webapp_settings/        # webapp_config's parts: values.py holds the defaults and value sets every field validates against, performance.py is the speed-limit table and presets, config_file.py reads the file and refuses to save over an unreadable one, loaders.py reads each field, migrations.py carries legacy keys over
-│   ├── self_restart.py         # vendored: /api/restart routes, the detached restart runner and its run record
-│   ├── self_update.py          # vendored: the update half (inspect, pull) the restart routes call
 │   ├── agents.py               # coding-agent registry (Copilot CLI only) + PATH detection
 │   ├── app_links.py            # the address and scheme of every app link: Open, Copy URL, Other ports
 │   ├── registry.py             # apps registry (load / save / scan)
@@ -53,7 +51,6 @@ app-launcher-lite/
 │   ├── audit.py                # terminal audit + per-session logs; session_retention.py is its daily sweep
 │   ├── diagnostics.py          # log ring buffer + port-owner introspection
 │   ├── ports_scan.py           # vendored: who listens on a TCP port; a refused or partial scan is unknown, never empty (diagnostics.py reads it)
-│   ├── fleet_paths.py          # vendored: the fleet root, config repo and sibling repos from the environment or ~/.fleet; unknown with a reason, never a guess (docs/fleet-paths.md)
 │   ├── request_timing.py       # per-request queue/worker time, the budget table, in-flight peaks
 │   ├── health_snapshot.py      # the read-only `scripts/launcher.py health` report
 │   ├── performance_health.py   # the read-only health line under Settings > Performance
@@ -79,7 +76,6 @@ app-launcher-lite/
 │   ├── session_view/           # a live session's views: transcript pages, changed files, the Chat outbox, the screen renderer, the dialogs read off it (folder_trust.py, plan_review.py, permission_prompt.py)
 │   ├── transcript_flavors/     # the Copilot transcript-line grammar (copilot.py, apply_patch.py) its turn-end reader (copilot_turn.py), the ask_user form and answers (ask_user_question.py) and the plan a plan-mode turn waits on (copilot_plan.py)
 │   ├── desktop/                # the Screen view's PC side: capture, input, cursor, clipboard, the Prevent lock nudge (prevent_lock.py)
-│   ├── notify/                 # vendored provider package behind notifications.py (failure alerts)
 │   ├── jobs/, jobs_kinds/      # Jobs backend: config, scheduling, trigger, queue, reap, history, stats, coverage, webhooks,
 │   │                           #   secrets; per-kind executors (batch / http_check / inline_shell / powershell / python / shell_wsl)
 │   └── ...                     # small single-purpose modules (password, login lockout, build info, boot autostart, runtime files, ...)
@@ -155,6 +151,7 @@ app-launcher-lite/
 
 `fleet_ratchets.structure_ratchet` (the pinned `fleet-ratchets` package, one line in `requirements.txt`) runs in the pre-ship gate. It fails a new file over 1,000 lines, a new function over 100 lines, a directory past 40 modules, a `src` file that imports `app`, and a root folder the declared shape does not list. A finding already in `.structure-ratchet-baseline.json` may not grow past its recorded size. Shrinking one means lowering the baseline with `--update-baseline`; raising or adding an entry needs `--allow-additions`, which shows in review.
 
+- **Shared helpers are not in the tree:** the ones every fleet app uses (build identity, sign-in, restart and Pull, usage log and the rest) come from the pinned `fleet-helpers` package, which `src/__init__.py` puts on `src`, so `from src.build_info import ...` works as for a local file. A local file of the same name wins.
 - **Where new code goes:** a view's browser code in `app/webapp/static/`, its API in `app/webapp/routers/`, logic with no UI import in `src/`, tests under `tests/unit/<domain>/` (logic), `tests/api/<router>/` (routers) or `tests/e2e/<tab>/` (browser), never loose in `tests/` or `tests/e2e/`, which hold only shared helpers and the conftests. A new module in a full directory goes in a subpackage (`src/notify/`, `src/jobs_kinds/` and `src/transcript_flavors/` are the pattern), never loose in the directory.
 - **Second HTTP surface:** the session-host is `app/webapp/session_host/`, the shape's home for a separately bound listener: it has its own `server.py` and entry point (`scripts/launcher.py session-host`), and the webapp only reaches it over loopback HTTP through `src/clients/session.py`.
 - **Declared shape:** `webapp-tray`, with `webapp/` and `copilot/` as extra roots. `webapp/` is the tray's runtime-state folder, and almost all of it is gitignored. The preset itself lists `assets/` and `config/`.
