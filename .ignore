@@ -65,6 +65,8 @@
 /src/installer_inplace.py
 /src/installer_migrate.py
 /src/ports_scan.py
+/src/team_mirror/_vendored/personal_data_ratchet.py
+/src/team_mirror/_vendored/ratchet_baseline.py
 /tests/e2e/_browser_sweep.py
 /tests/e2e/_geometry.py
 /tests/e2e/_layout_lint.py

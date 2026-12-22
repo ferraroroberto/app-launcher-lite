@@ -55,3 +55,32 @@ def test_a_scanner_load_that_raises_blocks(monkeypatch, tmp_path: Path, raised: 
     result = scan.scan([("a.md", b"text")], tmp_path, ())
 
     assert result.state == scan.UNKNOWN and list(result.unknown) == ["scanner"]
+    assert type(raised).__name__ in result.unknown["scanner"] and "setup.bat" in result.unknown["scanner"]
+
+
+def test_a_missing_module_is_named_on_the_block_line_and_in_the_log(monkeypatch, tmp_path: Path, caplog):
+    def missing(name: str):
+        raise ModuleNotFoundError("No module named 'gone' at /private/path", name="gone")
+
+    monkeypatch.setattr(scan.importlib, "import_module", missing)
+
+    result = scan.scan([("a.md", b"text")], tmp_path, ())
+
+    line = result.unknown["scanner"]
+    assert "ModuleNotFoundError: gone" in line and "/private/path" not in line
+    assert "ModuleNotFoundError: gone" in caplog.text
+
+
+def test_the_scanner_loads_and_reads_without_the_gate_package(monkeypatch, tmp_path: Path):
+    """An update pulls and restarts without installing the gate package, so Publish may not need it."""
+    for name in list(sys.modules):
+        if name.startswith(("fleet_ratchets", "src.team_mirror._vendored")):
+            monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "fleet_ratchets", None)  # any import of it now fails
+    terms = tmp_path / "terms.toml"
+    terms.write_text('names = ["zebrafish"]\nhandles = []\nemails = []\ndomains = []\napps = []\n', "utf-8")
+
+    result = scan.scan([("a.md", b"a zebrafish")], tmp_path, (), term_list=str(terms))
+
+    assert "scanner" not in result.unknown
+    assert [f.rule for f in result.findings] == ["term-name"]
