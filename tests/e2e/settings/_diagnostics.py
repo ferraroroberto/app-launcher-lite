@@ -15,6 +15,7 @@ INCIDENT = heal_incidents.page_row({
     "at": "2026-03-04T11:00:00+01:00", "saw": "not answering for 13 min", "trigger": "restart failed",
     "error": "SystemError: <class 'OSError'> returned a result with an exception set",
     "stall": "selectors.py:314 _select (dump 03-04 10:47)", "outcome": "No answer after 2 min",
+    "cause": "Process alive, stuck in selectors.py:314 _select", "still": "port open, no answer, network down",
 })
 
 
@@ -27,6 +28,7 @@ def walk_forced_restarts(page: Page) -> None:
         page.route("**/api/heal-incidents", lambda route: route.fulfill(json={"incidents": incidents}))
         open_settings_sheet(page, "diagnosticsSheet")
         expect(rows).to_have_count(heal_incidents.MAX_INCIDENTS)
+        expect(rows.first.locator("div").first).to_have_text("Process alive, stuck in selectors.py:314 _select")
         expect(rows.first).to_contain_text("2026-03-04 11:00 · No answer after 2 min")
         overflow = page.locator("#healIncidents").evaluate(
             "el => el.getBoundingClientRect().bottom"
