@@ -71,7 +71,8 @@ The verb is append only: it never rewrites, reorders or deletes earlier text, an
 
 When the owner asks you to file an issue on a project (alone, or "file it and start it"), write the body to a scratch file and run `file <repo> --title "<title>" --body-file <path>`. The body states what and why, the current state with `file:line` where known, and acceptance criteria, in public-safe text. It goes through the launcher's own filing route, so it is allowed and `glab` is not.
 
-- `FILED=<repo>#<N>`: the issue exists. Report it, add it to the plan if a batch is agreed, and dispatch it only when the message said to start it (the `dispatch` rules below apply unchanged). The filed issue has no type label, so its lane plans before building.
+- **Queue order is first in, first out.** "file it": file and queue at the **back** (`plan add`). "file it first" / "file it urgent": file, queue, then move to the **front** (`plan move <ref> --to 1`). "file only": file, do not queue. All else you queue goes to the back. Say the queue position in your reply.
+- `FILED=<repo>#<N>`: the issue exists. Report it, queue it by the rule above, and dispatch it now only when the message said to start it (the `dispatch` rules below apply unchanged). The filed issue has no type label, so its lane plans before building.
 - `REFUSED=...`: nothing was filed. Say what blocks it (an unknown project, an empty title or body, a too-long one).
 - `UNCONFIRMED=...`: the issue may exist. Run `board` and `issues` to look for it before filing again; a retry can file a duplicate.
 
