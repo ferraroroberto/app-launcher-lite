@@ -1,10 +1,11 @@
 /* Settings > Diagnostics: the lane wake trail (GET /api/lane-wake-trail).
  *
- * One entry per chief-managed lane of the last day: why it last sat idle (A, a
+ * One entry per chief-managed lane of the Window picker's choice: why it last sat idle (A, a
  * turn end was not published; B, published and handled, then a wait; unknown),
  * and its newest turn ends. Kept to three short lines a lane, so all of them
  * fit one phone screenshot.
  */
+import { els } from '../state.js';
 import { jsonApi } from '../api.js';
 import { fmtDuration } from '../shared/format.js';
 
@@ -46,25 +47,52 @@ function laneRow(lane) {
   ].filter(function (part) { return part.text; }));
 }
 
+// "last hour": the picker's own words for a window, so the two always agree.
+function windowName(minutes) {
+  const option = Array.from(els.diagnosticsWindow.options).find(function (o) {
+    return Number(o.value) === minutes;
+  });
+  return option ? option.text.toLowerCase() : 'last ' + minutes + ' minutes';
+}
+
 function trailRows(trail) {
-  const rows = [];
+  const rows = [row([{
+    text: 'Built at ' + trail.built_at.slice(11, 16) + ', covering the ' + windowName(trail.minutes) + '.',
+    muted: true,
+  }])];
   const unread = trail.unreadable.join(', ');
   if (unread) rows.push(row([{ text: 'Not readable: ' + unread + '.' }]));
   rows.push(...trail.lanes.map(laneRow));
   if (trail.more) rows.push(row([{ text: trail.more + ' older lanes not shown.', muted: true }]));
   if (!trail.lanes.length) {
-    rows.push(row([{ text: unread ? 'Lanes unknown.' : 'No chief lane in the last 24 hours.', muted: true }]));
+    rows.push(row([{ text: unread ? 'Lanes unknown.' : 'No lane turns in this window.', muted: true }]));
   }
   return rows;
 }
 
-// A failed read says so: an empty list would claim no lane was missed.
+let lastRead = null;
+let asked = 0;
+
+// A failed read says so, and when one last worked: an empty list would claim
+// no lane was missed.
+function failedRow(exc) {
+  const why = exc && exc.status ? 'the launcher returned an error (HTTP ' + exc.status + ').' : 'the launcher did not answer.';
+  const last = lastRead
+    ? 'Last read at ' + lastRead.built_at.slice(0, 16).replace('T', ' ') + ', covering the ' + windowName(lastRead.minutes) + '.'
+    : 'Not read since this page was opened.';
+  return row([{ text: 'Not known: ' + why, muted: true }, { text: last, muted: true }]);
+}
+
 export async function loadLaneTrail(list) {
+  const mine = ++asked;
   let rows;
   try {
-    rows = trailRows(await jsonApi('/api/lane-wake-trail'));
-  } catch (_) {
-    rows = [row([{ text: 'Not known: the launcher did not answer.', muted: true }])];
+    const trail = await jsonApi('/api/lane-wake-trail?minutes=' + els.diagnosticsWindow.value);
+    rows = trailRows(trail);
+    lastRead = trail;
+  } catch (exc) {
+    rows = [failedRow(exc)];
   }
-  list.replaceChildren(...rows);
+  // The window was changed again meanwhile: the newer read owns the list.
+  if (mine === asked) list.replaceChildren(...rows);
 }

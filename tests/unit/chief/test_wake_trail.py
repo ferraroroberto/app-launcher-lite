@@ -53,8 +53,9 @@ class Pc:
         at = (NOW - timedelta(minutes=minutes_ago)).timestamp()
         os.utime(path, (at, at))
 
-    def trail(self) -> dict:
-        return wake_trail.build(inbox=self.inbox, registry=self.registry, log_dir=self.logs, now=NOW)
+    def trail(self, minutes: int = 180) -> dict:
+        return wake_trail.build(
+            inbox=self.inbox, registry=self.registry, log_dir=self.logs, minutes=minutes, now=NOW)
 
     def lane(self) -> dict:
         lanes = self.trail()["lanes"]
@@ -207,3 +208,32 @@ def test_the_newest_lanes_and_turns_are_kept_and_old_ones_left_out(pc: Pc) -> No
     assert (len(trail["lanes"]), trail["more"]) == (wake_trail.MAX_LANES, 3)
     assert len(trail["lanes"][0]["turns"]) == wake_trail.MAX_TURNS
     assert trail["lanes"][0]["earlier"] == 1
+
+
+def test_the_trail_covers_only_the_window_asked_for(pc: Pc) -> None:
+    for minutes_ago in (10, 50, 170, 200):
+        pc.written(minutes_ago, f"e{minutes_ago}", sid=f"lane{minutes_ago:04d}")
+    shown = {}
+    for minutes in (15, 60, 180):
+        trail = pc.trail(minutes)
+        assert (trail["built_at"], trail["minutes"]) == ("2026-03-04T12:00:00", minutes)
+        shown[minutes] = [lane["turns"][0]["at"][11:16] for lane in trail["lanes"]]
+    assert shown == {15: ["11:50"], 60: ["11:50", "11:10"], 180: ["11:50", "11:10", "09:10"]}
+
+
+def test_what_was_logged_before_the_window_still_explains_a_lane_in_it(pc: Pc) -> None:
+    skipped = f"mailbox: turn-end for {SID}: skipped, within 45s of the last (12s)"
+    pc.written(70, "e1")
+    pc.log(pc.decisions, 15.5, skipped)
+    pc.log(pc.events, 14.5, f"src.chief.reconcile: ✅ chief reconcile: turn-end published for {SID[:8]} "
+                            "(demo#12); its hook never reported it")
+    lane = pc.trail(15)["lanes"][0]
+    assert (lane["lane"], lane["earlier"]) == ("demo#12", 0)
+    assert [(t["verdict"], t["late_s"]) for t in lane["turns"]] == [("debounced", 60)]
+
+
+def test_a_lane_that_only_ended_in_the_window_does_not_claim_it_never_had_a_turn(pc: Pc) -> None:
+    pc.written(100, "e1")
+    pc.stamp(5, "session-end")
+    lane = pc.trail(15)["lanes"][0]
+    assert (lane["turns"], lane["why"]) == ([], "no turn end in this window")

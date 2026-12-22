@@ -68,6 +68,7 @@ class ParkedLaneTests(unittest.TestCase):
 
     def lane_an_hour_later(self) -> dict:
         trail = wake_trail.build(inbox=self.inbox, registry=self.state / "chief-managed.json", log_dir=self.state,
+                                 minutes=180,
                                  now=datetime.now() + timedelta(hours=1))
         self.assertEqual(trail["unreadable"], [])
         self.assertEqual([lane["lane"] for lane in trail["lanes"]], ["demo#12"])

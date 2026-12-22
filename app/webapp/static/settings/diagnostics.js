@@ -8,7 +8,7 @@
  *
  * Under them, the last webapp restarts the tray had to force (GET
  * /api/heal-incidents), read each time the sheet opens, and the lane wake
- * trail (lane-trail.js), read with them.
+ * trail (lane-trail.js), read with them and again when the window changes.
  */
 import { els } from '../state.js';
 import { apiFailToast, apiRaw, jsonApi } from '../api.js';
@@ -89,12 +89,14 @@ async function loadIncidents(list) {
 export function wireDiagnostics() {
   const sheet = document.getElementById('diagnosticsSheet');
   const list = document.getElementById('healIncidents');
+  const trail = document.getElementById('laneTrail');
   if (sheet && list) {
     new MutationObserver(function () {
       if (!sheet.open) return;
       loadIncidents(list);
-      loadLaneTrail(document.getElementById('laneTrail'));
+      loadLaneTrail(trail);
     }).observe(sheet, { attributes: true, attributeFilter: ['open'] });
+    els.diagnosticsWindow.addEventListener('change', function () { loadLaneTrail(trail); });
   }
   if (els.diagnosticsSave) els.diagnosticsSave.addEventListener('click', save);
   if (els.diagnosticsDownload) els.diagnosticsDownload.addEventListener('click', download);

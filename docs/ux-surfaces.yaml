@@ -2577,15 +2577,17 @@ surfaces:
     reach:
       - Diagnostics in This PC
     holds:
-      - a Window choice of Last 15 minutes, Last hour and Last 3 hours, with a help line naming what is collected and that secrets are removed
+      - a Window choice of Last 15 minutes, Last hour and Last 3 hours, for the saved file and the lane wake trail, with a help line naming what is collected and that secrets are removed
       - Save diagnostics
       - Forced restarts, the last 4 times the tray force-restarted the webapp, each with its likely cause first, then when, how it ended and a short reason that names what is still failing when the webapp did not come back
-      - Lane wake trail, up to 8 chief-managed lanes of the last 24 hours, newest first, each with its last turn ends (published, debounced, no hook line, not written or unknown, and whether a ring and a chief turn followed) and one line naming why it sat idle, A (a turn end was not published), B (published and handled, then a wait) or unknown
+      - Lane wake trail, a line with when it was built and the window it covers, then up to 8 chief-managed lanes of that window, newest first, each with its last turn ends (published, debounced, no hook line, not written or unknown, and whether a ring and a chief turn followed) and one line naming why it sat idle, A (a turn end was not published), B (published and handled, then a wait) or unknown
     states:
       - a cause the evidence does not settle says Cause unknown and why
       - with no forced restart kept, the list says None recorded; when it could not be read, it says Not known
+      - with no lane in the window, the trail says No lane turns in this window; when it could not be read, it says Not known, whether the launcher did not answer or returned an error, and when it was last read
       - a log, stamp or lane mark that could not be read is named above the lanes, and what rests on it says unknown
     does:
+      - changing the window reads the lane wake trail again
       - Save diagnostics writes one redacted text file of every Lite log in the window on the PC and shows its record count, size and path
       - Download the file appears once a file is saved and hands it to the browser
       - both go through the passkey unlock

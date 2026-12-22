@@ -1,8 +1,7 @@
 """The lane wake trail: did each lane's turn end reach the chief?
 
-Settings > Diagnostics shows, for each chief-managed lane of the last
-:data:`WINDOW_HOURS` hours, its newest turn ends and what became of each. A lane
-that sat idle did so for one of two reasons, and the lane's ``cause`` says which:
+Settings > Diagnostics shows, for each chief-managed lane of the chosen window,
+its newest turn ends and what became of each. A lane that sat idle did so for one of two reasons, and the lane's ``cause`` says which:
 
 * **A**: a turn end was never published, so nothing could wake the chief;
 * **B**: every turn end was published and the chief handled it, then the lane
@@ -35,7 +34,9 @@ logger = logging.getLogger(__name__)
 DOORBELL_LOG_NAME = "chief-doorbell.log"
 EVENTS_LOG_NAME = "chief-events.log"
 
-WINDOW_HOURS = 24
+#: How far back the logs are read, whatever window is shown: a lane's name, or the first half
+#: of a turn end that straddles the window's edge, can be logged long before the window opens.
+EVIDENCE_HOURS = 24
 #: Lanes and turn ends per lane, bounded so the whole card fits one phone screenshot.
 MAX_LANES = 8
 MAX_TURNS = 2
@@ -94,6 +95,8 @@ class Lane:
     ended_how: str = ""
     stamp_unreadable: bool = False
     turns: List[Turn] = field(default_factory=list)
+    #: It has turn ends older than the shown window.
+    older_turns: bool = False
 
     @property
     def last_at(self) -> Optional[datetime]:
@@ -103,7 +106,7 @@ class Lane:
 
 @dataclass
 class _Log:
-    """One log's records inside the window; ``ok`` is False when it is missing or unreadable."""
+    """One log's records since the evidence start; ``ok`` is False when it is missing or unreadable."""
 
     ok: bool
     records: List[Tuple[datetime, str]] = field(default_factory=list)
@@ -244,6 +247,19 @@ def _from_stamps(lanes: _Lanes, inbox: Path, start: datetime) -> bool:
     return True
 
 
+def _keep_window(lanes: _Lanes, start: datetime) -> List[Lane]:
+    """The lanes with anything since ``start``, newest first, each cut to its turn ends since then.
+    A turn end published late counts from when it was published."""
+    for lane in lanes.values():
+        shown = [t for t in lane.turns if max(t.at, t.published_at or t.at) >= start]
+        lane.older_turns = len(shown) < len(lane.turns)
+        lane.turns = shown
+    recent = [(lane.last_at, lane) for lane in lanes.values()]
+    return [lane for at, lane in sorted(
+        ((at, lane) for at, lane in recent if at and (lane.turns or at >= start)),
+        key=lambda pair: pair[0], reverse=True)]
+
+
 def _follow(
     turn: Turn, claims: List[Tuple[datetime, List[str]]], acked: Dict[str, datetime], doorbell: _Log,
     now: datetime,
@@ -304,7 +320,7 @@ def classify(lane: Lane, now: datetime, *, hooks_known: bool, reconciler_known: 
     if lane.stamp_unreadable:
         return UNKNOWN, "a stamp of this lane could not be read"
     if not lane.turns:
-        return UNKNOWN, "no turn end logged yet"
+        return UNKNOWN, "no turn end in this window" if lane.older_turns else "no turn end logged yet"
     quiet = [_quiet_s(lane, i, now) for i in range(len(lane.turns))]
     missed = [(quiet[i], t) for i, t in enumerate(lane.turns)
               if t.published_at is None and t.verdict != UNKNOWN]
@@ -350,10 +366,13 @@ def _lane_row(lane: Lane, cause: str, why: str, now: datetime) -> Dict[str, Any]
     }
 
 
-def build(*, inbox: Path, registry: Path, log_dir: Path, now: Optional[datetime] = None) -> Dict[str, Any]:
-    """The trail: ``lanes`` newest first, and the ``unreadable`` sources by name."""
+def build(
+    *, inbox: Path, registry: Path, log_dir: Path, minutes: int, now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """The trail over the last ``minutes``: when it was built, ``lanes`` newest first, and the
+    ``unreadable`` sources by name."""
     now = now or datetime.now()
-    start = now - timedelta(hours=WINDOW_HOURS)
+    start = now - timedelta(hours=EVIDENCE_HOURS)
     decisions = inbox.parent / DECISIONS_LOG_NAME
     hooks = _read_log([decisions.with_name(DECISIONS_LOG_NAME + ".1"), decisions],
                       ("mailbox: ", "lane-mark: "), start, now)
@@ -366,7 +385,7 @@ def build(*, inbox: Path, registry: Path, log_dir: Path, now: Optional[datetime]
     claims, acked = _from_decisions(lanes, hooks)
     _from_events(lanes, events)
     stamps_ok = _from_stamps(lanes, inbox, start)
-    newest = sorted((lane for lane in lanes.values() if lane.last_at), key=lambda x: x.last_at or start, reverse=True)
+    newest = _keep_window(lanes, now - timedelta(minutes=minutes))
     out = []
     for lane in newest[:MAX_LANES]:
         for turn in lane.turns:
@@ -375,10 +394,12 @@ def build(*, inbox: Path, registry: Path, log_dir: Path, now: Optional[datetime]
         out.append(_lane_row(lane, cause, why, now))
     states = {"hook log": hooks.ok, "event log": events.ok, "doorbell log": doorbell.ok,
               "turn-end stamps": stamps_ok, "lane marks": rows is not None}
-    return {"lanes": out, "more": max(0, len(newest) - MAX_LANES),
+    return {"built_at": now.isoformat(timespec="seconds"), "minutes": minutes,
+            "lanes": out, "more": max(0, len(newest) - MAX_LANES),
             "unreadable": [name for name, ok in states.items() if not ok]}
 
 
-def build_from_config(cfg: Any) -> Dict[str, Any]:
+def build_from_config(cfg: Any, minutes: int) -> Dict[str, Any]:
     """The trail over the paths ``cfg`` names (``WebappConfig``)."""
-    return build(inbox=Path(cfg.chief_inbox_dir), registry=Path(cfg.chief_managed_file), log_dir=LOG_DIR)
+    return build(inbox=Path(cfg.chief_inbox_dir), registry=Path(cfg.chief_managed_file), log_dir=LOG_DIR,
+                 minutes=minutes)
