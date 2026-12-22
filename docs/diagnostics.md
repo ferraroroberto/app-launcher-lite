@@ -61,7 +61,7 @@ Below them, the sheet shows up to 8 chief-managed lanes of the last 24 hours, ne
 | `B` | Every turn end was published and the chief handled the newest one. The time is the longest quiet after a turn end. |
 | `unknown` | The logs do not settle it; the line says what is missing. |
 
-The last line holds the lane's newest 2 turn ends. Each is `published`, `debounced` (dropped, the seconds since the last published one in brackets), `no hook line` (the reconciler published it because no hook had), `not written` (the hook could not tell whether the lane was the chief's) or `unknown` (a stamp with no log line). A published one says whether a doorbell ring followed and whether the chief claimed and handled it.
+The last line holds the lane's newest 2 turn ends. Each is `published`, `debounced` (dropped, the seconds since the last published one in brackets), `no hook line` (the reconciler published it because no hook had), `not written` (the hook could not tell whether the lane was the chief's) or `unknown` (a stamp with no log line). A published one says whether a doorbell ring followed and whether the chief claimed and handled it. A failed ring says why in brackets, for example `the session host refused the call; the session host is older than the webapp: restart it`. **Launcher health** shows the same reason for the last failed ring.
 
 `src/chief/wake_trail.py` reads `chief-decisions.log`, `chief-events.log`, `chief-doorbell.log`, the mailbox stamps and `chief-managed.json`, and writes nothing. A source that is missing or cannot be read is named above the lanes, and whatever rests on it says `unknown`. With Autopilot on, an event its pass retires has no claim line, so that lane says `unknown`.
 

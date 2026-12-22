@@ -42,7 +42,8 @@ function addDoorbell(bell) {
   const state = bell ? bell.state : 'unknown';
   if (state === 'failing') {
     add('Chief doorbell', bell.failed + ' of ' + bell.rings + ' failed', 'doorbell', 'attention',
-      'Rings in the last hour. The last one failed at ' + stamp(bell.last_failed_at) + '.');
+      'Rings in the last hour. The last one failed at ' + stamp(bell.last_failed_at)
+        + (bell.last_why ? ': ' + bell.last_why : '') + '.');
   } else if (state === 'ok') {
     add('Chief doorbell', bell.rings ? 'Working' : 'No rings', 'doorbell', '',
       bell.rings ? '' : 'Nothing to ring for in the last hour.');

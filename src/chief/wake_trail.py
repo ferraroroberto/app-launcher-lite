@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from src.chief import ring_log
 from src.chief_session_end import read_registry
 from src.diagnostics_bundle import DECISIONS_LOG_NAME, LOG_DIR, parse_stamp, tail_lines
 
@@ -65,8 +66,6 @@ _STOPPED = re.compile(rf"mailbox: stop {_SID}: STOP_MARK=written")
 _MARKED = re.compile(r"lane-mark: marked (?P<sid>\S+) chief-managed for (?P<ref>\S+)")
 _RECONCILED = re.compile(rf"chief reconcile: (?P<kind>{_TURN}|session-end) published for (?P<sid>\S+) \((?P<ref>[^)]+)\)")
 _REAPED = re.compile(r"chief session-end published for (?P<sid>\S+) \(")
-RANG = re.compile(r"chief (?:doorbell|fallback) rang, submit confirmed")
-RING_LOST = re.compile(r"chief (?:doorbell|fallback) ring (?:not delivered|failed)")
 _STAMP_NAME = re.compile(r"^\.(?P<kind>turn-end|session-end)-(?P<sid>.+)\.stamp$")
 
 
@@ -81,6 +80,8 @@ class Turn:
     #: Seconds after the last published turn end, for a debounced one whose line says so.
     since: Optional[int] = None
     ring: Optional[str] = None
+    #: Why the newest lost ring failed, in plain words; ``None`` when its line does not say.
+    ring_why: Optional[str] = None
     chief: Optional[str] = None
 
 
@@ -269,11 +270,14 @@ def _follow(
         turn.ring = UNKNOWN
         return
     until = claim[0] if claim else now
-    rings = [line for at, line in doorbell.records if published <= at <= until]
-    if any(RANG.search(line) for line in rings):
+    rings = [line for at, line in doorbell.records if published <= ring_log.sent_at(at, line) <= until]
+    lost = [line for line in rings if ring_log.RING_LOST.search(line)]
+    if any(ring_log.RANG.search(line) for line in rings):
         turn.ring = "rang"
+    elif lost:
+        turn.ring, turn.ring_why = "failed", ring_log.read_why(lost[-1])
     else:
-        turn.ring = "failed" if any(RING_LOST.search(line) for line in rings) else "none"
+        turn.ring = "none"
 
 
 def _quiet_s(lane: Lane, index: int, now: datetime) -> float:
@@ -330,7 +334,7 @@ def _turn_row(turn: Turn) -> Dict[str, Any]:
         late = int((turn.published_at - turn.at).total_seconds())
     return {
         "at": turn.at.isoformat(timespec="seconds"), "verdict": turn.verdict, "since_s": turn.since,
-        "late_s": late, "ring": turn.ring, "chief": turn.chief,
+        "late_s": late, "ring": turn.ring, "ring_why": turn.ring_why, "chief": turn.chief,
     }
 
 

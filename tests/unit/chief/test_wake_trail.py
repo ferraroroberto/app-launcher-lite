@@ -82,6 +82,24 @@ def test_a_published_turn_end_shows_its_ring_its_chief_turn_and_the_wait(pc: Pc)
     assert (lane["turns"][0]["ring"], lane["turns"][0]["chief"]) == ("rang", "handled")
 
 
+_LOST = "⚠️ chief doorbell ring not delivered: submit_state=unconfirmed delivered=True reason=unverified"
+
+
+@pytest.mark.parametrize("line, ring, why", [
+    ("⚠️ chief doorbell ring failed: SessionHostError status=403 no (idle=True) host=abc/stale-relevant "
+     "why=[the session host refused the call]", "failed", "the session host refused the call"),
+    (f"{_LOST} (idle=True)", "failed", "typed, but the session host could not confirm it"),
+    # Stamped 6 s after the chief claimed the mail, but typed 12 s before that.
+    ("🔔 chief doorbell rang, chief started a turn after=18s (idle=True) reason=unverified", "rang", None),
+])
+def test_a_ring_says_why_it_failed_and_counts_from_when_it_was_typed(pc: Pc, line, ring, why) -> None:
+    pc.written(61, "e1")
+    pc.handled(60, "e1")
+    pc.log(pc.doorbell, 59.9 if ring == "rang" else 60.5, line)
+    turn = pc.lane()["turns"][0]
+    assert (turn["ring"], turn["ring_why"]) == (ring, why)
+
+
 def test_a_turn_end_the_reconciler_published_late_is_not_a_missed_one(pc: Pc) -> None:
     pc.log(pc.decisions, 30, f"mailbox: turn-end for {SID}: skipped, within 45s of the last (12s)")
     pc.log(pc.events, 29, f"src.chief.reconcile: ✅ chief reconcile: turn-end published for {SID[:8]} "

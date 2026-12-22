@@ -38,10 +38,14 @@ real session.
 The line carries no count, issue number or worker text. Everything the chief
 acts on comes from ``chief_ops.py inbox``.
 
-A ring counts only when the session-host confirms its submit
-(``submit_state`` ``confirmed``). Anything else, a deferred or unconfirmed
-submit or Copilot leaving the line on its input, is logged as not delivered,
-never as rung, and the back-off re-ring covers it.
+A ring counts when the session-host confirms its submit (``submit_state``
+``confirmed``), or when the chief then starts a turn. The host never confirms a
+line as short as this one: it answers ``unconfirmed`` / ``unverified`` whether or
+not the line landed, so the ring watches the chief for up to
+:data:`LANDING_SECONDS` (:func:`_await_turn`). Anything else, no turn, a deferred
+submit or Copilot leaving the line on its input, is logged as not delivered with
+a plain reason (:mod:`src.chief.ring_log`), never as rung, and the back-off
+re-ring covers it.
 
 A missed wake must surface on its own. When the oldest pending event has
 waited ``chief_unread_alert_minutes`` (default :data:`UNREAD_ALERT_SECONDS`), the tick logs one warning per backlog
@@ -80,11 +84,11 @@ from app.webapp.route_pools import (
     SESSION_HOST,
     run_on,
 )
-from app.webapp.routers import board_chief
+from app.webapp.routers import board_chief, misc
 from app.webapp.routers.board_spawn import read_live_sessions
 from src import board
 from src.board import card_status
-from src.chief import fallback_wake, startable
+from src.chief import fallback_wake, ring_log, startable
 from src.chief import plan as chief_plan
 from src.chief import timings as chief_timings
 from src.chief.autopilot import AutopilotCheck, autopilot_mode
@@ -107,6 +111,20 @@ BACKOFF_SECONDS = float(chief_timings.default("chief_rering_seconds"))
 #: label, not a busy chief: a real turn repaints its spinner many times a
 #: second, so ten quiet minutes is two orders past any honest pause.
 STALE_WORKING_SECONDS = 600.0
+
+#: How long a typed line has to start the chief's turn, and how often to look.
+#: Copilot's own prompt hook moves the status 3 to 7 s after the Enter.
+LANDING_SECONDS = 20.0
+LANDING_POLL_SECONDS = 1.0
+
+#: Statuses an idle chief reaches only by starting a turn. ``unknown`` is not one.
+TURN_STATUSES = frozenset(
+    {card_status.WORKING, card_status.TOOL_PENDING, card_status.AWAITING_DECISION}
+)
+
+#: For a chief already labelled ``working`` (a stuck label), output this long after
+#: the send is its turn running: the typed line's own echo is over within a second.
+TURN_OUTPUT_SECONDS = 5.0
 
 #: An unchanged skip reason is logged again this often, so a long hold shows
 #: in ``chief-doorbell.log`` instead of vanishing after its first line.
@@ -478,6 +496,43 @@ async def tick_once(
     return await _ring(cfg, obs, send_fn, record_fn, "chief doorbell", "")
 
 
+def _turn_started(before: Observation, after: Observation, elapsed: float) -> bool:
+    """Whether ``after``, read ``elapsed`` seconds past the send, shows the chief took the line."""
+    if after.chief_sid != before.chief_sid or after.status not in TURN_STATUSES:
+        return False
+    if before.status not in TURN_STATUSES:
+        return True
+    return after.output_age is not None and elapsed - after.output_age >= TURN_OUTPUT_SECONDS
+
+
+async def _await_turn(cfg: Any, before: Observation) -> Optional[str]:
+    """``None`` once the chief started a turn after a typed line, else why that was not seen."""
+    sent = time.monotonic()
+    seen = False
+    # request-budget-exempt: a one-shot wait inside one ring, capped by LANDING_SECONDS
+    while time.monotonic() - sent < LANDING_SECONDS:
+        await asyncio.sleep(LANDING_POLL_SECONDS)
+        try:
+            after, _live = await observe_chief(cfg, before.pending, before.oldest_age)
+        except Exception as exc:  # noqa: BLE001 — an unread chief is not a verdict
+            logger.debug("chief ring: chief unreadable after the send (%r)", exc)
+            continue
+        seen = seen or after.status is not None
+        if _turn_started(before, after, time.monotonic() - sent):
+            return None
+    return ring_log.NO_TURN if seen else ring_log.UNREADABLE
+
+
+async def _host_build(cfg: Any) -> Tuple[str, str]:
+    """The session host's ``(sha, freshness against this webapp)`` for a failed ring's line."""
+    try:
+        facts = await run_on(OUTBOUND, misc.session_host_against_webapp, cfg.session_host_port)
+    except Exception as exc:  # noqa: BLE001 — the failed ring is still logged
+        logger.debug("chief ring: session host build unreadable (%r)", exc)
+        return "unknown", "unknown"
+    return facts["git_sha"] or "unknown", facts["freshness"]
+
+
 async def _ring(
     cfg: Any,
     obs: Observation,
@@ -498,7 +553,12 @@ async def _ring(
     except session_client.SessionHostError as exc:
         # The back-off already started: a host that refuses the write is
         # retried later, not hammered every tick.
-        logger.warning("⚠️ %s ring failed: %s (%s)%s", who, exc, obs.summary(), why)
+        sha, freshness = await _host_build(cfg)
+        logger.warning(
+            "⚠️ %s ring failed: %s status=%s %s (%s)%s host=%s/%s why=[%s]",
+            who, type(exc).__name__, exc.status, exc, obs.summary(), why,
+            sha, freshness, ring_log.refused_why(exc, freshness),
+        )
         return "ring failed"
     # The Chat pane folds this turn from the row; a failed write is logged by
     # the ledger and only leaves the turn to the fixed-line match.
@@ -506,25 +566,31 @@ async def _ring(
         SESSION_FILES, record_fn, obs.chief_sid, DOORBELL_LINE, ORIGIN_DOORBELL, now=sent_at
     )
     body = result if isinstance(result, dict) else {}
-    verdict = ring_verdict(body)
+    verdict, proof, lost = ring_verdict(body), "submit confirmed", None
+    if verdict != "ring" and body.get("delivered") is True and body.get("submit_state") == "unconfirmed":
+        lost = await _await_turn(cfg, obs)
+        if lost is None:
+            verdict, proof = "ring", "chief started a turn"
+    after = int(time.time() - sent_at)
     if verdict == "ring":
         logger.info(
-            "🔔 %s rang, submit confirmed (%s) reason=%s%s",
-            who, obs.summary(), body.get("reason"), why,
+            "🔔 %s rang, %s after=%ds (%s) reason=%s%s",
+            who, proof, after, obs.summary(), body.get("reason"), why,
         )
-    else:
-        logger.warning(
-            "⚠️ %s ring not delivered: submit_state=%s delivered=%s "
-            "reason=%s (%s)%s",
-            who, body.get("submit_state"), body.get("delivered"), body.get("reason"),
-            obs.summary(), why,
-        )
+        return verdict
+    sha, freshness = await _host_build(cfg)
+    logger.warning(
+        "⚠️ %s ring not delivered: submit_state=%s delivered=%s "
+        "reason=%s after=%ds (%s)%s host=%s/%s why=[%s]",
+        who, body.get("submit_state"), body.get("delivered"), body.get("reason"), after,
+        obs.summary(), why, sha, freshness, lost or ring_log.undelivered_why(body, freshness),
+    )
     return verdict
 
 
 def ring_verdict(body: Dict[str, Any]) -> str:
-    """``"ring"`` only for a delivered, confirmed submit; anything the host
-    did not confirm (deferred, unconfirmed, untaken, a field missing) is
+    """The host's own word: ``"ring"`` only for a delivered, confirmed submit; anything
+    it did not confirm (deferred, unconfirmed, untaken, a field missing) is
     ``"ring not delivered"``."""
     if body.get("delivered") is True and body.get("submit_state") == "confirmed":
         return "ring"

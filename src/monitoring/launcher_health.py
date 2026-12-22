@@ -24,7 +24,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src import diagnostics_bundle
-from src.chief.wake_trail import DOORBELL_LOG_NAME, RANG, RING_LOST
+from src.chief import ring_log
+from src.chief.wake_trail import DOORBELL_LOG_NAME
 from src.monitoring import heal_incidents
 from src.monitoring.listeners_sampler import ListenersSampler, Reading
 from src.request_timing import TimedExecutor
@@ -90,11 +91,13 @@ def doorbell_fact(log: Path, switched_on: bool, now: datetime) -> Dict[str, Any]
             return {"state": "off"}
         logger.debug("launcher health: doorbell log unreadable (%s)", type(exc).__name__)
         return {"state": "unknown"}
-    lost = [at for at, line in lines if RING_LOST.search(line)]
-    rings = len(lost) + sum(1 for _, line in lines if RANG.search(line))
+    lost = [(at, line) for at, line in lines if ring_log.RING_LOST.search(line)]
+    rings = len(lost) + sum(1 for _, line in lines if ring_log.RANG.search(line))
     if lost:
+        last_at, last_line = max(lost)
         return {"state": "failing", "failed": len(lost), "rings": rings,
-                "last_failed_at": max(lost).astimezone().isoformat(timespec="seconds")}
+                "last_failed_at": last_at.astimezone().isoformat(timespec="seconds"),
+                "last_why": ring_log.read_why(last_line)}
     if not switched_on:
         return {"state": "off"}
     return {"state": "ok" if whole_hour else "unknown", "failed": 0, "rings": rings}
