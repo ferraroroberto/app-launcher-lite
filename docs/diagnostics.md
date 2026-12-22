@@ -19,6 +19,20 @@ Each file lands in `webapp/diagnostics/diagnostics-<date>-<time>.txt` (gitignore
 
 The same sheet lists the last 4 incidents the tray ended by [force-restarting the webapp](run-troubleshooting.md#if-the-webapp-stops-answering), newest first and short enough for one phone screenshot: when, how it ended, what the probes saw and for how long, the error of the restart that failed, and where the event loop was stuck when a stall dump exists. The list needs no passkey; it is redacted like the file. Any window that covers an incident has its dated lines in the saved file.
 
+## Lane wake trail
+
+Below them, the sheet shows up to 8 chief-managed lanes of the last 24 hours, newest first, to answer one question from one screenshot: when a lane sat idle, was its turn end missed, or did the chief have it and leave the lane waiting? Each lane's middle line names the cause:
+
+| Cause | Means |
+|---|---|
+| `A` | A turn end was not published and the lane then stayed quiet for over two minutes, longer than the reconciler takes to publish a dropped one. Nothing could wake the chief. |
+| `B` | Every turn end was published and the chief handled the newest one. The time is the longest quiet after a turn end. |
+| `unknown` | The logs do not settle it; the line says what is missing. |
+
+The last line holds the lane's newest 2 turn ends. Each is `published`, `debounced` (dropped, the seconds since the last published one in brackets), `no hook line` (the reconciler published it because no hook had), `not written` (the hook could not tell whether the lane was the chief's) or `unknown` (a stamp with no log line). A published one says whether a doorbell ring followed and whether the chief claimed and handled it.
+
+`src/chief/wake_trail.py` reads `chief-decisions.log`, `chief-events.log`, `chief-doorbell.log`, the mailbox stamps and `chief-managed.json`, and writes nothing. A source that is missing or cannot be read is named above the lanes, and whatever rests on it says `unknown`. With Autopilot on, an event its pass retires has no claim line, so that lane says `unknown`.
+
 ## What it collects
 
 The file opens with a snapshot taken at the moment it is saved:

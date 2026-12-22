@@ -97,3 +97,17 @@ def test_request_stats_reports_the_table_and_the_cache_age_without_scanning(diag
 def test_both_routes_are_passkey_gated():
     assert terminal_guard_level("/api/diagnostics") == "passkey"
     assert terminal_guard_level("/api/diagnostics/diagnostics-20990101-000000.txt") == "passkey"
+
+
+def test_the_lane_wake_trail_reads_the_configured_chief_files(diag_client, tmp_path):
+    client, _ = diag_client
+    state = tmp_path / "chief"
+    (state / "chief-inbox").mkdir(parents=True)
+    stamp = (datetime.now() - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S,000")
+    (state / "chief-decisions.log").write_text(
+        f"{stamp} [INFO] mailbox: turn-end for lane-one: skipped, within 45s of the last (9s)\n", encoding="utf-8")
+    cfg = client.app.state.webapp_config
+    cfg.chief_inbox_dir, cfg.chief_managed_file = str(state / "chief-inbox"), str(state / "chief-managed.json")
+    res = client.get("/api/lane-wake-trail")
+    assert res.status_code == 200, res.text
+    assert [(lane["lane"], lane["cause"]) for lane in res.json()["lanes"]] == [("lane-one", "A")]

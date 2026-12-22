@@ -7,13 +7,15 @@
  * the passkey terminal token: the file holds terminal-grade content.
  *
  * Under them, the last webapp restarts the tray had to force (GET
- * /api/heal-incidents), read each time the sheet opens.
+ * /api/heal-incidents), read each time the sheet opens, and the lane wake
+ * trail (lane-trail.js), read with them.
  */
 import { els } from '../state.js';
 import { apiFailToast, apiRaw, jsonApi } from '../api.js';
 import { runBusy } from '../_vendored/button/busy.js';
 import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
 import { saveAs } from '../shared/save-as.js';
+import { loadLaneTrail } from './lane-trail.js';
 
 let savedName = '';
 
@@ -89,7 +91,9 @@ export function wireDiagnostics() {
   const list = document.getElementById('healIncidents');
   if (sheet && list) {
     new MutationObserver(function () {
-      if (sheet.open) loadIncidents(list);
+      if (!sheet.open) return;
+      loadIncidents(list);
+      loadLaneTrail(document.getElementById('laneTrail'));
     }).observe(sheet, { attributes: true, attributeFilter: ['open'] });
   }
   if (els.diagnosticsSave) els.diagnosticsSave.addEventListener('click', save);
