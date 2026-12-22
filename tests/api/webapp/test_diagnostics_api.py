@@ -63,11 +63,17 @@ def test_heal_incidents_are_listed_newest_first_and_redacted(diag_client, tmp_pa
     assert client.get("/api/heal-incidents").json() == {"incidents": []}
     for n in range(heal_incidents.MAX_INCIDENTS + 1):
         heal_incidents.add({"at": f"2026-03-0{n + 1}T10:00:00+00:00", "saw": "down for 5 min", "trigger": "restart failed",
-                            "error": "OSError: token=leakyleaky", "outcome": "Came back in 4s"})
+                            "error": "OSError: token=leakyleaky", "outcome": "Came back in 4s",
+                            "cause": "Port refused: process alive, not listening",
+                            "evidence": {"before the restart": {"log": ["a log line"]}}})
     rows = client.get("/api/heal-incidents").json()["incidents"]
     assert [r["at"][:10] for r in rows] == [f"2026-03-0{n}" for n in (5, 4, 3, 2)]
-    assert rows[0]["reason"] == "down for 5 min · restart: OSError: token=[REDACTED]"
+    assert rows[0]["reason"] == "down for 5 min · first restart failed: OSError: token=[REDACTED]"
     assert rows[0]["outcome"] == "Came back in 4s"
+    assert rows[0]["cause"] == "Port refused: process alive, not listening"
+    assert "a log line" not in str(rows)
+    saved = client.get(f"/api/diagnostics/{client.post('/api/diagnostics', json={'minutes': 15}).json()['name']}").text
+    assert {"    webapp output: last 1 lines", "      a log line"} <= set(saved.splitlines())
 
 
 def test_only_the_offered_windows_and_saved_names_are_accepted(diag_client):

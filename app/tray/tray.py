@@ -32,8 +32,9 @@ import sys
 import threading
 import time
 import webbrowser
+from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from app.tray import registered_trays, tailscale
 from app.tray.escalation import Escalation, ForcedRestart
@@ -53,13 +54,15 @@ from app.webapp.manager import (
     OWNERSHIP_OURS,
     WebappManager,
     load_config,
+    probe_host,
 )
-from src import AppConfig, runtime_files, web_push
+from src import AppConfig, diagnostics_bundle, runtime_files, web_push
 from src._tunnel_config import read_tunnel_hostname
 from src.app_config import resolve_webapp_port
 from src.launching import requirements_sync
 from src.launching.process_checkout import FOREIGN, OURS, port_owner
 from src.launching.ps_script import run_script
+from src.monitoring import failure_evidence
 from src.subprocess_flags import NO_WINDOW, NO_WINDOW_NEW_GROUP
 from src.webapp_config import append_auth_token, load_webapp_config
 
@@ -255,7 +258,8 @@ class TrayApp:
         self.webapp_healer = SelfHealer(
             "webapp", self._restart_webapp_for_heal, webapp_budget, _wd_log
         )
-        self.escalation = Escalation(self._force_restart_webapp, webapp_budget, _wd_log, _alert)
+        self.escalation = Escalation(
+            self._force_restart_webapp, webapp_budget, _wd_log, _alert, self._capture_evidence)
         self.watchdog = HealthWatchdog(
             probe=self.manager.is_reachable,
             on_wedge=self._on_webapp_wedge,
@@ -458,6 +462,7 @@ class TrayApp:
             return
         health = self.manager.probe_health()
         failing_for_s = failures * DEFAULT_INTERVAL_S
+        self.escalation.failing(failing_for_s)
         if health != HEALTH_ANSWERING and self.escalation.due():
             self.escalation.run(health, failing_for_s)
             return
@@ -476,6 +481,7 @@ class TrayApp:
     def _restart_webapp_for_heal(self) -> str:
         """Free the webapp port the way tray.bat --restart does, then start fresh."""
         port = self.manager.config.port
+        self.escalation.before_restart()
         old_pid = self.manager.child_pid()
         if self.manager.probe_health() == HEALTH_BOUND_NOT_ANSWERING:
             self.manager.stop()  # terminates a wedge this tray spawned
@@ -488,6 +494,20 @@ class TrayApp:
         if self.respawn_guard.respawn(self._spawn_webapp) is RespawnOutcome.STARTING:
             return f"refused: webapp pid {self.respawn_guard.pid} is still starting"
         return f"stopped pid {old_pid or 'none'}, started webapp pid {self.respawn_guard.pid}"
+
+    def _capture_evidence(self, since: datetime, busy_for_s: float) -> Dict[str, Any]:
+        """What the PC and the webapp look like now, for the forced restart's record."""
+        cfg = load_webapp_config()
+        literals = diagnostics_bundle.configured_secrets(cfg)
+        config = self.manager.config
+        target = failure_evidence.Target(
+            host=probe_host(config.host), port=config.port, base_url=self.manager.base_url,
+            pid=self.manager.child_pid(), exit_code=self.manager.child_exit_code(),
+            session_host_port=_session_host_port(), known_host=cfg.gitlab_host,
+        )
+        return failure_evidence.capture(
+            target, since=since, busy_for_s=busy_for_s,
+            redact=lambda text: diagnostics_bundle.redact(text, literals))
 
     def _force_restart_webapp(self) -> ForcedRestart:
         """Kill the webapp process this tray launched, start a fresh one and wait for it.

@@ -45,7 +45,7 @@ from src._json_io import read_json_or
 from src.app_config import resolve_session_host_port, resolve_webapp_port
 from src.build_info import build_identity
 from src.diagnostics import listener_pids
-from src.monitoring import heal_incidents, webapp_stderr
+from src.monitoring import failure_evidence, heal_incidents, webapp_stderr
 
 try:
     import psutil  # type: ignore
@@ -372,12 +372,18 @@ def last_heal_failure_lines(log_dir: Path) -> List[str]:
 
 
 def incident_lines() -> List[str]:
-    """The kept forced webapp restarts, newest first."""
-    return [
-        f"{row.get('at')}: {row.get('outcome')}; stopped pid {row.get('stopped_pid') or 'none'}, "
-        f"started pid {row.get('started_pid') or 'none'}; {heal_incidents.summary(row)}"
-        for row in heal_incidents.read()
-    ] or ["none recorded"]
+    """The kept forced webapp restarts, newest first, each with the evidence behind its cause."""
+    out: List[str] = []
+    for row in heal_incidents.read():
+        out.append(f"{row.get('at')}: {row.get('cause') or 'Cause unknown: not recorded'}")
+        out.append(
+            f"  {row.get('outcome')}; stopped pid {row.get('stopped_pid') or 'none'}, "
+            f"started pid {row.get('started_pid') or 'none'}; {heal_incidents.summary(row)}")
+        evidence = row.get("evidence")
+        for moment, seen in (evidence.items() if isinstance(evidence, dict) else ()):
+            out.append(f"  {moment} ({seen.get('at') or 'time unknown'}):")
+            out.extend(f"    {line}" for line in failure_evidence.lines(seen))
+    return out or ["none recorded"]
 
 
 # ------------------------------------------------------------------- assembly

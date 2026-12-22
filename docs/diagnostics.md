@@ -17,7 +17,24 @@ Each file lands in `webapp/diagnostics/diagnostics-<date>-<time>.txt` (gitignore
 
 ## Forced restarts
 
-The same sheet lists the last 4 incidents the tray ended by [force-restarting the webapp](run-troubleshooting.md#if-the-webapp-stops-answering), newest first and short enough for one phone screenshot: when, how it ended, what the probes saw and for how long, the error of the restart that failed, and where the event loop was stuck when a stall dump exists. The list needs no passkey; it is redacted like the file. Any window that covers an incident has its dated lines in the saved file.
+The same sheet lists the last 4 incidents the tray ended by [force-restarting the webapp](run-troubleshooting.md#if-the-webapp-stops-answering), newest first and short enough for one phone screenshot: the likely cause, when and how it ended, what the probes saw and for how long, and the error of the restart that failed. When the webapp did not come back, the line names what is still failing instead (process, port, PC load or network) and the saved file has the error. The list needs no passkey; it is redacted like the file. Any window that covers an incident has its dated lines in the saved file.
+
+The tray reads the evidence at three moments: just before the self-heal restart, just before the forced one, and after the forced one when the webapp still does not answer. Each bundle holds the last 20 lines of the webapp's output (redacted, thread stacks left out), the PC's CPU and free memory, the webapp process (alive or not, CPU, memory, threads, handles), whether the port accepted a connection and `/api/version` answered and in what time, the session-host's answer and build, and the network: whether the gateway or DNS answers, whether a VPN adapter is seen and a proxy is set, never their addresses. `src/monitoring/failure_evidence.py` captures it without admin rights. The page shows none of it; the saved file has every bundle under **Forced webapp restarts**.
+
+`src/monitoring/failure_cause.py` turns a bundle into the cause. The first line below that fits wins, and the earliest bundle that settles it names the incident:
+
+| Cause | When |
+|---|---|
+| Webapp process exited | the tray's webapp process has ended; its exit code when known |
+| PC busy | CPU at 90% or more, with how long it has been so |
+| PC low on memory | 4% or less free |
+| Process alive, stuck in a file and function | a stall dump was written during this failure |
+| Port refused | nothing accepts on the webapp's port |
+| Too slow | `/api/version` answered, but later than the watchdog's 1 second |
+| Network down | no adapter is up, or neither the gateway nor DNS answers |
+| Cause unknown | none of the above; the line says what was seen or could not be read |
+
+A fact that could not be read is `unknown` and never counts toward a cause. A VPN whose adapter has an ordinary name reads `none seen`.
 
 ## Lane wake trail
 
@@ -41,7 +58,7 @@ The file opens with a snapshot taken at the moment it is saved:
 - the processes: the webapp, the session-host (by the ports they listen on) and the tray, each with its pid and start time;
 - the chief mailbox: each pending and claimed event file with its age;
 - the lane marks (`chief-managed.json`) and the session rows (`sessions-state.json`);
-- the last 4 forced webapp restarts, each with its reason and the pids stopped and started;
+- the last 4 forced webapp restarts, each with its likely cause, its reason, the pids stopped and started, and the [evidence](#forced-restarts) behind the cause;
 - the last failed self-heal with its traceback, and the last 400 lines of `webapp-stderr.log` and of its `.1`, whatever window was picked.
 
 Then every log record from the window, oldest first, each line tagged with its source:

@@ -65,7 +65,7 @@ function incidentRow(incident) {
   const li = document.createElement('li');
   // The PC's own clock, as the saved file's lines are stamped.
   const at = incident.at.slice(0, 16).replace('T', ' ');
-  li.append(line([at, incident.outcome].filter(Boolean).join(' · ')), line(incident.reason, true));
+  li.append(line(incident.cause), line([at, incident.outcome].filter(Boolean).join(' · ')), line(incident.reason, true));
   return li;
 }
 

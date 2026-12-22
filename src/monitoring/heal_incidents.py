@@ -2,15 +2,18 @@
 
 The tray writes one compact record per incident to ``webapp/heal-incidents.json``
 and Settings > Diagnostics lists them, small enough for one phone screenshot. The
-dated detail (tracebacks, pids) is in ``webapp/watchdog.log``.
+dated detail (tracebacks, pids) is in ``webapp/watchdog.log``. A record carries its
+likely cause (:mod:`src.monitoring.failure_cause`) and the evidence behind it, which
+only the saved diagnostics file shows.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from src import runtime_files
 from src._json_io import atomic_write_json, read_json_or
@@ -19,12 +22,14 @@ from src.monitoring import webapp_stderr
 logger = logging.getLogger(__name__)
 
 INCIDENTS_FILE = Path(__file__).resolve().parents[2] / "webapp" / "heal-incidents.json"
-#: What one phone screen holds at four lines each.
+#: What one phone screen holds at five lines each.
 MAX_INCIDENTS = 4
 #: The saved file's length for an error; the log has it whole.
 ERROR_MAX = 120
-#: The page's: about one phone line, so an incident stays within its four.
+#: The page's: about one phone line, so an incident stays within its five.
 PAGE_ERROR_MAX = 46
+#: Two phone lines, enough for a file and function name.
+PAGE_CAUSE_MAX = 80
 
 # What src/monitoring/stall_watch.py writes: its dated line, then (a blocked loop) or
 # before it (native code held the interpreter) every thread's stack.
@@ -51,8 +56,13 @@ def _main_thread_frame(lines: List[str]) -> Optional[str]:
     return top
 
 
-def last_stall_frame() -> Optional[str]:
-    """Where the event loop was stuck in the newest stall dump, with the dump's time.
+def is_stack_line(line: str) -> bool:
+    """Whether ``line`` is part of a thread stack dump."""
+    return bool(_THREAD_LINE.match(line) or _FRAME_LINE.match(line))
+
+
+def _newest_stall() -> Optional[Tuple[str, str]]:
+    """Where the event loop was stuck in the newest stall dump, and the dump's local time.
 
     Reads the running webapp's output, then the previous run's: a spawn moves the
     dump of the run it replaced to ``.1``.
@@ -72,8 +82,20 @@ def last_stall_frame() -> Optional[str]:
             stacks = lines[marks[-2][0] + 1 if len(marks) > 1 else 0:at]
         frame = _main_thread_frame(stacks)
         if frame:
-            return f"{frame} (dump {mark[1][5:16]})"
+            return frame, mark[1]
     return None
+
+
+def last_stall_frame() -> Optional[str]:
+    """The newest stall dump's frame with its time, however old it is."""
+    stall = _newest_stall()
+    return f"{stall[0]} (dump {stall[1][5:16]})" if stall else None
+
+
+def stall_frame_since(moment: datetime) -> Optional[str]:
+    """The newest stall dump's frame, when the dump is not older than ``moment``."""
+    stall = _newest_stall()
+    return stall[0] if stall and stall[1][:19] >= f"{moment:%Y-%m-%d %H:%M:%S}" else None
 
 
 def read() -> List[Dict[str, Any]]:
@@ -104,11 +126,15 @@ def amend_last(**changes: Any) -> None:
 def page_row(row: Dict[str, Any]) -> Dict[str, str]:
     """One incident as Settings > Diagnostics shows it."""
     error = str(row.get("error") or "")
-    why = f"restart: {clip(error, PAGE_ERROR_MAX)}" if error else str(row.get("trigger") or "")
-    parts = [str(row.get("saw") or "state unknown"), why]
-    if row.get("stall"):
-        parts.append(f"stuck in {row['stall']}")
+    still = "" if row.get("came_back") else str(row.get("still") or "")
+    parts = [str(row.get("saw") or "state unknown")]
+    if still:
+        # The error is left to the saved file, so the record stays within its lines.
+        parts += ["first restart failed" if error else "", f"still failing: {still}"]
+    else:
+        parts.append(f"first restart failed: {clip(error, PAGE_ERROR_MAX)}" if error else str(row.get("trigger") or ""))
     return {
+        "cause": clip(str(row.get("cause") or "Cause unknown: not recorded"), PAGE_CAUSE_MAX),
         "at": str(row.get("at") or ""),
         "outcome": clip(str(row.get("outcome") or ""), PAGE_ERROR_MAX),
         "reason": " · ".join(p for p in parts if p),
@@ -119,6 +145,8 @@ def summary(row: Dict[str, Any]) -> str:
     """One incident's whole reason, for the saved file."""
     parts = [str(row.get("saw") or "state unknown"), str(row.get("trigger") or "")]
     parts.append(str(row.get("error") or ""))
+    if row.get("still"):
+        parts.append(f"after the forced restart still failing: {row['still']}")
     if row.get("stall"):
         parts.append(f"stuck in {row['stall']}")
     return " · ".join(p for p in parts if p)

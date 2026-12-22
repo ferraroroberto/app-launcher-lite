@@ -13,7 +13,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, List
+from typing import Callable, Dict, Iterable, List
 
 import pytest
 
@@ -28,7 +28,13 @@ from app.webapp.manager import (
     WebappManagerConfig,
 )
 from src import diagnostics_bundle
-from src.monitoring import heal_incidents, webapp_stderr
+from src.monitoring import (
+    failure_cause,
+    failure_evidence,
+    heal_incidents,
+    network_check,
+    webapp_stderr,
+)
 from src.subprocess_flags import NO_WINDOW
 from src.webapp_config import load_webapp_config
 
@@ -89,6 +95,12 @@ class _Tray:
         monkeypatch.setattr(tray, "_notify", lambda *_a: None)
         monkeypatch.setattr(tray, "_reclaim_port", lambda _p: pytest.fail("nothing but our own child is stopped"))
         monkeypatch.setattr(tray, "FORCED_READY_POLL_S", 0.1)
+        monkeypatch.setattr(tray, "_session_host_port", lambda: port)
+        monkeypatch.setattr(network_check, "check", lambda _name: {"state": "up"})
+        monkeypatch.setattr(failure_evidence, "ANSWER_TIMEOUT_S", 0.3)
+        monkeypatch.setattr(failure_evidence, "SAMPLE_S", 0.05)
+        monkeypatch.setattr(failure_cause, "BUSY_PERCENT", 101.0)  # the gate itself loads this PC
+        monkeypatch.setattr(failure_cause, "LOW_FREE_PERCENT", -1.0)
         monkeypatch.setattr(webapp_stderr, "LOG_PATH", self.logs / "webapp-stderr.log")
         monkeypatch.setattr(heal_incidents, "INCIDENTS_FILE", self.logs / "heal-incidents.json")
         monkeypatch.setattr(manager_mod, "check_tailscale_cert", lambda: None)
@@ -102,7 +114,8 @@ class _Tray:
         budget = RestartBudget(clock=lambda: self.now)
         app.webapp_healer = SelfHealer("webapp", app._restart_webapp_for_heal, budget, tray._wd_log)
         app.escalation = Escalation(app._force_restart_webapp, budget, tray._wd_log,
-                                    lambda _key, _title, body: self.alerts.append(body), lambda: self.now)
+                                    lambda _key, _title, body: self.alerts.append(body),
+                                    app._capture_evidence, lambda: self.now)
         # The webapp that wedges: started before the incident, past its startup window.
         app.manager.start(wait=False)
         _until(app.manager.is_port_in_use, "the first webapp never held its port")
@@ -146,7 +159,10 @@ def test_a_webapp_that_still_does_not_answer_is_force_restarted_once(make_tray, 
         assert incident["came_back"] is True
         assert (incident["stopped_pid"], incident["started_pid"]) == (wedged, app.manager.child_pid())
         assert incident["saw"] == "not answering for 18 min"
-        assert incident["trigger"] == "still not answering 5 min after a restart"
+        assert incident["trigger"] == "first restart did not help in 5 min: port open, no answer"
+        assert incident["cause"] == "Cause unknown: process alive, no answer"
+        assert [seen["process"]["state"] for seen in incident["evidence"].values()] == ["alive", "alive"]
+        assert incident["evidence"]["before the forced restart"]["process"]["pid"] == wedged
         assert len(world.alerts) == 1 and world.alerts[0].startswith("Came back in")
         assert not app.escalation.due() and app.escalation.recovered() is True
         world.prevent_lock_runs_again()
@@ -159,7 +175,7 @@ def test_a_webapp_that_still_does_not_answer_is_force_restarted_once(make_tray, 
         sessions_file=tmp_path / "s.json", webapp_port=1, session_host_port=2, tray_pid_file=tmp_path / ".pid")
     saved = diagnostics_bundle.save_bundle(sources, 15, out_dir=tmp_path / "out", now=datetime.now())
     logged = saved.path.read_text(encoding="utf-8").split("== Logs, oldest first")[1]
-    assert "FORCE-RESTART webapp starting (trigger: still not answering 5 min after a restart" in logged
+    assert "FORCE-RESTART webapp starting (trigger: first restart did not help in 5 min: port open, no answer" in logged
     assert f"FORCE-RESTART webapp stopped pid {wedged}, started pid {incident['started_pid']}, came back in" in logged
 
 
@@ -185,7 +201,8 @@ def test_a_normal_heal_brings_prevent_lock_back_with_no_forced_restart(make_tray
     assert heal_incidents.read() == [] and world.alerts == []
 
 
-def _escalation(force: Callable[[], ForcedRestart], world: Dict[str, float], lines: List[str], tmp_path, monkeypatch):
+def _escalation(force: Callable[[], ForcedRestart], world: Dict[str, float], lines: List[str], tmp_path, monkeypatch,
+                evidence: Iterable[Dict] = ()):
     monkeypatch.setattr(heal_incidents, "INCIDENTS_FILE", tmp_path / "heal-incidents.json")
     monkeypatch.setattr(webapp_stderr, "LOG_PATH", tmp_path / "webapp-stderr.log")
 
@@ -193,7 +210,9 @@ def _escalation(force: Callable[[], ForcedRestart], world: Dict[str, float], lin
         return world["now"]
 
     budget = RestartBudget(max_per_hour=1, clock=clock)
-    return budget, Escalation(force, budget, lines.append, lambda _k, _t, body: lines.append(f"ALERT {body}"), clock)
+    looks = iter(evidence)
+    return budget, Escalation(force, budget, lines.append, lambda _k, _t, body: lines.append(f"ALERT {body}"),
+                              lambda _since, _busy: next(looks), clock)
 
 
 def test_the_hourly_cap_holds_a_forced_restart_back_and_a_failed_one_is_alerted(tmp_path, monkeypatch):
@@ -213,9 +232,31 @@ def test_the_hourly_cap_holds_a_forced_restart_back_and_a_failed_one_is_alerted(
     assert escalation.due() and escalation.run(HEALTH_BOUND_NOT_ANSWERING, 60) is True
     assert not escalation.due()
     assert [line for line in lines if line.startswith("ALERT")] == [
-        "ALERT Failed: RuntimeError: bound but did not answer (not answering for 60s; restart failed)"]
+        "ALERT Failed: RuntimeError: bound but did not answer. Cause unknown: process and port not readable (not answering for 60s; restart failed)"]
     assert escalation.recovered() is False
     assert heal_incidents.read()[0]["outcome"].startswith("Answering again at ")
+
+
+def test_the_record_keeps_the_first_settled_cause_and_names_what_still_fails(tmp_path, monkeypatch):
+    refused = {"process": {"state": "alive"}, "port": "refused"}
+    looks = [{**refused, "stall": "slow.py:9 read_all"}, refused, {**refused, "network": {"state": "down"}}]
+    world, lines = {"now": 0.0}, []
+    _budget, escalation = _escalation(lambda: ForcedRestart(1, 2, False, 120), world, lines, tmp_path, monkeypatch, looks)
+    escalation.failing(780)
+    escalation.before_restart()
+    escalation.restarted(None)
+    world["now"] = ESCALATE_AFTER_S
+    assert escalation.run(HEALTH_BOUND_NOT_ANSWERING, 1080) is True
+    [row] = heal_incidents.read()
+    assert row["evidence"] == dict(zip(
+        ("before the restart", "before the forced restart", "after the forced restart"), looks))
+    page = heal_incidents.page_row(row)
+    assert page["cause"] == "Process alive, stuck in slow.py:9 read_all"
+    assert page["outcome"] == "No answer after 2 min"
+    assert page["reason"] == "not answering for 18 min · still failing: port refused, network down"
+    escalation.recovered()
+    page = heal_incidents.page_row(heal_incidents.read()[0])
+    assert page["reason"] == "not answering for 18 min · first restart did not help in 5 min: port refused"
 
 
 @pytest.mark.parametrize("blocked", [True, False])
@@ -230,3 +271,5 @@ def test_the_stall_frame_is_the_main_threads_innermost_one(tmp_path, monkeypatch
             else f"{stacks}{line}no Python code ran for 31s: native code held the interpreter\n")
     webapp_stderr.previous_path(webapp_stderr.LOG_PATH).write_text(text, encoding="utf-8")
     assert heal_incidents.last_stall_frame() == "slow.py:9 read_all (dump 03-04 10:00)"
+    assert heal_incidents.stall_frame_since(datetime(2026, 3, 4, 9, 50)) == "slow.py:9 read_all"
+    assert heal_incidents.stall_frame_since(datetime(2026, 3, 4, 10, 1)) is None
