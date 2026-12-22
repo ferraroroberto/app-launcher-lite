@@ -185,6 +185,10 @@ classify_e2e = { src = "scripts/classify_e2e.py", sha = "f911e1c5adc679fee1522e7
 icon-button = { src = "app/webapp/static/_vendored/icon-button", sha = "a43dfb7c90ac6b2d30b70f925bc6d5545a364e34", dest = "app/webapp/static/_vendored/icon-button" }
 data-structure = { src = "app/webapp/static/_vendored/data-structure", sha = "b2aee10ff3db033495dc535e6993ec6a331b98b6", dest = "app/webapp/static/_vendored/data-structure" }
 usage-log = { src = "app/webapp/static/_vendored/usage-log", sha = "78635aa74a92b9622326cb53992e0634fbaf6246", dest = "app/webapp/static/_vendored/usage-log" }
+# Runtime copies for the Publish privacy scan, at the fleet-ratchets release requirements.txt
+# pins: an update does not install the gate's package, so a runtime import of it can fail.
+personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", sha = "0ca3ee603c625903d64e48e546453a17ca699893", dest = "src/team_mirror/_vendored/personal_data_ratchet.py" }
+ratchet_baseline = { src = "scripts/ratchets/ratchet_baseline.py", sha = "0ca3ee603c625903d64e48e546453a17ca699893", dest = "src/team_mirror/_vendored/ratchet_baseline.py" }
 surface_capture = { src = "tests/e2e/_surface.py", sha = "c52594aa8229d12e99c71e7553bb392eae65ec15", dest = "tests/e2e/_surface.py" }
 box_lock_gate = { src = "scripts/box_lock_gate.ps1", sha = "de5b351ecbc58f0908bc1cbdcdf76fd41f36005d", dest = "scripts/box_lock_gate.ps1" }
 synthetic_host = { src = "tests/host/_synthetic_host.py", sha = "160b54e2e0bcf76541d0a5f9bb4d6265dd493c31", dest = "tests/host/_synthetic_host.py" }

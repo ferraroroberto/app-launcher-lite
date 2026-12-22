@@ -1,7 +1,7 @@
 """The privacy scan over a snapshot, with the personal-data ratchet's own rules.
 
-The rules and the machine-local term list are the pinned package's
-``fleet_ratchets.personal_data_ratchet``: user paths, personal email addresses,
+The rules and the machine-local term list are the personal-data ratchet's, from
+the copy Lite carries in ``src/team_mirror/_vendored/``: user paths, personal email addresses,
 the owner's handle as a value, and every term in the list (the webapp config's
 ``mirror_term_list_path``, else ``PERSONAL_DATA_TERMS``, else
 ``~/.config/personal-data/terms.toml``). The webapp config's
@@ -28,7 +28,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
-_MODULE_NAME = "fleet_ratchets.personal_data_ratchet"
+_MODULE_NAME = "src.team_mirror._vendored.personal_data_ratchet"
 EXTRA_RULE = "term-mirror"
 # The ``unknown`` key for a term list that is absent or unusable; the page shows its sentence on its own.
 TERM_LIST = "term-list"
@@ -89,8 +89,14 @@ class ScanResult:
 
 
 def _ratchet() -> ModuleType:
-    """The pinned package's personal-data ratchet; the import system serialises its first load."""
+    """Lite's copy of the personal-data ratchet; the import system serialises its first load."""
     return importlib.import_module(_MODULE_NAME)
+
+
+def _load_failure(exc: BaseException) -> str:
+    """What stopped the scanner loading: the exception type and a missing module's name, never a path."""
+    name = exc.name if isinstance(exc, ImportError) else None
+    return f"{type(exc).__name__}: {name}" if name else type(exc).__name__
 
 
 def clean_terms(raw: object) -> Tuple[str, ...]:
@@ -132,8 +138,10 @@ def load_terms(personal_dir: Path, extra: Sequence[str],
     try:
         ratchet = _ratchet()
     except (Exception, SystemExit) as exc:  # any failed load blocks; the ratchet exits on a missing sibling
-        logger.warning("⚠️ team mirror: the personal-data scanner could not load (%s)", type(exc).__name__)
-        return None, {"scanner": "the personal-data scanner could not be loaded"}
+        cause = _load_failure(exc)
+        logger.warning("⚠️ team mirror: the personal-data scanner could not load (%s)", cause)
+        return None, {"scanner": f"the personal-data scanner could not be loaded ({cause}), so nothing is "
+                                 "published. Update Lite, run setup.bat in its folder, then restart it."}
     try:
         with _TERMS_LOCK:
             lookup = ratchet.terms_path
