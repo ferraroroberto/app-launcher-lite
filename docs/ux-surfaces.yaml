@@ -2553,8 +2553,10 @@ surfaces:
       - a Window choice of Last 15 minutes, Last hour and Last 3 hours, with a help line naming what is collected and that secrets are removed
       - Save diagnostics
       - Forced restarts, the last 4 times the tray force-restarted the webapp, each with when, how it ended and a short reason
+      - Lane wake trail, up to 8 chief-managed lanes of the last 24 hours, newest first, each with its last turn ends (published, debounced, no hook line, not written or unknown, and whether a ring and a chief turn followed) and one line naming why it sat idle, A (a turn end was not published), B (published and handled, then a wait) or unknown
     states:
       - with no forced restart kept, the list says None recorded; when it could not be read, it says Not known
+      - a log, stamp or lane mark that could not be read is named above the lanes, and what rests on it says unknown
     does:
       - Save diagnostics writes one redacted text file of every Lite log in the window on the PC and shows its record count, size and path
       - Download the file appears once a file is saved and hands it to the browser

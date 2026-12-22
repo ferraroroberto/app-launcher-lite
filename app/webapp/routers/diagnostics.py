@@ -4,6 +4,7 @@
 ``GET  /api/request-stats``        in-flight peak, budget verdicts per class, git-status cache age
 ``GET  /api/performance/health``   CPU, free memory, in-flight, agent processes, lanes against the worker cap
 ``GET  /api/heal-incidents``       the last forced webapp restarts, one short reason each
+``GET  /api/lane-wake-trail``      each chief lane's last turn ends and whether they reached the chief
 ``GET  /api/diagnostics/{name}``   -> that saved file, as plain text
 
 The file is written on this PC by :mod:`src.diagnostics_bundle`, redacted
@@ -26,6 +27,7 @@ from app.webapp.route_pools import APP_PROBES, MISC_FILES, run_on
 from src import diagnostics_bundle, request_timing
 from src import performance_health as performance_health_module
 from src.build_info import build_identity
+from src.chief import wake_trail
 from src.monitoring import heal_incidents
 from src.webapp_config import WebappConfig
 
@@ -106,6 +108,15 @@ async def list_heal_incidents() -> Dict[str, Any]:
     error's own words, redacted, with no log text.
     """
     return {"incidents": await run_on(MISC_FILES, _incidents)}
+
+
+@router.get("/api/lane-wake-trail")
+async def lane_wake_trail(request: Request) -> Dict[str, Any]:
+    """Each chief-managed lane of the last day with why it last sat idle.
+
+    Token-gated like the incidents: lane names, times and verdicts, no log text.
+    """
+    return await run_on(MISC_FILES, wake_trail.build_from_config, request.app.state.webapp_config)
 
 
 @router.post("/api/diagnostics")

@@ -1,11 +1,13 @@
 """Settings > Diagnostics, walked inside the Settings sheets test: the forced restarts are read
 each time the sheet opens, a full list of the longest ones shows whole on one phone screen, and
-a failed read is said, never shown as an empty list. The route is faked; the incident is invented."""
+a failed read is said, never shown as an empty list. The lane wake trail under them fits one screen
+too, at its fullest. The routes are faked; the incident and the lanes are invented."""
 
 from __future__ import annotations
 
 from playwright.sync_api import Page, expect
 
+from src.chief import wake_trail
 from src.monitoring import heal_incidents
 from tests.e2e.fixtures.ui import close_settings_sheets, open_settings_sheet
 
@@ -38,5 +40,44 @@ def walk_forced_restarts(page: Page) -> None:
         expect(rows).to_have_text(["Not known: the launcher did not answer."])
     finally:
         page.unroute("**/api/heal-incidents")
+        close_settings_sheets(page)
+        page.set_viewport_size(before)
+
+
+def _turn(at: str, verdict: str, **more: object) -> dict:
+    return {"at": f"2026-03-04T{at}", "verdict": verdict, "since_s": None, "late_s": None, "ring": None, "chief": None, **more}
+
+
+LANE = {
+    "lane": "demo-repository#1234", "cause": "A", "idle_s": 4380, "ended": None, "earlier": 2,
+    "why": "turn end debounced, not published, quiet 1h 13m",
+    "turns": [_turn("10:27:09", "debounced", since_s=31),
+              _turn("10:26:38", "published", ring="rang", chief="handled")],
+}
+
+
+def walk_lane_trail(page: Page) -> None:
+    rows = page.locator("#laneTrail li")
+    before = page.viewport_size
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        full = {"lanes": [LANE] * wake_trail.MAX_LANES, "more": 0, "unreadable": []}
+        page.route("**/api/lane-wake-trail", lambda route: route.fulfill(json=full))
+        open_settings_sheet(page, "diagnosticsSheet")
+        expect(rows).to_have_count(wake_trail.MAX_LANES)
+        expect(rows.first).to_contain_text("A: turn end debounced, not published, quiet 1h 13m")
+        expect(rows.first).to_contain_text("10:27 debounced (31s) · 10:26 published, rang, handled")
+        spare = page.locator("#laneTrail").evaluate(
+            "el => el.closest('.settings-sheet-body').clientHeight - el.getBoundingClientRect().height")
+        assert spare >= 0, f"the full trail is {-spare:.0f}px taller than one screen of the sheet"
+        close_settings_sheets(page)
+
+        page.unroute("**/api/lane-wake-trail")
+        page.route("**/api/lane-wake-trail", lambda route: route.fulfill(
+            json={"lanes": [], "more": 0, "unreadable": ["hook log"]}))
+        open_settings_sheet(page, "diagnosticsSheet")
+        expect(rows).to_have_text(["Not readable: hook log.", "Lanes unknown."])
+    finally:
+        page.unroute("**/api/lane-wake-trail")
         close_settings_sheets(page)
         page.set_viewport_size(before)
