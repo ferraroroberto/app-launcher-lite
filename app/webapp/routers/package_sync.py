@@ -7,10 +7,12 @@
 ``POST /api/package-sync/run``             -> starts a run over every listed repo (or ``ids``) to the latest release
 ``POST /api/package-sync/revert/{id}``     -> starts a run moving one repo back to the version it was moved from
                                               (``?package=``)
+``POST /api/package-sync/restart/{id}``    -> installs requirements, then runs that repo's ``tray.bat --restart``,
+                                              for a result of the last run that offered it (``?package=``)
 
 A run goes on on its own thread and survives a closed sheet; the GET above counts it. One run
 at a time: a second start while one runs answers 409. The list and the progress are
-token-gated; starting a run is passkey-gated (``src/middleware/routes.py``), because a run
+token-gated; starting a run and restarting an app are passkey-gated (``src/middleware/routes.py``), because a run
 commits, installs, runs each repo's gate and pushes with this computer's git sign-in.
 """
 
@@ -26,12 +28,15 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.webapp.route_pools import OUTBOUND, PACKAGE_SYNC, run_on
 from app.webapp.routers._helpers import maybe_json
+from src.build_info import repo_root
 from src.clients import session as session_client
 from src.package_sync import journal
 from src.package_sync.move import Context
 from src.package_sync.pins import Package, SourceError, released_versions
 from src.package_sync.repos import PinnedRepo, find, pinned_repos
+from src.package_sync.restart import RestartError, restart
 from src.package_sync.run import Item, run_all
+from src.package_sync.turns import with_turn_status
 from src.progress.run_tracker import RUNNING, RunProgress, idle_run
 from src.scanner import scan_project_dirs
 from src.webapp_config import WebappConfig
@@ -45,6 +50,8 @@ VERSIONS_TTL_S = 10 * 60
 _RUN = RunProgress()
 # The run in flight, held so it is not collected while its thread works.
 _FLIGHT: Set["Future[Any]"] = set()
+# Repo ids with a restart in flight, so a second tap does not stack a second one.
+_RESTARTING: Set[str] = set()
 _versions_cache: Dict[Tuple[str, str], Tuple[float, List[str], str]] = {}
 
 
@@ -85,7 +92,8 @@ def _listing(cfg: WebappConfig, refresh: bool) -> Dict[str, Any]:
 
 def _sessions(cfg: WebappConfig) -> Optional[List[Dict[str, Any]]]:
     try:
-        return session_client.list_sessions(cfg.session_host_port)
+        live = session_client.list_sessions(cfg.session_host_port)
+        return with_turn_status(live, Path(cfg.sessions_state_file))
     except Exception as exc:  # noqa: BLE001 -- an unlisted roster skips the repo, it never passes it
         logger.warning("⚠️ package sync: the live sessions could not be listed (%s)", exc)
         return None
@@ -104,7 +112,8 @@ def _start(cfg: WebappConfig, items: List[Item]) -> Dict[str, Any]:
     if _snapshot()["state"] == RUNNING:
         raise HTTPException(status_code=409, detail="a package sync is already running")
     _RUN.begin(len(items))
-    ctx = Context(sessions=lambda: _sessions(cfg), gitlab_host=cfg.gitlab_host, run=_snapshot()["run"])
+    ctx = Context(sessions=lambda: _sessions(cfg), gitlab_host=cfg.gitlab_host, run=_snapshot()["run"],
+                  own_root=repo_root())
     names = ", ".join(sorted({row.name for row, _ in items}))
     logger.info("ℹ️ package sync: run %s started over %d repos (%s)", ctx.run, len(items), names)
 
@@ -161,3 +170,29 @@ async def package_sync_revert(project_id: str, request: Request, package: str = 
     if not target:
         raise HTTPException(status_code=409, detail=f"no merged move to {row.pinned} is on record for {row.name}")
     return _start(cfg, [(row, target)])
+
+
+@router.post("/api/package-sync/restart/{project_id}")
+async def package_sync_restart(project_id: str, request: Request, package: str = "") -> Dict[str, Any]:
+    """Restart one app the last run left on the old version, through its own ``tray.bat``."""
+    cfg: WebappConfig = request.app.state.webapp_config
+    run = _snapshot()
+    if run["state"] == RUNNING:
+        raise HTTPException(status_code=409, detail="a package sync is running")
+    offered = next((r for r in run["results"] if r.get("id") == project_id and r.get("package") == package
+                    and r.get("restart") == "tray"), None)
+    if offered is None:
+        raise HTTPException(status_code=404, detail="the last run offers no restart for that repo")
+    row = find(await run_on(OUTBOUND, _rows, cfg), project_id, package)
+    if row is None:
+        raise HTTPException(status_code=404, detail="that repo pins no package")
+    if project_id in _RESTARTING:
+        raise HTTPException(status_code=409, detail=f"{row.name} is already restarting")
+    _RESTARTING.add(project_id)
+    try:
+        await run_on(PACKAGE_SYNC, restart, row, str(offered["to"]), Context(sessions=lambda: []))
+    except RestartError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    finally:
+        _RESTARTING.discard(project_id)
+    return {"restarted": project_id}

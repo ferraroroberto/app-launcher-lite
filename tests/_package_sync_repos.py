@@ -73,6 +73,21 @@ def make_repo(root: Path, source: Path, *, name: str = "sample-app", pinned: str
     return repo
 
 
+def add_helpers(repo: Path, source: Path, *, gate: str = "", auto_merge: bool = True) -> None:
+    """Pin the runtime package beside the ratchets, with its own table, committed and pushed."""
+    pin = ("fleet-helpers @ https://example.invalid/releases/download/helpers-v1.0.0/"
+           "fleet_helpers-1.0.0-py3-none-any.whl\n")
+    with (repo / "requirements.txt").open("a", encoding="utf-8") as fh:
+        fh.write(pin)
+    src = str(source).replace("\\", "/")
+    with (repo / ".fleet.toml").open("a", encoding="utf-8") as fh:
+        fh.write(f'[helpers_update]\nauto_merge = {str(auto_merge).lower()}\nsource = "{src}"\n{gate}\n')
+    for tag in ("helpers-v1.0.0", "helpers-v1.0.1"):
+        git(source, "tag", "-f", tag)
+    git(repo, "commit", "-q", "-am", "helpers")
+    git(repo, "push", "-q", "origin", "main")
+
+
 def row_of(repo: Path, package: Optional[str] = None):
     rows = pinned_repos([ProjectDir(repo.name, repo.name, repo)])
     return next(r for r in rows if package is None or r.package.name == package)

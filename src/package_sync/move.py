@@ -12,7 +12,10 @@ The steps, in order (docs/package-sync.md has the table of outcomes):
 6. On a pass, merge into the base only where the repo switched auto-merge on and the move is
    a patch or a minor; a major never merges itself. A repo whose ``origin`` is on GitLab
    merges through a merge request (Team Mirror's forge helper); any other repo merges
-   locally and pushes the base to its ``origin`` when it has one. No deploy, no restart.
+   locally and pushes the base to its ``origin`` when it has one. No deploy. A merged move
+   of a runtime package whose app is running says how it can be restarted
+   (:mod:`src.package_sync.restart`); nothing restarts here.
+   A checkout someone else moved while the gate ran is never merged.
 7. Otherwise the branch stays for the owner. A move whose pin was never committed leaves
    nothing: the requirements file is put back and the empty branch is removed.
 
@@ -71,6 +74,7 @@ class Context:
     gitlab_host: str = ""
     run: int = 0
     journal_file: Optional[Path] = None
+    own_root: Optional[Path] = None  # this app's own checkout, restarted through its own sheet
     log_dir: Optional[Path] = None
     extra_env: Dict[str, str] = field(default_factory=dict)
 
@@ -88,12 +92,13 @@ class Result:
     stage: str = ""
     url: str = ""
     branch: str = ""
+    restart: str = ""  # "self", "tray" or "manual" when a running app still holds the old version
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "id": self.repo, "name": self.name, "package": self.package, "from": self.pinned,
             "to": self.target, "outcome": self.outcome, "reason": self.reason, "kind": self.kind,
-            "stage": self.stage, "url": self.url, "branch": self.branch,
+            "stage": self.stage, "url": self.url, "branch": self.branch, "restart": self.restart,
         }
 
 
@@ -132,7 +137,7 @@ def _kill_tree(pid: int) -> None:
         pass
 
 
-def _run(argv: Sequence[str], cwd: Path, timeout: int, log: Optional[Path], ctx: Context,
+def run_command(argv: Sequence[str], cwd: Path, timeout: int, log: Optional[Path], ctx: Context,
          extra_env: Optional[Dict[str, str]] = None) -> Tuple[Optional[int], str]:
     """Run a command to its end; (exit code or None on a timeout or a spawn failure, its output)."""
     try:
@@ -171,6 +176,8 @@ def gate_argv(row: PinnedRepo) -> Tuple[List[str], Dict[str, str], str]:
     if script.is_file() and sys.platform == "win32":
         argv, env = ps_script.script_command(script, policy=ps_script.effective_policy())
         return argv, env, "verify-before-ship"
+    if row.package.runtime:  # the ratchets do not exercise what the app imports
+        return [], {}, ""
     return [py, "-m", "fleet_ratchets.run_ratchets"], {}, "the ratchets"
 
 
@@ -196,7 +203,7 @@ def _install(row: PinnedRepo, spec: str, ctx: Context) -> str:
     py = venv_python(row.path)
     if not py.is_file():
         return "the repo has no .venv to install into"
-    code, out = _run([str(py), "-m", "pip", "install", "--disable-pip-version-check", spec], row.path,
+    code, out = run_command([str(py), "-m", "pip", "install", "--disable-pip-version-check", spec], row.path,
                      INSTALL_TIMEOUT_S, None, ctx)
     if code == 0:
         return ""
@@ -280,6 +287,48 @@ def _restore(row: PinnedRepo, ctx: Context) -> str:
     return f"; the .venv still holds the new version ({error})" if error else ""
 
 
+def checkout_head(repo: Path) -> Tuple[str, str]:
+    """(branch, commit) the checkout is on; empty strings when they cannot be read."""
+    branch = run_git_proc(repo, ["rev-parse", "--abbrev-ref", "HEAD"])
+    sha = run_git_proc(repo, ["rev-parse", "HEAD"])
+    if branch is None or sha is None or branch.returncode != 0 or sha.returncode != 0:
+        return "", ""
+    return branch.stdout.strip(), sha.stdout.strip()
+
+
+def _restart_of(row: PinnedRepo, served: str, res: Result, ctx: Context) -> None:
+    """Say on a merged result how the app still running the old version can be restarted."""
+    if ctx.own_root is not None and row.path.resolve() == ctx.own_root.resolve():
+        res.restart = "self"
+    elif (row.path / "tray.bat").is_file() and sys.platform == "win32":
+        res.restart = "tray"
+    else:
+        res.restart = "manual"
+    how = " and has no tray.bat: restart it yourself" if res.restart == "manual" else ""
+    res.reason += f"; it is running ({served}) on the old version{how}"
+
+
+def _run_gate(row: PinnedRepo, gate: Tuple[List[str], Dict[str, str], str], branch: str, res: Result,
+              ctx: Context) -> bool:
+    """Run the repo's gate on the branch; False, with ``res`` saying why, unless it passed."""
+    argv, gate_env, gate_name = gate
+    log = (ctx.log_dir or journal.log_dir()) / f"{row.name}-{row.package.name}-{res.target}.log"
+    logger.info("ℹ️ package sync: %s gate (%s) started", row.name, gate_name)
+    code, out = run_command(argv, row.path, row.settings.gate_timeout, log, ctx, gate_env)
+    if code is None or code == GATE_UNKNOWN_EXIT:
+        res.outcome = UNKNOWN
+        res.reason = (f"{gate_name} " + ("timed out" if code is None else "could not establish its result")
+                      + f"; branch {branch} is kept")
+        return False
+    if code != 0:
+        res.stage = failing_stage(out)
+        res.outcome = FAILED
+        res.reason = f"{gate_name} failed" + (f" at: {res.stage}" if res.stage else f" (exit {code})") + \
+            f"; branch {branch} is kept"
+        return False
+    return True
+
+
 def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) -> Result:
     """Move ``row`` to ``target``; every outcome is a :class:`Result`, never an exception."""
     res = Result(row.id, row.name, row.package.name, row.pinned, target, UNKNOWN)
@@ -291,9 +340,14 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
         return res
     res.kind = bump_kind(row.pinned, target)
     sessions = ctx.sessions()
-    skip = preflight.check(row.path, row.settings.base, sessions, ctx.processes)
-    if skip:
-        res.outcome, res.reason = SKIPPED, skip
+    verdict = preflight.check(row.path, row.settings.base, sessions, ctx.processes, runtime=row.package.runtime)
+    if verdict.skip:
+        res.outcome, res.reason = SKIPPED, verdict.skip
+        return res
+    argv, gate_env, gate_name = gate_argv(row)
+    if not argv:
+        res.outcome = SKIPPED
+        res.reason = f"no gate exercises it: set a gate in its [{row.package.table}] table"
         return res
     base = row.settings.base or git_status(row.path).default_branch or "main"
     branch = f"{BRANCH_PREFIX}{row.package.name}-v{target}"
@@ -318,32 +372,31 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
         _git(row.path, ["commit", "-m", title, "-m", f"From {row.pinned}, a {res.kind} move, by package sync."],
              "commit the pin")
         committed = True
+        cut_at = checkout_head(row.path)
         spec = pin_spec(row.package, req.read_text(encoding="utf-8")) or ""
         installed = True
         error = _install(row, spec, ctx)
         if error:
             res.outcome, res.reason = FAILED, f"the install failed: {error}; branch {branch} is kept"
             return res
-        argv, gate_env, gate_name = gate_argv(row)
-        log = (ctx.log_dir or journal.log_dir()) / f"{row.name}-{row.package.name}-{target}.log"
-        logger.info("ℹ️ package sync: %s gate (%s) started", row.name, gate_name)
-        code, out = _run(argv, row.path, row.settings.gate_timeout, log, ctx, gate_env)
-        if code is None or code == GATE_UNKNOWN_EXIT:
-            res.outcome = UNKNOWN
-            res.reason = (f"{gate_name} " + ("timed out" if code is None else "could not establish its result")
-                          + f"; branch {branch} is kept")
+        if not _run_gate(row, (argv, gate_env, gate_name), branch, res, ctx):
             return res
-        if code != 0:
-            res.stage = failing_stage(out)
-            res.outcome = FAILED
-            res.reason = f"{gate_name} failed" + (f" at: {res.stage}" if res.stage else f" (exit {code})") + \
-                f"; branch {branch} is kept"
+        if not all(cut_at) or checkout_head(row.path) != cut_at:
+            res.outcome = UNKNOWN
+            res.reason = f"the checkout changed while {gate_name} ran, so nothing was merged; branch {branch} is kept"
             return res
         body = (f"Moves {row.package.name} from {row.pinned} to {target} (a {res.kind} move). "
                 f"The repo's gate ({gate_name}) passed on this branch. Opened by package sync.")
         allowed, why = decide(res.kind, row.settings.auto_merge)
+        mid_turn = preflight.busy(row.path, ctx.sessions()) if allowed else None
+        if mid_turn:
+            allowed, why = False, mid_turn
         if allowed:
             res.outcome, res.reason, res.url = _merge(row, branch, base, title, body, ctx)
+            # A base that was not moved has no new code to restart onto.
+            if res.outcome == MERGED and verdict.served and checkout_head(row.path)[0] == base \
+                    and pin_spec(row.package, req.read_text(encoding="utf-8")) == spec:
+                _restart_of(row, verdict.served, res, ctx)
         else:
             res.outcome, res.reason, res.url = _leave_open(row, branch, base, title, body, why, ctx)
         return res
@@ -367,6 +420,10 @@ def _undo_pin(row: PinnedRepo, res: Result) -> None:
 
 def _finish(row: PinnedRepo, base: str, branch: str, res: Result, empty: bool, installed: bool, ctx: Context) -> None:
     """End on the base branch; drop a merged or empty branch; put back a ``.venv`` left on the new version."""
+    on = checkout_head(row.path)[0]
+    if on and on not in (base, branch):  # someone else switched it: leave their checkout alone
+        res.reason += f"; the checkout was switched to {on} during the run and was left there, so its .venv may hold the new version"
+        return
     proc = run_git_proc(row.path, ["checkout", base], timeout=GIT_TIMEOUT_S)
     if proc is None or proc.returncode != 0:
         res.reason += f"; the checkout could not return to {base}, so it is still on {branch}"

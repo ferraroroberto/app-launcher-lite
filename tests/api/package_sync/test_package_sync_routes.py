@@ -76,5 +76,19 @@ def test_a_run_goes_on_in_the_background_and_a_second_start_is_refused(sync_env,
 def test_starting_a_run_is_passkey_gated_and_the_reads_are_not():
     assert terminal_guard_level("/api/package-sync/run") == "passkey"
     assert terminal_guard_level("/api/package-sync/revert/x") == "passkey"
+    assert terminal_guard_level("/api/package-sync/restart/x") == "passkey"
     assert terminal_guard_level("/api/package-sync") != "passkey"
     assert terminal_guard_level("/api/package-sync-progress") != "passkey"
+
+
+def test_a_restart_runs_only_where_the_last_run_offered_one(sync_env, monkeypatch):
+    calls = []
+    monkeypatch.setattr(router_mod, "restart", lambda row, target, ctx: calls.append((row.name, target)))
+    url = "/api/package-sync/restart/pins-it?package=fleet-ratchets"
+    assert sync_env.post(url).status_code == 404
+    offered = {"state": "done", "run": 1, "results": [
+        {"id": "pins-it", "package": "fleet-ratchets", "to": "1.0.1", "restart": "tray"}]}
+    monkeypatch.setattr(router_mod, "_snapshot", lambda: offered)
+    assert calls == []  # nothing restarts until asked
+    assert sync_env.post(url).status_code == 200
+    assert calls == [("pins-it", "1.0.1")]

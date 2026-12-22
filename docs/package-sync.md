@@ -1,6 +1,11 @@
 # Package sync
 
-Package sync moves every repo that pins a versioned fleet package to a new release from one place, the **Packages** card on the Code tab. Each repo's own gate decides. Nothing running is touched, and nothing needs GitHub: a merge goes through GitLab (`glab`) or happens locally. The only package today is `fleet-ratchets`; the table in `src/package_sync/pins.py` lists them.
+Package sync moves every repo that pins a versioned fleet package to a new release from one place, the **Packages** card on the Code tab. Each repo's own gate decides. Nothing restarts without your tap, and nothing needs GitHub: a merge goes through GitLab (`glab`) or happens locally. The table in `src/package_sync/pins.py` lists the packages:
+
+| Package | Read by | Settings table | Running app |
+|---|---|---|---|
+| `fleet-ratchets` | the repo's gate only | `[ratchets_update]` | never looked at: no restart needed |
+| `fleet-helpers` | the running app | `[helpers_update]` | a merged move offers a restart |
 
 ## The card
 
@@ -18,7 +23,7 @@ fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/
 
 The release list is the source repo's `ratchets-v<X.Y.Z>` tags, read with `git ls-remote`, so it works against any host or a local folder and needs no forge account. A computer with no route to GitHub sets `source` to a copy of the package source it can reach, and pins from it (a `git+https://...@ratchets-vX.Y.Z` pin line installs from the tag). The list keeps a source's answer for ten minutes; **Refresh** reads it again.
 
-Each repo's settings come from the `[ratchets_update]` table of its `.fleet.toml`, the table project-scaffolding's update bot reads, so one reviewed switch decides both:
+A pin line that names no release tag (a wheel committed in the repo) is not listed. Each repo's settings for a package come from that package's table in its `.fleet.toml`, the table project-scaffolding's update bot reads, so one reviewed switch decides both:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -29,27 +34,39 @@ Each repo's settings come from the `[ratchets_update]` table of its `.fleet.toml
 | `gate` | see below | the gate command; `{python}` is the repo's `.venv` interpreter |
 | `gate_timeout` | `3600` | seconds before the gate is reported unknown |
 
-With no `gate` set, a repo with `scripts/verify-before-ship.ps1` runs that, and any other runs `{python} -m fleet_ratchets.run_ratchets`. A table that cannot be read leaves the row listed with auto-merge off and the reason.
+With no `gate` set, a repo with `scripts/verify-before-ship.ps1` runs that. Any other runs `{python} -m fleet_ratchets.run_ratchets` for `fleet-ratchets`, and is skipped for `fleet-helpers`, which the ratchets do not exercise. A table that cannot be read leaves the row listed with auto-merge off and the reason.
 
 ## What a run does to one repo
 
 The repos run one at a time, in the repo's own checkout:
 
-1. **Preflight.** The checkout is clean (untracked files count), on its base branch, has no live session in it (the session host's list), and serves no running process (no process has its working folder or program inside it). Anything off skips the repo; a check that cannot be made (no session list, no process table) skips it too, never passes it.
+1. **Preflight.** The checkout is clean (untracked files count), on its base branch, and every live session in it (the session host's list) is idle: its turn ended with nothing running and no question, permission or plan waiting, as the Board reads it. A session mid-turn skips the repo as busy; try again. A check that cannot be made (no session list, an unknown turn state, no process table for a runtime package) skips it too, never passes it. A served app does not skip the repo.
 2. **Branch.** `package-sync/<package>-v<version>` is cut off the base. A branch of that name already there is an earlier move waiting for you, and the repo is skipped.
 3. **Pin.** The one pin line moves (the version in the tag and in the wheel name) and is committed. A commit that is refused (a hook, no git identity) leaves nothing behind: the requirements file is put back and the empty branch is removed.
 4. **Install.** The pin is installed into the repo's own `.venv`.
 5. **Gate.** Exit 0 passes; exit 3 or a timeout is unknown, never a pass; anything else fails, and the result names the first line of the gate's output that reports a failure (`FAIL` or `CONFIG ERROR`). The full output is kept in the runtime data root under `package-sync-logs/`.
-6. **Merge.** A pass merges only where `auto_merge` is on and the move is a patch or a minor. A repo whose `origin` is on GitLab (gitlab.com or the host Settings > GitLab names) pushes the branch and merges through a merge request, read back the way [Team Mirror](team-mirror.md#where-it-publishes) does. Any other repo pushes the branch onto its base at `origin` (never forced) when it has one, then fast-forwards its local base. A pass that may not merge waits for you: a merge request on GitLab, else the kept branch.
+6. **Merge.** A pass merges only where `auto_merge` is on and the move is a patch or a minor. A repo whose `origin` is on GitLab (gitlab.com or the host Settings > GitLab names) pushes the branch and merges through a merge request, read back the way [Team Mirror](team-mirror.md#where-it-publishes) does. Any other repo pushes the branch onto its base at `origin` (never forced) when it has one, then fast-forwards its local base. A pass that may not merge waits for you: a merge request on GitLab, else the kept branch. A checkout that someone moved while the gate ran (another branch or commit) is not merged, and a session mid-turn at merge time leaves the passing branch for you.
 
-Whatever the result, the checkout ends on its base branch, and a `.venv` left on the new version by a move that did not merge is put back to the base's pin. Production is main: there is no deploy, no restart, and a running service is never stopped; team members get the change by pulling through Lite.
+Whatever the result, the checkout ends on its base branch (unless someone switched it to a third branch, which is left alone), and a `.venv` left on the new version by a move that did not merge is put back to the base's pin. Production is main: there is no deploy, and a running service is never stopped by a run; team members get the change by pulling through Lite.
+
+## Restart
+
+A merged move of a runtime package, where a Python process started from the checkout is running, says so on its result and offers **Restart…**:
+
+- **This app** opens its own restart sheet: the app (default), the app and the session host, or neither.
+- **Another repo with `tray.bat`** (Windows) asks once, installs its requirements into its `.venv`, then runs `tray.bat --restart`. A failed install refuses the restart. Cancel means not now.
+- **Anything else** is named in the reason for you to restart yourself.
+
+Restarting is passkey-gated. The offer lasts as long as the last run's report.
 
 ## Results
 
 | Case | Result | Branch |
 |---|---|---|
 | already on the target | current | none |
-| dirty checkout, another branch, a live session, a running service, or a check that could not be made | skipped, with the reason | none |
+| dirty checkout, another branch, a session mid-turn, or a check that could not be made | skipped, with the reason | none |
+| `fleet-helpers` with no gate to exercise it | skipped | none |
+| the checkout changed while the gate ran | unknown, not merged | kept |
 | target version not among the source's releases | failed | none |
 | the pin could not be committed | failed, nothing changed | none |
 | install failed | failed | kept |

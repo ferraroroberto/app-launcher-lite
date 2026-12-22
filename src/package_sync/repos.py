@@ -1,8 +1,9 @@
 """Which project folders pin a package, at which version, and each one's own sync settings.
 
-A repo is found by its pin line: the requirements file (``requirements.txt`` unless its
-``[ratchets_update] requirements`` says otherwise) holds ``<package> @ ...<tag_prefix><X.Y.Z>...``.
-Its settings come from the same ``.fleet.toml`` table project-scaffolding's update bot reads,
+A repo is found by its pin line: the requirements file (``requirements.txt`` unless the
+package's table says otherwise) holds ``<package> @ ...<tag_prefix><X.Y.Z>...``.
+Its settings come from the same ``.fleet.toml`` table project-scaffolding's update bot reads
+for that package (``[ratchets_update]``, ``[helpers_update]``),
 so one committed switch decides both: ``auto_merge`` (off unless the table says true),
 ``source``, ``base``, ``gate`` and ``gate_timeout``. A table that cannot be read leaves the row
 listed with auto-merge off and the reason, never a guess.
@@ -18,7 +19,6 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from src.package_sync.pins import PACKAGES, Package, pin_spec, pinned
 from src.scanner import ProjectDir
 
-TABLE = "ratchets_update"
 DEFAULT_REQUIREMENTS = "requirements.txt"
 #: A repo's full gate can take most of an hour on a loaded machine; past this it is reported unknown.
 DEFAULT_GATE_TIMEOUT_S = 3600
@@ -56,36 +56,36 @@ class PinnedRepo:
         }
 
 
-def _str(table: Dict[str, Any], key: str, default: str) -> str:
+def _str(table: Dict[str, Any], name: str, key: str, default: str) -> str:
     value = table.get(key, default)
     if not isinstance(value, str):
-        raise ValueError(f"[{TABLE}] {key} must be a string")
+        raise ValueError(f"[{name}] {key} must be a string")
     return value
 
 
-def read_settings(repo: Path) -> Settings:
-    """The repo's ``[ratchets_update]`` table; the defaults, with the reason, when it cannot be read."""
+def read_settings(repo: Path, name: str) -> Settings:
+    """The repo's ``[name]`` table; the defaults, with the reason, when it cannot be read."""
     path = repo / ".fleet.toml"
     if not path.is_file():
         return Settings()
     try:
-        table = tomllib.loads(path.read_text(encoding="utf-8")).get(TABLE, {})
+        table = tomllib.loads(path.read_text(encoding="utf-8")).get(name, {})
         if not isinstance(table, dict):
-            raise ValueError(f"[{TABLE}] is not a table")
+            raise ValueError(f"[{name}] is not a table")
         auto_merge = table.get("auto_merge", False)
         if not isinstance(auto_merge, bool):
-            raise ValueError(f"[{TABLE}] auto_merge must be true or false")
+            raise ValueError(f"[{name}] auto_merge must be true or false")
         gate = table.get("gate", [])
         if not isinstance(gate, list) or not all(isinstance(g, str) for g in gate):
-            raise ValueError(f"[{TABLE}] gate must be a list of strings")
+            raise ValueError(f"[{name}] gate must be a list of strings")
         timeout = table.get("gate_timeout", DEFAULT_GATE_TIMEOUT_S)
         if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
-            raise ValueError(f"[{TABLE}] gate_timeout must be a positive number of seconds")
+            raise ValueError(f"[{name}] gate_timeout must be a positive number of seconds")
         return Settings(
             auto_merge=auto_merge,
-            requirements=_str(table, "requirements", DEFAULT_REQUIREMENTS),
-            source=_str(table, "source", ""),
-            base=_str(table, "base", ""),
+            requirements=_str(table, name, "requirements", DEFAULT_REQUIREMENTS),
+            source=_str(table, name, "source", ""),
+            base=_str(table, name, "base", ""),
             gate=tuple(gate),
             gate_timeout=timeout,
         )
@@ -97,13 +97,12 @@ def pinned_repos(projects: Sequence[ProjectDir], packages: Sequence[Package] = P
     """One row per project folder and package it pins, A to Z by folder name."""
     rows: List[PinnedRepo] = []
     for project in projects:
-        settings = read_settings(project.project_dir)
-        req = project.project_dir / settings.requirements
-        try:
-            text = req.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
         for package in packages:
+            settings = read_settings(project.project_dir, package.table)
+            try:
+                text = (project.project_dir / settings.requirements).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
             ver = pinned(package, text)
             if ver is None:
                 continue

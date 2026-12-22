@@ -11,8 +11,10 @@ from typing import List
 
 import pytest
 
-from src.package_sync import journal, pins, preflight
+from src.installer import venv_python
+from src.package_sync import journal, pins, preflight, turns
 from src.package_sync import move as move_mod
+from src.package_sync import restart as restart_mod
 from src.package_sync.move import Context, decide, failing_stage, move
 from src.package_sync.run import run_all
 from src.progress.run_tracker import DONE, RunProgress
@@ -21,6 +23,7 @@ from tests._git_helper import GIT_HEAVY, git
 from tests._package_sync_repos import (
     PIN,
     PKG,
+    add_helpers,
     gate_line,
     isolate_git,
     make_repo,
@@ -110,27 +113,145 @@ def test_a_dirty_or_off_branch_checkout_is_skipped(tmp_path, installs):
     assert installs == []
 
 
-def test_a_live_session_or_an_unlisted_roster_skips_the_repo(tmp_path, installs):
+def test_an_idle_session_is_no_reason_to_skip_the_repo(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    idle = [{"project_dir": str(repo), "turn_status": state} for state in sorted(preflight.IDLE_STATES)]
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, sessions=idle))
+    assert res.outcome == "merged" and _pin_on(repo, "main") == "1.0.1"
+
+
+@pytest.mark.parametrize("state, words", [
+    ("working", "mid-turn"), ("awaiting-decision", "mid-turn"), ("waiting-on-task", "mid-turn"),
+    ("unknown", "could not be read"), (None, "could not be read"),
+])
+def test_a_session_not_known_to_be_idle_skips_the_repo(tmp_path, installs, state, words):
     repo = make_repo(tmp_path, make_source(tmp_path))
-    live = [{"project_dir": str(repo / "sub")}]
-    assert "live session" in move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, sessions=live)).reason
+    live = [{"project_dir": str(repo / "sub"), "turn_status": state}]
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, sessions=live))
+    assert res.outcome == "skipped" and words in res.reason
+    assert installs == []
+
+
+def test_an_unlisted_roster_skips_the_repo(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path))
     ctx = _ctx(tmp_path)
     ctx.sessions = lambda: None
     res = move(row_of(repo), "1.0.1", VERSIONS, ctx)
     assert res.outcome == "skipped" and "could not be listed" in res.reason
 
 
+def test_a_session_that_goes_mid_turn_during_the_gate_keeps_the_merge_waiting(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    rosters = iter([[], [{"project_dir": str(repo), "turn_status": "working"}]])
+    ctx = _ctx(tmp_path)
+    ctx.sessions = lambda: next(rosters)
+    res = move(row_of(repo), "1.0.1", VERSIONS, ctx)
+    assert res.outcome == "open" and "mid-turn" in res.reason and _pin_on(repo, "main") == "1.0.0"
+
+
+def test_a_checkout_moved_during_the_gate_is_never_merged(tmp_path, installs):
+    commit = 'gate = ["git", "commit", "--allow-empty", "-q", "-m", "someone else"]'
+    repo = make_repo(tmp_path, make_source(tmp_path), auto_merge=True, gate=commit)
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == "unknown" and "changed while" in res.reason and _pin_on(repo, "main") == "1.0.0"
+    assert git(repo, "branch", "--list", res.branch)
+
+
+def _served(repo: Path, name: str = "python.exe") -> preflight.ProcessRow:
+    return preflight.ProcessRow(41, name, "", str(repo / ".venv" / "Scripts" / name))
+
+
+def test_a_gate_only_package_moves_under_a_served_app_and_reads_no_processes(tmp_path, installs):
+    repo = make_repo(tmp_path, make_source(tmp_path), auto_merge=True)
+
+    def unread():
+        raise AssertionError("a gate-only move looked at the processes")
+
+    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, processes=unread))
+    assert res.outcome == "merged" and res.restart == ""
+
+
+def _helpers_move(tmp_path, rows, *, tray: bool = True, own: bool = False):
+    src = make_source(tmp_path)
+    repo = make_repo(tmp_path, src)
+    add_helpers(repo, src, gate=gate_line(0))
+    if tray:
+        (repo / "tray.bat").write_text("@echo off\n", encoding="utf-8")
+        git(repo, "add", "tray.bat")
+        git(repo, "commit", "-q", "-m", "tray")
+        git(repo, "push", "-q", "origin", "main")
+    ctx = _ctx(tmp_path, processes=lambda: None if rows is None else [r(repo) for r in rows])
+    ctx.own_root = repo if own else None
+    return repo, move(row_of(repo, "fleet-helpers"), "1.0.1", ["1.0.0", "1.0.1"], ctx)
+
+
 @pytest.mark.parametrize("platform", ["win32", "darwin"])
-def test_a_process_served_from_the_checkout_skips_it_and_is_never_touched(tmp_path, installs, platform):
-    repo = make_repo(tmp_path, make_source(tmp_path))
-    if platform == "win32":
-        row = preflight.ProcessRow(41, "python.exe", "", str(repo / ".venv" / "Scripts" / "python.exe"))
-    else:  # a macOS framework Python re-runs from the framework: only its working folder names the checkout
-        row = preflight.ProcessRow(41, "Python", str(repo), "/Library/Frameworks/Python.framework/Python.app/Python")
-    res = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, processes=lambda: [row]))
-    assert res.outcome == "skipped" and "never restarted" in res.reason
-    unread = move(row_of(repo), "1.0.1", VERSIONS, _ctx(tmp_path, processes=lambda: None))
-    assert unread.outcome == "skipped" and "could not be read" in unread.reason
+def test_a_merged_runtime_move_under_a_served_app_offers_a_restart(tmp_path, installs, platform, monkeypatch):
+    monkeypatch.setattr(move_mod.sys, "platform", platform)
+
+    def row(repo):
+        if platform == "win32":
+            return _served(repo)
+        # a macOS framework Python re-runs from the framework: only its working folder names the checkout
+        return preflight.ProcessRow(41, "Python", str(repo), "/Library/Frameworks/Python.framework/Python")
+
+    _repo, res = _helpers_move(tmp_path, [row])
+    assert res.outcome == "merged" and "on the old version" in res.reason
+    assert res.restart == ("tray" if platform == "win32" else "manual")
+
+
+@pytest.mark.parametrize("own, tray, offer", [(True, True, "self"), (False, False, "manual")])
+def test_the_restart_offer_follows_whose_app_it_is(tmp_path, installs, own, tray, offer):
+    _repo, res = _helpers_move(tmp_path, [_served], own=own, tray=tray)
+    assert (res.outcome, res.restart) == ("merged", offer)
+
+
+def test_nothing_but_a_python_process_asks_for_a_restart(tmp_path, installs):
+    _repo, res = _helpers_move(tmp_path, [lambda repo: _served(repo, "copilot.exe")])
+    assert (res.outcome, res.restart) == ("merged", "")
+
+
+def test_unreadable_processes_skip_a_runtime_move(tmp_path, installs):
+    _repo, res = _helpers_move(tmp_path, None)
+    assert res.outcome == "skipped" and "could not be read" in res.reason
+
+
+def test_a_runtime_package_with_no_gate_to_exercise_it_is_skipped(tmp_path, installs):
+    src = make_source(tmp_path)
+    repo = make_repo(tmp_path, src)
+    add_helpers(repo, src)
+    res = move(row_of(repo, "fleet-helpers"), "1.0.1", ["1.0.0", "1.0.1"], _ctx(tmp_path))
+    assert res.outcome == "skipped" and "[helpers_update]" in res.reason
+
+
+@pytest.mark.parametrize("install_exit", [1, 0])
+def test_a_restart_installs_first_and_a_failed_install_refuses_it(tmp_path, installs, monkeypatch, install_exit):
+    repo, _res = _helpers_move(tmp_path, [_served])
+    python = venv_python(repo)
+    python.parent.mkdir(parents=True)
+    python.write_text("", encoding="utf-8")
+    steps: List[str] = []
+
+    def pip(argv, *args, **kwargs):
+        steps.append("install " + argv[-1])
+        return install_exit, "ERROR: no such wheel"
+
+    monkeypatch.setattr(restart_mod, "run_command", pip)
+    monkeypatch.setattr(restart_mod, "restart_tray_bat", lambda bat: steps.append("tray") or 0)
+    row = row_of(repo, "fleet-helpers")
+    if install_exit:
+        with pytest.raises(restart_mod.RestartError, match="installing requirements.txt failed"):
+            restart_mod.restart(row, "1.0.1", _ctx(tmp_path))
+        assert steps == ["install requirements.txt"]
+    else:
+        restart_mod.restart(row, "1.0.1", _ctx(tmp_path))
+        assert steps == ["install requirements.txt", "tray"]
+
+
+def test_a_session_no_card_names_has_an_unknown_turn_state(tmp_path):
+    live = [{"session_id": "a", "project_dir": str(tmp_path), "alive": True}]
+    rows = turns.with_turn_status(live, tmp_path / "sessions.json")
+    assert rows[0]["turn_status"] == "unknown"
 
 
 def test_an_install_failure_fails_and_keeps_the_branch(tmp_path, installs):
