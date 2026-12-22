@@ -24,6 +24,12 @@ def test_the_read_only_rail_lets_the_chief_steer_its_own_lanes() -> None:
     assert "steering it on after a blocked turn end needs no new one" in text
 
 
+def test_new_work_is_queued_at_the_back_unless_the_owner_says_otherwise() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    assert "first in, first out" in text
+    assert all(phrase in text for phrase in ('"file it"', '"file it first"', '"file it urgent"', '"file only"'))
+
+
 def test_the_skill_does_not_claim_the_doorbell_never_rings() -> None:
     text = SKILL.read_text(encoding="utf-8")
     assert "does not ring a Copilot chief" not in text
