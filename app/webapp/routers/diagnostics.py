@@ -4,7 +4,7 @@
 ``GET  /api/request-stats``        in-flight peak, budget verdicts per class, git-status cache age
 ``GET  /api/performance/health``   CPU, free memory, in-flight, agent processes, lanes against the worker cap
 ``GET  /api/heal-incidents``       the last forced webapp restarts, one short reason each
-``GET  /api/lane-wake-trail``      each chief lane's last turn ends and whether they reached the chief
+``GET  /api/lane-wake-trail``      each chief lane's turn ends in the last ``minutes`` and whether they reached the chief
 ``GET  /api/diagnostics/{name}``   -> that saved file, as plain text
 
 The file is written on this PC by :mod:`src.diagnostics_bundle`, redacted
@@ -40,6 +40,14 @@ _SERVED_SHA = build_identity().get("git_sha", "unknown")
 
 class SaveRequest(BaseModel):
     minutes: int = 60
+
+
+def _require_window(minutes: int) -> None:
+    if minutes not in diagnostics_bundle.WINDOW_CHOICES_MINUTES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"minutes must be one of {list(diagnostics_bundle.WINDOW_CHOICES_MINUTES)}",
+        )
 
 
 def _git_status_age_s(request: Request) -> Optional[float]:
@@ -111,21 +119,18 @@ async def list_heal_incidents() -> Dict[str, Any]:
 
 
 @router.get("/api/lane-wake-trail")
-async def lane_wake_trail(request: Request) -> Dict[str, Any]:
-    """Each chief-managed lane of the last day with why it last sat idle.
+async def lane_wake_trail(request: Request, minutes: int = 60) -> Dict[str, Any]:
+    """Each chief-managed lane of the last ``minutes`` with why it last sat idle.
 
     Token-gated like the incidents: lane names, times and verdicts, no log text.
     """
-    return await run_on(MISC_FILES, wake_trail.build_from_config, request.app.state.webapp_config)
+    _require_window(minutes)
+    return await run_on(MISC_FILES, wake_trail.build_from_config, request.app.state.webapp_config, minutes)
 
 
 @router.post("/api/diagnostics")
 async def save_diagnostics(body: SaveRequest, request: Request) -> Dict[str, Any]:
-    if body.minutes not in diagnostics_bundle.WINDOW_CHOICES_MINUTES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"minutes must be one of {list(diagnostics_bundle.WINDOW_CHOICES_MINUTES)}",
-        )
+    _require_window(body.minutes)
     cfg: WebappConfig = request.app.state.webapp_config
     try:
         saved = await run_on(

@@ -119,3 +119,6 @@ def test_the_lane_wake_trail_reads_the_configured_chief_files(diag_client, tmp_p
     res = client.get("/api/lane-wake-trail")
     assert res.status_code == 200, res.text
     assert [(lane["lane"], lane["cause"]) for lane in res.json()["lanes"]] == [("lane-one", "A")]
+    assert res.json()["minutes"] == 60
+    assert client.get("/api/lane-wake-trail", params={"minutes": 15}).json()["minutes"] == 15
+    assert client.get("/api/lane-wake-trail", params={"minutes": 45}).status_code == 400

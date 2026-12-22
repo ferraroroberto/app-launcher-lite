@@ -1,15 +1,19 @@
 """Settings > Diagnostics, walked inside the Settings sheets test: the forced restarts are read
 each time the sheet opens, a full list of the longest ones shows whole on one phone screen, and
 a failed read is said, never shown as an empty list. The lane wake trail under them fits one screen
-too, at its fullest. The routes are faked; the incident and the lanes are invented."""
+too, at its fullest, and follows the Window picker. The routes are faked; the incident and the lanes are invented."""
 
 from __future__ import annotations
 
-from playwright.sync_api import Page, expect
+from urllib.parse import parse_qs, urlparse
+
+from playwright.sync_api import Locator, Page, Route, expect
 
 from src.chief import wake_trail
 from src.monitoring import heal_incidents
 from tests.e2e.fixtures.ui import close_settings_sheets, open_settings_sheet
+
+TRAIL = "**/api/lane-wake-trail?*"
 
 INCIDENT = heal_incidents.page_row({
     "at": "2026-03-04T11:00:00+01:00", "saw": "not answering for 13 min", "trigger": "restart failed",
@@ -59,29 +63,58 @@ LANE = {
 }
 
 
+def _trail(minutes: int, lanes: list, unreadable: tuple = ()) -> dict:
+    return {"built_at": "2026-03-04T11:00:09", "minutes": minutes, "lanes": lanes, "more": 0,
+            "unreadable": list(unreadable)}
+
+
+def _walk_trail_window(page: Page, rows: Locator) -> None:
+    """Each choice asks for its own window; a failed read keeps the time of the last good one."""
+    def answer(route: Route) -> None:
+        minutes = int(parse_qs(urlparse(route.request.url).query)["minutes"][0])
+        route.fulfill(json=_trail(minutes, []))
+
+    window = page.locator("#diagnosticsWindow")
+    page.unroute(TRAIL)
+    page.route(TRAIL, answer)
+    for value, name in (("15", "last 15 minutes"), ("60", "last hour"), ("180", "last 3 hours")):
+        window.select_option(value)
+        expect(rows).to_have_text([f"Built at 11:00, covering the {name}.", "No lane turns in this window."])
+    last = "Last read at 2026-03-04 11:00, covering the last 3 hours."
+    page.unroute(TRAIL)
+    page.route(TRAIL, lambda route: route.abort())
+    window.select_option("15")
+    expect(rows).to_have_text([f"Not known: the launcher did not answer.{last}"])
+    page.unroute(TRAIL)
+    page.route(TRAIL, lambda route: route.fulfill(status=500, json={"detail": "x"}))
+    window.select_option("60")
+    expect(rows).to_have_text([f"Not known: the launcher returned an error (HTTP 500).{last}"])
+
+
 def walk_lane_trail(page: Page) -> None:
     rows = page.locator("#laneTrail li")
     before = page.viewport_size
     try:
         page.set_viewport_size({"width": 390, "height": 844})
-        full = {"lanes": [LANE] * wake_trail.MAX_LANES, "more": 0, "unreadable": []}
-        page.route("**/api/lane-wake-trail", lambda route: route.fulfill(json=full))
+        full = _trail(60, [LANE] * wake_trail.MAX_LANES)
+        page.route(TRAIL, lambda route: route.fulfill(json=full))
         open_settings_sheet(page, "diagnosticsSheet")
-        expect(rows).to_have_count(wake_trail.MAX_LANES)
-        expect(rows.first).to_contain_text("A: turn end debounced, not published, quiet 1h 13m")
-        expect(rows.first).to_contain_text("10:27 debounced (31s) · 10:26 published, "
+        expect(rows).to_have_count(wake_trail.MAX_LANES + 1)
+        expect(rows.nth(1)).to_contain_text("A: turn end debounced, not published, quiet 1h 13m")
+        expect(rows.nth(1)).to_contain_text("10:27 debounced (31s) · 10:26 published, "
             "ring failed (typed, but the chief started no turn), handled")
         spare = page.locator("#laneTrail").evaluate(
             "el => el.closest('.settings-sheet-body').clientHeight - el.getBoundingClientRect().height")
         assert spare >= 0, f"the full trail is {-spare:.0f}px taller than one screen of the sheet"
         close_settings_sheets(page)
 
-        page.unroute("**/api/lane-wake-trail")
-        page.route("**/api/lane-wake-trail", lambda route: route.fulfill(
-            json={"lanes": [], "more": 0, "unreadable": ["hook log"]}))
+        page.unroute(TRAIL)
+        page.route(TRAIL, lambda route: route.fulfill(
+            json=_trail(60, [], ("hook log",))))
         open_settings_sheet(page, "diagnosticsSheet")
-        expect(rows).to_have_text(["Not readable: hook log.", "Lanes unknown."])
+        expect(rows).to_have_text(["Built at 11:00, covering the last hour.", "Not readable: hook log.", "Lanes unknown."])
+        _walk_trail_window(page, rows)
     finally:
-        page.unroute("**/api/lane-wake-trail")
+        page.unroute(TRAIL)
         close_settings_sheets(page)
         page.set_viewport_size(before)

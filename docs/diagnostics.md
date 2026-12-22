@@ -53,7 +53,7 @@ Tapping it opens **Launcher health**: the last answer, the session host, the las
 
 ## Lane wake trail
 
-Below them, the sheet shows up to 8 chief-managed lanes of the last 24 hours, newest first, to answer one question from one screenshot: when a lane sat idle, was its turn end missed, or did the chief have it and leave the lane waiting? Each lane's middle line names the cause:
+Below them, the sheet shows up to 8 chief-managed lanes of the window picked at the top, newest first, to answer one question from one screenshot: when a lane sat idle, was its turn end missed, or did the chief have it and leave the lane waiting? Each lane's middle line names the cause:
 
 | Cause | Means |
 |---|---|
@@ -63,7 +63,9 @@ Below them, the sheet shows up to 8 chief-managed lanes of the last 24 hours, ne
 
 The last line holds the lane's newest 2 turn ends. Each is `published`, `debounced` (dropped, the seconds since the last published one in brackets), `no hook line` (the reconciler published it because no hook had), `not written` (the hook could not tell whether the lane was the chief's) or `unknown` (a stamp with no log line). A published one says whether a doorbell ring followed and whether the chief claimed and handled it. A failed ring says why in brackets, for example `the session host refused the call; the session host is older than the webapp: restart it`. **Launcher health** shows the same reason for the last failed ring.
 
-`src/chief/wake_trail.py` reads `chief-decisions.log`, `chief-events.log`, `chief-doorbell.log`, the mailbox stamps and `chief-managed.json`, and writes nothing. A source that is missing or cannot be read is named above the lanes, and whatever rests on it says `unknown`. With Autopilot on, an event its pass retires has no claim line, so that lane says `unknown`.
+The first line says when the trail was built, by the PC's clock, and the window it covers; changing the window rebuilds it. A lane with nothing logged in the window is left out, so one idle for longer than the window does not show: pick a longer one. With no lane at all it says **No lane turns in this window**. When the read fails, it says whether the launcher did not answer or returned an error, and when this page last read the trail.
+
+`src/chief/wake_trail.py` reads `chief-decisions.log`, `chief-events.log`, `chief-doorbell.log`, the mailbox stamps and `chief-managed.json`, and writes nothing. It reads the last 24 hours whatever the window, so a lane keeps its name and a turn end published just after the window opened keeps its first line. A source that is missing or cannot be read is named above the lanes, and whatever rests on it says `unknown`. With Autopilot on, an event its pass retires has no claim line, so that lane says `unknown`.
 
 ## What it collects
 
