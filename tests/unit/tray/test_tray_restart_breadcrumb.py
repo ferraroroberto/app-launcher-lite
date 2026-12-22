@@ -120,6 +120,9 @@ def test_a_tray_that_never_serves_names_the_readiness_phase_with_pid_and_scheme(
 def test_a_restart_checks_the_packages_before_it_starts_the_tray(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     (repo / "src" / "launching").mkdir(parents=True)
+    # A real package: a bare folder would lose to this repo's own `src` on a caller's PYTHONPATH.
+    for package in ("src", "src/launching"):
+        (repo / package / "__init__.py").touch()
     note = "import sys; open('order.txt', 'a').write({!r}); sys.exit(1)"
     (repo / "src" / "launching" / "requirements_sync.py").write_text(note.format("packages "), encoding="utf-8")
     (repo / "tray.py").write_text(note.format("tray "), encoding="utf-8")
