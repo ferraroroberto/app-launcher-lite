@@ -33,6 +33,7 @@ from playwright.sync_api import Page, WebSocketRoute, expect
 from tests.e2e._surface import surface
 from tests.e2e.fixtures.waits import wait_until
 from tests.e2e.screens.test_screen_view import (
+    _close_view,
     _frame,
     _open_from_sheet,
     _set_mode,
@@ -141,7 +142,7 @@ def test_a_preset_rides_the_connect_query_is_remembered_survives_a_reconnect_and
     assert _preset_of(seen["urls"][2]) == "saver"
 
     # Remembered per device: the next open starts on it, and the sheet shows it.
-    page.locator("#screenViewClose").click()
+    _close_view(authed_page, page)
     seen["urls"].clear()
     page2 = _open_from_sheet(authed_page, base_url)
     wait_until(page2, lambda: len(seen["urls"]) >= 1, "the next open's socket")
@@ -162,16 +163,6 @@ def test_a_preset_rides_the_connect_query_is_remembered_survives_a_reconnect_and
     assert _preset_of(seen["urls"][0]) == "balanced"
     _open_sheet(page3)
     expect(page3.locator('#screenPreset [data-preset="balanced"]')).to_have_attribute("aria-pressed", "true")
-
-
-def _close_view(authed_page: Page, page: Page) -> None:
-    """Close the view; the desktop pop-out closes its own window."""
-    if page is not authed_page:
-        with page.expect_event("close"):
-            page.locator("#screenViewClose").click()
-    else:
-        page.locator("#screenViewClose").click()
-        expect(page.locator("#screenView")).to_be_hidden()
 
 
 def test_the_readout_is_off_until_switched_on_and_off_again_sends_and_shows_nothing(
@@ -229,7 +220,7 @@ def test_the_readout_is_off_until_switched_on_and_off_again_sends_and_shows_noth
     toggle.click()
     expect(toggle).to_have_attribute("aria-checked", "true")
     _close_sheet(page)
-    page.locator("#screenViewClose").click()
+    _close_view(authed_page, page)
     seen["inputs"].clear()
     page2 = _open_from_sheet(authed_page, base_url)
     expect(page2.locator("#screenImage")).to_be_visible()
