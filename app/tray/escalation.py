@@ -133,7 +133,7 @@ class Escalation:
             trigger = "restart failed"
         else:
             waited = self._clock() - (self._restarted_at or 0.0)
-            trigger = f"still not answering {duration(waited)} after a restart"
+            trigger = f"first restart did not help in {duration(waited)}"
         capped = self._budget.cap_reason()
         if capped is not None:
             if not self._deferral_logged:

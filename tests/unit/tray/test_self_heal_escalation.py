@@ -159,7 +159,7 @@ def test_a_webapp_that_still_does_not_answer_is_force_restarted_once(make_tray, 
         assert incident["came_back"] is True
         assert (incident["stopped_pid"], incident["started_pid"]) == (wedged, app.manager.child_pid())
         assert incident["saw"] == "not answering for 18 min"
-        assert incident["trigger"] == "still not answering 5 min after a restart: port open, no answer"
+        assert incident["trigger"] == "first restart did not help in 5 min: port open, no answer"
         assert incident["cause"] == "Cause unknown: process alive, no answer"
         assert [seen["process"]["state"] for seen in incident["evidence"].values()] == ["alive", "alive"]
         assert incident["evidence"]["before the forced restart"]["process"]["pid"] == wedged
@@ -175,7 +175,7 @@ def test_a_webapp_that_still_does_not_answer_is_force_restarted_once(make_tray, 
         sessions_file=tmp_path / "s.json", webapp_port=1, session_host_port=2, tray_pid_file=tmp_path / ".pid")
     saved = diagnostics_bundle.save_bundle(sources, 15, out_dir=tmp_path / "out", now=datetime.now())
     logged = saved.path.read_text(encoding="utf-8").split("== Logs, oldest first")[1]
-    assert "FORCE-RESTART webapp starting (trigger: still not answering 5 min after a restart: port open, no answer" in logged
+    assert "FORCE-RESTART webapp starting (trigger: first restart did not help in 5 min: port open, no answer" in logged
     assert f"FORCE-RESTART webapp stopped pid {wedged}, started pid {incident['started_pid']}, came back in" in logged
 
 
@@ -256,7 +256,7 @@ def test_the_record_keeps_the_first_settled_cause_and_names_what_still_fails(tmp
     assert page["reason"] == "not answering for 18 min · still failing: port refused, network down"
     escalation.recovered()
     page = heal_incidents.page_row(heal_incidents.read()[0])
-    assert page["reason"] == "not answering for 18 min · still not answering 5 min after a restart: port refused"
+    assert page["reason"] == "not answering for 18 min · first restart did not help in 5 min: port refused"
 
 
 @pytest.mark.parametrize("blocked", [True, False])
