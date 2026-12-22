@@ -17,14 +17,16 @@ if importlib.util.find_spec("fleet_helpers") is None and _can_install:
     import subprocess
     from pathlib import Path
 
-    _reqs = Path(__file__).resolve().parent.parent / "requirements.txt"
+    _root = Path(__file__).resolve().parent.parent
+    _reqs = _root / "requirements.txt"
     _lines = _reqs.read_text(encoding="utf-8").splitlines() if _reqs.is_file() else []
     # no-window-exempt: runs before the package that holds the shared constant is installed
     _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    _PIN_TIMEOUT_S = 120  # one small wheel over HTTPS; past this the start fails with pip's error
+    _PIN_TIMEOUT_S = 120  # one small local wheel; past this the start fails with pip's error
     for _pin in [ln.strip() for ln in _lines if ln.startswith("fleet-helpers")]:
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", _pin], check=True,
-                       timeout=_PIN_TIMEOUT_S, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW)
+                       timeout=_PIN_TIMEOUT_S, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW,
+                       cwd=_root)  # the pin's wheel path is relative to the repo root
     importlib.invalidate_caches()
 if importlib.util.find_spec("fleet_helpers") is not None:
     import fleet_helpers
