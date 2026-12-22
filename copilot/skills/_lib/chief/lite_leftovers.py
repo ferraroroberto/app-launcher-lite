@@ -4,8 +4,9 @@ The Board removes finished lane worktrees and lists the rest. It asks here, so
 the classes stay `chief_sweep.py`'s, the scope and the merge-request lookup stay
 `lite_sweep.py`'s and a removal stays `worktree_claim.remove_worktree`.
 
-stdin is `{"sessions": [<session rows>] | null}`: the launcher passes the live
-sessions it holds, and null means they were not read. stdout is one JSON line:
+stdin is `{"sessions": [<session rows>] | null, "keep": [<paths>]}`: the launcher
+passes the live sessions it holds, and null means they were not read. `--apply`
+never removes a `keep` path, the owner's Keep. stdout is one JSON line:
 `{"ok": true, "findings": [...]}`, `{"ok": true, "held": <reason|null>}` for
 `--check`, or `{"ok": false, "error": "..."}` (exit 1).
 
@@ -125,16 +126,22 @@ def _row(finding: chief_sweep.Finding) -> Dict[str, Any]:
     }
 
 
-def read_pass(root: Path, cards: Optional[List[Mapping[str, Any]]], apply: bool) -> List[Dict[str, Any]]:
+def _spelled(path: object) -> str:
+    return os.path.normcase(os.path.abspath(str(path)))
+
+
+def read_pass(root: Path, cards: Optional[List[Mapping[str, Any]]], apply: bool,
+              keep: Sequence[str] = ()) -> List[Dict[str, Any]]:
     """Every in-scope worktree under `root`; with `apply`, the finished ones removed first."""
     lookups = _lookups(cards, root)
     findings, _outside = lite_sweep.split_scope(
         chief_sweep.scan(root, **lookups), lite_sweep.lite_repos(lookups["managed"], lookups["markers"]))
     if apply:
         # The teardown prints its own lines; stdout is the caller's JSON.
+        kept = {_spelled(p) for p in keep}
         with contextlib.redirect_stdout(sys.stderr):
             chief_sweep.apply_findings(
-                [f for f in findings if f.cls == chief_sweep.FINISHED],
+                [f for f in findings if f.cls == chief_sweep.FINISHED and _spelled(f.path) not in kept],
                 lambda wt: worktree_claim.remove_worktree(wt))
     return [_row(f) for f in findings]
 
@@ -158,13 +165,14 @@ def holder(path: Path, cards: Optional[List[Mapping[str, Any]]]) -> Optional[str
 
 def cmd_leftovers(args: argparse.Namespace) -> int:
     try:
-        sessions = json.loads(sys.stdin.read() or "{}").get("sessions")
+        asked = json.loads(sys.stdin.read() or "{}")
+        sessions = asked.get("sessions")
         cards = None if sessions is None else [c for c in sessions if isinstance(c, dict) and c.get("session_id")]
         if args.check:
             answer: Dict[str, Any] = {"held": holder(Path(args.check), cards)}
         else:
             root = Path(args.root) if args.root else launcher.REPOS_ROOT
-            answer = {"findings": read_pass(root, cards, args.apply)}
+            answer = {"findings": read_pass(root, cards, args.apply, asked.get("keep") or [])}
     except (Unreadable, OSError, ValueError, AttributeError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 1

@@ -12,5 +12,8 @@
 .board-worktree-holds { font-size: var(--font-body-sm); }
 .board-worktree-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .board-worktree-actions > button { flex: 1 1 0; width: auto; min-width: max-content; }
-.board-worktrees-line { margin: 8px 0 0; }
+.board-worktree-result { margin: 4px 0 0; font-size: var(--font-body-sm); overflow-wrap: anywhere; }
+.board-worktrees-summary,
+.board-worktrees-line { margin: 8px 0 0; overflow-wrap: anywhere; }
+.board-worktrees-summary[hidden],
 .board-worktrees-line[hidden] { display: none; }

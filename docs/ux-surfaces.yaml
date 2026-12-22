@@ -1948,10 +1948,13 @@ surfaces:
     does:
       - See changes opens its changed files, read-only
       - Keep hides the row until the worktree changes
-      - Remove asks again, naming what is lost, then removes it through the Copilot folder's safe helper
+      - Remove asks again, naming what is lost, then removes it through the Copilot folder's safe helper, as a job that goes on if the page is left; one runs at a time
+      - the row reads Removing, then removed, kept or failed with the reason in plain words, and a summary line says the same
     states:
       - not checked yet, unavailable and unknown show a dash and say why, never zero
-      - a tree that changed or is in use is not removed, and a toast says why
+      - a tree that changed, is in use or that the helper refuses is not removed, and its row says why
+      - a re-read in progress says it is checking
+      - See changes, Keep and Remove show a pending label and cannot be tapped twice
     links:
       - to: code.changes-overlay
         via: See changes

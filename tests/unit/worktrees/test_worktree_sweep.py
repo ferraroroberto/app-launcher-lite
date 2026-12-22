@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,7 +19,13 @@ import pytest
 
 from app.webapp import worktree_sweep
 from src.subprocess_flags import NO_WINDOW
-from src.worktrees.contract import Finding, SweepContract, SweepFailed, SweepUnavailable
+from src.worktrees.contract import (
+    Finding,
+    SweepContract,
+    SweepFailed,
+    SweepUnavailable,
+    refusal_reason,
+)
 from src.worktrees.facts import Facts, read_facts
 from src.worktrees.service import Refused, Settings, WorktreeSweep
 
@@ -37,9 +45,10 @@ class _Contract(SweepContract):
     def __init__(self, findings: list) -> None:
         self.findings, self.removed, self.held = findings, [], None
 
-    def scan(self, root, cards, *, apply):
+    def scan(self, root, cards, *, apply, keep=()):
         for finding in self.findings:
-            if apply and finding.cls == "finished" and finding.path.exists():
+            kept = os.path.normcase(str(finding.path)) in keep
+            if apply and finding.cls == "finished" and finding.path.exists() and not kept:
                 self.remove(finding.path)
                 finding.outcome = "REMOVED"
         return self.findings
@@ -51,7 +60,7 @@ class _Contract(SweepContract):
         self.removed.append(path.name)
         (path / ".git").unlink()
         path.rmdir()
-        return 0
+        return 0, ""
 
 
 @pytest.fixture
@@ -201,3 +210,65 @@ def test_facts_count_the_work_and_move_with_it(tmp_path):
     assert read_facts(repo).mark != first.mark
     # No .git of its own: unread, never an empty tree.
     assert read_facts(tmp_path) == Facts()
+
+
+# A stand-in for the removal helper that refuses, in the words the real ones use.
+_REFUSING = """import sys
+print(f"REFUSING: {sys.argv[2]} -- it holds 1 commit not merged anywhere. Save them, then pass --force. "
+      "Nothing was touched.", file=sys.stderr)
+sys.exit(2)
+"""
+
+
+@pytest.mark.parametrize("said,reason", [
+    ("REFUSING: {path} is a primary checkout, not a linked worktree -- deleting it would destroy the repo's "
+     "main working tree (fleet-config#589). Nothing was touched.",
+     "This folder is a primary checkout, not a linked worktree."),
+    ("Worktree NOT removed (a live process is likely holding a file inside it): {path}\n# try a sweep",
+     "A live process is likely holding a file inside it."),
+    ("rmdir of the junction did not finish within 30s; stopping",
+     "Rmdir of the junction did not finish within 30s; stopping."),
+    ("", ""),
+])
+def test_the_helpers_reason_reads_in_plain_words(tmp_path, said, reason):
+    assert refusal_reason(said.format(path=tmp_path), tmp_path) == reason
+
+
+def test_a_refused_removal_job_reports_the_helpers_reason(tmp_path):
+    (tmp_path / "worktree_claim.py").write_text(_REFUSING, encoding="utf-8")
+
+    class Refusing(_Contract):
+        def remove(self, path):
+            return SweepContract(tmp_path, Path(sys.executable), env=lambda: dict(os.environ)).remove(path)
+
+    contract = Refusing([_finding(tmp_path, "demo-wt-2", "has-work")])
+    sweep = WorktreeSweep(load=lambda _dir: contract, facts=lambda _path: _FACTS,
+                          keeps_file=tmp_path / "keeps.json")
+    sweep.run_pass(SETTINGS, lambda: [], apply=False)
+    wid = _row(sweep, "demo-wt-2")["id"]
+
+    sweep.begin_removal(wid)
+    with pytest.raises(Refused, match="already running"):
+        sweep.begin_removal(wid)
+    with pytest.raises(Refused, match="being removed"):
+        sweep.keep(wid, "m1")
+    assert sweep.section()["removal"]["current"] == wid
+
+    sweep.run_removal(wid, "m1", SETTINGS, lambda: [])
+    run = sweep.section()["removal"]
+    assert run["state"] == "done"
+    assert [(r["outcome"], r["reason"]) for r in run["results"]] == [
+        ("kept", "It holds 1 commit not merged anywhere.")]
+    assert (tmp_path / "demo-wt-2").is_dir()
+    sweep.dismiss_removal()
+    assert sweep.section()["removal"]["results"] == []
+
+
+def test_a_kept_tree_outlasts_an_applying_pass_that_judges_it_finished(rig):
+    rig.sweep.run_pass(SETTINGS, lambda: [], apply=False)
+    rig.sweep.keep(_row(rig.sweep, "demo-wt-2")["id"], "m1")
+    rig.contract.findings[1].cls = "finished"
+
+    rig.sweep.run_pass(SETTINGS, lambda: [], apply=True)
+    assert "demo-wt-2" not in rig.contract.removed
+    assert rig.sweep.section()["kept"] == 1

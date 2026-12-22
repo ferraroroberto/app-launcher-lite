@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -37,6 +38,12 @@ _CHECK_TIMEOUT_SECONDS = 120.0
 _REMOVE_TIMEOUT_SECONDS = 300.0
 
 _WORKTREE_NAME = re.compile(r"^(?P<repo>.+)-wt-(?P<number>\d+)$")
+_REFUSING = "REFUSING: "
+_NOT_REMOVED = re.compile(r"^Worktree NOT removed \((?P<why>.+)\):")
+# Where the helper turns from the reason to what a terminal user should do next.
+_ADVICE = re.compile(
+    r" Save them, then | Nothing was touched| -- refusing to | -- deleting it | Pass --| Unlink it ")
+_ISSUE_REF = re.compile(r"\s*\([\w-]+#\d+\)")
 _NEEDED = ("chief_ops.py", "chief/lite_leftovers.py", "worktree_claim.py")
 
 
@@ -61,6 +68,25 @@ class Finding:
     number: Optional[int] = None
     issue: str = "none"
     closed_at: Optional[str] = None
+
+
+def refusal_reason(stderr: str, path: Path) -> str:
+    """The removal helper's own words for why the tree stayed, without its operator advice."""
+    lines = [s for s in (line.strip() for line in stderr.splitlines()) if s and not s.startswith("#")]
+    refusing = next((s for s in lines if s.startswith(_REFUSING)), None)
+    if refusing:
+        text = refusing[len(_REFUSING):]
+    else:
+        text = lines[-1] if lines else ""
+        held = _NOT_REMOVED.match(text)
+        if held:
+            text = held.group("why")
+    for spelling in (str(path), os.path.realpath(path)):
+        text = text.replace(spelling, "this folder")
+    text = _ADVICE.split(text, maxsplit=1)[0]
+    text = _ISSUE_REF.sub("", text).strip().removeprefix("this folder -- ")
+    text = text.replace(" -- ", ": ").rstrip(". ")
+    return f"{text[0].upper()}{text[1:]}." if text else ""
 
 
 class SweepContract:
@@ -102,8 +128,10 @@ class SweepContract:
         except (OSError, subprocess.SubprocessError) as exc:
             raise SweepFailed(f"The sweep did not run: {type(exc).__name__}") from exc
 
-    def _leftovers(self, args: Sequence[str], cards: Cards, timeout: float) -> Dict[str, Any]:
-        stdin = json.dumps({"sessions": None if cards is None else list(cards)})
+    def _leftovers(
+        self, args: Sequence[str], cards: Cards, timeout: float, keep: Sequence[str] = (),
+    ) -> Dict[str, Any]:
+        stdin = json.dumps({"sessions": None if cards is None else list(cards), "keep": list(keep)})
         proc = self._spawn("chief_ops.py", ["leftovers", *args], stdin, timeout)
         try:
             answer = json.loads((proc.stdout or "").strip().splitlines()[-1])
@@ -116,10 +144,15 @@ class SweepContract:
             raise SweepFailed(f"The sweep gave no answer (exit {proc.returncode}).") from exc
         return answer
 
-    def scan(self, root: Path, cards: Cards, *, apply: bool) -> List[Finding]:
-        """One finding per worktree under ``root``; ``apply`` removes the ``finished`` ones."""
+    def scan(
+        self, root: Path, cards: Cards, *, apply: bool, keep: Sequence[str] = (),
+    ) -> List[Finding]:
+        """One finding per worktree under ``root``; ``apply`` removes the ``finished`` ones.
+
+        ``keep`` names the folders the owner marked Keep, which it leaves alone.
+        """
         args = ["--root", str(root), *(["--apply"] if apply else [])]
-        rows = self._leftovers(args, cards, _PASS_TIMEOUT_SECONDS).get("findings")
+        rows = self._leftovers(args, cards, _PASS_TIMEOUT_SECONDS, keep).get("findings")
         try:
             return [Finding(**{**row, "path": Path(row["path"])}) for row in rows]
         except (TypeError, KeyError) as exc:
@@ -133,17 +166,20 @@ class SweepContract:
             logger.warning("⚠️ worktree sweep: holder of %s unread: %s", path, exc)
             return "Can't tell whether it is in use right now."
 
-    def remove(self, path: Path) -> int:
-        """The safe teardown; 0 only when the tree went."""
+    def remove(self, path: Path) -> Tuple[int, str]:
+        """The safe teardown: ``(0, "")`` when the tree went, else its code and why."""
         try:
             proc = self._spawn(
                 "worktree_claim.py", ["remove-worktree", str(path)], "", _REMOVE_TIMEOUT_SECONDS)
         except SweepFailed as exc:
             logger.warning("⚠️ worktree sweep: teardown of %s did not run: %s", path, exc)
-            return 1
-        if proc.returncode != 0:
-            logger.warning("⚠️ worktree sweep: teardown said: %s", (proc.stderr or "").strip()[-2000:])
-        return proc.returncode
+            return 1, "The safe helper did not run to the end."
+        if proc.returncode == 0:
+            return 0, ""
+        said = (proc.stderr or "").strip()
+        logger.warning("⚠️ worktree sweep: teardown said: %s", said[-2000:])
+        return proc.returncode, refusal_reason(said, path) or (
+            f"The safe helper exited {proc.returncode} and gave no reason.")
 
     @staticmethod
     def removable(name: str) -> bool:

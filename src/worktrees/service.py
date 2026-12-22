@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from src import runtime_files
 from src._json_io import read_json_or
 from src.git_utils import run_git
+from src.progress.run_tracker import RUNNING, RunProgress, idle_run
 from src.worktrees.contract import (
     CLASS_UNKNOWN,
     FINISHED,
@@ -55,6 +56,14 @@ class NotListed(Exception):
 class Refused(Exception):
     """Nothing was done; the message says why."""
 
+    outcome = "kept"
+
+
+class Failed(Refused):
+    """The teardown ran and the tree is still there."""
+
+    outcome = "failed"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -79,6 +88,10 @@ class WorktreeSweep:
         self._keeps_file = keeps_file
         self._work = threading.Lock()
         self._keeps_lock = threading.Lock()
+        # The one removal job has its own lock, so a tap never waits out a pass.
+        self._removal = RunProgress()
+        self._removal_lock = threading.Lock()
+        self._removal_dismissed = 0
         self._state = UNREAD
         self._reason = ""
         self._scanned_at: Optional[str] = None
@@ -103,7 +116,22 @@ class WorktreeSweep:
             "scanned_at": self._scanned_at,
             "items": [{k: v for k, v in r.items() if k != "key"} for r in rows if r not in kept],
             "kept": len(kept),
+            "removal": self.removal(),
         }
+
+    def removal(self) -> Dict[str, Any]:
+        """The running or last removal job, until a Refresh dismisses it."""
+        run = self._removal.snapshot()
+        return idle_run() if run is None or run["run"] <= self._removal_dismissed else run
+
+    def dismiss_removal(self) -> None:
+        run = self._removal.snapshot()
+        if run is not None and run["state"] != RUNNING:
+            self._removal_dismissed = run["run"]
+
+    def _removing(self) -> Optional[str]:
+        run = self._removal.snapshot()
+        return run["current"] if run is not None and run["state"] == RUNNING else None
 
     def path_of(self, wid: str) -> Path:
         entry = self._items.get(wid)
@@ -118,9 +146,14 @@ class WorktreeSweep:
         with self._work:
             try:
                 contract = self._load(settings.fleet_config_dir)
-                findings = contract.scan(Path(settings.projects_dir), cards(), apply=apply)
-                failed = self._note_removals(findings)
-                leftovers = [f for f in findings if f.cls in (HAS_WORK, CLASS_UNKNOWN)]
+                keep = self._unchanged_keeps()
+                findings = contract.scan(Path(settings.projects_dir), cards(), apply=apply, keep=keep)
+                failed = self._note_removals([f for f in findings if _key(f.path) not in keep])
+                # A kept tree judged finished stays listed (hidden), so it is still counted.
+                leftovers = [
+                    f for f in findings
+                    if f.cls in (HAS_WORK, CLASS_UNKNOWN) or (f.cls == FINISHED and _key(f.path) in keep)
+                ]
                 items = {}
                 for finding in leftovers + failed:
                     row = self._row(contract, finding)
@@ -197,6 +230,13 @@ class WorktreeSweep:
         runtime_files.make_dirs(self._keeps_file.parent)
         runtime_files.save_text(self._keeps_file, json.dumps(keeps, indent=2))
 
+    def _unchanged_keeps(self) -> List[str]:
+        """The kept folders that still hold what they held when kept."""
+        return [
+            key for key, mark in self._read_keeps().items()
+            if os.path.isdir(key) and self._facts(Path(key)).mark == mark
+        ]
+
     def _prune_keeps(self) -> None:
         """Forget the keeps of folders that are gone."""
         with self._keeps_lock:
@@ -215,6 +255,8 @@ class WorktreeSweep:
             if entry is None:
                 raise NotListed(wid)
             row = entry[0]
+            if self._removing() == wid:
+                raise Refused("It is being removed.")
             if not row["mark"]:
                 raise Refused("This worktree can't be read, so a change in it could not be noticed.")
             if mark != row["mark"]:
@@ -223,6 +265,42 @@ class WorktreeSweep:
             logger.info("ℹ️ worktree sweep: keeping %s", row["name"])
 
     # ------------------------------------------------------------ remove
+
+    def begin_removal(self, wid: str) -> None:
+        """Claim the one removal job for ``wid``; :meth:`run_removal` does the work."""
+        with self._removal_lock:
+            entry = self._items.get(wid)
+            if entry is None:
+                raise NotListed(wid)
+            if self._removing() is not None:
+                raise Refused("A removal is already running.")
+            if not entry[0]["can_remove"]:
+                raise Refused("Not a <repo>-wt-<N> worktree; remove it by hand.")
+            self._removal.begin(1)
+            self._removal.started(wid)
+
+    def run_removal(
+        self, wid: str, mark: Optional[str], settings: Settings, cards: Callable[[], Cards],
+    ) -> None:
+        """The job: remove, then record the outcome and its plain reason."""
+        items = self._items
+        row = items[wid][0] if wid in items else {}
+        index = list(items).index(wid) if wid in items else 0
+        outcome, reason = "removed", ""
+        try:
+            self.remove(wid, mark, settings, cards)
+        except Refused as exc:
+            outcome, reason = exc.outcome, str(exc)
+        except NotListed:
+            outcome, reason = "kept", "It is no longer on the list."
+        except Exception as exc:  # noqa: BLE001 — the job always ends with an outcome
+            logger.exception("❌ worktree sweep: removal failed")
+            outcome, reason = "failed", f"The removal stopped: {type(exc).__name__}"
+        self._removal.record({
+            "id": wid, "name": row.get("name", ""), "repo": row.get("repo"),
+            "number": row.get("number"), "index": index, "outcome": outcome, "reason": reason,
+        })
+        self._removal.finish()
 
     def remove(
         self, wid: str, mark: Optional[str], settings: Settings, cards: Callable[[], Cards],
@@ -246,10 +324,15 @@ class WorktreeSweep:
             held = contract.holder(path, cards())
             if held:
                 raise Refused(held)
-            code = contract.remove(path)
+            code, reason = contract.remove(path)
             if code != 0 or path.exists():
-                logger.warning("⚠️ worktree sweep: %s not removed (exit %s)", row["name"], code)
-                raise Refused(f"Not removed: the safe helper exited {code}. See the log.")
+                logger.warning(
+                    "⚠️ worktree sweep: %s not removed (exit %s): %s", row["name"], code, reason)
+                # Exit 2 is the helper refusing before it touches anything.
+                if code == 2:
+                    raise Refused(reason)
+                self._items = {**self._items, wid: ({**row, **vars(self._facts(path))}, path)}
+                raise Failed(reason or "The folder is still there.")
             self._items = {k: v for k, v in self._items.items() if k != wid}
             logger.info(
                 "✅ worktree sweep: removed %s on the owner's tap (changed files: %s)",
