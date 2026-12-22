@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from src import diagnostics_bundle
+from src.chief import wake_trail
 from src.middleware.routes import terminal_guard_level
 from src.monitoring import heal_incidents
 from tests._pc_trust import treat_testclient_as_pc
@@ -99,8 +100,9 @@ def test_both_routes_are_passkey_gated():
     assert terminal_guard_level("/api/diagnostics/diagnostics-20990101-000000.txt") == "passkey"
 
 
-def test_the_lane_wake_trail_reads_the_configured_chief_files(diag_client, tmp_path):
+def test_the_lane_wake_trail_reads_the_configured_chief_files(diag_client, tmp_path, monkeypatch):
     client, _ = diag_client
+    monkeypatch.setattr(wake_trail, "LOG_DIR", tmp_path / "webapp")
     state = tmp_path / "chief"
     (state / "chief-inbox").mkdir(parents=True)
     stamp = (datetime.now() - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S,000")
