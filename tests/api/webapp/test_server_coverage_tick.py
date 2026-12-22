@@ -241,12 +241,12 @@ class TestLifespanGate:
         assert self.load_ticks[0].cancelled()
 
     async def test_polled_samplers_run_on_every_instance(self, monkeypatch):
-        """The Apps tab's port probe and the header's hub health are read on every
+        """The Apps tab's port probe, the header's hub health and its health light's facts are read on every
         instance, so their samplers (one ListenersSampler each) start on every
         instance (they only read while polled) and are cancelled with the lifespan."""
         monkeypatch.setenv(SESSION_HOST_PORT_ENV, "54321")  # disposable
         await self._run_lifespan(_app(), monkeypatch)
-        assert len(self.listener_ticks) == 2
+        assert len(self.listener_ticks) == 3
         assert all(task.cancelled() for task in self.listener_ticks)
 
     async def test_loop_lag_monitor_runs_on_every_instance(self, monkeypatch):

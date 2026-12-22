@@ -98,11 +98,18 @@ def stall_frame_since(moment: datetime) -> Optional[str]:
     return stall[0] if stall and stall[1][:19] >= f"{moment:%Y-%m-%d %H:%M:%S}" else None
 
 
-def read() -> List[Dict[str, Any]]:
-    """The kept incidents, newest first."""
-    raw = read_json_or(INCIDENTS_FILE, {}, "heal incidents", expect=dict)
+def read_known() -> Optional[List[Dict[str, Any]]]:
+    """The kept incidents, newest first; ``None`` when the file is there but cannot be read."""
+    raw = read_json_or(INCIDENTS_FILE, None, "heal incidents", expect=dict)
+    if raw is None:
+        return None if INCIDENTS_FILE.exists() else []
     rows = raw.get("incidents")
-    return [r for r in rows if isinstance(r, dict)][:MAX_INCIDENTS] if isinstance(rows, list) else []
+    return [r for r in rows if isinstance(r, dict)][:MAX_INCIDENTS] if isinstance(rows, list) else None
+
+
+def read() -> List[Dict[str, Any]]:
+    """The kept incidents, newest first; none when they cannot be read."""
+    return read_known() or []
 
 
 def _write(rows: List[Dict[str, Any]]) -> None:

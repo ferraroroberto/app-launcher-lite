@@ -33,6 +33,11 @@ import {
 import { copyText, jsonApi, logPollFailure } from './api.js';
 import { el, sheetRow } from './dom-utils.js';
 import { pctText } from './shared/format.js';
+import { launcherAnswered, launcherFailed, wireLauncherLight } from './health/launcher-light.js';
+
+// A webapp that hangs never fails a read by itself, and the poll waits for each
+// one to settle. Under the poll's 10 s, so a hang shows within one interval.
+const LOAD_TIMEOUT_MS = 8000;
 
 // The last payload; null when the fetch itself failed. Before the first
 // answer it reads as the server's own "still taking the first sample".
@@ -272,17 +277,20 @@ export async function fetchSystemLoad() {
   // Its own request: a slow answer must never hold up the CPU reading.
   if (Date.now() - healthAskedAt >= SYSTEM_HEALTH_POLL_MS) fetchHealth().catch(function () {});
   try {
-    reading = await jsonApi('/api/system/load');
+    reading = await jsonApi('/api/system/load', { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
   } catch (exc) {
     reading = null;
     render();
+    launcherFailed(exc);
     logPollFailure('system load poll failed', exc);
     return;
   }
   render();
-  // The sampler's first sample lands ~2 s after the first read wakes it:
+  const launcher = reading && reading.launcher;
+  launcherAnswered(launcher);
+  // The samplers' first answers land ~2 s after the first read wakes them:
   // a short retry instead of a "–" for a whole poll, a bounded number of times.
-  if (!reading || reading.reason !== 'warming') {
+  if (!reading || (reading.reason !== 'warming' && !(launcher && launcher.why === 'warming'))) {
     warmingRetries = 0;
   } else if (!retryTimer && warmingRetries < SYSTEM_LOAD_WARMING_MAX_RETRIES) {
     warmingRetries += 1;
@@ -324,6 +332,7 @@ function closeSheet() {
 export function wireSystemLoad() {
   renderReadings();
   renderHealthMark();
+  wireLauncherLight();
   document.querySelectorAll('.cpu-reading').forEach(function (btn) {
     btn.addEventListener('click', openSheet);
   });

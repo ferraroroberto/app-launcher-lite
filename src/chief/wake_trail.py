@@ -65,8 +65,8 @@ _STOPPED = re.compile(rf"mailbox: stop {_SID}: STOP_MARK=written")
 _MARKED = re.compile(r"lane-mark: marked (?P<sid>\S+) chief-managed for (?P<ref>\S+)")
 _RECONCILED = re.compile(rf"chief reconcile: (?P<kind>{_TURN}|session-end) published for (?P<sid>\S+) \((?P<ref>[^)]+)\)")
 _REAPED = re.compile(r"chief session-end published for (?P<sid>\S+) \(")
-_RANG = re.compile(r"chief (?:doorbell|fallback) rang, submit confirmed")
-_RING_LOST = re.compile(r"chief (?:doorbell|fallback) ring (?:not delivered|failed)")
+RANG = re.compile(r"chief (?:doorbell|fallback) rang, submit confirmed")
+RING_LOST = re.compile(r"chief (?:doorbell|fallback) ring (?:not delivered|failed)")
 _STAMP_NAME = re.compile(r"^\.(?P<kind>turn-end|session-end)-(?P<sid>.+)\.stamp$")
 
 
@@ -270,10 +270,10 @@ def _follow(
         return
     until = claim[0] if claim else now
     rings = [line for at, line in doorbell.records if published <= at <= until]
-    if any(_RANG.search(line) for line in rings):
+    if any(RANG.search(line) for line in rings):
         turn.ring = "rang"
     else:
-        turn.ring = "failed" if any(_RING_LOST.search(line) for line in rings) else "none"
+        turn.ring = "failed" if any(RING_LOST.search(line) for line in rings) else "none"
 
 
 def _quiet_s(lane: Lane, index: int, now: datetime) -> float:

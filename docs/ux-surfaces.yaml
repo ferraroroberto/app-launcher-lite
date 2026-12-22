@@ -95,21 +95,47 @@ surfaces:
     holds:
       - the tab's icon and title
       - one status line that names only exceptions, worst first, and falls back to a plain count
+      - the launcher health light left of the CPU reading, a green dot, amber triangle, red square or hollow ring for good, needs a look, not answering and not known
       - the CPU reading button, a muted percentage that takes a tone at 70 and 90 percent and shows a dash when the server could not read it
       - a small dot on the CPU reading's corner while the hub reports the machine as watch or needing action
       - the theme toggle
       - the Settings gear
     does:
+      - the health light opens the Launcher health sheet
       - the CPU reading opens the PC load sheet
       - the theme toggle flips light and dark and keeps the choice
       - the gear opens Settings
     states:
       - the gear is the only way into Settings; Settings itself shows no gear
     links:
+      - to: chrome.launcher-sheet
+        via: health light
       - to: chrome.cpu-sheet
         via: CPU reading
       - to: settings.pane
         via: gear
+
+  - id: chrome.launcher-sheet
+    area: chrome
+    title: Launcher health sheet
+    root: data-surface
+    reach:
+      - the health light in any tab header
+    holds:
+      - whether the webapp answers, and the time of its last answer
+      - whether the session host answers
+      - the last forced restart with its likely cause and how it ended, or None recorded
+      - the chief doorbell over the last hour, Working, No rings, Off or how many rings failed
+      - a Diagnostics row
+      - Done
+    does:
+      - Diagnostics closes the sheet and opens the Diagnostics sheet in Settings
+    states:
+      - opens while the webapp is down, with Not answering, the last answer's time and Unknown for the rest
+      - a fact that could not be read says Unknown, never a good state
+    links:
+      - to: settings.diagnostics
+        via: Diagnostics
 
   - id: chrome.cpu-sheet
     area: chrome
