@@ -36,6 +36,21 @@ The tray reads the evidence at three moments: just before the self-heal restart,
 
 A fact that could not be read is `unknown` and never counts toward a cause. A VPN whose adapter has an ordinary name reads `none seen`.
 
+## Health light
+
+A small mark left of the CPU reading in every tab's header says whether the launcher itself is well. Each state has its own shape as well as its colour:
+
+| Mark | Means |
+|---|---|
+| Green dot | The webapp and the session host answer, and the last hour had no forced restart and no doorbell ring that failed to reach the chief. |
+| Amber triangle | A forced restart, or an undelivered ring, in the last hour. |
+| Red square | The webapp or the session host is not answering now. |
+| Hollow ring | At least one of those facts could not be read, and none that was read is amber or red. |
+
+The page decides the webapp's own state, because a webapp that is down cannot report it: a CPU poll (every 10 seconds) that is refused, gets no answer in 8 seconds, or gets a proxy's error page turns the mark red. An error the webapp itself sends is an answer, so it reads as unknown. The other facts come with the same poll, from `src/monitoring/launcher_health.py`: a background thread reads them only while a page asks, so the light adds no request.
+
+Tapping it opens **Launcher health**: the last answer, the session host, the last forced restart with its likely cause, the doorbell's last hour, and a row that opens Diagnostics. The sheet opens during an outage too; what it cannot know then says Unknown.
+
 ## Lane wake trail
 
 Below them, the sheet shows up to 8 chief-managed lanes of the last 24 hours, newest first, to answer one question from one screenshot: when a lane sat idle, was its turn end missed, or did the chief have it and leave the lane waiting? Each lane's middle line names the cause:

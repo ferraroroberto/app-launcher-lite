@@ -46,6 +46,7 @@ from src.health_routes import health_router
 from src.launching.vscode_workspace import is_vscode_installed
 from src.middleware import is_pc_itself
 from src.middleware.trust import is_browser_on_this_pc
+from src.monitoring import launcher_health
 from src.monitoring.listeners_sampler import ListenersSampler
 from src.registry import load_registry
 from src.scanner import pretty_folder_name
@@ -350,10 +351,22 @@ async def agents() -> Dict[str, Any]:
 
 
 @router.get("/api/system/load")
-async def system_load_reading() -> Dict[str, Any]:
-    """The page header's CPU reading: the shared sampler's cached
-    sample, never a scan on request. A read also keeps the sampler awake."""
-    return system_load.read()
+async def system_load_reading(request: Request) -> Dict[str, Any]:
+    """The page header's CPU reading, and under ``launcher`` the facts behind its
+    health light: the shared samplers' cached answers, never a scan on request.
+    A read also keeps the samplers awake."""
+    launcher = launcher_health.payload(launcher_health_sampler(request.app).read())
+    return {**system_load.read(), "launcher": launcher}
+
+
+def launcher_health_sampler(app: Any) -> ListenersSampler[Dict[str, Any]]:
+    """The app's launcher-health sampler (its lifespan ticks it while polled)."""
+    sampler = getattr(app.state, "launcher_health_sampler", None)
+    if sampler is None:
+        sampler = app.state.launcher_health_sampler = launcher_health.build_sampler(
+            lambda: app.state.webapp_config
+        )
+    return sampler
 
 
 def hub_health_sampler(app: Any) -> ListenersSampler[Dict[str, Any]]:

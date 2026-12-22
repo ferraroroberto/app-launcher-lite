@@ -547,6 +547,9 @@ async def _lifespan(app: FastAPI):
     # The header's CPU reading: one shared sampler, awake only while
     # a page polls /api/system/load.
     tasks.append(asyncio.create_task(system_load.tick_forever()))
+    # The header's health light: session host, last forced restart and doorbell rings,
+    # read on a one-thread pool of its own; the same route only reads the cache.
+    tasks.append(asyncio.create_task(misc.launcher_health_sampler(app).tick_forever()))
     # The snapshot behind /api/version, rebuilt only while that route is polled.
     tasks.append(asyncio.create_task(misc.version_cache(app).tick_forever()))
     # The Apps tab's port listeners: scanned on a one-thread pool of its own while
