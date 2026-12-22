@@ -11,6 +11,7 @@ import pytest
 
 from src import diagnostics_bundle
 from src.middleware.routes import terminal_guard_level
+from src.monitoring import heal_incidents
 from tests._pc_trust import treat_testclient_as_pc
 
 
@@ -22,7 +23,7 @@ def diag_client(webapp_client, tmp_path, monkeypatch):
 
     client, app, _ = webapp_client
     logs = tmp_path / "webapp"
-    logs.mkdir()
+    logs.mkdir(exist_ok=True)
     stamp = (datetime.now() - timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S,000")
     (logs / "webapp-warnings.log").write_text(
         f"{stamp} [WARNING] probe: Authorization: Bearer leakyleakyleaky\n",
@@ -53,6 +54,19 @@ def test_save_then_download_returns_the_redacted_file(diag_client):
     assert got.text.startswith("App Launcher Lite diagnostics")
     assert "probe: Authorization: [REDACTED]" in got.text
     assert "leakyleakyleaky" not in got.text
+
+
+def test_heal_incidents_are_listed_newest_first_and_redacted(diag_client, tmp_path, monkeypatch):
+    client, _ = diag_client
+    monkeypatch.setattr(heal_incidents, "INCIDENTS_FILE", tmp_path / "heal-incidents.json")
+    assert client.get("/api/heal-incidents").json() == {"incidents": []}
+    for n in range(heal_incidents.MAX_INCIDENTS + 1):
+        heal_incidents.add({"at": f"2026-03-0{n + 1}T10:00:00+00:00", "saw": "down for 5 min", "trigger": "restart failed",
+                            "error": "OSError: token=leakyleaky", "outcome": "Came back in 4s"})
+    rows = client.get("/api/heal-incidents").json()["incidents"]
+    assert [r["at"][:10] for r in rows] == [f"2026-03-0{n}" for n in (5, 4, 3, 2)]
+    assert rows[0]["reason"] == "down for 5 min · restart: OSError: token=[REDACTED]"
+    assert rows[0]["outcome"] == "Came back in 4s"
 
 
 def test_only_the_offered_windows_and_saved_names_are_accepted(diag_client):

@@ -14,7 +14,8 @@ processes write into one plain-text file a person can read, search or send:
 * a snapshot taken now: the build sha, each process's pid and start time, the
   mailbox's pending and claimed events, the lane marks and the session rows;
 * whatever the window, the tail of the webapp's own output
-  (``webapp-stderr.log``) and the last failed self-heal with its traceback.
+  (``webapp-stderr.log``), the last forced webapp restarts and the last failed
+  self-heal with its traceback.
 
 Each log line is tagged with its source and the lines are merged in time
 order. A line with no timestamp of its own (a traceback, a server's bare
@@ -44,7 +45,7 @@ from src._json_io import read_json_or
 from src.app_config import resolve_session_host_port, resolve_webapp_port
 from src.build_info import build_identity
 from src.diagnostics import listener_pids
-from src.monitoring import webapp_stderr
+from src.monitoring import heal_incidents, webapp_stderr
 
 try:
     import psutil  # type: ignore
@@ -370,6 +371,15 @@ def last_heal_failure_lines(log_dir: Path) -> List[str]:
     return ["none recorded"]
 
 
+def incident_lines() -> List[str]:
+    """The kept forced webapp restarts, newest first."""
+    return [
+        f"{row.get('at')}: {row.get('outcome')}; stopped pid {row.get('stopped_pid') or 'none'}, "
+        f"started pid {row.get('started_pid') or 'none'}; {heal_incidents.summary(row)}"
+        for row in heal_incidents.read()
+    ] or ["none recorded"]
+
+
 # ------------------------------------------------------------------- assembly
 
 
@@ -425,6 +435,7 @@ def build_text(sources: Sources, minutes: int, *, now: Optional[datetime] = None
         ("Chief mailbox now", mailbox_lines(sources.inbox_dir, end)),
         ("Lane marks now", json_rows_lines(sources.managed_file)),
         ("Sessions now", json_rows_lines(sources.sessions_file)),
+        ("Forced webapp restarts", incident_lines()),
         ("Last failed self-heal", last_heal_failure_lines(sources.log_dir)),
         ("Webapp output, last lines", stderr_tail_lines(sources.log_dir)),
     ]

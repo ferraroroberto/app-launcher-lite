@@ -39,6 +39,7 @@ from tests.e2e.fixtures.ui import (
 )
 from tests.e2e.fixtures.waits import wait_until
 from tests.e2e.settings._data_structure import mock_schema, walk_data_structure
+from tests.e2e.settings._diagnostics import walk_forced_restarts
 from tests.e2e.settings._email import walk_email_sheet
 from tests.e2e.settings._hub import walk_hub_sheet
 from tests.e2e.settings._launch_presets import walk_launch_presets
@@ -236,6 +237,7 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
     walk_speech_sheet(authed_page, base_url, auth_token)
     walk_hub_sheet(authed_page, base_url, auth_token)
     walk_email_sheet(authed_page, base_url, auth_token)
+    walk_forced_restarts(authed_page)
     walk_performance_sheet(authed_page, base_url, auth_token)
     _assert_password_is_set_from_the_security_group(authed_page, posted)
     # Last: it reloads the page and leaves the Settings pane.

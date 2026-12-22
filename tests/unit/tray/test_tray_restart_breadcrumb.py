@@ -16,6 +16,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import venv
 from pathlib import Path
 from typing import List, Tuple
 
@@ -114,6 +115,21 @@ def test_a_tray_that_never_serves_names_the_readiness_phase_with_pid_and_scheme(
     assert found[0]["old"] == "none"
     assert found[0]["scheme"] == "none"  # nothing answered on either scheme
     assert "restart verification failed" in found[0]["error"]
+
+
+def test_a_restart_checks_the_packages_before_it_starts_the_tray(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / "src" / "launching").mkdir(parents=True)
+    note = "import sys; open('order.txt', 'a').write({!r}); sys.exit(1)"
+    (repo / "src" / "launching" / "requirements_sync.py").write_text(note.format("packages "), encoding="utf-8")
+    (repo / "tray.py").write_text(note.format("tray "), encoding="utf-8")
+    venv.create(repo / ".venv")
+    _git_repo(repo)
+    done, _ = _launch(repo, "-AppName", "probe", "-TrayLaunch", "tray.py")
+
+    # The package check failed (exit 1), and the tray was started all the same.
+    assert (repo / "order.txt").read_text(encoding="utf-8") == "packages tray "
+    assert "starting on the installed packages" in done.stdout
 
 
 def test_a_plain_start_ends_on_the_same_build_check_and_leaves_the_same_line(tmp_path: Path) -> None:
