@@ -230,7 +230,6 @@
 .team-mirror-result { margin: 8px 0 0; font-size: var(--font-label); }
 /* Publish all: each app's name and step chip, its plan or result on the line under. */
 .team-mirror-all-list .git-sync-name { flex: 1; }
-.package-sync-restart { margin-left: auto; }
 .team-mirror-all-warn, .team-mirror-origin p { margin: 0 0 8px; font-size: var(--font-label); font-weight: 600; color: var(--attention-text); }
 .team-mirror-origin button { margin-bottom: 8px; }
 

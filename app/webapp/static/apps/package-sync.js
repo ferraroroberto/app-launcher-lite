@@ -207,7 +207,7 @@ function resultLine(x) {
   if (x.restart === 'self' || x.restart === 'tray') {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'button-surface package-sync-restart';
+    btn.className = 'button-surface';
     btn.dataset.track = 'package-sync.restart';
     btn.textContent = 'Restart…';
     btn.addEventListener('click', function () { restartApp(x, btn); });
