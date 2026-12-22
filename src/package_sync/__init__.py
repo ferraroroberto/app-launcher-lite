@@ -2,7 +2,7 @@
 
 Modelled on Sync all and Publish all: one run at a time, one repo at a time, with a
 result per repo (merged, open, failed, skipped, unknown or current) and a reason. Each
-repo's own gate decides; a running service or a live session is never touched; a pass
-merges only where the repo switched auto-merge on and the bump is a patch or a minor.
+repo's own gate decides; a session mid-turn skips its repo and nothing restarts unasked;
+a pass merges only where the repo switched auto-merge on and the bump is a patch or a minor.
 Reference: docs/package-sync.md.
 """

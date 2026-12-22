@@ -607,6 +607,7 @@ surfaces:
     holds:
       - before a run, every row with what the run will do - already current, a patch or minor that merges itself or waits for you on a pass, a major that waits for you
       - while running, each finished repo's result chip (merged, waits for you, failed, skipped, unknown or current) with from, to and the reason, and the repo in progress
+      - on a merged fleet-helpers move whose app is running, Restart - this app opens its restart sheet (app, or app and session host), another app restarts through its own tray.bat after one confirm, Cancel leaves it running
       - at the end, the totals per result naming their repos, or that the run stopped early and why
       - one full-width button - Sync packages, Syncing while the run is out, Close once it ends
     does:

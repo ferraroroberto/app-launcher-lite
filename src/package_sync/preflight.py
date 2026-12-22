@@ -1,11 +1,14 @@
-"""Whether a repo may be moved now: a clean checkout on its base branch, no live session in it, nothing served from it.
+"""Whether a repo may be moved now: a clean checkout on its base branch with no session mid-turn in it.
 
 Each check that cannot establish its fact skips the repo with that reason: an unreadable
-branch, an unlisted session roster or no process table is never read as "nothing there".
-A process counts as served from the checkout when its working folder or its program sits
-inside it (a ``.venv`` Python, a node server, a tray). On macOS a framework Python re-runs
-itself from the framework folder, so its program path leaves the checkout; its working
-folder still names it.
+branch, an unlisted session roster, a session whose turn state is unknown or no process
+table is never read as "idle" or "nothing there".
+
+A served app never stops a move. For a package the running app imports, the Python processes
+started from the checkout are named so the run can offer a restart; a package only the gate
+reads is not looked for at all. A process counts when its working folder or its program sits
+inside the checkout. On macOS a framework Python re-runs itself from the framework folder, so
+its program path leaves the checkout; its working folder still names it.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+from src.board import card_status
 from src.scanner import git_status
 
 try:
@@ -24,6 +28,9 @@ except ImportError:  # pragma: no cover - psutil is a declared dependency
     psutil = None  # type: ignore
 
 logger = logging.getLogger(__name__)
+
+#: Board states of a turn that ended with nothing running and nothing pending on screen.
+IDLE_STATES = card_status.QUIT_SAFE | {card_status.AWAITING_INPUT, card_status.TURN_FAILED}
 
 
 @dataclass(frozen=True)
@@ -71,34 +78,52 @@ def sessions_in(root: Path, sessions: Sequence[Dict[str, Any]]) -> List[Dict[str
     return [s for s in sessions if _inside(str(s.get("project_dir") or ""), base)]
 
 
+def busy(root: Path, sessions: Optional[Sequence[Dict[str, Any]]]) -> Optional[str]:
+    """Why a session keeps ``root`` from being moved now, or None when every session in it is idle."""
+    if sessions is None:
+        return "the live sessions could not be listed, so a session in it cannot be ruled out"
+    states = [str(s.get("turn_status") or card_status.UNKNOWN) for s in sessions_in(root, sessions)
+              if s.get("alive", True)]
+    if card_status.UNKNOWN in states:
+        return "a session is open in it and its turn state could not be read; try again"
+    if any(state not in IDLE_STATES for state in states):
+        return "busy: a session in it is mid-turn; try again when it is done"
+    return None
+
+
+@dataclass(frozen=True)
+class Verdict:
+    skip: str = ""  # why the repo is not moved; empty when it may be
+    served: str = ""  # the Python processes a runtime move leaves on the old version, by name
+
+
 def check(
     root: Path,
     base: str,
     sessions: Optional[Sequence[Dict[str, Any]]],
     processes: Callable[[], Optional[List[ProcessRow]]] = process_rows,
-) -> Optional[str]:
-    """Why ``root`` is skipped, or None when it may be moved. ``base`` empty: the repo's default branch."""
+    *,
+    runtime: bool,
+) -> Verdict:
+    """Whether ``root`` may be moved. ``base`` empty: the repo's default branch. ``runtime``: see ``Package``."""
     status = git_status(root)
     if not status.is_git:
-        return "not a git checkout that could be read"
+        return Verdict("not a git checkout that could be read")
     want = base or status.default_branch
     if not want:
-        return "its default branch could not be read"
+        return Verdict("its default branch could not be read")
     if status.branch != want:
-        return f"it is on {status.branch or 'a detached HEAD'}, not {want}"
+        return Verdict(f"it is on {status.branch or 'a detached HEAD'}, not {want}")
     if status.dirty:
-        return "it has uncommitted changes"
-    if sessions is None:
-        return "the live sessions could not be listed, so a session in it cannot be ruled out"
-    live = sessions_in(root, sessions)
-    if live:
-        return f"a live session runs in it ({len(live)})"
+        return Verdict("it has uncommitted changes")
+    why = busy(root, sessions)
+    if why:
+        return Verdict(why)
+    if not runtime:
+        return Verdict()
     rows = processes()
     if rows is None:
-        return "the running processes could not be read, so a service served from it cannot be ruled out"
-    served = served_from(root, rows)
-    if served:
-        names = ", ".join(sorted({r.name or str(r.pid) for r in served}))
-        logger.info("ℹ️ package sync: %s skipped, served by %s", root.name, names)
-        return f"a running process is served from it ({names}); it is never restarted from here"
-    return None
+        return Verdict("the running processes could not be read, so an app served from it cannot be ruled out")
+    # A session's own CLI also works from the checkout; only Python holds a Python package.
+    served = [r for r in served_from(root, rows) if r.name.lower().startswith("python")]
+    return Verdict(served=", ".join(sorted({r.name for r in served})))

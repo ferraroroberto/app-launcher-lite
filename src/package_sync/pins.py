@@ -1,5 +1,8 @@
 """The versioned packages a repo can pin, the one-line pin that names a version, and the released versions.
 
+A package is either read only by a repo's gate or imported by its running app (``runtime``); only
+the second kind asks for a restart.
+
 A release is a ``<tag_prefix><X.Y.Z>`` tag on the package's source repo, read over plain git
 (``git ls-remote``), so reading needs no forge account and works against any host or a local
 folder. The pin is one line of the repo's requirements file; a bump moves the version in it,
@@ -27,7 +30,9 @@ class Package:
     name: str  # the distribution name in the pin line
     dist: str  # the wheel's file-name stem
     tag_prefix: str
-    source: str  # the repo the release tags live on; a repo's [ratchets_update] source overrides it
+    source: str  # the repo the release tags live on; a repo's table ``source`` overrides it
+    table: str  # the .fleet.toml table holding the repo's settings for this package
+    runtime: bool  # the running app imports it, so a served repo needs a restart to take a move
 
 
 PACKAGES: Tuple[Package, ...] = (
@@ -36,6 +41,16 @@ PACKAGES: Tuple[Package, ...] = (
         dist="fleet_ratchets",
         tag_prefix="ratchets-v",
         source="https://github.com/ferraroroberto/project-scaffolding",
+        table="ratchets_update",
+        runtime=False,
+    ),
+    Package(
+        name="fleet-helpers",
+        dist="fleet_helpers",
+        tag_prefix="helpers-v",
+        source="https://github.com/ferraroroberto/project-scaffolding",
+        table="helpers_update",
+        runtime=True,
     ),
 )
 

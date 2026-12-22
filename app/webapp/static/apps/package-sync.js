@@ -2,7 +2,7 @@
  *
  * The server owns every rule (src/package_sync/): which repos pin a package,
  * the latest release, and each repo's move (preflight, branch, pin, install,
- * gate, merge or wait). This module lists, asks and counts. The card's body and
+ * gate, merge or wait) and offers a restart. This module lists, asks and counts. The card's body and
  * the sheet are built here on the card's first open, so the first load carries
  * only the card's heading. A run goes on on the server with the sheet closed;
  * the card's count follows it and a toast brings the totals.
@@ -15,6 +15,7 @@ import { setAsyncState } from '../async-state.js';
 import { confirmDialog } from '../confirm-dialog.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { startPoll } from '../_vendored/poll/poll.js';
+import { openRestartSheet } from '../_vendored/page-foot/restart-sheet.js';
 import { terminalJsonApi } from '../webauthn.js';
 
 const LIST_PATH = '/api/package-sync';
@@ -174,6 +175,47 @@ function stepLine(name, key, why) {
   return li;
 }
 
+// This app restarts through its own sheet (the app, or the app and the session
+// host); another repo's tray restarts after one confirm. Cancel is "not now".
+async function restartApp(x, btn) {
+  if (x.restart === 'self') {
+    if (!(await openRestartSheet())) toast('Restart it from the version line at the foot of the page', 'warn');
+    return;
+  }
+  const ok = await confirmDialog({
+    title: 'Restart ' + x.name + '?',
+    message: 'Installs its requirements, then runs its own tray.bat --restart. Cancel leaves it running as it is.',
+    action: 'Restart app',
+    tone: 'primary',
+  });
+  if (!ok) return;
+  btn.disabled = true;
+  try {
+    await terminalJsonApi('/api/package-sync/restart/' + encodeURIComponent(x.id) + '?package=' + encodeURIComponent(x.package),
+      { method: 'POST', body: {} });
+  } catch (exc) {
+    apiFailToast(x.name + ' was not restarted', exc);
+    btn.disabled = false;
+    return;
+  }
+  btn.textContent = 'Restarted';
+  toast(x.name + ' restarted', 'ok');
+}
+
+function resultLine(x) {
+  const li = stepLine(x.name, x.outcome, (x.from && x.to ? x.from + ' to ' + x.to + ': ' : '') + x.reason);
+  if (x.restart === 'self' || x.restart === 'tray') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'button-surface';
+    btn.dataset.track = 'package-sync.restart';
+    btn.textContent = 'Restart…';
+    btn.addEventListener('click', function () { restartApp(x, btn); });
+    li.append(btn);
+  }
+  return li;
+}
+
 // The totals per outcome, naming their repos.
 function renderSummary(results) {
   const list = el('packageSyncSummary');
@@ -194,14 +236,12 @@ function renderSheet() {
   let lines;
   if (view.planned) {
     intro.textContent = 'One repo at a time, in its own checkout: a branch, the new pin, an install into its .venv, ' +
-      'then its gate. A repo with a live session, uncommitted changes or a running service is skipped and never touched.';
+      'then its gate. A repo with uncommitted changes or a session mid-turn is skipped. Nothing restarts unless you ask.';
     lines = view.repos.map(function (row) { return stepLine(row.name, row.latest && !kindOf(row) ? 'current' : 'waiting', planWords(row)); });
     el('packageSyncSummary').hidden = true;
   } else {
     const results = (r && r.results) || [];
-    lines = results.map(function (x) {
-      return stepLine(x.name, x.outcome, (x.from && x.to ? x.from + ' to ' + x.to + ': ' : '') + x.reason);
-    });
+    lines = results.map(resultLine);
     if (running()) {
       intro.textContent = 'Syncing ' + Math.min(r.done + 1, r.total || 0) + ' of ' + (r.total || '…') +
         '. You can close this sheet; the run goes on.';

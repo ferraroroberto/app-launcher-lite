@@ -24,7 +24,8 @@ _ROWS = [
 ]
 _RESULTS = [
     {"id": "alpha-site", "name": "alpha-site", "from": "1.0.0", "to": "1.1.0", "outcome": "merged",
-     "reason": "merged and pushed to its origin"},
+     "reason": "merged and pushed to its origin; it is running (python) on the old version",
+     "package": "fleet-helpers", "restart": "tray"},
     {"id": "beta-tools", "name": "beta-tools", "from": "0.9.0", "to": "1.1.0", "outcome": "failed",
      "reason": "the ratchets failed at: security ratchet: FAIL (security baseline)"},
 ]
@@ -68,5 +69,15 @@ def check_package_sync(page: Page) -> None:
     page.locator("#toast .toast-action").click()
     expect(sheet.locator('#packageSyncSummary li[data-step="failed"]')).to_contain_text("beta-tools")
     expect(sheet.locator('#packageSyncSteps li[data-step="failed"]')).to_contain_text("security ratchet: FAIL")
+    # Nothing restarts until asked: the offer opens a confirm, and only its action posts.
+    restarts = []
+    page.route("**/api/package-sync/restart/alpha-site?package=fleet-helpers",
+               lambda route: restarts.append(route.request.url) or answer({"restarted": "alpha-site"})(route))
+    sheet.get_by_role("button", name="Restart…").click()
+    assert restarts == []
+    page.get_by_role("button", name="Restart app", exact=True).click()
+    expect(sheet.get_by_role("button", name="Restarted")).to_be_disabled()
+    assert len(restarts) == 1
+
     sheet.locator("#packageSyncConfirm").click()
     expect(sheet).not_to_be_visible()
