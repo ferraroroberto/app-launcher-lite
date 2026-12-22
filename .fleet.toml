@@ -1565,6 +1565,9 @@ enabled = true
 # A listed tool that is not installed is exit 3 (not run), never a pass. semgrep
 # and pip-audit are isolated tools on PATH, not packages of this venv.
 # Mechanism + limits: docs/security-ratchet.md.
+# Accepted in the baseline by the owner: CVE-2026-137940 (Pillow, no fixed
+# release). ImageMath, the affected module, is not used here. Remove the
+# entry once a fixed Pillow release ships.
 [security_ratchet]
 enabled  = true
 baseline = ".ratchets/security.json"
