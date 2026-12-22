@@ -47,14 +47,15 @@ def walk_forced_restarts(page: Page) -> None:
 
 
 def _turn(at: str, verdict: str, **more: object) -> dict:
-    return {"at": f"2026-03-04T{at}", "verdict": verdict, "since_s": None, "late_s": None, "ring": None, "chief": None, **more}
+    return {"at": f"2026-03-04T{at}", "verdict": verdict, "since_s": None, "late_s": None, "ring": None, "ring_why": None, "chief": None, **more}
 
 
 LANE = {
     "lane": "demo-repository#1234", "cause": "A", "idle_s": 4380, "ended": None, "earlier": 2,
     "why": "turn end debounced, not published, quiet 1h 13m",
     "turns": [_turn("10:27:09", "debounced", since_s=31),
-              _turn("10:26:38", "published", ring="rang", chief="handled")],
+              _turn("10:26:38", "published", ring="failed", ring_why="typed, but the chief started no turn",
+                    chief="handled")],
 }
 
 
@@ -68,7 +69,8 @@ def walk_lane_trail(page: Page) -> None:
         open_settings_sheet(page, "diagnosticsSheet")
         expect(rows).to_have_count(wake_trail.MAX_LANES)
         expect(rows.first).to_contain_text("A: turn end debounced, not published, quiet 1h 13m")
-        expect(rows.first).to_contain_text("10:27 debounced (31s) · 10:26 published, rang, handled")
+        expect(rows.first).to_contain_text("10:27 debounced (31s) · 10:26 published, "
+            "ring failed (typed, but the chief started no turn), handled")
         spare = page.locator("#laneTrail").evaluate(
             "el => el.closest('.settings-sheet-body').clientHeight - el.getBoundingClientRect().height")
         assert spare >= 0, f"the full trail is {-spare:.0f}px taller than one screen of the sheet"

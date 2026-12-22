@@ -19,7 +19,7 @@ _NOW = datetime(2026, 1, 15, 12, 0, 0).astimezone()
 _ON = SimpleNamespace(session_host_port=1, chief_doorbell=True, chief_fallback_minutes=0)
 _OFF = SimpleNamespace(session_host_port=1, chief_doorbell=False, chief_fallback_minutes=0)
 _RANG = "🔔 chief doorbell rang, submit confirmed (idle=True) reason=None"
-_LOST = "⚠️ chief doorbell ring not delivered: submit_state=deferred delivered=False reason=None (idle=True)"
+_LOST = "⚠️ chief doorbell ring not delivered: submit_state=deferred delivered=False reason=None (idle=True) why=[no turn]"
 _SKIP = "🔕 chief doorbell skip: mailbox empty (idle=None)"
 
 
@@ -65,6 +65,7 @@ def test_an_undelivered_ring_this_hour_is_amber_even_once_the_bell_is_off(box):
         facts = box.read(cfg)
         assert facts["level"] == "attention"
         assert (facts["doorbell"]["failed"], facts["doorbell"]["rings"]) == (1, 2)
+        assert facts["doorbell"]["last_why"] == "no turn"
         assert datetime.fromisoformat(facts["doorbell"]["last_failed_at"]) == _NOW - timedelta(minutes=50)
 
 

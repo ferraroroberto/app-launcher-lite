@@ -20,7 +20,8 @@ function turnText(turn) {
   let text = turn.at.slice(11, 16) + ' ' + turn.verdict;
   if (turn.since_s != null) text += ' (' + turn.since_s + 's)';
   if (turn.late_s != null) text += ', published ' + long(turn.late_s) + ' later';
-  return [text, RING[turn.ring], CHIEF[turn.chief]].filter(Boolean).join(', ');
+  const ring = RING[turn.ring] + (turn.ring_why ? ' (' + turn.ring_why + ')' : '');
+  return [text, turn.ring && ring, CHIEF[turn.chief]].filter(Boolean).join(', ');
 }
 
 function row(parts) {
