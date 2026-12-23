@@ -23,7 +23,7 @@ import logging
 from pathlib import Path
 from typing import Any, Optional
 
-from src import instance_role, web_push
+from src import web_push
 from src.chief import job_failed
 from src.chief_session_end import publish as publish_event
 
@@ -54,13 +54,9 @@ def build_event(
 def _publish_to_chief(
     cfg: Any, job: Any, run_dir: Path, *, quiet_seconds: float, bound_seconds: float
 ) -> Optional[Path]:
-    if getattr(cfg, "chief_job_failures", False) is not True:
-        return None
-    canonical, reason = instance_role.canonical_instance()
-    if not canonical:
-        logger.info(f"ℹ️ job-silent event skipped: non-canonical instance ({reason})")
-        return None
-    if job_failed.chief_live(cfg, KIND) is not True:
+    reason = job_failed.skip_reason(cfg, KIND)
+    if reason:
+        logger.info(f"ℹ️ job-silent event for {job.id} run {run_dir.name} skipped: {reason}")
         return None
     return publish_event(
         Path(cfg.chief_inbox_dir),
