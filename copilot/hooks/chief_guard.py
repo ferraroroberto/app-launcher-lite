@@ -83,7 +83,7 @@ NOTIFY_RE = re.compile(r"\bnotify_complete\b", re.IGNORECASE)
 # merely contains the letters is not.
 STATEMENT_SPLIT_RE = re.compile(r"&&|\|\||[;|\r\n]")
 # The launcher routes that start a session or type into one. The chief reaches them only through
-# chief_ops.py, whose `open --issue/--lane` and `dispatch` mark a lane chief-managed before its first
+# chief_ops.py, whose `open` and `dispatch` mark every lane chief-managed before its first
 # message: a raw call opens a lane whose turn ends and exit never reach the mailbox.
 LAUNCHER_ROUTE_RE = re.compile(
     r"/api/apps/[^/\s'\"]+/launch\b|/api/board/issues/start\b|/api/claude-code/sessions/[^/\s'\"]+/input\b",
@@ -302,8 +302,7 @@ def chief_raw_call_refusal(route: str) -> Dict[str, Any]:
         f"Refused: a direct call to the launcher's `{route}` route. A session opened or steered this way "
         f"is never marked chief-managed, so its turn ends, failed turns and exit never reach your mailbox "
         f"or ring your doorbell. Use chief_ops.py: `dispatch <repo> <N>` for an issue, `open <project> "
-        f"--issue N` or `open <project> --lane` for lane work, plain `open <project>` for a session that is "
-        f"not lane work, and `say <sid> --file F --verify` to steer.")
+        f"--message-file F` for any other session, and `say <sid> --file F --verify` to steer.")
 
 
 def lane_redirect(foreign: str) -> Dict[str, Any]:

@@ -27,10 +27,11 @@ Subcommands
       session chief-managed and prints `DISPATCHED`, `DISPATCH_ID=`. At worker
       cap 0, `--owner-asked` starts one lane while no chief lane is live. A session list that
       was not read, or a stale Board copy (`sessions stale`), refuses at every cap.
-  open <repo> [--message-file F] [--request-id ID] [--settle S] [--timeout T]
-      A plain Copilot session in a Coding project through `POST /api/apps/<id>/launch`,
-      behind `dispatch`'s occupied-repo and worker-cap rails. Not lane work: never
-      marked chief-managed, never in the plan, left running. With a message it waits
+  open <repo> [--message-file F] [--issue N] [--request-id ID] [--settle S] [--timeout T]
+      A Copilot lane in a Coding project through `POST /api/apps/<id>/launch`,
+      behind `dispatch`'s occupied-repo and worker-cap rails. Always marked
+      chief-managed (`--issue N` records the issue), left running; a mark that could not
+      be written prints `WARNING=lane not marked` and exits 1. With a message it waits
       `--settle`, sends once, and prints `OPENED session=<sid>` plus `DELIVERED` only
       when the transcript shows the message as a user turn; otherwise `STRANDED` or
       `UNKNOWN`, `SESSION_LIVE` and exit 1, never `OPENED`. Always ends with

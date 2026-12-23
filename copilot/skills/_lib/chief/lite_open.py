@@ -1,4 +1,4 @@
-"""The lite `chief_ops.py` `open` verb: a Copilot session in a Coding project, plain or a lane.
+"""The lite `chief_ops.py` `open` verb: a Copilot lane in a Coding project.
 
 It shares `dispatch`'s rails and the transcript helpers with `lite_lanes.py`. An open reports
 three facts on their own lines, because each can fail on its own under load: `LAUNCHED` (the
@@ -19,7 +19,6 @@ from chief.steer_delivery import DEFAULT_VERIFY_POLL_INTERVAL, INPUT_NEGATIVE_RE
 
 from . import launcher, rails
 from .lite_lanes import (
-    LANE_COMMAND,
     _transcript_copies,
     _transcript_has_user_turn,
     chief_managed,
@@ -213,7 +212,7 @@ def _open_refusal(args: argparse.Namespace, project: Dict[str, Any]) -> Optional
 
 def _post_open_launch(args: argparse.Namespace, project: Dict[str, Any],
                       request_id: str) -> Optional[Launch]:
-    """POST the plain Copilot launch under `request_id`; None after printing a refusal.
+    """POST the Copilot launch under `request_id`; None after printing a refusal.
 
     The launcher answers a repeat of the same id from its record of the first call, so a
     launch that outlived LAUNCH_TIMEOUT is polled by its id (`_poll_launch`), and a re-run
@@ -290,17 +289,18 @@ def _launch_record_exists(args: argparse.Namespace, project: Dict[str, Any], req
     return True
 
 
-def _mark_open_lane(sid: str, repo: str, number: Optional[int]) -> None:
-    """Mark an opened lane chief-managed and print its dispatch id; a marking failure is reported,
-    never fatal, because the session is already running."""
+def _mark_open_lane(sid: str, repo: str, number: Optional[int]) -> bool:
+    """Mark an opened lane chief-managed and print its dispatch id. False after a loud warning when
+    the mark was not written: the session is already running, so the open goes on and exits 1."""
     dispatch_id = uuid.uuid4().hex
     try:
         chief_managed.mark(sid, repo, number, dispatch_id=dispatch_id)
     except OSError as exc:
         print(f"WARNING=lane not marked chief-managed ({exc}); its end will not reach the mailbox")
-        return
+        return False
     note_lane_mark(sid, repo, number, dispatch_id)
     print(f"DISPATCH_ID={dispatch_id}", flush=True)
+    return True
 
 
 def _print_facts(launched: Fact, prompt: Optional[Fact], exchange: Optional[Fact],
@@ -313,22 +313,12 @@ def _print_facts(launched: Fact, prompt: Optional[Fact], exchange: Optional[Fact
     print((exchange or unreached).line("EXCHANGE_CONFIRMED"))
 
 
-def _plain_open_refusal(args: argparse.Namespace, message: Optional[str], lane: bool) -> Optional[str]:
-    """Why a plain open's message cannot go out (it runs lane work), else None."""
-    command = LANE_COMMAND.search(message or "") if not lane else None
-    if command is None:
-        return None
-    return (f"the message runs lane work ({command.group(0)}); a plain open never reaches the "
-            f"mailbox. Use `dispatch {args.repo} <N>`, or `open --issue <N>` (`--lane` for a queue)")
-
-
 def cmd_open(args: argparse.Namespace) -> int:
-    """A Copilot session in a Coding project, optionally with a first message, left running.
+    """A Copilot lane in a Coding project, optionally with a first message, left running.
 
-    Plain by default: nothing is marked chief-managed, so its end never reaches the mailbox, and a
-    message that starts lane work is refused. `--issue N` or `--lane` makes it a lane: it is marked
-    chief-managed, with a dispatch id, before its first message, so its hooks write turn-end and
-    session-end events like a dispatched worker's. Exit 0 only when every fact due is `yes`."""
+    Every open is marked chief-managed, with a dispatch id, before its first message, so its hooks
+    write turn-end and session-end events like a dispatched worker's; `--issue N` records the issue
+    number, else it is null. Exit 0 only when the mark was written and every fact due is `yes`."""
     message = None
     if args.message_file is not None:
         try:
@@ -336,11 +326,6 @@ def cmd_open(args: argparse.Namespace) -> int:
         except ValueError as exc:
             print(f"REFUSED={str(exc).replace('brief file', 'message file')}")
             return 1
-    lane = args.lane or args.issue is not None
-    refusal = _plain_open_refusal(args, message, lane)
-    if refusal is not None:
-        print(f"REFUSED={refusal}")
-        return 1
     project = _find_coding_project(args.base_url, args.repo)
     if project is None:
         print(f"REFUSED=no Coding project named {args.repo!r} in the launcher")
@@ -358,34 +343,34 @@ def cmd_open(args: argparse.Namespace) -> int:
     if launch is None:
         return 1
     if launch.sid is None:
+        issue = "" if args.issue is None else f"--issue {args.issue} "
         print(f"OPEN=unconfirmed reason={launch.reason} repo={args.repo}\n"
               f"The launcher may still be spawning this session. Resume with `open {args.repo} "
-              f"--request-id {request_id}` and the same message file: it never opens a second "
+              f"{issue}--request-id {request_id}` and the same message file: it never opens a second "
               f"session. A fresh `open` without the id can double-spawn.")
         _print_facts(Fact(UNKNOWN, launch.reason), None, None, message)
         return 1
-    return _finish_open(args, project, launch, message, lane)
+    return _finish_open(args, project, launch, message)
 
 
 def _finish_open(args: argparse.Namespace, project: Dict[str, Any], launch: Launch,
-                 message: Optional[str], lane: bool) -> int:
-    """Mark a lane, deliver the first message and print the verdict and the three facts."""
+                 message: Optional[str]) -> int:
+    """Mark the lane, deliver the first message and print the verdict and the three facts."""
     sid = str(launch.sid)
     print(f"LAUNCHED session={sid} repo={args.repo}" + (" (resumed)" if launch.resumed else ""), flush=True)
-    if lane:
-        _mark_open_lane(sid, str(project.get("name") or args.repo), args.issue)
+    marked = _mark_open_lane(sid, str(project.get("name") or args.repo), args.issue)
     launched = Fact(YES, "an earlier open with this request id" if launch.resumed else "")
     if message is None:
         print(f"OPENED session={sid} repo={args.repo}")
         print("MESSAGE=none")
         _print_facts(launched, None, None, message, sid)
-        return 0
+        return 0 if marked else 1
     prompt, exchange = _deliver_first_message(args, sid, message, launch.resumed)
     if prompt.state == YES and exchange.state == YES:
         print(f"OPENED session={sid} repo={args.repo}")
         print(f"DELIVERED sid={sid} chars={len(message)}")
         _print_facts(launched, prompt, exchange, message, sid)
-        return 0
+        return 0 if marked else 1
     verdict = "STRANDED" if exchange.state == NO else "UNKNOWN"
     print(f"{verdict} sid={sid} chars={len(message)} reason={exchange.reason or prompt.reason}")
     print(f"SESSION_LIVE session={sid} repo={args.repo}: the session runs without a confirmed first "
@@ -395,13 +380,11 @@ def _finish_open(args: argparse.Namespace, project: Dict[str, Any], launch: Laun
 
 
 def add_parser(sub: argparse._SubParsersAction) -> None:
-    op = sub.add_parser("open", help="open a plain Copilot session in a project, optionally with a first message")
+    op = sub.add_parser("open", help="open a Copilot lane in a project, optionally with a first message")
     op.add_argument("repo", help="a Coding-tab project id or name")
     op.add_argument("--message-file", default=None, help="the first message; omit to open without one")
     op.add_argument("--issue", type=int, default=None,
-                    help="lane work on this issue: marked chief-managed before the first message")
-    op.add_argument("--lane", action="store_true",
-                    help="lane work with no single issue (a queue): marked chief-managed, number null")
+                    help="the issue this lane works on, recorded in its chief-managed mark (null without it)")
     op.add_argument("--request-id", default=None,
                     help="resume an earlier open that ended unconfirmed (its REQUEST_ID=); the launcher "
                          "answers from its record of that launch and never spawns a second session")

@@ -64,8 +64,8 @@ from .lite_rails import (
 )
 
 # Slash commands that start lane work. Their end must reach the chief's mailbox, which only a
-# chief-managed session's hooks write, so a plain `open`, or a `say` into a session that is not
-# chief-managed, carrying one is refused.
+# chief-managed session's hooks write, so a `say` carrying one into a session the chief did not
+# open is refused.
 LANE_COMMAND = re.compile(r"(?<![\w/])/(issue-[a-z-]+|upstream-sync|downstream-sync|cleanup-fleet)\b")
 SUBAGENT_INHERIT = "inherit"  # Copilot's parent-model keyword; mirrors src's COPILOT_SUBAGENT_INHERIT
 
@@ -572,8 +572,8 @@ def _unmanaged_lane_steer(sid: str, text: str) -> Optional[str]:
         return None
     return (f"the steer runs lane work ({command.group(0)}) in session {sid[:8]}, which is not "
             f"chief-managed, so its turn ends never reach the mailbox. Mark it first with "
-            f"`chief_managed.py mark {sid} <repo> <N>`, or open the lane with `open <project> --issue N` "
-            f"(`--lane` for a queue)")
+            f"`chief_managed.py mark {sid} <repo> <N>`, or open a lane with `open <project>` "
+            f"(`--issue N` for an issue)")
 
 
 def cmd_say(args: argparse.Namespace) -> int:

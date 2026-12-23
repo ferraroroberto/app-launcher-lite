@@ -16,7 +16,7 @@ What runs and what does not is stated plainly, so nothing reads as working that 
 
 **Verified on Copilot CLI 1.0.112:** `sessionStart` `additionalContext` reaches the model, `agentStop` `decision: block` forces another turn, and `preToolUse` `permissionDecision: deny` stops the tool call (`copilot/scripts/copilot_probe.py`).
 
-**Verified on Copilot CLI 1.0.114, end to end through the launcher:** the chief answers in the Board chat, raises a Board question that shows on the plan card and clears when answered, dispatches a lane with its brief on the command line, and opens a plain session in a project with no issue. A Copilot session in a folder it does not trust yet shows the trust prompt on the Board, where one tap answers it.
+**Verified on Copilot CLI 1.0.114, end to end through the launcher:** the chief answers in the Board chat, raises a Board question that shows on the plan card and clears when answered, dispatches a lane with its brief on the command line, and opens a session in a project with no issue. A Copilot session in a folder it does not trust yet shows the trust prompt on the Board, where one tap answers it.
 
 **Verified on Copilot CLI 1.0.117:** `ask_user` waits for an answer in an interactive session and its form's keys are the ones the Chat question card types ([session-view.md](docs/sessions/session-view.md#answering-a-question-the-agent-asks)); under autopilot Copilot declines it by itself. A background shell (not detached) that finishes wakes the idle interactive agent.
 
