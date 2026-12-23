@@ -33,7 +33,7 @@ glab --version
 Open a new terminal afterwards.
 
 - **Check:** both `--version` commands print a version.
-- **If it fails:** [installing the agent CLIs](installing-agent-clis.md) lists the other install channels. Without `copilot` the Coding tab's launch button stays disabled; without `glab` the Board has no GitLab data.
+- **If it fails:** [installing the agent CLIs](setup/installing-agent-clis.md) lists the other install channels. Without `copilot` the Coding tab's launch button stays disabled; without `glab` the Board has no GitLab data.
 
 ## 3. Sign in to Copilot and GitLab (human)
 
@@ -45,7 +45,7 @@ glab auth login --hostname <GitLab host>
 At the `copilot` prompt the person types `/login` and finishes the browser sign-in (it needs an active GitHub Copilot subscription), then leaves the session. `glab auth login` asks for the same on GitLab. `<GitLab host>` is the person's own instance, `gitlab.com` for the hosted one.
 
 - **Check:** `glab auth status --hostname <GitLab host>` exits 0 and prints `Logged in to`. Copilot has no status command, so its sign-in is confirmed by the first session in step 10; until then it is `unknown`.
-- **If it fails:** run the sign-in again; nothing is half-written. A person who prefers a personal access token follows [the GitLab sign-in](gitlab.md#sign-in) instead.
+- **If it fails:** run the sign-in again; nothing is half-written. A person who prefers a personal access token follows [the GitLab sign-in](setup/gitlab.md#sign-in) instead.
 
 ## 4. Clone the repository
 
@@ -81,7 +81,7 @@ When it offers the Copilot hooks and skills, answer `n`: step 9 installs them wi
 
 `config/webapp_config.json` was created from its sample in step 6. Ask the person for these values and set them in that file, or in Settings once the launcher is up:
 
-- `projects_dir`: the folder whose child directories the Coding tab lists. Empty means the folder beside this checkout ([config](config.md)).
+- `projects_dir`: the folder whose child directories the Coding tab lists. Empty means the folder beside this checkout ([config](setup/config.md)).
 - `gitlab_group`: the GitLab group the Board reads, subgroups included, and `gitlab_host` when the instance is self-hosted.
 - `copilot_models`: trim it to the ids the person's account offers; set `copilot_model` to `""` (auto) when none is known.
 
@@ -92,7 +92,7 @@ When it offers the Copilot hooks and skills, answer `n`: step 9 installs them wi
 
 ## 8. Optional secret: a GitLab token (human)
 
-Skip this step when `glab auth login` in step 3 was used. The only `.env` key is `GITLAB_TOKEN`, a personal access token the person creates in their GitLab account and types themselves ([the GitLab sign-in](gitlab.md#sign-in) says where it goes).
+Skip this step when `glab auth login` in step 3 was used. The only `.env` key is `GITLAB_TOKEN`, a personal access token the person creates in their GitLab account and types themselves ([the GitLab sign-in](setup/gitlab.md#sign-in) says where it goes).
 
 - **Check:** the key name is present in `.env`; never print its value.
 - **If it fails:** Settings › GitLab tests the connection and reports what is missing.
@@ -120,13 +120,13 @@ curl.exe -s http://127.0.0.1:8465/api/version
 `tray.bat` starts the tray icon, the webapp and the session host; it does nothing when a tray from this checkout is already running. The port is `webapp.port` in `config/config.json` (8465 by default), and the address is `https://` once a certificate pair exists in `webapp/certificates/`.
 
 - **Check:** the JSON's `git_sha` equals the short hash `git rev-parse` printed and `session_host.reachable` is `true`. Then use the tray icon's menu: **Open launcher** opens the address in the default browser, and the five tabs (Coding, Apps, Jobs, Team OS, Board) draw, with the Settings gear opening Settings. A tab that stays empty is a missing setting: Coding lists `projects_dir`, and the Board needs the group from step 7 and a valid `glab` sign-in.
-- **If it fails:** nothing answering yet means wait a few seconds and ask again, for up to a minute. Still nothing, or a `git_sha` that differs: another checkout of the launcher may hold the port. Stop and tell the person; never kill the other process. Run `.\scripts\webapp.bat` instead of `tray.bat` to run the webapp alone in a console and read its output ([run troubleshooting](run-troubleshooting.md)).
+- **If it fails:** nothing answering yet means wait a few seconds and ask again, for up to a minute. Still nothing, or a `git_sha` that differs: another checkout of the launcher may hold the port. Stop and tell the person; never kill the other process. Run `.\scripts\webapp.bat` instead of `tray.bat` to run the webapp alone in a console and read its output ([run troubleshooting](jobs/run-troubleshooting.md)).
 
 ## 11. Optional: one session and one lane (human)
 
 On the Coding tab, launch a Copilot session in a small project. To prove a lane end to end, tap **Start** on a small Backlog issue of a project under `projects_dir`.
 
-- **Check:** the session opens and answers, which is the first proof that the Copilot sign-in from step 3 holds. [The fresh-machine checklist](fresh-machine-checklist.md) has a proof for each of these, and says which parts have been proven live and which are `unknown`.
+- **Check:** the session opens and answers, which is the first proof that the Copilot sign-in from step 3 holds. [The fresh-machine checklist](setup/fresh-machine-checklist.md) has a proof for each of these, and says which parts have been proven live and which are `unknown`.
 - **If it fails:** the Coding tab's launch button is disabled until `copilot` resolves on `PATH` (step 2); a refused lane start names the missing skill (step 9).
 
 ## 12. Optional: HTTPS and phone access (human)
@@ -146,8 +146,8 @@ Each of these needs the person, an account or a device of theirs:
 
 - Update later with `git pull --ff-only`, `.\setup.bat`, then `.\tray.bat --restart`: see [install, update and migrate](install.md#update).
 - Moving to another computer or reinstalling in place: [migrate](install.md#migrate).
-- Coming from the old two-repo install: [migrating from fleet-config-lite](migrating-from-fleet-config-lite.md).
-- Something misbehaves: [run troubleshooting](run-troubleshooting.md).
+- Coming from the old two-repo install: [migrating from fleet-config-lite](setup/migrating-from-fleet-config-lite.md).
+- Something misbehaves: [run troubleshooting](jobs/run-troubleshooting.md).
 - How the pieces fit together: [quick-reference.md](quick-reference.md).
 
 ## For an agent

@@ -581,7 +581,7 @@ async def session_input(sid: str, request: Request, response: Response) -> Dict[
     field: ``confirmed`` / ``unconfirmed`` (sent, nothing verified it) /
     ``pending`` (with the watcher) / ``not_submitted`` / ``not_requested``.
     ``ok: true`` only means a live session accepted the request. Full table:
-    ``docs/board.md``.
+    ``docs/jobs/board.md``.
 
     Every blocking step runs on the input pool (``app/webapp/input_pool.py``),
     never a pool the page's reads share, and each send logs
