@@ -99,7 +99,15 @@ def test_a_waiting_plan_is_a_card_that_can_be_refined_then_approved(authed_page:
     dialog.locator("#planReviewSend").click()
     flush_requests(page)
     assert posts == [], "an empty note must post nothing"
-    dialog.locator("#planReviewNote").fill("Also add a second line")
+    note = dialog.locator("#planReviewNote")
+    expect(note.locator(".composer-mic")).to_be_visible()
+    expect(note.locator(".composer-image")).to_be_visible()
+    note.locator(".composer-input").fill("Also add a second line")
+    # A closed sheet keeps the note while the same plan waits.
+    dialog.locator("#planReviewClose").click()
+    expect(dialog).to_be_hidden()
+    buttons.nth(1).click()
+    expect(note.locator(".composer-input")).to_have_value("Also add a second line")
     dialog.locator("#planReviewSend").click()
     wait_until(page, lambda: len(posts) == 1, "the refine POST")
     assert posts == [{"call_id": "call-1", "action": "refine", "note": "Also add a second line"}]

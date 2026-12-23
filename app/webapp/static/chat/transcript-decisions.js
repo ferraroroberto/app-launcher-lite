@@ -13,8 +13,10 @@
  * (src/transcript_flavors/ask_user_question.py). A form the card cannot represent arrives with no
  * fields and says where to answer it.
  *
- * Each field's Other row, with its own dictation mic, is the Board answer
- * sheet's (board/answer-item.js), so both forms answer a question one way.
+ * Each field's Other row, with its own dictation mic and paperclip, is the Board
+ * answer sheet's (board/answer-item.js), so both forms answer a question one way.
+ * Copilot's form takes only text, so an attached file goes in as its path; a
+ * number box has no paperclip, since a path is no number.
  *
  * The card is live only for the session's current pending question, and only
  * while that holds at the moment of the tap. The server checks again before it
@@ -27,6 +29,8 @@ import { terminalJsonApi } from '../webauthn.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { askOption } from './ask-option.js';
 import { dictationMics, otherRow } from '../board/answer-item.js';
+import { mountFieldFiles } from '../board/answer-files.js';
+import { uploadSessionFile } from '../terminal/terminal-compose.js';
 import { SENT_REFRESH_MS, liveAllowed, scheduleLive, view } from './session-transcript.js';
 import { tagKey } from './transcript-steps.js';
 import { meta } from './transcript-text.js';
@@ -36,24 +40,43 @@ const ASK_NOT_WAITING = 'This question is no longer waiting for an answer';
 // (src/transcript_flavors/ask_user_question.py FREE_TEXT_MAX).
 const FREE_TEXT_MAX = 500;
 
-// Each card's mics (answer-item.js dictationMics), by card. A live-refresh
-// rebuild or a closed pane drops the card, and its mics go with it, so no
-// recording outlives the field it types into.
-const mics = new Map();
+// Each card's mics (answer-item.js dictationMics) and paperclips, by card. A
+// live-refresh rebuild or a closed pane drops the card, and they go with it, so
+// no recording or upload outlives the field it types into.
+const inputs = new Map();
 
-function cardMics(li) {
-  if (!mics.has(li)) mics.set(li, dictationMics());
-  return mics.get(li);
+function cardInputs(li) {
+  if (!inputs.has(li)) inputs.set(li, { mics: dictationMics(), files: [] });
+  return inputs.get(li);
 }
 
-// Dispose the mics of every card no longer on the page: all of them once the
-// pane has closed.
-export function disposeQuestionMics() {
-  mics.forEach(function (set, li) {
+function cancelUploads(set) {
+  set.files.forEach(function (f) { f.cancel(); });
+}
+
+// End the mics and uploads of every card no longer on the page: all of them
+// once the pane has closed.
+export function disposeQuestionInputs() {
+  inputs.forEach(function (set, li) {
     if (li.isConnected) return;
-    set.dispose();
-    mics.delete(li);
+    set.mics.dispose();
+    cancelUploads(set);
+    inputs.delete(li);
   });
+}
+
+function fieldFiles(li, f) {
+  const button = el('button', 'icon-button tr-ask-attach');
+  button.type = 'button';
+  button.dataset.track = 'chat.ask-attach';
+  const sid = view && view.session.session_id;
+  const files = mountFieldFiles({
+    button: button,
+    label: f.title,
+    upload: function (file, signal) { return uploadSessionFile(sid, file, signal); },
+  });
+  cardInputs(li).files.push(files);
+  return files;
 }
 
 function fits(text) {
@@ -154,13 +177,15 @@ function fieldSection(li, f, i, simple) {
     });
     sec.appendChild(list);
   }
-  // The Board answer sheet's Other row and mic (answer-item.js), one mic per
-  // field, each typing into its own field.
+  // The Board answer sheet's Other row (answer-item.js), one mic and paperclip
+  // per field, each writing into its own field.
+  const files = f.kind === 'number' ? null : fieldFiles(li, f);
   const other = otherRow({
     value: '',
     placeholder: isBoxOnly(f) ? (f.kind === 'number' ? 'Type a number' : 'Type an answer') : 'Or type an answer',
     ariaLabel: 'Type an answer to: ' + f.title,
-    mic: cardMics(li).hook(),
+    mic: cardInputs(li).mics.mic,
+    files: files,
     maxLength: FREE_TEXT_MAX,
     onInput: function (input) { onTextInput(li, i, input.value); },
   });
@@ -170,6 +195,7 @@ function fieldSection(li, f, i, simple) {
   other.input._trRecount = other.recount;
   sec.appendChild(other.row);
   sec.appendChild(other.count);
+  if (files) sec.appendChild(files.extra);
   const typed = el('p', 'tr-ask-hint tr-ask-typed');
   typed.hidden = true;
   sec.appendChild(typed);
@@ -339,9 +365,12 @@ function paintQuestion(li, mode, out, statusText) {
   // Answered, but the picks are not in what was read: the result's own words.
   if (mode === 'answered' && ask.fields.length && !answers) text = out.text || text;
   li.querySelector('.tr-ask-status').textContent = text;
-  // A question no longer taking answers stops its recording; its mics stay
-  // for a refused send that puts the card back to live.
-  if (!live && mics.has(li)) mics.get(li).stop();
+  // A question no longer taking answers stops its recording and uploads; its
+  // controls stay for a refused send that puts the card back to live.
+  if (!live && inputs.has(li)) {
+    inputs.get(li).mics.stop();
+    cancelUploads(inputs.get(li));
+  }
   if (live) paintDraft(li);
 }
 
@@ -364,7 +393,7 @@ function currentQuestionId() {
 // Re-derive every card's mode from what is loaded: after a page load, a live
 // tick, a Load older, and a send.
 export function syncDecisionCards() {
-  disposeQuestionMics();
+  disposeQuestionInputs();
   if (!view) return;
   const liveId = currentQuestionId();
   els.transcriptList.querySelectorAll('.tr-ask-item').forEach(function (li) {
@@ -394,8 +423,12 @@ async function submitAnswer(li, answers) {
   if (!view || li.dataset.mode !== 'live') return;
   // A stopped dictation is still settling into its field: wait for it, as
   // the Board's Done does.
-  if (mics.has(li) && mics.get(li).isBusy()) {
+  if (cardInputs(li).mics.isBusy()) {
     toast('Still transcribing — wait for the transcript, then submit', 'error', { icon: 'mic' });
+    return;
+  }
+  if (cardInputs(li).files.some(function (f) { return f.busy(); })) {
+    toast('Still uploading — wait for the files, then submit', 'error', { icon: 'paperclip' });
     return;
   }
   const target = view;

@@ -52,7 +52,7 @@ body::before, body::after { content: none !important; }
 // The controls that call the server or the clipboard have nothing to call in a
 // file; what they leave behind is the text.
 function stripControls(list) {
-  list.querySelectorAll('.tr-turn-copy, .tr-prompt-fold, .md-quote-copy, .md-block-copy, .tr-ask-other, .tr-ask-submit')
+  list.querySelectorAll('.tr-turn-copy, .tr-prompt-fold, .md-quote-copy, .md-block-copy, .tr-ask-other, .tr-ask-files-wrap, .tr-ask-submit')
     .forEach(function (node) { node.remove(); });
   list.querySelectorAll('[data-track]').forEach(function (node) { node.removeAttribute('data-track'); });
   list.querySelectorAll('[data-surface]').forEach(function (node) { node.removeAttribute('data-surface'); });

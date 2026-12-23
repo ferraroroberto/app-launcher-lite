@@ -57,10 +57,11 @@
  * attach menu, the composer's own paste and drop and the terminal
  * host's paste and drop all use), `restoreDraft(text)` (hand back a cleared
  * draft whose send went unanswered), `reset()` (leave-surface teardown), `closePopovers()`,
- * `setAvailability({ dictate })`, `setKeys(keysOpts | null, reason?)`,
+ * `syncMic()` (redraws the mic's availability, shared/voice-gate.js),
+ * `setKeys(keysOpts | null, reason?)`,
  * `setPlaceholder(text)`, `setSendable(enabled, reason)`, `isBusy()` (a
  * stopped dictation is still finalizing — a field host's own send waits it
- * out, as ➤ does).
+ * out, as ➤ does), `isUploading()` (a file has not landed in the text yet).
  *
  * `setSendable(false, reason)` gates ➤ Send alone (a detached session
  * whose agent the console-input probe never proved) — the textarea, mic
@@ -71,7 +72,7 @@
  * reason — the same convention as the Board drawer's actions and the
  * overlay's mode segments.
  *
- * An unavailable keys button renders DISABLED rather than hidden: a grid that
+ * An unavailable mic or keys button renders DISABLED rather than hidden: a grid that
  * collapses to three buttons is a different shape (design.md button-disabled
  * — flat muted text, never opacity).
  *
@@ -105,7 +106,8 @@
  */
 
 import { toast } from './api.js';
-import { createDictation, voiceDictationAvailable } from './voice.js';
+import { createDictation } from './voice.js';
+import { paintMic, recheckDictation, wireMic } from './shared/voice-gate.js';
 import { createRowMenu } from './_vendored/row-menu/row-menu.js';
 import { bindLongPressHint } from './long-press-hint.js';
 import { mountKeysPopover } from './terminal/terminal-keys.js';
@@ -118,9 +120,6 @@ import { trackFeature } from './settings/feature-track.js';
 // screen when the keyboard is up. The CSS min-height floors it at 2 rows.
 const _COMPOSE_MAX_ROWS = 8;
 
-const _TITLE_MIC = 'Dictate (voice to text)';
-const _TITLE_MIC_OFF = 'Dictation is off — turn it on in Settings > Speech to text';
-const _LABEL_MIC = 'Dictate';
 const _TITLE_KEYS = 'Keyboard keys';
 const _TITLE_KEYS_OFF = 'No terminal keys — this session has no PTY';
 const _TITLE_ATTACH = 'Attach';
@@ -155,7 +154,7 @@ function render(host, placeholder) {
     '<div class="compose-bar">' +
       '<textarea class="compose-input composer-input" rows="2" enterkeyhint="enter"></textarea>' +
       '<div class="compose-tools">' +
-        '<button type="button" class="icon-button compose-record composer-mic" aria-pressed="false" data-track="mic.start" hidden>' + icon('mic') + '</button>' +
+        '<button type="button" class="icon-button compose-record composer-mic" aria-pressed="false" data-track="mic.start">' + icon('mic') + '</button>' +
         '<button type="button" class="icon-button compose-record composer-keys" data-track="composer.keys">' + icon('keyboard') + '</button>' +
         '<button type="button" class="icon-button compose-record composer-image has-options" data-track="composer.attach">' + icon('paperclip') + '</button>' +
         '<button type="button" class="icon-button compose-send composer-send" data-track="composer.send">' + icon('send-horizontal') + '</button>' +
@@ -192,12 +191,10 @@ function carriesFiles(dt) {
   return !!dt && Array.prototype.indexOf.call(dt.types || [], 'Files') !== -1;
 }
 
-// `label` pins the accessible name when the tooltip carries state the name
-// must not (the mic stays "Dictate" while unavailable).
-function setButtonState(btn, enabled, titleOn, titleOff, label) {
+function setButtonState(btn, enabled, titleOn, titleOff) {
   btn.disabled = !enabled;
   btn.title = enabled ? titleOn : titleOff;
-  btn.setAttribute('aria-label', label || btn.title);
+  btn.setAttribute('aria-label', btn.title);
 }
 
 // One mount's mutable state, threaded through the module-level helpers below.
@@ -265,7 +262,7 @@ const _IMAGE_NAME = /\.(png|jpe?g|gif|webp|heic|heif|avif|bmp)$/i;
 
 // Which feature an upload counts as. Only its class is read from the file; the
 // name never leaves this function.
-function attachFeature(kind, file) {
+export function attachFeature(kind, file) {
   if (kind === 'large') return 'feat.attach.large';
   const image = file && ((file.type || '').indexOf('image/') === 0 || _IMAGE_NAME.test(file.name || ''));
   return image ? 'feat.attach.image' : 'feat.attach.file';
@@ -506,14 +503,6 @@ function wireSend(c) {
 }
 
 // ---- availability and handle -------------------------------------------
-function setAvailability(c, a) {
-  if (a && 'dictate' in a) {
-    setButtonState(c.el.mic, !!a.dictate, _TITLE_MIC, _TITLE_MIC_OFF, _LABEL_MIC);
-    // No dictation backend: the mic is absent, not a disabled lookalike.
-    c.el.mic.hidden = !a.dictate;
-  }
-}
-
 function setSendable(c, enabled, reason) {
   c.sendBlocked = !enabled;
   c.sendReason = enabled ? '' : (reason || 'Sending is unavailable');
@@ -578,7 +567,8 @@ export function mountComposer(host, opts) {
     onStart: opts.onDictationStart || function () {},
     onTranscript: function () { c.dictated = true; },
   });
-  el.mic.addEventListener('click', c.dictation.toggle);
+  wireMic(el.mic, c.dictation);
+  recheckDictation();
 
   c.keysPopover = mountKeysPopover(el.keys, host, {
     send: function (bytes) { if (c.keysOpts) c.keysOpts.send(bytes); },
@@ -590,7 +580,6 @@ export function mountComposer(host, opts) {
   mountImageMenu(c);
   wireSend(c);
 
-  setAvailability(c, { dictate: voiceDictationAvailable() });
   setKeys(c, c.keysOpts, opts.keysOffReason);
   setSendable(c, true);
 
@@ -601,10 +590,11 @@ export function mountComposer(host, opts) {
     restoreDraft: function (text) { restoreDraft(c, text); },
     reset: function () { resetComposer(c); },
     closePopovers: function () { closePopovers(c); },
-    setAvailability: function (a) { setAvailability(c, a); },
+    syncMic: function () { paintMic(el.mic); },
     setKeys: function (k, reason) { setKeys(c, k, reason); },
     setPlaceholder: function (text) { setPlaceholder(c, text); },
     setSendable: function (enabled, reason) { setSendable(c, enabled, reason); },
     isBusy: function () { return c.dictation.isBusy(); },
+    isUploading: function () { return c.attachQueue.busy(); },
   };
 }

@@ -66,7 +66,7 @@ import {
   termContrastRatio,
   termScreenTheme,
 } from './terminal/terminal-theme.js';
-import { voiceDictationAvailable } from './voice.js';
+import { recheckDictation } from './shared/voice-gate.js';
 import { isWideLayout } from './layout.js';
 import { exitSessionFullscreen } from './terminal/session-fullscreen.js';
 import { ensureTerminalToken } from './webauthn.js';
@@ -405,7 +405,8 @@ function syncPaneChrome(session, isMirror) {
   // support. Re-synced per open because the config can land after the composer
   // mounted at boot, and so a switch flipped in Settings shows here
   // (composer.js).
-  terminalComposer.setAvailability({ dictate: voiceDictationAvailable() });
+  terminalComposer.syncMic();
+  recheckDictation();
 
   // Mirror window uses a uniquely identifiable OS title so the launcher
   // can find this Edge --app window via EnumWindows and dismiss it

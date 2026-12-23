@@ -22,6 +22,9 @@ from playwright.sync_api import Page, expect
 
 from src.clients.speech_audio import find_ffmpeg
 from tests import fake_speech_backend
+from tests.e2e.board._owner_dictation import (
+    check_an_owner_check_takes_a_dictated_answer,
+)
 from tests.e2e.chat._question_card_dictation import (
     check_each_question_dictates_into_its_own_field,
 )
@@ -103,6 +106,17 @@ def _take(page: Page) -> bytes:
     return upload.value.post_data_buffer or b""
 
 
+def _check_an_insecure_page_says_https(page: Page, base_url: str) -> None:
+    """Loopback is a secure origin, so the page is told it is not one, as
+    when a phone opens Lite over plain HTTP: a tap says HTTPS is needed."""
+    page.add_init_script("Object.defineProperty(window, 'isSecureContext', { get: () => false })")
+    page.goto(base_url, wait_until="domcontentloaded")
+    page.evaluate(_MOUNT)
+    page.evaluate("() => window.__dictation.toggle()")
+    expect(page.locator("#toast")).to_contain_text("Recording needs HTTPS")
+    assert page.evaluate("() => window.__dictation.isRecording()") is False
+
+
 def test_dictation_uploads_wav_a_strict_backend_transcribes(
     authed_page: Page, base_url: str, auth_token: str
 ) -> None:
@@ -180,15 +194,10 @@ def test_dictation_uploads_wav_a_strict_backend_transcribes(
 
         # The same dictation answers an agent's question in Chat, per question.
         check_each_question_dictates_into_its_own_field(page, base_url)
+        # And an owner check on the Board, whose answer then sends.
+        check_an_owner_check_takes_a_dictated_answer(page, base_url)
 
-        # Loopback is a secure origin, so the page is told it is not one, as
-        # when a phone opens Lite over plain HTTP: a tap says HTTPS is needed.
-        page.add_init_script("Object.defineProperty(window, 'isSecureContext', { get: () => false })")
-        page.goto(base_url, wait_until="domcontentloaded")
-        page.evaluate(_MOUNT)
-        page.evaluate("() => window.__dictation.toggle()")
-        expect(page.locator("#toast")).to_contain_text("Recording needs HTTPS")
-        assert page.evaluate("() => window.__dictation.isRecording()") is False
+        _check_an_insecure_page_says_https(page, base_url)
     finally:
         set_speech(base_url, auth_token, speech_enabled=False, speech_base_url="")
         serve.close()

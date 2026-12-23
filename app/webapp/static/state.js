@@ -49,6 +49,8 @@ export const GIT_STATUS_POLL_MS = 45000;
 export const state = {
   tab: 'claude',
   config: null,
+  // When `config` was last read (ms), 0 before the first read.
+  configAt: 0,
   apps: [],
   // Whether a mini apps folder is configured (the Mini apps fold's gate).
   miniAppsEnabled: false,

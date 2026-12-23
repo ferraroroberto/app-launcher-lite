@@ -51,7 +51,7 @@
   "llm_model": "",
   "_comment_email": "Settings > Email. email_enabled (default false) lets the chief read the Inbox through folder-explorer, the PC's one email and Outlook owner; off, nothing is probed or reached. Its address is webapp.folder_explorer_port in config.json (default 8453).",
   "email_enabled": false,
-  "_comment_speech": "Speech to text (Settings > Speech to text). speech_enabled shows the record button in every message box; off, none shows. speech_base_url is the base of any OpenAI-shaped speech server (audio goes to <base>/audio/transcriptions); empty uses the local LLM hub, as saved or looked up. speech_model is sent as the model name when set; speech_api_key is sent as a bearer key when set and is never returned by the API.",
+  "_comment_speech": "Speech to text (Settings > Speech to text). speech_enabled turns on the mic in every message box and answer field; off, each mic is greyed. speech_base_url is the base of any OpenAI-shaped speech server (audio goes to <base>/audio/transcriptions); empty uses the local LLM hub, as saved or looked up. speech_model is sent as the model name when set; speech_api_key is sent as a bearer key when set and is never returned by the API.",
   "speech_enabled": false,
   "_comment_prevent_lock": "Settings > This PC > Prevent lock. On, the app moves the pointer 1 px every 15 s and holds a keep-awake request so the PC does not lock for being idle; off (the default), nothing runs.",
   "prevent_lock": false,

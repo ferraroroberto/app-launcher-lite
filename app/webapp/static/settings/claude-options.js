@@ -26,6 +26,7 @@ export async function fetchConfig(shouldApply) {
   // the await, immediately before mutating shared state and repainting.
   if (shouldApply && !shouldApply()) return false;
   state.config = body;
+  state.configAt = Date.now();
   setFieldValue(els.projectsDir, body.projects_dir || '');
   setFieldValue(els.projectsIgnore, (body.projects_ignore || []).join('\n'));
   setFieldValue(els.appsScanRoot, body.apps_scan_root || '');

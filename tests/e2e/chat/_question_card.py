@@ -64,8 +64,9 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     expect(card("call_typed").locator(".tr-ask-typed")).to_have_text("Typed answer: “kiwi”")
     expect(card("call_declined").locator(".tr-ask-status")).to_contain_text("Declined")
     expect(page.locator("#transcriptList .tr-ask-opt:enabled")).to_have_count(2)
-    # No dictation: no mic, and typing still answers.
-    expect(page.locator("#transcriptList .tr-ask-mic")).to_have_count(0)
+    # No dictation: the mic is greyed, and typing still answers.
+    expect(live.locator(".tr-ask-mic")).to_be_disabled()
+    expect(live.locator(".tr-ask-mic")).to_be_visible()
     send = live.locator(".tr-ask-send")
     expect(send).to_be_disabled()
     # The text field keeps its width beside Send.
@@ -95,6 +96,13 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     sides = lunch.locator('.tr-ask-q[data-q="1"]')
     sides.locator(".tr-ask-opt").first.click()
     sides.locator(".tr-ask-input").fill("slaw")
+    # A file goes into the answer as its path; a number box takes none.
+    page.route(re.compile(r".*/api/claude-code/sessions/" + _SID + r"/image\?inline=1$"), lambda route: route.fulfill(
+        status=200, content_type="application/json", body=_json.dumps({"path": "/tmp/demo/menu.txt"})))
+    expect(lunch.locator(".tr-ask-attach")).to_have_count(2)
+    sides.locator('input[type="file"]').set_input_files(
+        {"name": "menu.txt", "mimeType": "text/plain", "buffer": b"menu"})
+    expect(sides.locator(".tr-ask-input")).to_have_value("slaw /tmp/demo/menu.txt")
     people = lunch.locator('.tr-ask-q[data-q="2"] .tr-ask-input')
     expect(people).to_have_value("3")
     people.fill("many")
@@ -105,7 +113,7 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     # Half sent: no retry is offered, and the card says where to look.
     expect(lunch.locator(".tr-ask-status")).to_have_text("Answer only partly sent: check the terminal")
     expect(submit).to_be_hidden()
-    assert posts[-1]["answers"] == [{"options": [2]}, {"options": [1], "text": "slaw"}, {"text": ""}]
+    assert posts[-1]["answers"] == [{"options": [2]}, {"options": [1], "text": "slaw /tmp/demo/menu.txt"}, {"text": ""}]
 
     # A form the card cannot represent says where to answer it.
     tr.entries[-1] = _ask("call_lunch", 600, _LUNCH, ask_outcome="cancelled")

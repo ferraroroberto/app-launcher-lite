@@ -84,9 +84,9 @@ import { els, state } from '../state.js';
 import { apiFailToast, jsonApi, sessionRoute, toast } from '../api.js';
 import { detachedSendRefused } from '../sessions.js';
 import { mountComposer } from '../composer.js';
-import { voiceDictationAvailable } from '../voice.js';
+import { recheckDictation } from '../shared/voice-gate.js';
 import { mountScrollerPill, scrollerIsAway } from '../latest-pill.js';
-import { disposeQuestionMics, syncDecisionCards } from './transcript-decisions.js';
+import { disposeQuestionInputs, syncDecisionCards } from './transcript-decisions.js';
 import {
   appendEntries, isAgentTurn, isTurn, openLinksOnThePc, syncTurnHead,
 } from './transcript-render.js';
@@ -815,7 +815,8 @@ function bindComposer(s) {
   } else {
     chatComposer.setSendable(true);
   }
-  chatComposer.setAvailability({ dictate: voiceDictationAvailable() });
+  chatComposer.syncMic();
+  recheckDictation();
 }
 
 export function closeChatComposerPopovers() {
@@ -879,7 +880,7 @@ export function closeChatPane() {
   renderStripLine();
   if (!els.chatPane) return;
   els.transcriptList.innerHTML = '';
-  disposeQuestionMics();
+  disposeQuestionInputs();
   els.chatNote.hidden = true;
   closePendingSheet();
   if (chatComposer) chatComposer.reset();
