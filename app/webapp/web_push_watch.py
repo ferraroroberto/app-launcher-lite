@@ -32,11 +32,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.webapp.route_pools import BOARD_FILES, SESSION_HOST, run_on
-from app.webapp.routers.board_chief import _reconcile_chief_labels
-from app.webapp.routers.board_spawn import read_live_sessions
+from app.webapp.routers.board.board_chief import _reconcile_chief_labels
+from app.webapp.routers.board.board_spawn import read_live_sessions
 from src import board, web_push
-from src.chief import answers as chief_answers
-from src.chief.queue_status import QueueStatus
+from src.chief.planning import answers as chief_answers
+from src.chief.planning.queue_status import QueueStatus
 from src.clients import gitlab as forge
 
 logger = logging.getLogger(__name__)

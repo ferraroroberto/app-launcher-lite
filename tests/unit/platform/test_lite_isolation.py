@@ -13,7 +13,7 @@ from pathlib import Path
 from src import boot_autostart, webapp_config
 from src.app_config import DEFAULT_WEBAPP_PORT
 from src.chief import identity as chief_identity
-from src.jobs import schtasks
+from src.jobs.schedule import schtasks
 from src.launching import launcher
 from src.webapp_settings.values import DEFAULT_SESSION_HOST_PORT
 

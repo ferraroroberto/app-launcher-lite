@@ -18,13 +18,13 @@ from typing import Any, Dict, List
 
 import pytest
 
-from src.session_view.changes import changed_files
-from src.session_view.session_git import (
+from src.session_view.files.session_git import (
     git_changed_path,
     git_diff_of,
     merge_git_files,
     session_started,
 )
+from src.session_view.reading.changes import changed_files
 from src.subprocess_flags import NO_WINDOW
 
 HOUR = 3600
@@ -176,7 +176,7 @@ class TestRoutes:
             "session_id": "s1", "kind": "pty", "agent": "copilot", "alive": True,
             "project_dir": str(project), "started_at": 1_789_000_000,
         }]
-        from app.webapp.routers import session_transcript as router_mod
+        from app.webapp.routers.sessions import session_transcript as router_mod
         monkeypatch.setattr(router_mod.transcript_source.transcript_locate, "find_copilot_transcript", lambda session, **_k: path)
 
     def test_list_diff_and_content_of_a_shell_written_file(

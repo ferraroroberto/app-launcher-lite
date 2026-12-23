@@ -328,7 +328,7 @@ class TestStopSessionMirrorClose:
         sess = overrides["session"]
         sess.stop.return_value = {"ok": True, "mode": "quit"}
         # Stub the launcher hook the sessions router will call.
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         mock_close = MagicMock(return_value=True)
         monkeypatch.setattr(
             sessions_router.launcher, "close_mirror_window", mock_close
@@ -354,7 +354,7 @@ class TestStopSessionMirrorClose:
         client, _, overrides = webapp_client
         sess = overrides["session"]
         sess.stop.return_value = {"ok": True}
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         # close_mirror_window returns False — HWND was never stashed.
         mock_close = MagicMock(return_value=False)
         monkeypatch.setattr(
@@ -378,7 +378,7 @@ class TestStopSessionMirrorClose:
         client, _, overrides = webapp_client
         sess = overrides["session"]
         sess.stop.return_value = {"ok": True}
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         mock_close = MagicMock(side_effect=OSError("hwnd is rubbish"))
         monkeypatch.setattr(
             sessions_router.launcher, "close_mirror_window", mock_close
@@ -406,7 +406,7 @@ class TestStopSessionMirrorClose:
         client, _, overrides = webapp_client
         sess = overrides["session"]
         sess.stop.return_value = {"ok": True}
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         mock_close = MagicMock(return_value=True)
         monkeypatch.setattr(
             sessions_router.launcher, "close_mirror_window", mock_close
@@ -493,7 +493,7 @@ class TestMirrorSession:
     ):
         client, app, _ = webapp_client
         app.state.webapp_config.claude_show_local_window = True
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         mock_open = MagicMock(return_value="opened")
         monkeypatch.setattr(
             sessions_router.launcher, "open_or_focus_mirror_window", mock_open
@@ -512,7 +512,7 @@ class TestMirrorSession:
     def test_focus_reports_focused(self, webapp_client, monkeypatch):
         client, app, _ = webapp_client
         app.state.webapp_config.claude_show_local_window = True
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         monkeypatch.setattr(
             sessions_router.launcher,
             "open_or_focus_mirror_window",
@@ -531,7 +531,7 @@ class TestMirrorSession:
         client falls back to the in-page terminal (old behaviour preserved)."""
         client, app, _ = webapp_client
         app.state.webapp_config.claude_show_local_window = False
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         mock_open = MagicMock()
         monkeypatch.setattr(
             sessions_router.launcher, "open_or_focus_mirror_window", mock_open
@@ -603,13 +603,13 @@ class TestProxySessionWS:
         estimate while xterm fit another grid, and Copilot's full-screen
         frame painted interleaved."""
         client, _, _ = webapp_client
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         url = self._upstream_url_for(client, sessions_router, monkeypatch, "")
         assert url.endswith("role=phone"), url
 
     def test_mirror_window_declares_pc(self, webapp_client, monkeypatch):
         client, _, _ = webapp_client
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         url = self._upstream_url_for(
             client, sessions_router, monkeypatch, "?role=pc"
         )
@@ -619,7 +619,7 @@ class TestProxySessionWS:
         self, webapp_client, monkeypatch
     ):
         client, _, _ = webapp_client
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         self._patch_loopback(sessions_router, monkeypatch)
 
         class _RejectingConnect:
@@ -649,7 +649,7 @@ class TestProxySessionWS:
         """Regression guard: the existing OSError path (session-host not
         listening at all) keeps mapping to the same 4502 close."""
         client, _, _ = webapp_client
-        from app.webapp.routers import sessions as sessions_router
+        from app.webapp.routers.sessions import sessions as sessions_router
         self._patch_loopback(sessions_router, monkeypatch)
 
         class _UnreachableConnect:

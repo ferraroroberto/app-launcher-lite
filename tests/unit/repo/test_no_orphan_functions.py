@@ -17,11 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent.parent.parent
 PROD_SUFFIXES = {".py", ".js", ".mjs", ".html", ".css", ".ps1", ".bat", ".json", ".toml", ".yml", ".mmd"}
 ALLOWED_ORPHANS = {  # ``path:name`` -> why production not naming it is fine
     "src/clients/gitlab.py:reset_cache": "test seam: empties the module-level cache between tests",
-    "src/session_view/link_titles.py:reset_title_cache": "test seam: empties the link-title cache between tests",
-    "src/board/owner_checks.py:reset_owner_cache": "test seam: empties the owner-check cache between tests",
-    "src/board/proof_judge.py:handle_starttag": "HTMLParser callback: the parser calls it by name, no caller names it",
-    "src/board/proof_judge.py:handle_data": "HTMLParser callback: the parser calls it by name, no caller names it",
-    "src/board/proof_judge.py:handle_endtag": "HTMLParser callback: the parser calls it by name, no caller names it",
+    "src/session_view/reading/link_titles.py:reset_title_cache": "test seam: empties the link-title cache between tests",
+    "src/board/owner/owner_checks.py:reset_owner_cache": "test seam: empties the owner-check cache between tests",
+    "src/board/proof/proof_judge.py:handle_starttag": "HTMLParser callback: the parser calls it by name, no caller names it",
+    "src/board/proof/proof_judge.py:handle_data": "HTMLParser callback: the parser calls it by name, no caller names it",
+    "src/board/proof/proof_judge.py:handle_endtag": "HTMLParser callback: the parser calls it by name, no caller names it",
     "src/team_mirror/_vendored/ratchet_baseline.py:packaged_helpers": "byte copy of the scaffold module; "
         "its caller is a ratchet Lite does not carry",
 }

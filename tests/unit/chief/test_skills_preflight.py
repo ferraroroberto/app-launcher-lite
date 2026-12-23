@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.chief import skills_preflight as sp
+from src.chief.lanes import skills_preflight as sp
 
 
 def _skills(root: Path, *names: str) -> Path:

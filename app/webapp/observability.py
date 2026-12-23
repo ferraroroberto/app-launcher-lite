@@ -169,7 +169,7 @@ def ensure_chief_events_log_handler() -> None:
         _CHIEF_EVENTS_LOG_PATH,
         logging.getLogger("src.chief"),
         logging.getLogger("src.chief_session_end"),
-        logging.getLogger("app.webapp.routers.board_chief"),
+        logging.getLogger("app.webapp.routers.board.board_chief"),
         fmt="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
@@ -179,7 +179,7 @@ def ensure_scheduler_log_handler() -> None:
     ``webapp/jobs-scheduler.log``, from the webapp's saves and the executor's
     one-shot cleanup alike. A lost entry shows only when its Job stops firing,
     so the line has to outlive the process and Windows' own event log."""
-    ensure_file_log_handler(_SCHEDULER_LOG_PATH, logging.getLogger("src.jobs.schtasks"))
+    ensure_file_log_handler(_SCHEDULER_LOG_PATH, logging.getLogger("src.jobs.schedule.schtasks"))
 
 
 def ensure_warning_log_handler() -> None:

@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from app.webapp.routers import board as board_router
+from app.webapp.routers.board import board as board_router
 from tests._board_request import board_request
 
 _SLOW_MERGE_S = 0.3

@@ -53,7 +53,7 @@ flowchart TB
       R_DOCUMENTS["documents.py —/api/documents\nallowlisted repo files, read-only"]
       R_TEAMMIRROR["team_mirror.py — /api/team-mirror/*\nsrc/team_mirror/: one snapshot commit per publish to a team repo"]
       R_PACKAGESYNC["package_sync.py — /api/package-sync*\nsrc/package_sync/: move each pinning repo to a package release through its own gate"]
-      R_DIAGNOSTICS["diagnostics.py — /api/diagnostics, /api/request-stats\nSave diagnostics: src/diagnostics_bundle.py merges the recent logs, redacted; request stats: src/request_timing.py\nlane wake trail: src/chief/wake_trail.py"]
+      R_DIAGNOSTICS["diagnostics.py — /api/diagnostics, /api/request-stats\nSave diagnostics: src/diagnostics_bundle.py merges the recent logs, redacted; request stats: src/request_timing.py\nlane wake trail: src/chief/lanes/wake_trail.py"]
       R_TOKENS["tokens.py — /api/tokens\nscoped-token mint/list/revoke"]
       R_APPS["apps.py — /api/apps (Apps tab, Coding launches)"]
       R_SESS["sessions.py — /api/claude-code/sessions, WS"]
@@ -92,7 +92,7 @@ for WS / SSE / download URLs"]
   WSERVER -->|"bundles the ES modules in the background"| JSBUNDLE
   MGR --> WSERVER
   WSERVER -->|"lifespan doorbell tick, canonical only"| DOORBELL
-  RECONCILE["src/chief/reconcile.py
+  RECONCILE["src/chief/lanes/reconcile.py
 publishes a managed lane's missed turn end or exit"]
   WSERVER -->|"lifespan reconcile tick, canonical only"| RECONCILE
   WTSWEEP["worktree_sweep.py

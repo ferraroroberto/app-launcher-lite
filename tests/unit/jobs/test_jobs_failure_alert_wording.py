@@ -13,8 +13,8 @@ from unittest.mock import MagicMock
 
 from src import jobs as jobs_mod
 from src import notifications as notif
-from src.jobs import history as jobs_history_mod
-from src.jobs.config import Job, job_from_dict
+from src.jobs.history import history as jobs_history_mod
+from src.jobs.registry.config import Job, job_from_dict
 
 
 class TestRetiredAlertOnFailureFlag:

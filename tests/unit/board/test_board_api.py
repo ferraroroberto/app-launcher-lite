@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from src import board
-from src.chief import plan as chief_plan
+from src.chief.planning import plan as chief_plan
 from src.clients import gitlab as forge
 from src.clients import glab_cli
 from tests.unit.board._support import _claim_contract, _FakeGh, _iso, _live
@@ -403,7 +403,7 @@ def test_api_board_survives_session_host_down(webapp_client, caplog):
     client, _app, overrides = webapp_client
     from src.clients.session import SessionHostError
     overrides["session"].list_sessions.side_effect = SessionHostError("down")
-    with caplog.at_level(logging.DEBUG, logger="app.webapp.routers.board_spawn"):
+    with caplog.at_level(logging.DEBUG, logger="app.webapp.routers.board.board_spawn"):
         body = client.get("/api/board").json()
         client.get("/api/board")  # the next poll must not re-warn
     assert body["columns"]["claude_turn"] == []
@@ -417,7 +417,7 @@ def test_api_board_survives_session_host_down(webapp_client, caplog):
     overrides["session"].list_sessions.side_effect = None
     overrides["session"].list_sessions.return_value = []
     caplog.clear()
-    with caplog.at_level(logging.INFO, logger="app.webapp.routers.board_spawn"):
+    with caplog.at_level(logging.INFO, logger="app.webapp.routers.board.board_spawn"):
         body = client.get("/api/board").json()
     assert body["live_sessions"] == {"available": True, "error": None}
     assert body["columns"]["your_turn"] == []
@@ -446,7 +446,7 @@ def test_session_board_columns_routes_like_the_board(monkeypatch, tmp_path):
     """#1434: the Coding tab's per-session placement is build_board's own
     routing: the needs-you family lands in Your turn, the chief never does,
     and a state-only card (no session id) is left out."""
-    from src.board import active_issue_claims
+    from src.board.live import active_issue_claims
 
     cards = [
         {"session_id": "s-stall", "status": "stalled", "label": "", "age_seconds": 900},

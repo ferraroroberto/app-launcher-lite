@@ -100,7 +100,7 @@ class TestLaunchSkill:
         treat_testclient_as_pc(monkeypatch)
 
     def _capture_spawn(self, monkeypatch, captured):
-        from app.webapp.routers import team_os as team_os_router
+        from app.webapp.routers.settings import team_os as team_os_router
 
         def fake_spawn(project_dir, name, flags, port, kind, agent,
                        rows=40, cols=120, history_lines=None):
@@ -573,7 +573,7 @@ class TestLaunchRecap:
 
     def test_launch_invokes_weekly_recap_review(self, team_os_client, monkeypatch):
         client, _, _ = team_os_client
-        from app.webapp.routers import team_os as team_os_router
+        from app.webapp.routers.settings import team_os as team_os_router
 
         captured = {}
 
@@ -599,7 +599,7 @@ class TestLaunchRecap:
 
     def test_launch_explicit_model_detached(self, team_os_client, monkeypatch):
         client, _, _ = team_os_client
-        from app.webapp.routers import team_os as team_os_router
+        from app.webapp.routers.settings import team_os as team_os_router
 
         captured = {}
 

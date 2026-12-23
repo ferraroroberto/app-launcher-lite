@@ -24,8 +24,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src import diagnostics_bundle
-from src.chief import ring_log
-from src.chief.wake_trail import DOORBELL_LOG_NAME
+from src.chief.lanes import ring_log
+from src.chief.lanes.wake_trail import DOORBELL_LOG_NAME
 from src.monitoring import heal_incidents
 from src.monitoring.listeners_sampler import ListenersSampler, Reading
 from src.request_timing import TimedExecutor

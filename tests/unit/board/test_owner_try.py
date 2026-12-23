@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from src.board import owner_checks, owner_try
+from src.board.owner import owner_checks, owner_try
 from src.clients import gitlab as github_client
 
 GENERIC = (

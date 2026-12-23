@@ -65,7 +65,7 @@ class _Stall:
 
 
 def _no_vt_screen(monkeypatch) -> None:
-    from app.webapp.routers import session_screen
+    from app.webapp.routers.sessions import session_screen
 
     async def no_frame(*_args: Any) -> None:
         return None
@@ -74,7 +74,7 @@ def _no_vt_screen(monkeypatch) -> None:
 
 
 def _stall_screen(monkeypatch, _tmp_path) -> _Stall:
-    from app.webapp.routers import session_screen
+    from app.webapp.routers.sessions import session_screen
 
     _no_vt_screen(monkeypatch)
     stall = _Stall(([], None))
@@ -83,8 +83,8 @@ def _stall_screen(monkeypatch, _tmp_path) -> _Stall:
 
 
 def _stall_transcript(monkeypatch, tmp_path) -> _Stall:
-    from app.webapp.routers import session_transcript
-    from src.session_view import transcript_source
+    from app.webapp.routers.sessions import session_transcript
+    from src.session_view.reading import transcript_source
 
     native = tmp_path / "native.jsonl"
     native.write_text("", encoding="utf-8")
@@ -99,7 +99,7 @@ def _stall_transcript(monkeypatch, tmp_path) -> _Stall:
 
 
 def _stall_exchange(monkeypatch, _tmp_path) -> _Stall:
-    from app.webapp.routers import board as board_router
+    from app.webapp.routers.board import board as board_router
 
     stall = _Stall({"available": False, "reason": "no_transcript"})
     monkeypatch.setattr(board_router, "resolve_exchange", stall)
@@ -190,7 +190,7 @@ def test_a_stalled_context_poll_answers_stale_and_a_fresh_one_is_unchanged(
     """The first answer is the route's payload exactly; once the read hangs,
     the next poll gets that answer back, marked stale, while the read is still
     held."""
-    from app.webapp.routers import session_screen
+    from app.webapp.routers.sessions import session_screen
 
     _no_vt_screen(monkeypatch)
     calls = {"n": 0}
@@ -326,7 +326,7 @@ def test_twenty_stalled_hot_polls_leave_sends_healthz_and_static_unaffected(
     the diagnostics pool report shows the queue where it is."""
     from src import board as board_mod
     from src import request_timing
-    from src.board import owner_checks
+    from src.board.owner import owner_checks
 
     board_stall, list_stall = _Stall([]), _Stall(None)
     monkeypatch.setattr(board_mod, "jobs_attention", board_stall)

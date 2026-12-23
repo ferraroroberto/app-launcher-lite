@@ -38,7 +38,7 @@ def test_find_copilot_transcript_matches_cwd_and_launch_window(tmp_path: Path, m
     its ``workspace.yaml`` sidecar: this folder's ``cwd``, created inside the
     launch window. Measured on two real launches: 3.71 s and 3.72 s after
     ``started_at`` (#1015 capture)."""
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     wanted = _copilot_session_dir(
         tmp_path, "79c18133-52bd-4f8f-9260-b33c853158be",
@@ -72,7 +72,7 @@ def test_find_copilot_transcript_allows_a_detached_sessions_launch_delay(
     """A detached session's ``started_at`` is stamped after its PowerShell
     launch, and Copilot starts inside it, so its folder can predate the stamp
     by seconds; an attached session's cannot."""
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     wanted = _copilot_session_dir(
         tmp_path, "79c18133-52bd-4f8f-9260-b33c853158be",
@@ -97,7 +97,7 @@ def test_find_copilot_transcript_refuses_two_candidates_in_one_window(
     ``find_codex_transcript`` follows."""
     import time
 
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     _copilot_session_dir(tmp_path, "aaaaaaaa-0000-0000-0000-000000000001",
                        r"E:\stub\project", "2026-09-17T21:57:34.176Z")
@@ -124,7 +124,7 @@ def test_find_copilot_transcript_needs_an_events_file(tmp_path: Path, monkeypatc
     only at the first prompt — so a session nobody has typed into has no
     transcript, and neither do the 28 of 71 older sessions here that kept a
     ``session.db`` instead."""
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path)
     events = _copilot_session_dir(
@@ -140,7 +140,7 @@ def test_find_copilot_transcript_survives_a_damaged_sidecar(tmp_path: Path, monk
     """A folder whose ``workspace.yaml`` is missing, unparseable or lacks the
     two keys matches nothing — it must not raise, and must not swallow the
     real match sitting beside it."""
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path)
     (tmp_path / "broken").mkdir()
@@ -160,7 +160,7 @@ def test_find_copilot_transcript_survives_a_damaged_sidecar(tmp_path: Path, monk
 def test_find_copilot_transcript_needs_a_dir_and_a_start(tmp_path: Path, monkeypatch):
     """A session row missing either half of the correlation answers None
     rather than scanning for a best guess."""
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path)
     _copilot_session_dir(tmp_path, "79c18133-52bd-4f8f-9260-b33c853158be",
@@ -176,7 +176,7 @@ def test_find_copilot_transcript_needs_a_dir_and_a_start(tmp_path: Path, monkeyp
 def _alias_of_srv(monkeypatch) -> None:
     """Make ``/mnt/...`` and ``/srv/...`` two spellings of one folder. A real
     junction needs a Windows shell, so the canonical form is what is faked."""
-    from src.session_view import directory_names
+    from src.session_view.files import directory_names
 
     monkeypatch.setattr(
         directory_names, "canonical_dir",
@@ -191,7 +191,7 @@ def test_find_copilot_transcript_reads_a_folder_spelled_as_an_alias_of_the_sessi
     Copilot's sidecar records its real target. Two spellings of one folder
     are one folder, so the launch-window match still finds the log and the
     Chat pane shows its history instead of "No transcript found"."""
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     _alias_of_srv(monkeypatch)
     monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path)
@@ -213,7 +213,7 @@ def test_find_copilot_transcript_follows_a_resumed_folder_spelled_as_an_alias(
     """A resumed conversation's folder predates the launch, and its sidecar
     holds the spelling it was first created under, which can be the real
     target of the junction the resuming launch went through."""
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     _alias_of_srv(monkeypatch)
     monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path)

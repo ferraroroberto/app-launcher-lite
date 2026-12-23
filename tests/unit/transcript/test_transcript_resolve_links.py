@@ -11,9 +11,9 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from app.webapp.routers import session_transcript
+from app.webapp.routers.sessions import session_transcript
 from src import board
-from src.session_view import transcript_locate
+from src.session_view.reading import transcript_locate
 from src.webapp_config import WebappConfig
 
 # 2026-11-20T10:00:00Z: the launch the live session records.
@@ -244,7 +244,7 @@ def test_a_resume_that_cannot_be_followed_names_the_link(tmp_path: Path, monkeyp
     transcript, a named conversation with no log says so, and each answer is
     logged once."""
     launch = _launch_folder(tmp_path / "state")
-    caplog.set_level("INFO", logger="src.session_view.transcript_source")
+    caplog.set_level("INFO", logger="src.session_view.reading.transcript_source")
     for _tick in range(2):
         reason, _f, _p, _a, why, _s = _resolve(monkeypatch, tmp_path, {}, flags="--resume --allow-all")
         assert (reason, why) == ("no_transcript", "resume_not_followed")

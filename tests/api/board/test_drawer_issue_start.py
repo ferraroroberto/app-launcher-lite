@@ -17,7 +17,7 @@ class TestIssueStart:
 
     @pytest.fixture
     def _spawn(self, webapp_client, monkeypatch):
-        from app.webapp.routers import board as board_router
+        from app.webapp.routers.board import board as board_router
         captured: dict = {}
 
         def fake_spawn(project_dir, name, flags, port, kind, agent, rows, cols,
@@ -335,7 +335,7 @@ class TestIssueStartBrief:
 
     @pytest.fixture(autouse=True)
     def _briefs_dir(self, tmp_path, monkeypatch):
-        from src.chief import dispatch_brief
+        from src.chief.lanes import dispatch_brief
         d = tmp_path / "briefs"
         monkeypatch.setattr(dispatch_brief, "BRIEFS_DIR", d)
         return d
@@ -395,7 +395,7 @@ class TestIssueStartBrief:
     def test_failed_spawn_discards_its_brief(
         self, webapp_client, _bypass_gate, monkeypatch, _briefs_dir
     ):
-        from app.webapp.routers import board as board_router
+        from app.webapp.routers.board import board as board_router
 
         def boom(*a, **k):
             raise OSError("no such executable")
@@ -409,7 +409,7 @@ class TestIssueStartBrief:
     def test_audit_records_size_never_content(
         self, webapp_client, _bypass_gate, _spawn
     ):
-        from app.webapp.routers import board as board_router
+        from app.webapp.routers.board import board as board_router
         client, _, overrides = webapp_client
         brief = "SECRET-SCOPE-MARKER only #42"
         assert self._start(client, overrides, brief=brief).status_code == 200
@@ -431,7 +431,7 @@ class TestChiefManagedMarking:
 
     @pytest.fixture
     def _spawn(self, webapp_client, monkeypatch):
-        from app.webapp.routers import board as board_router
+        from app.webapp.routers.board import board as board_router
         captured: dict = {}
 
         def fake_spawn(project_dir, name, flags, port, kind, agent, rows, cols,
@@ -460,7 +460,7 @@ class TestChiefManagedMarking:
 
     @pytest.fixture
     def _fake_run(self, monkeypatch):
-        from app.webapp.routers import board_chief
+        from app.webapp.routers.board import board_chief
         calls: list = []
 
         def fake_run(cmd, **kwargs):
@@ -538,7 +538,7 @@ class TestChiefManagedMarking:
         """Mirrors `test_rename_failure_does_not_fail_the_launch` -- a
         subprocess error while marking is best-effort, never fatal to the
         dispatch (matches `chief_ops.py cmd_dispatch`'s own try/except)."""
-        from app.webapp.routers import board_chief
+        from app.webapp.routers.board import board_chief
 
         def raising_run(cmd, **kwargs):
             raise OSError("boom")

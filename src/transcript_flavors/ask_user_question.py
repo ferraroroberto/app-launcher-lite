@@ -1,6 +1,6 @@
 """Copilot's ``ask_user`` tool, for the Chat pane: what it asked, how it ended,
 and what a valid answer is. Pure; the terminal side is
-:mod:`src.session_view.ask_form`.
+:mod:`src.session_view.screen.ask_form`.
 
 Shapes probed on Copilot CLI 1.0.117:
 

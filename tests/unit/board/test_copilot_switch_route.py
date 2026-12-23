@@ -42,8 +42,8 @@ def copilot_client(webapp_client, monkeypatch, tmp_path):
     """One live Copilot PTY on ``gpt-6-luna`` whose screen is
     ``state["screen"]``; a typed ``/model <id>`` lands in its event log
     while ``state["applies"]``."""
-    from app.webapp.routers import session_screen as router
-    from src.session_view import copilot_figures, copilot_session
+    from app.webapp.routers.sessions import session_screen as router
+    from src.session_view.conversation import copilot_figures, copilot_session
 
     treat_testclient_as_pc(monkeypatch)
     client, _, overrides = webapp_client
@@ -89,7 +89,7 @@ def _post(client, model: Any = "mai-code-2-flash", key: Any = _KEY):
 
 
 def _run_held() -> None:
-    from app.webapp.routers import session_screen as router
+    from app.webapp.routers.sessions import session_screen as router
 
     for args in list(_HELD):
         asyncio.run(router._run_model_switch(*args))
@@ -98,7 +98,7 @@ def _run_held() -> None:
 
 def _switch(client, model: Any = "mai-code-2-flash") -> Dict[str, Any]:
     """Post a switch, run the worker it started, and say how its job ended."""
-    from src.board import answer_jobs
+    from src.board.cards import answer_jobs
 
     r = _post(client, model)
     assert r.status_code == 200, r.text
@@ -116,7 +116,7 @@ def test_a_copilot_switch_is_confirmed_by_its_event_log(copilot_client):
 
 
 def test_the_reply_comes_before_anything_is_typed(copilot_client):
-    from src.board import answer_jobs
+    from src.board.cards import answer_jobs
 
     client, typed, _ = copilot_client
     body = _post(client).json()
@@ -144,7 +144,7 @@ def test_a_switch_the_log_never_records_is_not_confirmed(copilot_client):
 
 
 def test_a_switch_that_never_reached_the_terminal_failed(copilot_client, monkeypatch):
-    from app.webapp.routers import session_screen as router
+    from app.webapp.routers.sessions import session_screen as router
 
     client, typed, _ = copilot_client
 
@@ -158,7 +158,7 @@ def test_a_switch_that_never_reached_the_terminal_failed(copilot_client, monkeyp
 
 
 def test_a_switch_typed_in_part_is_not_confirmed_never_failed(copilot_client, monkeypatch):
-    from app.webapp.routers import session_screen as router
+    from app.webapp.routers.sessions import session_screen as router
 
     client, _, _ = copilot_client
 
@@ -189,7 +189,7 @@ def test_a_session_already_switching_refuses_another_pick(copilot_client):
 
 
 def test_a_missing_or_bad_key_is_refused_before_anything_is_stored(copilot_client):
-    from src.board import answer_jobs
+    from src.board.cards import answer_jobs
 
     client, typed, _ = copilot_client
     for key in (None, "short", "has spaces in it!"):
@@ -235,7 +235,7 @@ def test_the_context_ring_reads_copilots_status_line(copilot_client, screen, bod
 
 
 def test_the_context_route_carries_the_footers_ai_credits(copilot_client):
-    from src.session_view import copilot_figures
+    from src.session_view.conversation import copilot_figures
     client, _, state = copilot_client
     footer = IDLE[-3].replace("/ commands", "/ commands   Session: 5.62 AIC used")
     state["screen"] = IDLE[:-3] + [footer, "", ""]
@@ -251,7 +251,7 @@ def test_the_context_route_carries_the_footers_ai_credits(copilot_client):
 def test_a_screen_without_the_figures_keeps_the_ring_the_session_had(copilot_client):
     """A repaint caught mid-draw reads no footer: the ring and the credits it
     showed a moment ago stay, and only a session that is gone clears them."""
-    from src.session_view import copilot_figures
+    from src.session_view.conversation import copilot_figures
     client, _, state = copilot_client
     footer = IDLE[-3].replace("/ commands", "/ commands   Session: 5.62 AIC used")
     state["screen"] = IDLE[:-3] + [footer, "", ""]
@@ -315,7 +315,7 @@ def test_an_unrecognised_footer_turns_stale_and_logs_what_was_seen(copilot_clien
 
 
 def test_attached_sessions_name_copilots_logged_model(copilot_client):
-    from src.board.sessions import attach_transcript_model
+    from src.board.live.sessions import attach_transcript_model
     _, _, state = copilot_client
     with state["log"].open("a", encoding="utf-8") as fh:
         fh.write(_event("session.model_change", newModel="gpt-5.6-sol"))

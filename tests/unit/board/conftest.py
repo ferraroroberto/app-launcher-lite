@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.webapp.routers import board_spawn
+from app.webapp.routers.board import board_spawn
 from src import board
 from src.clients import gitlab as forge
 

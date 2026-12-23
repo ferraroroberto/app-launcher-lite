@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from src.board import owner_checks
+from src.board.owner import owner_checks
 from src.clients import gitlab, glab_cli, glab_signin
 from tests._fake_glab import NOT_SIGNED_IN, TOKEN, FakeGlab
 

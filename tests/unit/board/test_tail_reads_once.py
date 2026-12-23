@@ -19,8 +19,8 @@ from typing import Dict, List
 import pytest
 
 from src import board
-from src.board import tail_cache
-from src.board.transcript import _tail_lines
+from src.board.live import tail_cache
+from src.board.live.transcript import _tail_lines
 from tests.unit.board._support import NOW, _live, _msg_line, _state_row
 
 _SESSIONS = 5

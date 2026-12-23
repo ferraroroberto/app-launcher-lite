@@ -19,7 +19,7 @@ from typing import List
 import httpx
 import pytest
 
-from app.webapp.routers import claude_code
+from app.webapp.routers.sessions import claude_code
 from src.scanner import GitStatus, ProjectDir
 from src.webapp_settings import performance as perf
 

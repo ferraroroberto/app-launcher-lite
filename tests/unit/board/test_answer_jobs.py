@@ -1,8 +1,8 @@
 """The answer sheet's jobs: the store, a restart, the message to the chief and
 the later look at the chief's log.
 
-The store is :mod:`src.board.answer_jobs` (its file redirected per test by
-``tests/conftest.py``); the worker is :mod:`app.webapp.routers.board_owner`,
+The store is :mod:`src.board.cards.answer_jobs` (its file redirected per test by
+``tests/conftest.py``); the worker is :mod:`app.webapp.routers.board.board_owner`,
 run here on a loop of the test's own with the session-host faked, so no test
 reaches GitLab or a PTY. The chief's Copilot event log is a file the test
 writes. The owner-check route itself is pinned in ``test_owner_checks.py``.
@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.webapp.routers import board_owner
-from src.board import answer_jobs, answer_landed
+from app.webapp.routers.board import board_owner
+from src.board.cards import answer_jobs, answer_landed
 
 CHIEF = {"session_id": "chief-1", "alive": True, "kind": "pty", "label": "chief"}
 HEAD = "Answers from the Board (1 of 1):\n1. q → yes"

@@ -75,7 +75,7 @@ async def _get_twice(app, path: str, release: threading.Event, returned: threadi
 def test_sessions_poll_answers_stale_within_bound_while_a_step_hangs(
     webapp_client, monkeypatch, caplog
 ):
-    from app.webapp.routers import sessions as sessions_router
+    from app.webapp.routers.sessions import sessions as sessions_router
 
     _, app, overrides = webapp_client
     overrides["session"].list_sessions.return_value = _LIVE
@@ -100,7 +100,7 @@ def test_sessions_poll_answers_stale_within_bound_while_a_step_hangs(
 def test_board_poll_answers_stale_within_bound_while_a_step_hangs(
     webapp_client, monkeypatch, caplog
 ):
-    from app.webapp.routers import board as board_router
+    from app.webapp.routers.board import board as board_router
 
     _, app, overrides = webapp_client
     overrides["session"].list_sessions.return_value = _LIVE
@@ -224,7 +224,7 @@ def test_a_first_build_past_the_deadline_names_its_step(caplog):
 def test_a_fresh_board_read_waits_past_the_poll_deadline_for_a_new_build(webapp_client, monkeypatch):
     """#1341: on a box whose every build misses the 1.5 s deadline, `fresh=1` is how the chief gets
     a copy that is not stale; the plain poll keeps answering stale at once."""
-    from app.webapp.routers import board as board_router
+    from app.webapp.routers.board import board as board_router
 
     _, app, overrides = webapp_client
     overrides["session"].list_sessions.return_value = _LIVE

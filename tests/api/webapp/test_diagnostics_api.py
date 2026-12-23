@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from src import diagnostics_bundle
-from src.chief import wake_trail
+from src.chief.lanes import wake_trail
 from src.middleware.routes import terminal_guard_level
 from src.monitoring import heal_incidents
 from tests._pc_trust import treat_testclient_as_pc

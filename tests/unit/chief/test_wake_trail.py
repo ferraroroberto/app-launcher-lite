@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.webapp import observability
-from src.chief import wake_trail
+from src.chief.lanes import wake_trail
 
 NOW = datetime(2026, 3, 4, 12, 0, 0)
 SID = "a1b2c3d4e5f6"
@@ -103,7 +103,7 @@ def test_a_ring_says_why_it_failed_and_counts_from_when_it_was_typed(pc: Pc, lin
 
 def test_a_turn_end_the_reconciler_published_late_is_not_a_missed_one(pc: Pc) -> None:
     pc.log(pc.decisions, 30, f"mailbox: turn-end for {SID}: skipped, within 45s of the last (12s)")
-    pc.log(pc.events, 29, f"src.chief.reconcile: ✅ chief reconcile: turn-end published for {SID[:8]} "
+    pc.log(pc.events, 29, f"src.chief.lanes.reconcile: ✅ chief reconcile: turn-end published for {SID[:8]} "
                           "(demo#12); its hook never reported it")
     pc.handled(28, "e9")
     lane = pc.lane()
@@ -113,7 +113,7 @@ def test_a_turn_end_the_reconciler_published_late_is_not_a_missed_one(pc: Pc) ->
 
 
 def test_a_reconciled_turn_end_with_no_hook_line_says_the_hook_never_fired(pc: Pc) -> None:
-    pc.log(pc.events, 20, f"src.chief.reconcile: ✅ chief reconcile: turn-end published for {SID[:8]} "
+    pc.log(pc.events, 20, f"src.chief.lanes.reconcile: ✅ chief reconcile: turn-end published for {SID[:8]} "
                           "(demo#12); its hook never reported it")
     pc.stamp(20)
     lane = pc.lane()
@@ -225,7 +225,7 @@ def test_what_was_logged_before_the_window_still_explains_a_lane_in_it(pc: Pc) -
     skipped = f"mailbox: turn-end for {SID}: skipped, within 45s of the last (12s)"
     pc.written(70, "e1")
     pc.log(pc.decisions, 15.5, skipped)
-    pc.log(pc.events, 14.5, f"src.chief.reconcile: ✅ chief reconcile: turn-end published for {SID[:8]} "
+    pc.log(pc.events, 14.5, f"src.chief.lanes.reconcile: ✅ chief reconcile: turn-end published for {SID[:8]} "
                             "(demo#12); its hook never reported it")
     lane = pc.trail(15)["lanes"][0]
     assert (lane["lane"], lane["earlier"]) == ("demo#12", 0)

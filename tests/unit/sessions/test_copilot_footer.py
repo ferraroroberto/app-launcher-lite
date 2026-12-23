@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from src.session_view.copilot_credits import ai_credits_used
-from src.session_view.copilot_session import context_percent
+from src.session_view.conversation.copilot_credits import ai_credits_used
+from src.session_view.conversation.copilot_session import context_percent
 
 CASES = json.loads(
     (Path(__file__).resolve().parents[2] / "fixtures" / "copilot_footers.json").read_text(encoding="utf-8")

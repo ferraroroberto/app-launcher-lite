@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.webapp.routers import config as config_router
+from app.webapp.routers.settings import config as config_router
 
 
 def test_serve_over_saves_and_reads_back(webapp_client):

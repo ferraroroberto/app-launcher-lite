@@ -1,10 +1,10 @@
 """AI credits per live Copilot session, for the Coding tab's rows.
 
 The figure comes off each session's screen, else its event log (the same
-total, :func:`~src.session_view.copilot_session.log_usage`), and reading a
+total, :func:`~src.session_view.conversation.copilot_session.log_usage`), and reading a
 screen opens a socket to the session-host, so the sessions poll never waits on
 one: it takes what
-:mod:`src.session_view.copilot_figures` still knows and, for a session read
+:mod:`src.session_view.conversation.copilot_figures` still knows and, for a session read
 longer ago than the TTL, starts one read in the background. The first poll after
 a session appears therefore carries no credits and a later one does, and so does
 the first after a pause long enough for the figure to go unknown.
@@ -18,8 +18,8 @@ import time
 from typing import Any, Dict, List, Set
 
 from app.webapp.route_pools import SESSION_FILES, run_on
-from src.session_view import copilot_figures, copilot_session
-from src.session_view.vt_screen import read_vt_screen
+from src.session_view.conversation import copilot_figures, copilot_session
+from src.session_view.screen.vt_screen import read_vt_screen
 
 logger = logging.getLogger(__name__)
 

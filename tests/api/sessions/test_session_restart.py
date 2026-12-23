@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.webapp.routers import board_spawn
-from app.webapp.routers import session_restart as restart_router
+from app.webapp.routers.board import board_spawn
+from app.webapp.routers.sessions import session_restart as restart_router
 from src import middleware
-from src.session_view import transcript_locate
+from src.session_view.reading import transcript_locate
 from tests._pc_trust import treat_testclient_as_pc
 
 CONVERSATION = "11111111-2222-3333-4444-555555555555"

@@ -18,7 +18,7 @@ def _bypass_gate(monkeypatch):
 
 
 def _fake_spawn(monkeypatch) -> None:
-    from app.webapp.routers import team_os as team_os_router
+    from app.webapp.routers.settings import team_os as team_os_router
 
     def spawn(project_dir, name, flags, port, kind, agent, rows=40, cols=120, history_lines=None):
         return {"session_id": "s1", "kind": kind}

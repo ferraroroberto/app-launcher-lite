@@ -1,5 +1,5 @@
 """A Copilot session's model, context figure and readiness for ``/model``,
-read the way :mod:`src.session_view.copilot_session` reads them.
+read the way :mod:`src.session_view.conversation.copilot_session` reads them.
 
 The screens are Copilot CLI 1.0.114's own rows, captured live in a throwaway
 session (120 and 46 columns)."""
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from src.session_view import copilot_session as cs
+from src.session_view.conversation import copilot_session as cs
 
 RULE = "─" * 120
 IDLE = [

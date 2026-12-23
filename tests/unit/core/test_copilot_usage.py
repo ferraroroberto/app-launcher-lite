@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from app.webapp.routers import copilot_usage as usage_router
+from app.webapp.routers.machine import copilot_usage as usage_router
 from src import copilot_usage
 
 NOW = datetime(2026, 11, 22, 10, 0, tzinfo=timezone.utc)

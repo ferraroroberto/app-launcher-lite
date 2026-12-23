@@ -17,7 +17,7 @@ import pytest
 
 from app.webapp.chief_doorbell import count_pending
 from src import instance_role, notifications
-from src.chief import job_failed as cjf
+from src.chief.events import job_failed as cjf
 from src.clients import session as session_client
 from tests.api.chief._support import CHIEF_DIR
 

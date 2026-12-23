@@ -11,9 +11,10 @@ from types import SimpleNamespace
 import pytest
 
 from app.webapp import chief_doorbell as bell
-from app.webapp.routers import board_chief
-from src.board import transcript
-from src.chief import fallback_wake, pointer, reconcile, timings
+from app.webapp.routers.board import board_chief
+from src.board.live import transcript
+from src.chief import pointer
+from src.chief.lanes import fallback_wake, reconcile, timings
 
 _ROOT = Path(__file__).resolve().parents[3]
 

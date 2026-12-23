@@ -49,20 +49,6 @@ def two_sources(team_os_client, tmp_path):
     return client, app, {"toolkit": toolkit, "knowledge": knowledge, **overrides}
 
 
-@pytest.fixture
-def captured(monkeypatch):
-    from app.webapp.routers import team_os as team_os_router
-
-    seen: dict = {}
-
-    def fake_spawn(project_dir, name, flags, port, kind, agent, rows=40, cols=120, history_lines=None):
-        seen.update(project_dir=str(project_dir), name=name, flags=flags, kind=kind)
-        return {"session_id": "s1", "kind": kind}
-
-    monkeypatch.setattr(team_os_router, "spawn_claude_session", fake_spawn)
-    return seen
-
-
 class TestListing:
     def test_team_os_dir_alone_is_one_group_with_the_same_skills(self, team_os_client):
         client, _, _ = team_os_client

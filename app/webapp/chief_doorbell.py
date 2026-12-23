@@ -44,7 +44,7 @@ line as short as this one: it answers ``unconfirmed`` / ``unverified`` whether o
 not the line landed, so the ring watches the chief for up to
 :data:`LANDING_SECONDS` (:func:`_await_turn`). Anything else, no turn, a deferred
 submit or Copilot leaving the line on its input, is logged as not delivered with
-a plain reason (:mod:`src.chief.ring_log`), never as rung, and the back-off
+a plain reason (:mod:`src.chief.lanes.ring_log`), never as rung, and the back-off
 re-ring covers it.
 
 A missed wake must surface on its own. When the oldest pending event has
@@ -52,12 +52,12 @@ waited ``chief_unread_alert_minutes`` (default :data:`UNREAD_ALERT_SECONDS`), th
 with its current skip reason, and :func:`unread_mailbox_age` lets
 ``GET /api/board`` move the chief's card to Your turn with the wait shown.
 
-A launcher-side fallback (:mod:`src.chief.fallback_wake`) runs on the same
+A launcher-side fallback (:mod:`src.chief.lanes.fallback_wake`) runs on the same
 loop, checked every minute under its own setting (``chief_fallback_minutes``,
 0 = off) whatever the doorbell switch says: it rings the same line through
 the same ring path when a mailbox event, a chief-managed lane idle at a turn end
 or idle worker slots have waited N minutes, with the same idle and composer safety. Free slots ring only when a
-queued row can start (:mod:`src.chief.startable`).
+queued row can start (:mod:`src.chief.lanes.startable`).
 
 Breadcrumbs go to ``webapp/chief-doorbell.log``: every ring and its delivery
 verdict, and every skip reason when it changes, repeated every
@@ -84,17 +84,18 @@ from app.webapp.route_pools import (
     SESSION_HOST,
     run_on,
 )
-from app.webapp.routers import board_chief, misc
-from app.webapp.routers.board_spawn import read_live_sessions
+from app.webapp.routers import misc
+from app.webapp.routers.board import board_chief
+from app.webapp.routers.board.board_spawn import read_live_sessions
 from src import board
-from src.board import card_status
-from src.chief import fallback_wake, ring_log, startable
-from src.chief import plan as chief_plan
-from src.chief import timings as chief_timings
+from src.board.cards import card_status
 from src.chief.autopilot import AutopilotCheck, autopilot_mode
+from src.chief.lanes import fallback_wake, ring_log, startable
+from src.chief.lanes import timings as chief_timings
+from src.chief.planning import plan as chief_plan
 from src.chief_session_end import read_registry
 from src.clients import session as session_client
-from src.session_view.automatic_turns import (
+from src.session_view.reading.automatic_turns import (
     DOORBELL_LINE,
     ORIGIN_DOORBELL,
     record_injected,

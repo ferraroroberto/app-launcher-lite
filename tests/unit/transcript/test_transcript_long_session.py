@@ -9,8 +9,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-from src.session_view import transcript as tr
-from src.session_view import transcript_locate
+from src.session_view.reading import transcript as tr
+from src.session_view.reading import transcript_locate
 from tests.unit.transcript._support import _live, _parse_whole, _tail_of, _walk
 
 _TS = "2026-11-20T10:00:00.000Z"
@@ -91,7 +91,7 @@ def test_a_slow_newest_page_is_never_answered_with_an_old_empty_one(
     deadline: the reopened chat must get the turns, not that old empty page
     reading "Nothing in the transcript yet"."""
     from app.webapp import hot_poll
-    from app.webapp.routers import session_transcript as router_mod
+    from app.webapp.routers.sessions import session_transcript as router_mod
 
     client, _, overrides = webapp_client
     overrides["session"].list_sessions.return_value = [_live(agent="copilot")]

@@ -13,7 +13,7 @@ def launch(webapp_client, monkeypatch):
     """POST a launch of ``live-proj``; returns ``(post, spawned)`` where
     ``spawned`` holds the arguments of the last spawn."""
     client, app, overrides = webapp_client
-    from app.webapp.routers import apps as apps_router
+    from app.webapp.routers.machine import apps as apps_router
 
     (overrides["tmp_projects_dir"] / "live-proj").mkdir()
     monkeypatch.setattr(apps_router.agents, "is_installed", lambda _: True)

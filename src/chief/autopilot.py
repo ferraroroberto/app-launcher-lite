@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from src._fleet_contract import fleet_python
-from src.board import owner_checks
+from src.board.owner import owner_checks
 from src.clients import gitlab as forge
 from src.subprocess_flags import NO_WINDOW
 from src.webapp_settings.values import (

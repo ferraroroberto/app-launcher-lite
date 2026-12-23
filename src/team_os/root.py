@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import List
 
 from src import fleet_paths
-from src.session_view.outbox import is_inside
+from src.session_view.files.outbox import is_inside
 from src.webapp_config import PROJECT_ROOT
 
 # Extra approved roots, os.pathsep-separated, read from the process environment: it is set by whoever

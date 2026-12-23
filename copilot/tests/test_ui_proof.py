@@ -27,7 +27,7 @@ sys.path.insert(0, str(COPILOT.parent))
 import git_run  # noqa: E402
 from ui_proof import cli, mr_line, proof, walkthrough  # noqa: E402
 
-from src.board import proof_reports  # noqa: E402
+from src.board.proof import proof_reports  # noqa: E402
 from src.clients import gitlab  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\nsynthetic"

@@ -65,7 +65,7 @@ The last line holds the lane's newest 2 turn ends. Each is `published`, `debounc
 
 The first line says when the trail was built, by the PC's clock, and the window it covers; changing the window rebuilds it. A lane with nothing logged in the window is left out, so one idle for longer than the window does not show: pick a longer one. With no lane at all it says **No lane turns in this window**. When the read fails, it says whether the launcher did not answer or returned an error, and when this page last read the trail.
 
-`src/chief/wake_trail.py` reads `chief-decisions.log`, `chief-events.log`, `chief-doorbell.log`, the mailbox stamps and `chief-managed.json`, and writes nothing. It reads the last 24 hours whatever the window, so a lane keeps its name and a turn end published just after the window opened keeps its first line. A source that is missing or cannot be read is named above the lanes, and whatever rests on it says `unknown`. With Autopilot on, an event its pass retires has no claim line, so that lane says `unknown`.
+`src/chief/lanes/wake_trail.py` reads `chief-decisions.log`, `chief-events.log`, `chief-doorbell.log`, the mailbox stamps and `chief-managed.json`, and writes nothing. It reads the last 24 hours whatever the window, so a lane keeps its name and a turn end published just after the window opened keeps its first line. A source that is missing or cannot be read is named above the lanes, and whatever rests on it says `unknown`. With Autopilot on, an event its pass retires has no claim line, so that lane says `unknown`.
 
 ## What it collects
 

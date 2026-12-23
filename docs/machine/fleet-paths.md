@@ -31,4 +31,4 @@ A Lite machine may have no `~/.claude`. Every reference is one of these, and non
 | `.claude/skills` folders in `src/skill_repo`, `src/team_os`, `config/webapp_config.sample.json` | data | a skill pack's own layout, read when present |
 | `scripts/tray_lifecycle.ps1`, `app/webapp/static/styles/base.css` | comment | name where the shared copy and the design spec live |
 
-The board's state docstrings (`src/board`, `src/chief/plan.py`) used to name `~/.claude/hooks/state`; they name the Copilot state folder now.
+The board's state docstrings (`src/board`, `src/chief/planning/plan.py`) used to name `~/.claude/hooks/state`; they name the Copilot state folder now.

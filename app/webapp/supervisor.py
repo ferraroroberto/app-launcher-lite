@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.webapp.route_pools import AUDIT, run_on
 from src import audit
-from src.board.attention_state import AttentionState
+from src.board.cards.attention_state import AttentionState
 from src.request_timing import TimedExecutor
 from src.supervisor import DOWN, UNKNOWN, PartStatus, incidents, parts
 from src.supervisor.engine import Change, Engine, Part

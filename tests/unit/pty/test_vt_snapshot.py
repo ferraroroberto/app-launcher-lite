@@ -25,7 +25,7 @@ from __future__ import annotations
 import pyte
 import pytest
 
-from src.session_view.capture_screen import screen_lines
+from src.session_view.screen.capture_screen import screen_lines
 from src.vt_snapshot import _HISTORY_LINES, VtSnapshot
 
 

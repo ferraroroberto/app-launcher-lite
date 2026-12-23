@@ -20,7 +20,7 @@ import pytest
 
 from src import _json_io
 from src._json_io import atomic_write_json
-from src.jobs.history import write_run_json
+from src.jobs.history.history import write_run_json
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 

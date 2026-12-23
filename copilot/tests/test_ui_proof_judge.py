@@ -30,7 +30,7 @@ from test_ui_proof import FakeGlab, ProofTestCase, git  # noqa: E402
 from ui_proof import cli, judge  # noqa: E402
 
 from chief import launcher, lite_merge  # noqa: E402
-from src.board import proof_reports  # noqa: E402
+from src.board.proof import proof_reports  # noqa: E402
 
 OK = {"state": "ok", "verdict": {"state": "ok"}}
 DOUBT = {"state": "doubt", "verdict": {"state": "doubt", "doubts": ["the Save button reads S…"]}}

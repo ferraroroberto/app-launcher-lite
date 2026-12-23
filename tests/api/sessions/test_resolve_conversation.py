@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from app.webapp.routers import conversation_link as link_router
-from src.session_view import conversation_link, transcript_locate
+from app.webapp.routers.sessions import conversation_link as link_router
+from src.session_view.conversation import conversation_link
+from src.session_view.reading import transcript_locate
 from tests._pc_trust import treat_testclient_as_pc
 
 CONVERSATION = "11111111-2222-3333-4444-555555555555"
@@ -41,7 +42,7 @@ def setup(webapp_client, monkeypatch, tmp_path):
     monkeypatch.setattr(conversation_link, "holder_starts", lambda _folder: {})
 
     spawned: list = []
-    from app.webapp.routers import apps as apps_router
+    from app.webapp.routers.machine import apps as apps_router
 
     def fake_spawn(project_dir, name, flags, port, kind="pty", agent="copilot",
                    rows=40, cols=120, history_lines=None):

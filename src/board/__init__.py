@@ -22,13 +22,13 @@ each own their own module, and their public names are re-exported here so
 every existing ``board.<name>`` call site (routers, tests) keeps working
 unchanged:
 
-* :mod:`src.board.state` — hook-state-file IO (:func:`read_sessions_state`,
+* :mod:`src.board.live.state` — hook-state-file IO (:func:`read_sessions_state`,
   :func:`read_active_issues`, :func:`read_rate_limits`).
-* :mod:`src.board.sessions` — session-claim/merge logic
+* :mod:`src.board.live.sessions` — session-claim/merge logic
   (:func:`merge_sessions`, :func:`attach_shared_names`,
   :func:`state_row_for_session`). Writer-provided launcher id + agent wins;
   legacy Claude rows use an agent-gated normalized-cwd fallback.
-* :mod:`src.board.transcript` — transcript-JSONL parsing
+* :mod:`src.board.live.transcript` — transcript-JSONL parsing
   (:func:`last_exchange`, plus the activity-overlay/external-liveness helpers
   ``merge_sessions`` calls internally).
 
@@ -53,9 +53,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from src.board import active_issue_claims, card_status, ci_runs
-from src.board.attention_state import AttentionState, finished_run_state
-from src.board.sessions import (  # noqa: F401 — re-exported for board.<name> callers
+from src.board.cards import card_status
+from src.board.cards.attention_state import AttentionState, finished_run_state
+from src.board.ci import ci_runs
+from src.board.live import active_issue_claims
+from src.board.live.sessions import (  # noqa: F401 — re-exported for board.<name> callers
     _live_launcher_session_ids,
     active_issue_repos,
     attach_last_turn,
@@ -65,7 +67,7 @@ from src.board.sessions import (  # noqa: F401 — re-exported for board.<name> 
     state_row_for_session,
     state_sid_for_session,
 )
-from src.board.state import (  # noqa: F401 — re-exported for board.<name> callers
+from src.board.live.state import (  # noqa: F401 — re-exported for board.<name> callers
     RATE_LIMITS_STALE_AFTER,
     STATE_STALE_AFTER,
     age_seconds,
@@ -75,13 +77,13 @@ from src.board.state import (  # noqa: F401 — re-exported for board.<name> cal
     read_sessions_state,
     utc_now,
 )
-from src.board.transcript_exchange import (  # noqa: F401 — re-exported
+from src.board.live.transcript_exchange import (  # noqa: F401 — re-exported
     has_typed_user_prompt,
     last_exchange,
 )
-from src.jobs import dismissed as jobs_dismissed
-from src.jobs.outcome import OUTCOME_DEFERRED
-from src.jobs.run_status import RunStatus, run_status
+from src.jobs.history import dismissed as jobs_dismissed
+from src.jobs.run.outcome import OUTCOME_DEFERRED
+from src.jobs.run.run_status import RunStatus, run_status
 
 logger = logging.getLogger(__name__)
 
@@ -119,8 +121,8 @@ def jobs_attention(
     than being skipped: skipping it meant that job could never raise
     attention at all, and its absence read as "nothing stuck".
     """
-    from src.jobs import snapshot as jobs_snapshot
-    from src.jobs.config import load_jobs
+    from src.jobs.history import snapshot as jobs_snapshot
+    from src.jobs.registry.config import load_jobs
 
     now_local = (now or utc_now()).astimezone()
     cards: List[Dict[str, Any]] = []
@@ -289,7 +291,7 @@ def build_board(
     human-actionable outcomes) — a terminal that needs a human.
     Other = everything else that needs attention but isn't a terminal: open
     PRs, then failed/stuck/unreadable jobs, then red or unreadable default-branch
-    pipelines (:mod:`src.board.ci_runs`). Done = today's closed issues only
+    pipelines (:mod:`src.board.ci.ci_runs`). Done = today's closed issues only
     — a merged PR that closed one is already reflected by the issue itself.
 
     Every Bot's turn card carries ``finished`` (:func:`is_finished_card`): the

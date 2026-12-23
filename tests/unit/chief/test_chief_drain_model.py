@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from app.webapp.routers import board_chief, board_spawn
+from app.webapp.routers.board import board_chief, board_spawn
 from src.subprocess_flags import NO_WINDOW
 from src.webapp_config import WebappConfig
 

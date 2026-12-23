@@ -13,7 +13,7 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from src.jobs.config import Job
+from src.jobs.registry.config import Job
 from src.jobs_kinds import FILE_KINDS, KINDS, resolve_kind
 from src.jobs_kinds.batch import BatchKind
 from src.jobs_kinds.http_check import HttpCheckKind

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from src.session_view import capture_screen
+from src.session_view.screen import capture_screen
 
 
 @pytest.fixture

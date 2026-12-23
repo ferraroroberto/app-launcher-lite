@@ -15,9 +15,9 @@ from typing import Any, Dict, List
 
 import pytest
 
-from src.board import card_status as cs
-from src.board import sessions as board_sessions
-from src.board.copilot_status import copilot_waiting_status
+from src.board.cards import card_status as cs
+from src.board.live import sessions as board_sessions
+from src.board.live.copilot_status import copilot_waiting_status
 from src.transcript_flavors.copilot_turn import read_turn_end
 from tests.unit.board._support import NOW
 

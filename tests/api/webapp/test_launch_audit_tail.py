@@ -92,7 +92,7 @@ def test_default_launch_mirrors_to_the_pc(monkeypatch) -> None:
 
 # ------------------------------------------------------------- call sites
 def _stub_team_os_spawn(monkeypatch, kind_seen: list) -> None:
-    from app.webapp.routers import team_os as team_os_router
+    from app.webapp.routers.settings import team_os as team_os_router
 
     def fake_spawn(project_dir, name, flags, port, kind, agent,
                    rows=40, cols=120, history_lines=None):

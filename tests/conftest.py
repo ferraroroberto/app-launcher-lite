@@ -28,7 +28,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 # Redirect this repo's whole fleet runtime-data directory before any app
-# module is imported, so `src.jobs.index.INDEX_DIR` — resolved at import time —
+# module is imported, so `src.jobs.history.index.INDEX_DIR` — resolved at import time —
 # never points at the real store during a test run.
 #
 # The per-test `_isolated_jobs_index` fixture below is the precise isolation;
@@ -217,7 +217,7 @@ def _no_real_restart(monkeypatch):
 @pytest.fixture(autouse=True)
 def _no_real_task_start(monkeypatch):
     """Never start a real Task Scheduler entry from a test: it would run a live Job."""
-    from src.jobs import schtasks
+    from src.jobs.schedule import schtasks
 
     def _refuse(name, runner=None):
         raise AssertionError(f"a test tried to start a real scheduled task: {name}")
@@ -246,10 +246,10 @@ def _no_real_mirror_window(request, monkeypatch):
     if request.node.get_closest_marker("smoke"):
         return
     for mod_name in (
-        "app.webapp.routers.apps",
-        "app.webapp.routers.team_os",
-        "app.webapp.routers.board",
-        "app.webapp.routers.board_chief",
+        "app.webapp.routers.machine.apps",
+        "app.webapp.routers.settings.team_os",
+        "app.webapp.routers.board.board",
+        "app.webapp.routers.board.board_chief",
     ):
         module = importlib.import_module(mod_name)
         if hasattr(module, "open_local_terminal_window"):
@@ -332,12 +332,12 @@ def _isolated_spawned_apps(tmp_path, monkeypatch):
 def isolated_jobs(tmp_path, monkeypatch):
     """Run history, the run queue and ``jobs.json`` all under ``tmp_path``.
 
-    ``JOBS_RUNS_DIR`` / ``JOBS_QUEUE_PATH`` are owned by ``src.jobs.history`` /
-    ``src.jobs.queue``, so they are patched there, not on the ``src.jobs`` facade.
+    ``JOBS_RUNS_DIR`` / ``JOBS_QUEUE_PATH`` are owned by ``src.jobs.history.history`` /
+    ``src.jobs.run.queue``, so they are patched there, not on the ``src.jobs`` facade.
     """
-    from src.jobs import config as jc
-    from src.jobs import history as jobs_history_mod
-    from src.jobs import queue as jobs_queue_mod
+    from src.jobs.history import history as jobs_history_mod
+    from src.jobs.registry import config as jc
+    from src.jobs.run import queue as jobs_queue_mod
 
     monkeypatch.setattr(jobs_history_mod, "JOBS_RUNS_DIR", tmp_path)
     monkeypatch.setattr(jobs_queue_mod, "JOBS_QUEUE_PATH", tmp_path / "_queue.json")
@@ -360,7 +360,7 @@ def _isolated_jobs_index(tmp_path, monkeypatch):
     above, not this fixture — verified by disabling this fixture and confirming
     a jobs test still writes only into the temp root.
     """
-    from src.jobs import index as jobs_index_mod
+    from src.jobs.history import index as jobs_index_mod
 
     monkeypatch.setattr(jobs_index_mod, "INDEX_DIR", tmp_path / "jobs_index")
 
@@ -374,7 +374,7 @@ def _fresh_jobs_snapshot(monkeypatch):
     test's temp dirs must not land in the next test's snapshot. The
     snapshot's own tests (``test_jobs_snapshot.py``) put the real ages back.
     """
-    from src.jobs import snapshot as jobs_snapshot
+    from src.jobs.history import snapshot as jobs_snapshot
 
     jobs_snapshot.reset()
     monkeypatch.setattr(jobs_snapshot, "MAX_AGE_SECONDS", -1.0)
@@ -396,8 +396,8 @@ def _isolated_jobs_registry(request, tmp_path, monkeypatch):
     """
     if request.node.get_closest_marker("smoke"):
         return
-    from src.jobs import config as jobs_cfg_mod
-    from src.jobs import dismissed as jobs_dismissed_mod
+    from src.jobs.history import dismissed as jobs_dismissed_mod
+    from src.jobs.registry import config as jobs_cfg_mod
 
     monkeypatch.setattr(
         jobs_cfg_mod, "DEFAULT_JOBS_PATH", tmp_path / "isolated-jobs.json"
@@ -470,9 +470,9 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     """
     if request.node.get_closest_marker("smoke"):
         return
-    from app.webapp.routers import board_chief as chief_router
-    from src.chief import answers as chief_answers_mod
+    from app.webapp.routers.board import board_chief as chief_router
     from src.chief import pointer as chief_pointer_mod
+    from src.chief.planning import answers as chief_answers_mod
     monkeypatch.setattr(
         chief_pointer_mod, "CHIEF_POINTER_FILE", tmp_path / "chief-pointer.json"
     )
@@ -491,26 +491,26 @@ def _isolated_chief_pointer(request, tmp_path, monkeypatch):
 
     monkeypatch.setattr(web_push_mod, "_post", _no_real_push)
     from src.board import morning_digest as morning_digest_mod
-    from src.chief import journal as chief_journal_mod
+    from src.chief.planning import journal as chief_journal_mod
     monkeypatch.setattr(morning_digest_mod, "READ_FILE", tmp_path / "board-digest-read.json")
     monkeypatch.setattr(
         chief_journal_mod, "CHIEF_JOURNAL_LOOK_FILE", tmp_path / "chief-journal-look.json"
     )
     # And the Board's owner-check marks, whose cache is module memory too.
-    from src.board import owner_checks as owner_checks_mod
+    from src.board.owner import owner_checks as owner_checks_mod
     monkeypatch.setattr(
         owner_checks_mod, "MARKS_FILE", tmp_path / "owner-check-marks.json"
     )
     owner_checks_mod.reset_owner_cache()
     # The answer sheet's sent answers are a file the webapp writes.
-    from src.board import answer_jobs as answer_jobs_mod
+    from src.board.cards import answer_jobs as answer_jobs_mod
     monkeypatch.setattr(
         answer_jobs_mod, "ANSWER_JOBS_FILE", tmp_path / "board-answer-jobs.json"
     )
-    monkeypatch.setattr("src.board.lane_steer.LANE_PAUSES_FILE", tmp_path / "isolated-lane-pauses.json")
+    monkeypatch.setattr("src.board.cards.lane_steer.LANE_PAUSES_FILE", tmp_path / "isolated-lane-pauses.json")
     # The proof judge's verdicts go to tmp, and no test starts a real judge.
-    from src.board import proof_judge as proof_judge_mod
-    from src.board import proof_verdicts as proof_verdicts_mod
+    from src.board.proof import proof_judge as proof_judge_mod
+    from src.board.proof import proof_verdicts as proof_verdicts_mod
     monkeypatch.setattr(proof_verdicts_mod, "STORE_FILE", tmp_path / "proof-verdicts.json")
     # The Team OS tab's last-launched stamps are a file every skill launch writes.
     from src.team_os import ledger as team_os_ledger_mod
@@ -621,10 +621,10 @@ def _isolate_webapp_files(tmp_path: Path, monkeypatch) -> Dict[str, Path]:
     # DEFAULT_JOBS_PATH and writes run records under JOBS_RUNS_DIR.
     tmp_jobs_cfg = tmp_path / "jobs.json"
     tmp_jobs_runs = tmp_path / "jobs_runs"
-    from src.jobs import config as jobs_cfg_mod
-    from src.jobs import history as jobs_history_mod
+    from src.jobs.history import history as jobs_history_mod
+    from src.jobs.registry import config as jobs_cfg_mod
     monkeypatch.setattr(jobs_cfg_mod, "DEFAULT_JOBS_PATH", tmp_jobs_cfg)
-    # JOBS_RUNS_DIR is owned by src.jobs.history (issue #315 split) — patch
+    # JOBS_RUNS_DIR is owned by src.jobs.history.history (issue #315 split) — patch
     # it there, not on the src.jobs facade, so runs_dir()/list_runs()/etc.
     # (which read their own module's global, not the facade's copy) see it.
     monkeypatch.setattr(jobs_history_mod, "JOBS_RUNS_DIR", tmp_jobs_runs)
@@ -708,13 +708,13 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
     # the config paths, but before patching session_client / audit (which are
     # module-level references inside each router that talks to them).
     from app.webapp import server as server_mod
-    from app.webapp.routers import apps as apps_router
-    from app.webapp.routers import board as board_router
-    from app.webapp.routers import board_chief as board_chief_router
-    from app.webapp.routers import board_lane as board_lane_router
-    from app.webapp.routers import board_spawn as board_spawn_router
     from app.webapp.routers import misc as misc_router
-    from app.webapp.routers import session_restart as session_restart_router
+    from app.webapp.routers.board import board as board_router
+    from app.webapp.routers.board import board_chief as board_chief_router
+    from app.webapp.routers.board import board_lane as board_lane_router
+    from app.webapp.routers.board import board_spawn as board_spawn_router
+    from app.webapp.routers.machine import apps as apps_router
+    from app.webapp.routers.sessions import session_restart as session_restart_router
 
     # Mock the session-host loopback client. Every route that talks to
     # :8466 goes through this module, so patch each router that holds a
@@ -724,17 +724,17 @@ def webapp_client(tmp_path: Path, monkeypatch) -> Iterator[tuple]:
     # they reach the host only through the `spawn_claude_session` the
     # per-test fakes replace.
     # The screen routes type into a session through the same client.
-    from app.webapp.routers import session_screen as session_screen_router
-    from app.webapp.routers import sessions as sessions_router
-    from app.webapp.routers import team_os as team_os_router
+    from app.webapp.routers.sessions import session_screen as session_screen_router
+    from app.webapp.routers.sessions import sessions as sessions_router
+    from app.webapp.routers.settings import team_os as team_os_router
     session_mock = _mock_session_client(monkeypatch, [
         sessions_router, board_router, board_chief_router, board_spawn_router,
         misc_router, session_screen_router, session_restart_router, board_lane_router,
     ])
 
     # Every router holding its own module-level `audit` reference.
-    from app.webapp.routers import desktop_screen as desktop_screen_router
-    from app.webapp.routers import webauthn as webauthn_router
+    from app.webapp.routers.machine import desktop_screen as desktop_screen_router
+    from app.webapp.routers.settings import webauthn as webauthn_router
     audit_mock = _stub_audit(monkeypatch, [
         apps_router, sessions_router, webauthn_router, team_os_router,
         board_router, board_chief_router, desktop_screen_router, session_restart_router, board_lane_router,

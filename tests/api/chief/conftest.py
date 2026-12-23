@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from app.webapp.routers import board_chief as chief_router
-from app.webapp.routers import board_spawn
-from src.session_view import transcript_locate
+from app.webapp.routers.board import board_chief as chief_router
+from app.webapp.routers.board import board_spawn
+from src.session_view.reading import transcript_locate
 from tests._pc_trust import treat_testclient_as_pc
 from tests.api.chief._support import CHIEF_DIR
 

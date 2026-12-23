@@ -28,9 +28,9 @@ _DEFAULT_WORKERS = 2
 @pytest.mark.parametrize(
     ("target", "url", "pool", "answer"),
     [
-        ("src.session_view.outbox.listing", "/api/claude-code/sessions/s1/outbox",
+        ("src.session_view.files.outbox.listing", "/api/claude-code/sessions/s1/outbox",
          route_pools.SESSION_FILES, {"entries": []}),
-        ("src.jobs.index.search_runs", "/api/jobs/runs/search?q=x", route_pools.JOBS_FILES, []),
+        ("src.jobs.history.index.search_runs", "/api/jobs/runs/search?q=x", route_pools.JOBS_FILES, []),
         ("src.documents.list_documents", "/api/documents", route_pools.MISC_FILES, []),
     ],
     ids=["session-outbox", "jobs-search", "documents"],
@@ -94,11 +94,11 @@ def test_run_on_uses_the_named_pool_and_the_callers_context():
 
 def test_route_pools_appear_in_the_diagnostics_pool_report():
     from src import request_timing, system_load
-    from src.board import state_reconcile
-    from src.chief import reconcile as chief_reconcile
+    from src.board.live import state_reconcile
+    from src.chief.lanes import reconcile as chief_reconcile
     from src.desktop import capture
-    from src.jobs import snapshot
-    from src.session_view import vt_screen
+    from src.jobs.history import snapshot
+    from src.session_view.screen import vt_screen
 
     names = set(request_timing.pool_snapshot())
     expected = {

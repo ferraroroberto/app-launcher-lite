@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from app.webapp.routers import copilot_usage as usage_router
+from app.webapp.routers.machine import copilot_usage as usage_router
 from src import copilot_usage
 
 _FAST_S = 0.25

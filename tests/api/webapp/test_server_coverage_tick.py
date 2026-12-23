@@ -161,7 +161,7 @@ class TestLifespanGate:
             # tests, as is the night auto-restart. All are named
             # tick_forever, so their module tells them apart.
             module = coro.cr_frame.f_globals.get("__name__") if coro.cr_frame else ""
-            if coro.__qualname__ == "tick_forever" and module == "src.jobs.snapshot":
+            if coro.__qualname__ == "tick_forever" and module == "src.jobs.history.snapshot":
                 self.snapshot_ticks.append(task)
             elif coro.__qualname__ == "tick_forever" and module == "src.system_load":
                 self.load_ticks.append(task)
@@ -176,7 +176,7 @@ class TestLifespanGate:
             elif coro.__qualname__ == "tick_forever" and module in (
                     "app.webapp.chief_doorbell", "app.webapp.relay_idle_close",
                     "src.process_auto_restart", "src.chief.machine_critical",
-                    "src.chief.reconcile", "src.board.state_reconcile",
+                    "src.chief.lanes.reconcile", "src.board.live.state_reconcile",
                     "src.desktop.prevent_lock", "app.webapp.worktree_sweep",
                     "app.webapp.supervisor",
                     "app.webapp.web_push_watch"):
@@ -341,7 +341,7 @@ class TestLifespanGate:
         monkeypatch.delenv(SESSION_HOST_PORT_ENV, raising=False)
 
         def reconcile_ticks():
-            return [m for m in self.canonical_modules if m == "src.chief.reconcile"]
+            return [m for m in self.canonical_modules if m == "src.chief.lanes.reconcile"]
 
         monkeypatch.setattr(
             instance_role, "canonical_instance",
@@ -381,7 +381,7 @@ class TestLifespanGate:
         monkeypatch.delenv(SESSION_HOST_PORT_ENV, raising=False)
 
         def state_ticks():
-            return [m for m in self.canonical_modules if m == "src.board.state_reconcile"]
+            return [m for m in self.canonical_modules if m == "src.board.live.state_reconcile"]
 
         monkeypatch.setattr(
             instance_role, "canonical_instance",
@@ -452,8 +452,8 @@ class TestCoverageCycle:
             return []
 
         monkeypatch.setattr(server, "run_on", _passthrough_run_on)
-        monkeypatch.setattr("src.jobs.reap.reap_stranded_runs_all", _reap)
-        monkeypatch.setattr("src.jobs.coverage.check_and_alert", _check)
+        monkeypatch.setattr("src.jobs.run.reap.reap_stranded_runs_all", _reap)
+        monkeypatch.setattr("src.jobs.schedule.coverage.check_and_alert", _check)
 
         await server._coverage_cycle(SimpleNamespace())
 
@@ -462,11 +462,11 @@ class TestCoverageCycle:
     async def test_logs_when_something_was_reaped(self, monkeypatch, caplog):
         monkeypatch.setattr(server, "run_on", _passthrough_run_on)
         monkeypatch.setattr(
-            "src.jobs.reap.reap_stranded_runs_all",
+            "src.jobs.run.reap.reap_stranded_runs_all",
             lambda: {"insights-weekly": [{"status": "failed"}]},
         )
         monkeypatch.setattr(
-            "src.jobs.coverage.check_and_alert", lambda cfg: []
+            "src.jobs.schedule.coverage.check_and_alert", lambda cfg: []
         )
 
         with caplog.at_level("WARNING", logger=server._log.name):
@@ -480,10 +480,10 @@ class TestCoverageCycle:
     async def test_nothing_reaped_stays_quiet(self, monkeypatch, caplog):
         monkeypatch.setattr(server, "run_on", _passthrough_run_on)
         monkeypatch.setattr(
-            "src.jobs.reap.reap_stranded_runs_all", lambda: {}
+            "src.jobs.run.reap.reap_stranded_runs_all", lambda: {}
         )
         monkeypatch.setattr(
-            "src.jobs.coverage.check_and_alert", lambda cfg: []
+            "src.jobs.schedule.coverage.check_and_alert", lambda cfg: []
         )
 
         with caplog.at_level("WARNING", logger=server._log.name):
