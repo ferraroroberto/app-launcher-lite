@@ -26,7 +26,7 @@ const POLL_MS = 15 * 1000;
 // While a removal or a re-read runs.
 const FOLLOW_MS = 1000;
 const OUTCOME = {
-  running: ['removing', 'accent'], removed: ['removed', 'accent'],
+  removed: ['removed', 'accent'],
   kept: ['kept', 'attention'], failed: ['failed', 'danger'],
 };
 
@@ -168,7 +168,8 @@ function headRow(item, outcome) {
 function row(item) {
   const result = resultOf(item.id);
   const running = removing() === item.id;
-  const li = headRow(item, running ? 'running' : result && result.outcome);
+  // A running row says so on its own button, so it carries no chip.
+  const li = headRow(item, result && result.outcome);
   if (result && result.reason) li.appendChild(el('p', 'board-worktree-result', result.reason));
   li.appendChild(el('p', 'board-worktree-holds', holds(item)));
   li.appendChild(el('p', 'board-worktree-why muted small', why(item)));
@@ -230,7 +231,7 @@ function rows() {
 // What the job did, in one line.
 function summaryText() {
   const run = removal();
-  if (removing() != null) return 'Removing. You can leave this page; it goes on.';
+  if (removing() != null) return 'You can leave this page; the removal goes on.';
   const lines = ((run && run.results) || []).map(function (r) {
     if (r.outcome === 'removed') return 'Removed ' + label(r) + '.';
     return label(r) + (r.outcome === 'kept' ? ' kept: ' : ' not removed: ') + r.reason;
