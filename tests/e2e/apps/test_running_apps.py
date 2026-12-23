@@ -111,6 +111,12 @@ def test_section_renders_empty(authed_page: Page, base_url: str) -> None:
     assert errors == [], "JS errors:\n  - " + "\n  - ".join(errors)
 
 
+def _expect_running_menu(page: Page) -> None:
+    """The open menu is headed by the process id."""
+    expect(open_row_menu(page).locator(".row-menu-head")).to_have_text("pid 12345")
+    surface(page, "apps.running-menu")
+
+
 def test_stop_confirms_and_posts(authed_page: Page, base_url: str) -> None:
     """The rows, Open and a confirmed Stop on one page load: read-only
     steps first, then the Stop, the one step that posts."""
@@ -167,9 +173,7 @@ def test_stop_confirms_and_posts(authed_page: Page, base_url: str) -> None:
     expect(row0.locator(".avatar use")).to_have_attribute("href", "#i-globe")
     expect(row1.locator(".avatar use")).to_have_attribute("href", "#i-gauge")
     row0.locator(".action-row-kebab").click()
-    expect(open_row_menu(authed_page).locator(".row-menu-head")).to_have_text("pid 12345")
-    expect(authed_page.locator('[data-surface="apps.running-menu"]')).to_be_visible()
-    surface(authed_page, "apps.running-menu")
+    _expect_running_menu(authed_page)
     authed_page.keyboard.press("Escape")
 
     expect(row1.locator(".action-row-title")).to_have_text("Repo A")

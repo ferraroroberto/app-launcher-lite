@@ -106,7 +106,6 @@ def test_the_session_host_restart_shows_the_live_count_and_runs_only_on_confirm(
     toast = page.locator("#startupUpdatePrompt")
     expect(toast).to_have_count(1)
     expect(toast).to_have_attribute("data-surface", "app.startup-update")
-    expect(toast).to_be_visible()
     surface(page, "app.startup-update")
     expect(toast).to_contain_text("Update available")
     expect(toast.locator("[data-track='build.startup-update']")).to_have_text("Pull and restart")

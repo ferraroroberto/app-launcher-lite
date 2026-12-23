@@ -62,8 +62,6 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     # Endings are history: what was typed, or that there was no answer.
     live = card("call_live")
     expect(live.locator(".tr-ask-opt:enabled")).to_have_count(2, timeout=OVERLAY_OPEN_MS)
-    expect(live).to_have_attribute("data-surface", "chat.question-card")
-    live.scroll_into_view_if_needed()
     surface(page, "chat.question-card")
     expect(card("call_typed").locator(".tr-ask-typed")).to_have_text("Typed answer: “kiwi”")
     expect(card("call_declined").locator(".tr-ask-status")).to_contain_text("Declined")
