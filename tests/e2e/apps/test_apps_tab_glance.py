@@ -17,6 +17,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._surface import surface
+from tests.e2e.apps._listeners_retry import check_stale_probe_is_retried
 from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import stable_eval, wait_until
 
@@ -216,6 +217,7 @@ def test_apps_list_is_open_with_live_badges_and_scan_row(authed_page: Page, base
     expect(sigma.locator(".action-row-meta")).to_have_count(0)
 
     _assert_mini_apps_group(page)
+    check_stale_probe_is_retried(page)
 
 
 def _assert_mini_apps_group(page: Page) -> None:

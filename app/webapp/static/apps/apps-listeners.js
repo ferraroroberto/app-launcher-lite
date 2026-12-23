@@ -47,21 +47,27 @@ function retryListeners() {
   fetchListeners().catch(function () {});
 }
 
-// The server scans in the background and answers from its cache, so the first
-// read after an idle spell can precede the first scan ("warming"): look again
-// shortly instead of waiting out the 5 s poll.
-const WARMING_RETRY_MS = 1500;
-let warmingTimer = null;
+// The server scans in the background and answers from its cache, so a first
+// read can precede the first scan ("warming") or find one gone old over an idle
+// spell ("stale"): look again shortly instead of waiting out the 5 s poll. A scan
+// still not there after a few quick looks is asked at a slower rate, so one that
+// never lands is not polled several times a second.
+const WAITING_RETRY_MS = 300;
+const WAITING_SLOW_RETRY_MS = 1500;
+const WAITING_QUICK_RETRIES = 10;
+let waitingRetries = 0;
+let waitingTimer = null;
 
-// The probe has no trustworthy list right now (warming, a scan over its budget,
-// a failed or unreadable scan): never an empty list. The last good list stays
-// on screen, marked stale; with none, it is "Checking…" or an error with Retry.
+// The probe has no trustworthy list right now (warming, stale, a scan over its
+// budget, a failed or unreadable scan): never an empty list. The last good list
+// stays on screen, marked stale; with none, it is "Checking…" or an error with
+// Retry.
 function showListenersUnknown(body) {
-  const warming = body.reason === 'warming';
-  listenersFailed = !warming;
+  const waiting = body.reason === 'warming' || body.reason === 'stale';
+  listenersFailed = !waiting;
   if (state.listeners != null) {
     setAsyncState(els.listenersState, 'stale', { message: staleMessage(listenersReadAt) });
-  } else if (warming) {
+  } else if (waiting) {
     setAsyncState(els.listenersState, 'loading', { message: 'Checking the ports…' });
   } else {
     setAsyncState(els.listenersState, 'error', {
@@ -69,11 +75,15 @@ function showListenersUnknown(body) {
     });
   }
   renderOtherPortsRow();
-  if (warming && warmingTimer == null) {
-    warmingTimer = setTimeout(function () {
-      warmingTimer = null;
+  if (!waiting) {
+    waitingRetries = 0;
+  } else if (waitingTimer == null) {
+    const delay = waitingRetries < WAITING_QUICK_RETRIES ? WAITING_RETRY_MS : WAITING_SLOW_RETRY_MS;
+    waitingRetries += 1;
+    waitingTimer = setTimeout(function () {
+      waitingTimer = null;
       retryListeners();
-    }, WARMING_RETRY_MS);
+    }, delay);
   }
 }
 
@@ -90,6 +100,7 @@ export async function fetchListeners() {
     state.listeners = body.listeners;
     listenersReadAt = Date.now();
     listenersFailed = false;
+    waitingRetries = 0;
     setAsyncState(els.listenersState, 'ready');
     renderListeners();
   } catch (exc) {
