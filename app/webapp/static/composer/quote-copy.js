@@ -16,9 +16,9 @@ The clipboard write happens synchronously inside the tap, the same iOS rule
 gesture and the copy fails silently on the phone.
 */
 
-import { toast, writeClipboard } from './api.js';
-import { fillRoot } from './board/fill-root.js';
-import { state } from './state.js';
+import { toast, writeClipboard } from '../api.js';
+import { fillRoot } from '../board/fill-root.js';
+import { state } from '../state.js';
 
 export function wireQuoteCopy() {
   document.addEventListener('click', function (ev) {

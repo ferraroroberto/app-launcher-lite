@@ -29,27 +29,27 @@
  * sent whole to /api/transcribe instead, so its text never misses words.
  */
 
-import { AuthRequiredError, apiFailToast, apiRawJson, toast } from './api.js';
-import { icon } from './_vendored/icons/icons.js';
-import { startWorkTimer } from './work-timer.js';
-import { state } from './state.js';
-import { readTerminalToken } from './webauthn.js';
-import { trackFeature } from './settings/feature-track.js';
-import { usage } from './usage.js';
-import { watchMicLongPress } from './shared/voice-mic-picker.js';
-import { attachMicNotice } from './_vendored/mic-notice/mic-notice.js';
+import { AuthRequiredError, apiFailToast, apiRawJson, toast } from '../api.js';
+import { icon } from '../_vendored/icons/icons.js';
+import { startWorkTimer } from '../widgets/work-timer.js';
+import { state } from '../state.js';
+import { readTerminalToken } from '../shell/webauthn.js';
+import { trackFeature } from '../settings/feature-track.js';
+import { usage } from '../shell/usage.js';
+import { watchMicLongPress } from '../shared/voice-mic-picker.js';
+import { attachMicNotice } from '../_vendored/mic-notice/mic-notice.js';
 import { REMOTE_MIC_HINT, inRemoteDesktopSession } from './voice-remote.js';
 import { watchForPause } from './voice-autostop.js';
-import { keepTake } from './shared/voice-keep.js';
-import { abandonPcm, closeQuietly, openPcmContext, startPcmCapture } from './shared/voice-pcm.js';
+import { keepTake } from '../shared/voice-keep.js';
+import { abandonPcm, closeQuietly, openPcmContext, startPcmCapture } from '../shared/voice-pcm.js';
 import {
   closeVoiceEvents, drainChunks, flushPcm, newStreamState, openStreamSession,
   queuePcm, renderDictation, startStreamedSpan,
-} from './shared/voice-stream.js';
-import { createRecorder, createTakeFeed } from './_vendored/recorder/recorder.js';
-import { uploadForm } from './shared/voice-upload.js';
-import { perfValue } from './shared/perf-config.js';
-import { MIC_TITLE, paintMic, refuseTake } from './shared/voice-gate.js';
+} from '../shared/voice-stream.js';
+import { createRecorder, createTakeFeed } from '../_vendored/recorder/recorder.js';
+import { uploadForm } from '../shared/voice-upload.js';
+import { perfValue } from '../shared/perf-config.js';
+import { MIC_TITLE, paintMic, refuseTake } from '../shared/voice-gate.js';
 
 // Settings > Performance > Live dictation streaming; on until the config says off.
 function streamingAllowed() {

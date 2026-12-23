@@ -3,7 +3,7 @@
  * card both open a session from a card, so the shape lives here once.
  */
 
-import { sessionLabel } from '../board.js';
+import { sessionLabel } from './board.js';
 
 export function overlaySession(card) {
   return {

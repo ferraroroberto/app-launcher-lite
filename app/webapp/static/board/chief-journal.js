@@ -16,14 +16,14 @@
  */
 
 import { jsonApi } from '../api.js';
-import { actionRow } from '../action-rows.js';
-import { chip } from '../glance.js';
-import { el } from '../dom-utils.js';
+import { actionRow } from '../widgets/action-rows.js';
+import { chip } from '../widgets/glance.js';
+import { el } from '../widgets/dom-utils.js';
 import { agoText } from '../shared/format.js';
 import { chevron } from './chief-plan.js';
 import { onLooked, stampLook } from './journal-look.js';
 import { singleFlight } from '../shared/poll.js';
-import { terminalTokenAtHand } from '../webauthn.js';
+import { terminalTokenAtHand } from '../shell/webauthn.js';
 
 const JOURNAL_POLL_MS = 10 * 1000;
 const SEEN_DWELL_MS = 3 * 1000;

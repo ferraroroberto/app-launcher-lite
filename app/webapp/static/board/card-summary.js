@@ -8,7 +8,7 @@
  * external session, the chief) draws none of this.
  */
 
-import { chip } from '../glance.js';
+import { chip } from '../widgets/glance.js';
 import { icon } from '../_vendored/icons/icons.js';
 
 // The closed status set's chip tones: only a status a person must look at is

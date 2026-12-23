@@ -17,19 +17,19 @@ import {
   sendOutcome,
   sendSessionMessage,
   stopSession,
-} from '../sessions.js';
-import { openSessionOverlay, openTerminal, withComposer } from '../lazy-views.js';
-import { chatAvailable, modeReason, terminalAvailable } from '../session-modes.js';
+} from '../sessions/sessions.js';
+import { openSessionOverlay, openTerminal, withComposer } from '../shell/lazy-views.js';
+import { chatAvailable, modeReason, terminalAvailable } from '../sessions/session-modes.js';
 import { icon } from '../_vendored/icons/icons.js';
-import { terminalJsonApi } from '../webauthn.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
 import { CHIEF_KILL_CONFIRM } from '../shared/session-kinds.js';
-import { confirmDialog } from '../confirm-dialog.js';
+import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 import { exchangeState } from './exchange-state.js';
 import { isChiefCard } from './board-dispatch.js';
 import { markLooked } from './journal-look.js';
-import { fetchBoard, noteBoardEdit, renderBoard, sessionLabel } from '../board.js';
+import { fetchBoard, noteBoardEdit, renderBoard, sessionLabel } from './board.js';
 import { drawerId } from './drawer-loading.js';
 import { overlaySession } from './overlay-session.js';
 import { applyLaunchSizePayload } from '../shared/launch-size.js';
@@ -335,7 +335,7 @@ async function loadExchange(card, el) {
   try {
     const [body, md] = await Promise.all([
       terminalJsonApi('/api/board/sessions/' + encodeURIComponent(card.session_id) + '/exchange'),
-      import('../markdown.js'),
+      import('../widgets/markdown.js'),
     ]);
     const renderMarkdown = md.renderMarkdown;
     el.replaceChildren();

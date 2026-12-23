@@ -125,7 +125,7 @@ def test_keyboard_sweep_settles_to_one_floored_resize(
     page.wait_for_function(
         "window.__resizeFrames.length >= 1", timeout=OVERLAY_OPEN_MS
     )
-    min_rows = page.evaluate("import('/static/terminal.js').then(m => m.PTY_MIN_ROWS)")
+    min_rows = page.evaluate("import('/static/terminal/terminal.js').then(m => m.PTY_MIN_ROWS)")
     first = _frames(page)[0]
     assert min_rows and first["rows"] == min_rows, (
         f"a 10px host sent rows={first['rows']} (floor {min_rows!r}) — a "

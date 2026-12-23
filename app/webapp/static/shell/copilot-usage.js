@@ -14,10 +14,10 @@
  * this card or anything else. It reads only while the Code tab is on screen.
  */
 
-import { jsonApi } from './api.js';
-import { el, sheetRow } from './dom-utils.js';
-import { state } from './state.js';
-import { startPoll } from './_vendored/poll/poll.js';
+import { jsonApi } from '../api.js';
+import { el, sheetRow } from '../widgets/dom-utils.js';
+import { state } from '../state.js';
+import { startPoll } from '../_vendored/poll/poll.js';
 
 const POLL_MS = 60000;
 // The server's first read runs in the background; ask again shortly.

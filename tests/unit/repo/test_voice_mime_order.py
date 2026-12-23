@@ -15,7 +15,7 @@ STATIC = Path(__file__).resolve().parents[3] / "app" / "webapp" / "static"
 
 
 def test_takes_upload_as_wav_and_the_recorder_container_is_the_fallback() -> None:
-    voice = (STATIC / "voice.js").read_text(encoding="utf-8")
+    voice = (STATIC / "voice" / "voice.js").read_text(encoding="utf-8")
     source = (STATIC / "shared" / "voice-upload.js").read_text(encoding="utf-8")
     upload = re.search(r"async function uploadForm\(blob, keep, pcmStart\) \{(.*?)\n\}", source, re.S)
     assert upload, "voice-upload.js no longer builds the upload in uploadForm"
@@ -35,7 +35,7 @@ def test_the_wav_is_mono_16_bit_at_16_khz() -> None:
 
 
 def test_mp4_recorder_types_precede_webm_for_the_fallback() -> None:
-    source = (STATIC / "voice.js").read_text(encoding="utf-8")
+    source = (STATIC / "voice" / "voice.js").read_text(encoding="utf-8")
     ladder = re.search(r"candidates = \[(.*?)\];", source, re.S)
     assert ladder, "pickAudioMime no longer declares a candidates list"
     types = re.findall(r"'(audio/[^']+)'", ladder.group(1))

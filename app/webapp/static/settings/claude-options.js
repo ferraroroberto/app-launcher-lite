@@ -17,7 +17,7 @@ import {
   renderLaunchPresetsEditor, renderMirrorBrowser, renderNetworkAccess, renderPerformance,
   renderPhotoCompression,
   renderServing, renderSettingsValues, renderSpeech, setTeamOsModelOptions,
-} from '../lazy-views.js';
+} from '../shell/lazy-views.js';
 import { setSwitch } from '../_vendored/switch/switch.js';
 
 export async function fetchConfig(shouldApply) {

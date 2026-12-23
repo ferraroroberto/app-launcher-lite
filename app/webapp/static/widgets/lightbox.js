@@ -15,9 +15,9 @@
  * and it wires both when it is first evaluated, before any can open.
  */
 
-import { els } from './state.js';
-import { apiFailToast, toast, writeClipboard, writeClipboardRich } from './api.js';
-import { icon } from './_vendored/icons/icons.js';
+import { els } from '../state.js';
+import { apiFailToast, toast, writeClipboard, writeClipboardRich } from '../api.js';
+import { icon } from '../_vendored/icons/icons.js';
 
 export function openImageLightbox(url, alt) {
   if (!url || !els.imageLightbox) return;
@@ -117,7 +117,7 @@ const MD_PREVIEW_CHARS = 4000;
 // The Markdown renderer and its Mermaid pass draw only a Markdown file someone
 // opens, so they load with the first one, not with the page.
 function markdownKit() {
-  return Promise.all([import('./markdown.js'), import('./shared/mermaid-render.js')])
+  return Promise.all([import('./markdown.js'), import('../shared/mermaid-render.js')])
     .then(function (m) { return { renderMarkdown: m[0].renderMarkdown, renderMermaidIn: m[1].renderMermaidIn }; });
 }
 

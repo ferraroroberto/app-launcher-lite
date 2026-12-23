@@ -29,10 +29,10 @@
  */
 
 import { els, state } from '../state.js';
-import { sendSessionMessage } from '../sessions.js';
+import { sendSessionMessage } from '../sessions/sessions.js';
 import { wireModelCombo } from '../shared/model-combo.js';
 import { isChiefSession } from '../shared/session-kinds.js';
-import { renderBoard } from '../board.js';
+import { renderBoard } from './board.js';
 import { patchConfig } from '../settings/claude-options.js';
 import { ensureChief } from './chief-actions.js';
 

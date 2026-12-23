@@ -12,13 +12,13 @@
  */
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
-import { actionRow } from '../action-rows.js';
-import { syncFolds } from '../list-filter.js';
-import { chip } from '../glance.js';
-import { setAsyncState } from '../async-state.js';
+import { actionRow } from '../widgets/action-rows.js';
+import { syncFolds } from '../widgets/list-filter.js';
+import { chip } from '../widgets/glance.js';
+import { setAsyncState } from '../widgets/async-state.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { plural, agoText } from '../shared/format.js';
-import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
+import { ensureTerminalToken, terminalJsonApi } from '../shell/webauthn.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
 import { originWords, rowState, sinceWords } from './team-mirror-state.js';

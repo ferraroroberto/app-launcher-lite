@@ -45,7 +45,7 @@ _STUBS = """
 # the app itself loaded so the module and its state are shared.
 _MOUNT = """async () => {
   const hit = performance.getEntriesByType('resource').find(e => /\\/voice\\.js/.test(e.name));
-  const mod = await import(hit ? hit.name : '/static/voice.js');
+  const mod = await import(hit ? hit.name : '/static/voice/voice.js');
   const button = document.createElement('button');
   button.id = 'e2eMic';
   // The app's mics are icon buttons; a bare one draws the browser's own fill.

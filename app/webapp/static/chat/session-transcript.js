@@ -82,10 +82,10 @@
 
 import { els, state } from '../state.js';
 import { apiFailToast, jsonApi, sessionRoute, toast } from '../api.js';
-import { detachedSendRefused } from '../sessions.js';
-import { mountComposer } from '../composer.js';
+import { detachedSendRefused } from '../sessions/sessions.js';
+import { mountComposer } from '../composer/composer.js';
 import { recheckDictation } from '../shared/voice-gate.js';
-import { mountScrollerPill, scrollerIsAway } from '../latest-pill.js';
+import { mountScrollerPill, scrollerIsAway } from '../composer/latest-pill.js';
 import { disposeQuestionInputs, syncDecisionCards } from './transcript-decisions.js';
 import {
   appendEntries, isAgentTurn, isTurn, openLinksOnThePc, syncTurnHead,

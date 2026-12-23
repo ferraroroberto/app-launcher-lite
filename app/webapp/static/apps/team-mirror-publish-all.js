@@ -11,8 +11,8 @@
  */
 
 import { jsonApi, toast } from '../api.js';
-import { chip } from '../glance.js';
-import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
+import { chip } from '../widgets/glance.js';
+import { ensureTerminalToken, terminalJsonApi } from '../shell/webauthn.js';
 import { STEP_CHIP, afterCheck, afterPublish, nothingReason, planLine, planRows, tally } from './team-mirror-plan.js';
 
 const TOTAL_WORDS = {

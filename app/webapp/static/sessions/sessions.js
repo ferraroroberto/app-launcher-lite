@@ -17,34 +17,34 @@
  * chief — see stopSession()'s isChiefSession() guard.
  */
 
-import { els, state } from './state.js';
+import { els, state } from '../state.js';
 import {
   apiFailToast, isDesktopClient, jsonApi, logPollFailure, opensInPcWindow, sessionRoute, toast, writeClipboard,
-} from './api.js';
-import { terminalJsonApi } from './webauthn.js';
-import { renderHomeHead } from './home-head.js';
+} from '../api.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
+import { renderHomeHead } from '../shell/home-head.js';
 // The session overlay's two modes. Circular with this module by
 // design (session-overlay.js → terminal.js / session-transcript.js → here
 // for sessionTitle and the send helpers); nothing runs at import time.
-import { closeSessionOverlay, openLinks, openSessionOverlay, renderTeamOsRunning } from './lazy-views.js';
+import { closeSessionOverlay, openLinks, openSessionOverlay, renderTeamOsRunning } from '../shell/lazy-views.js';
 import { canRestart, hasLinks, hasTranscriptReader, resolveSessionMode } from './session-modes.js';
-import { revealInCard } from './dom-utils.js';
+import { revealInCard } from '../widgets/dom-utils.js';
 import {
   CHIEF_KILL_CONFIRM, CHIEF_RESTART_CONFIRM, SESSION_RESTART_CONFIRM, isChiefSession, isOffBoard,
-} from './shared/session-kinds.js';
-import { fmtCredits, fmtDuration } from './shared/format.js';
-import { SubmitState, submitState } from './chat/submit-state.js';
-import { SensitiveOutcome, runSensitiveAction } from './shared/sensitive-action.js';
-import { confirmDialog } from './confirm-dialog.js';
-import { attentionChip, chip, sessionRowBody, sessionStatusParts } from './glance.js';
-import { createRowMenu } from './_vendored/row-menu/row-menu.js';
-import { icon } from './_vendored/icons/icons.js';
+} from '../shared/session-kinds.js';
+import { fmtCredits, fmtDuration } from '../shared/format.js';
+import { SubmitState, submitState } from '../chat/submit-state.js';
+import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
+import { confirmDialog } from '../widgets/confirm-dialog.js';
+import { attentionChip, chip, sessionRowBody, sessionStatusParts } from '../widgets/glance.js';
+import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { icon } from '../_vendored/icons/icons.js';
 // The chief row's Start, Resume and Restart share the Board's lifecycle
 // helper, which imports nothing of the Board, so the list stays drawable
 // before the Board's code has loaded.
-import { runChiefAction } from './board/chief-actions.js';
-import { openSettingsAt } from './tabs.js';
-import { singleFlight } from './shared/poll.js';
+import { runChiefAction } from '../board/chief-actions.js';
+import { openSettingsAt } from '../tabs.js';
+import { singleFlight } from '../shared/poll.js';
 
 // Kept as a named re-export (apps.js, jobs.js, jobs-row.js, and this
 // module's own row render all import it) over the shared formatter in

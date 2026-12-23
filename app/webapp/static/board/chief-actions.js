@@ -8,9 +8,9 @@
 
 import { applyLaunchSizePayload } from '../shared/launch-size.js';
 import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
-import { startWorkTimer } from '../work-timer.js';
-import { terminalJsonApi } from '../webauthn.js';
-import { confirmDialog } from '../confirm-dialog.js';
+import { startWorkTimer } from '../widgets/work-timer.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
+import { confirmDialog } from '../widgets/confirm-dialog.js';
 
 // Exported for the Coding tab's chief row (sessions.js): its Start,
 // Resume and Restart call this ensure endpoint, as the answer sheet's send

@@ -27,8 +27,8 @@
  * repaints the bar from it (startViewRefresh below).
  */
 
-import { els, state, SESSIONS_POLL_MS } from './state.js';
-import { jsonApi, toast } from './api.js';
+import { els, state, SESSIONS_POLL_MS } from '../state.js';
+import { jsonApi, toast } from '../api.js';
 import { PROVIDER_NAMES, listedRow } from './sessions.js';
 import { chatAvailable, modeReason, rememberMode, resolveSessionMode, terminalAvailable } from './session-modes.js';
 import {
@@ -37,26 +37,26 @@ import {
   reclaimPtySize,
   showSessionShell,
   stashActiveTerminal,
-} from './terminal.js';
+} from '../terminal/terminal.js';
 import {
   chatPaneSession,
   closeChatComposerPopovers,
   closeChatPane,
   openChatPane,
   syncLiveRefresh,
-} from './chat/session-transcript.js';
-import { pinChatToKeyboard } from './chat/chat-send.js';
-import { applyTermTheme } from './terminal/terminal-theme.js';
-import { loadXterm } from './terminal/xterm-loader.js';
-import { closeTerminalMenu, updateLatestPill } from './terminal/terminal-bar.js';
+} from '../chat/session-transcript.js';
+import { pinChatToKeyboard } from '../chat/chat-send.js';
+import { applyTermTheme } from '../terminal/terminal-theme.js';
+import { loadXterm } from '../terminal/xterm-loader.js';
+import { closeTerminalMenu, updateLatestPill } from '../terminal/terminal-bar.js';
 import { syncContextRing, wireContextRing } from './context-ring.js';
-import { setModelSwitchRefresh, wireModelChip } from './terminal/model-chip.js';
-import { refreshTerminalTitle, setTerminalTitleText } from './terminal/terminal-mirror.js';
-import { startPoll } from './_vendored/poll/poll.js';
-import { terminalComposer } from './terminal/terminal-compose.js';
-import { isWideLayout } from './layout.js';
-import { setTab } from './tabs.js';
-import { bindLongPressHint } from './long-press-hint.js';
+import { setModelSwitchRefresh, wireModelChip } from '../terminal/model-chip.js';
+import { refreshTerminalTitle, setTerminalTitleText } from '../terminal/terminal-mirror.js';
+import { startPoll } from '../_vendored/poll/poll.js';
+import { terminalComposer } from '../terminal/terminal-compose.js';
+import { isWideLayout } from '../shell/layout.js';
+import { setTab } from '../tabs.js';
+import { bindLongPressHint } from '../widgets/long-press-hint.js';
 
 // After a session opens, how long the xterm prefetch waits: past the Chat
 // pane's first paint on a slow phone (~0.5 s measured at 4x CPU throttle),

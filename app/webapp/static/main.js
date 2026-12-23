@@ -8,15 +8,15 @@
 import { els, state, BOARD_POLL_MS, GIT_STATUS_POLL_MS, JOBS_POLL_MS, LISTENERS_POLL_MS, RUNNING_APPS_POLL_MS, SESSIONS_POLL_MS, SYSTEM_LOAD_POLL_MS, TUNNEL_POLL_MS, WEBAUTHN_POLL_MS } from './state.js';
 import { AuthRequiredError, apiFailToast, consumeUrlParam, jsonApi, setSignInHandler, toast, writeToken } from './api.js';
 import { wireTabs } from './tabs.js';
-import { wireUsageLog } from './usage.js';
+import { wireUsageLog } from './shell/usage.js';
 import { fetchConfig, wireClaudeOptions } from './settings/claude-options.js';
-import { fetchSessions, listedRow, wireSessions } from './sessions.js';
-import { fetchSystemLoad, wireSystemLoad } from './system-load.js';
+import { fetchSessions, listedRow, wireSessions } from './sessions/sessions.js';
+import { fetchSystemLoad, wireSystemLoad } from './shell/system-load.js';
 import { fetchAgents } from './apps/apps-reads.js';
-import { adoptApps, adoptBoard, fetchApps, fetchBoard, fetchJobs, fetchListeners, fetchRunningApps, fetchSkills, markMirrorWindowEarly, openBoardCard, openScreenWindow, openTerminal, prefetchViews, refreshGitStatus, renderBoard, startSessionViews, wireViewOpeners } from './lazy-views.js';
-import { fetchWebauthnStatus, wireWebauthn, writeTerminalToken } from './webauthn.js';
-import { renderSettingsHead } from './home-head.js';
-import { isWideLayout } from './layout.js';
+import { adoptApps, adoptBoard, fetchApps, fetchBoard, fetchJobs, fetchListeners, fetchRunningApps, fetchSkills, markMirrorWindowEarly, openBoardCard, openScreenWindow, openTerminal, prefetchViews, refreshGitStatus, renderBoard, startSessionViews, wireViewOpeners } from './shell/lazy-views.js';
+import { fetchWebauthnStatus, wireWebauthn, writeTerminalToken } from './shell/webauthn.js';
+import { renderSettingsHead } from './shell/home-head.js';
+import { isWideLayout } from './shell/layout.js';
 import { openDesktopColumns } from './board/board-columns.js';
 import { icon } from './_vendored/icons/icons.js';
 import { startPoll } from './shared/poll.js';
@@ -413,10 +413,10 @@ function bootView() {
 const view = bootView();
 // A failed load is retried, and reported, by the view's first use.
 const [boardFirst, appsFirst] = await Promise.all([
-  view === 'board' ? import('./board.js').catch(function () { return null; }) : null,
+  view === 'board' ? import('./board/board.js').catch(function () { return null; }) : null,
   view === 'board' || view === 'screen' ? null
     : Promise.all([
-      import('./apps.js'), import('./apps/apps-coding.js'), import('./apps/apps-listeners.js'),
+      import('./apps/apps.js'), import('./apps/apps-coding.js'), import('./apps/apps-listeners.js'),
     ]).then(function (m) {
       return { apps: m[0], coding: m[1], listeners: m[2] };
     }, function () { return null; }),

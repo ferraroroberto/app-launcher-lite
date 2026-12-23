@@ -13,8 +13,8 @@
  * none of them.
  */
 
-import { initUsageLog } from './_vendored/usage-log/usage-log.js';
-import { authHeaders } from './api.js';
+import { initUsageLog } from '../_vendored/usage-log/usage-log.js';
+import { authHeaders } from '../api.js';
 
 export const USAGE_ENDPOINT = '/api/usage/events';
 

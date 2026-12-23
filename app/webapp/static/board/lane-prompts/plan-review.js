@@ -14,11 +14,11 @@
  */
 
 import { apiFailToast, sessionRoute, toast } from '../../api.js';
-import { fetchBoard } from '../../board.js';
+import { fetchBoard } from '../board.js';
 import { state } from '../../state.js';
-import { el } from '../../dom-utils.js';
-import { openTerminal, withComposer } from '../../lazy-views.js';
-import { terminalJsonApi } from '../../webauthn.js';
+import { el } from '../../widgets/dom-utils.js';
+import { openTerminal, withComposer } from '../../shell/lazy-views.js';
+import { terminalJsonApi } from '../../shell/webauthn.js';
 import { icon } from '../../_vendored/icons/icons.js';
 import { overlaySession } from '../overlay-session.js';
 

@@ -48,56 +48,56 @@
  * through lazy-views.js.
  */
 
-import { els, state } from './state.js';
-import { apiFailToast, bootPrefetchPending, escapeHtml, jsonApi, opensInPcWindow, toast, writeClipboard } from './api.js';
-import { setTab } from './tabs.js';
-import { sessionTitle } from './sessions.js';
-import { applyLaunchSizePayload } from './shared/launch-size.js';
-import { SensitiveOutcome, runSensitiveAction } from './shared/sensitive-action.js';
-import { boardDrawerLoaded, openTerminal, pollJournal } from './lazy-views.js';
-import { drawerId, loadingDrawer } from './board/drawer-loading.js';
-import { emptyStateEl } from './_vendored/empty-state/empty-state.js';
-import { runBusy } from './_vendored/button/busy.js';
-import { icon } from './_vendored/icons/icons.js';
-import { terminalJsonApi } from './webauthn.js';
-import { brandIconEl } from './dom-utils.js';
-import { isOffBoard } from './shared/session-kinds.js';
-import { singleFlight } from './shared/poll.js';
-import { agoText, fmtCardStamp, fmtDuration, plural } from './shared/format.js';
-import { avatar, chip, sessionStatusMeta, sessionStatusParts } from './glance.js';
-import { steerChip } from './board/steer-words.js';
-import { appendSummary, mergeRequestLink, statusChip, summaryTitle } from './board/card-summary.js';
-import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
-import { failedFetchState, setAsyncState } from './async-state.js';
-import { renderBoardBadge, renderFittedHeadStatus } from './home-head.js';
-import { createRowMenu } from './_vendored/row-menu/row-menu.js';
+import { els, state } from '../state.js';
+import { apiFailToast, bootPrefetchPending, escapeHtml, jsonApi, opensInPcWindow, toast, writeClipboard } from '../api.js';
+import { setTab } from '../tabs.js';
+import { sessionTitle } from '../sessions/sessions.js';
+import { applyLaunchSizePayload } from '../shared/launch-size.js';
+import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
+import { boardDrawerLoaded, openTerminal, pollJournal } from '../shell/lazy-views.js';
+import { drawerId, loadingDrawer } from './drawer-loading.js';
+import { emptyStateEl } from '../_vendored/empty-state/empty-state.js';
+import { runBusy } from '../_vendored/button/busy.js';
+import { icon } from '../_vendored/icons/icons.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
+import { brandIconEl } from '../widgets/dom-utils.js';
+import { isOffBoard } from '../shared/session-kinds.js';
+import { singleFlight } from '../shared/poll.js';
+import { agoText, fmtCardStamp, fmtDuration, plural } from '../shared/format.js';
+import { avatar, chip, sessionStatusMeta, sessionStatusParts } from '../widgets/glance.js';
+import { steerChip } from './steer-words.js';
+import { appendSummary, mergeRequestLink, statusChip, summaryTitle } from './card-summary.js';
+import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
+import { failedFetchState, setAsyncState } from '../widgets/async-state.js';
+import { renderBoardBadge, renderFittedHeadStatus } from '../shell/home-head.js';
+import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 import {
   boardRepoFilter, getBoardDispatchModel, isChiefCard, matchesRepoFilter, syncDispatchBar,
   wireDispatch,
-} from './board/board-dispatch.js';
-import { openQuestionCount } from './board/chief-keys.js';
-import { openOwnerAnswersAt, renderChiefPlan } from './board/chief-plan.js';
-import { ownerNeedsCount, renderOwnerChecks } from './board/owner-checks.js';
-import { doneEarlierLoaded, renderDoneEarlier } from './board/done-earlier.js';
-import { doneActions, proofGapChips } from './board/proof-chip.js';
-import { withVerdict } from './board/proof-verdict.js';
-import { folderTrustControls } from './board/folder-trust.js';
-import { planBlock } from './board/lane-prompts/plan-review.js';
-import { permissionBlock } from './board/lane-prompts/permission-prompt.js';
-import { isDismissible, isFailing } from './board/attention-state.js';
-import { renderCiCard } from './board/ci-card.js';
-import { renderPartCard } from './board/parts/part-card.js';
-import { ClaimState, claimState } from './board/claim-state.js';
-import { syncFoldAll, wireFoldAll } from './board/fold-all.js';
-import { pollWorktrees } from './board/worktrees-card.js';
-import { openPlaybookStart, playbookCount, pollPlaybooks, wirePlaybooks } from './board/playbooks/playbooks.js';
-import { renderDigest } from './board/morning-digest.js';
-import { countShown } from './board/shown-events.js';
-import { budgetedJsonApi } from './board/board-read.js';
+} from './board-dispatch.js';
+import { openQuestionCount } from './chief-keys.js';
+import { openOwnerAnswersAt, renderChiefPlan } from './chief-plan.js';
+import { ownerNeedsCount, renderOwnerChecks } from './owner-checks.js';
+import { doneEarlierLoaded, renderDoneEarlier } from './done-earlier.js';
+import { doneActions, proofGapChips } from './proof-chip.js';
+import { withVerdict } from './proof-verdict.js';
+import { folderTrustControls } from './folder-trust.js';
+import { planBlock } from './lane-prompts/plan-review.js';
+import { permissionBlock } from './lane-prompts/permission-prompt.js';
+import { isDismissible, isFailing } from './attention-state.js';
+import { renderCiCard } from './ci-card.js';
+import { renderPartCard } from './parts/part-card.js';
+import { ClaimState, claimState } from './claim-state.js';
+import { syncFoldAll, wireFoldAll } from './fold-all.js';
+import { pollWorktrees } from './worktrees-card.js';
+import { openPlaybookStart, playbookCount, pollPlaybooks, wirePlaybooks } from './playbooks/playbooks.js';
+import { renderDigest } from './morning-digest.js';
+import { countShown } from './shown-events.js';
+import { budgetedJsonApi } from './board-read.js';
 import {
   bucketChipEls, bucketNodes, hasBuckets, notPlannedCount,
-} from './board/backlog-buckets.js';
-import { sizeLaneGrid, watchLaneGrid } from './board/lane-grid.js';
+} from './backlog-buckets.js';
+import { sizeLaneGrid, watchLaneGrid } from './lane-grid.js';
 
 // `glab` marks where a column's cards come from: 'all' columns are
 // GitLab-only, so before the cache is loaded their count is unknown, never
@@ -933,7 +933,7 @@ async function readBoard() {
 }
 
 // main.js reaches the deep link through this view module.
-export { openBoardCard } from './board/deep-link.js';
+export { openBoardCard } from './deep-link.js';
 
 // The empty-state Refresh is a surface button like the toolbar's, so the
 // vendored busy look applies to it; it is built by the vendored empty-state,

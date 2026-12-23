@@ -6,8 +6,8 @@
  * supervisor never restarts it, because that ends every live session.
  */
 
-import { actionRow } from '../../action-rows.js';
-import { chip } from '../../glance.js';
+import { actionRow } from '../../widgets/action-rows.js';
+import { chip } from '../../widgets/glance.js';
 import { icon } from '../../_vendored/icons/icons.js';
 import { copyText } from '../../api.js';
 

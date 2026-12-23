@@ -21,14 +21,14 @@
 
 import { els, state } from '../state.js';
 import { apiFailToast, jsonApi, toast } from '../api.js';
-import { revealInCard } from '../dom-utils.js';
+import { revealInCard } from '../widgets/dom-utils.js';
 import { wireModelCombo } from '../shared/model-combo.js';
 import { SUBAGENT_INHERIT, choice, fetchConfig, fillSelect, patchConfig, wireConfigSwitch } from './claude-options.js';
-import { terminalJsonApi } from '../webauthn.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
 import { setSwitch } from '../_vendored/switch/switch.js';
-import { fetchApps, fetchSkills } from '../lazy-views.js';
+import { fetchApps, fetchSkills } from '../shell/lazy-views.js';
 import { plural } from '../shared/format.js';
-import { ACTION_ROW_MENU } from '../action-rows.js';
+import { ACTION_ROW_MENU } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { servingValue, wireServing } from './serving.js';

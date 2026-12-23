@@ -2,7 +2,7 @@
 
 ``scripts/run-e2e.ps1`` drives the live tray, so a disposable data folder
 cannot keep its clicks out; the automated browser declares itself instead
-(``static/usage.js``) and the server drops what it sends.
+(``static/shell/usage.js``) and the server drops what it sends.
 """
 from __future__ import annotations
 

@@ -17,8 +17,8 @@
  */
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import { setSwitch } from '../_vendored/switch/switch.js';
-import { usage } from '../usage.js';
-import { terminalJsonApi, terminalTokenAtHand } from '../webauthn.js';
+import { usage } from '../shell/usage.js';
+import { terminalJsonApi, terminalTokenAtHand } from '../shell/webauthn.js';
 
 const SW_URL = '/push-sw.js';
 // Longer than a worker takes to install on a slow phone, short enough that a stuck one is reported.

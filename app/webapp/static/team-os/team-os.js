@@ -12,27 +12,27 @@
  * Default ("" — Copilot picks) plus the config's Copilot models.
  */
 
-import { els, state } from './state.js';
-import { renderHomeHead } from './home-head.js';
-import { apiFailToast, logPollFailure, jsonApi } from './api.js';
-import { applyLaunchSizePayload } from './shared/launch-size.js';
-import { handleLaunchResponse } from './lazy-views.js';
-import { SensitiveOutcome, runSensitiveAction } from './shared/sensitive-action.js';
-import { icon } from './_vendored/icons/icons.js';
-import { wireModelCombo } from './shared/model-combo.js';
-import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
-import { avatar, chip, sessionStatusParts } from './glance.js';
-import { fmtDuration } from './shared/format.js';
-import { dirKey, isTeamOsSession, openSession, teamOsSessionTitle } from './sessions.js';
-import { failedFetchState, setAsyncState } from './async-state.js';
-import { mountLaunchToolbar } from './launch-toolbar.js';
-import { listFilter } from './list-filter.js';
-import { openSettingsAt } from './tabs.js';
-import { createRowMenu } from './_vendored/row-menu/row-menu.js';
-import { terminalJsonApi } from './webauthn.js';
-import { openBrowser, wireContentBrowser } from './team-os/team-os-content.js';
-import { openHistory } from './team-os/team-os-history.js';
-import { promptDialog } from './confirm-dialog.js';
+import { els, state } from '../state.js';
+import { renderHomeHead } from '../shell/home-head.js';
+import { apiFailToast, logPollFailure, jsonApi } from '../api.js';
+import { applyLaunchSizePayload } from '../shared/launch-size.js';
+import { handleLaunchResponse } from '../shell/lazy-views.js';
+import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
+import { icon } from '../_vendored/icons/icons.js';
+import { wireModelCombo } from '../shared/model-combo.js';
+import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
+import { avatar, chip, sessionStatusParts } from '../widgets/glance.js';
+import { fmtDuration } from '../shared/format.js';
+import { dirKey, isTeamOsSession, openSession, teamOsSessionTitle } from '../sessions/sessions.js';
+import { failedFetchState, setAsyncState } from '../widgets/async-state.js';
+import { mountLaunchToolbar } from '../sessions/launch-toolbar.js';
+import { listFilter } from '../widgets/list-filter.js';
+import { openSettingsAt } from '../tabs.js';
+import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
+import { openBrowser, wireContentBrowser } from './team-os-content.js';
+import { openHistory } from './team-os-history.js';
+import { promptDialog } from '../widgets/confirm-dialog.js';
 
 // The skill rows' kebab menu, on the vendored row-menu.
 const skillMenu = createRowMenu({ className: 'project-menu', placement: ACTION_ROW_MENU });

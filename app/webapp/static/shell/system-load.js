@@ -30,11 +30,11 @@
 
 import {
   SYSTEM_HEALTH_POLL_MS, SYSTEM_LOAD_WARMING_MAX_RETRIES, SYSTEM_LOAD_WARMING_RETRY_MS, state,
-} from './state.js';
-import { copyText, jsonApi, logPollFailure } from './api.js';
-import { el, sheetRow } from './dom-utils.js';
-import { pctText } from './shared/format.js';
-import { launcherAnswered, launcherFailed, wireLauncherLight } from './health/launcher-light.js';
+} from '../state.js';
+import { copyText, jsonApi, logPollFailure } from '../api.js';
+import { el, sheetRow } from '../widgets/dom-utils.js';
+import { pctText } from '../shared/format.js';
+import { launcherAnswered, launcherFailed, wireLauncherLight } from '../health/launcher-light.js';
 
 // A webapp that hangs never fails a read by itself, and the poll waits for each
 // one to settle. Under the poll's 10 s, so a hang shows within one interval.
@@ -334,7 +334,7 @@ function openSheet() {
 // The sheet opens at once without the machine rows; they join when the module lands.
 async function loadMachineRows() {
   try {
-    ({ appendMachineRows, alertsBlock } = await import('./health/machine-health.js'));
+    ({ appendMachineRows, alertsBlock } = await import('../health/machine-health.js'));
   } catch (exc) {
     logPollFailure('machine rows failed to load', exc);
     return;

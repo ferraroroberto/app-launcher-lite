@@ -6,8 +6,8 @@
  * that leaves when the branch goes green.
  */
 
-import { actionRow } from '../action-rows.js';
-import { chip } from '../glance.js';
+import { actionRow } from '../widgets/action-rows.js';
+import { chip } from '../widgets/glance.js';
 import { fmtDuration } from '../shared/format.js';
 import { AttentionState } from './attention-state.js';
 

@@ -4,7 +4,7 @@
  * before the drawer's code has loaded.
  */
 
-import { chip } from '../glance.js';
+import { chip } from '../widgets/glance.js';
 
 // A remembered Pause's states, as src/board/lane_steer.py names them: sent,
 // then paused once the lane's turn ends; an unconfirmed or failed send keeps

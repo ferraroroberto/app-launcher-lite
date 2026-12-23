@@ -6,8 +6,8 @@
  * links code loads only when one of them first opens (lazy-views.js).
  */
 
-import { state } from './state.js';
-import { opensInChatFirst } from './api.js';
+import { state } from '../state.js';
+import { opensInChatFirst } from '../api.js';
 
 // Agents whose native history the server-side reader understands. Decides
 // Chat availability without a probe; the pane still shows the server's own

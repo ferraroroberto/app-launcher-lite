@@ -9,7 +9,7 @@
  */
 
 import { AuthRequiredError, apiRaw, urlTicket } from '../api.js';
-import { readTerminalToken } from '../webauthn.js';
+import { readTerminalToken } from '../shell/webauthn.js';
 import { toPcm16 } from './voice-pcm.js';
 
 // PCM samples (16 kHz) gathered before a streamed chunk is sent: one second.

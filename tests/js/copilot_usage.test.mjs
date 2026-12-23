@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import './_browser_stubs.mjs';
 
-const m = await import('../../app/webapp/static/copilot-usage.js');
+const m = await import('../../app/webapp/static/shell/copilot-usage.js');
 
 // Colour follows pace: under or on it accent, ahead attention, 90%+ danger.
 assert.equal(m.usageTone(20, 50), 'accent');

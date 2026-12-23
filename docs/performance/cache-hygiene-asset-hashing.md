@@ -45,7 +45,7 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   stylesheet, every module `main.js` reaches statically and the Code tab's
   code) under 140 KB.
 - The views a tap opens load on that tap, not with the page
-  (`app/webapp/static/lazy-views.js`): Chat, the terminal, the changes overlay,
+  (`app/webapp/static/shell/lazy-views.js`): Chat, the terminal, the changes overlay,
   Links, Screen, Progress, the Jobs, Team OS and Board tabs, the Settings
   pane and the rows Settings alone draws (speech, private network, mirror
   browser, launch presets), the Apps tab's rename and scan dialogs, the

@@ -41,8 +41,8 @@ RENDER_BLOCKING_BYTES = 70 * 1024
 FIRST_LOAD_BYTES = 153 * 1024 + 256
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
-    "/static/terminal.js",
-    "/static/session-overlay.js",
+    "/static/terminal/terminal.js",
+    "/static/sessions/session-overlay.js",
     "/static/chat/session-transcript.js",
     "/static/changes/changes-overlay.js",
     "/static/links/links-sheet.js",
@@ -51,14 +51,14 @@ LAZY_VIEWS = (
     "/static/health/machine-health.js",
     "/static/health/pc-alerts.js",
     "/static/health/launcher-sheet.js",
-    "/static/jobs.js",
-    "/static/board.js",
+    "/static/jobs/jobs.js",
+    "/static/board/board.js",
     "/static/board/board-answers.js",
     "/static/board/board-dispatch.js",
     "/static/board/drawer.js",
-    "/static/composer.js",
-    "/static/voice.js",
-    "/static/team-os.js",
+    "/static/composer/composer.js",
+    "/static/voice/voice.js",
+    "/static/team-os/team-os.js",
     "/static/team-os/team-os-content.js",
     "/static/settings/settings-sheets.js",
     "/static/settings/performance.js",
@@ -72,7 +72,7 @@ LAZY_VIEWS = (
     "/static/settings/install-readiness.js",
     "/static/_vendored/fullscreen/fullscreen.js",
     "/static/_vendored/text-size/text-size.js",
-    "/static/markdown.js",
+    "/static/widgets/markdown.js",
     "/static/shared/mermaid-render.js",
     "/static/settings/speech-settings.js",
     "/static/settings/network-access.js",
@@ -82,7 +82,7 @@ LAZY_VIEWS = (
     "/static/settings/serving.js",
     "/static/apps/apps-dialogs.js",
     "/static/apps/package-sync.js",
-    "/static/quote-copy.js",
+    "/static/composer/quote-copy.js",
     "/static/_vendored/build-watch/build-watch.js",
     "/static/_vendored/page-foot/page-foot.js",
     "/static/shared/build-restart.js",
@@ -99,21 +99,21 @@ LAZY_VIEWS = (
 )
 # Never preloaded by a Board-first boot: none of it draws the lanes.
 BOARD_LATER = (
-    "/static/apps.js",
+    "/static/apps/apps.js",
     "/static/apps/apps-coding.js",
     "/static/apps/apps-listeners.js",
     "/static/apps/git-sync.js",
-    "/static/launch-toolbar.js",
-    "/static/list-filter.js",
+    "/static/sessions/launch-toolbar.js",
+    "/static/widgets/list-filter.js",
     "/static/shared/launch-presets.js",
-    "/static/lightbox.js",
+    "/static/widgets/lightbox.js",
     "/static/_vendored/sign-in/sign-in.js",
     "/static/board/drawer.js",
-    "/static/markdown.js",
+    "/static/widgets/markdown.js",
     "/static/board/board-answers.js",
     "/static/board/owner-answer.js",
     "/static/board/answer-files.js",
-    "/static/attach-batch.js",
+    "/static/composer/attach-batch.js",
     "/static/board/plan-note-sheet.js",
     "/static/board/chief-journal.js",
 )
@@ -172,14 +172,14 @@ def test_the_first_paint_and_the_whole_first_load_stay_in_budget(webapp_client):
 def test_the_views_a_tap_opens_stay_out_of_the_first_load(webapp_client):
     client, _, _ = webapp_client
     loaded = {url.split("?")[0] for url in _first_load(client)}
-    assert "/static/lazy-views.js" in loaded, "the walk never reached the lazy loader"
+    assert "/static/shell/lazy-views.js" in loaded, "the walk never reached the lazy loader"
     assert not loaded.intersection(LAZY_VIEWS), sorted(loaded.intersection(LAZY_VIEWS))
 
 
 _TEMPLATE_RE = r'<template id="{}">(.*?)</template>'
 _PRELOAD_RE = re.compile(r'<link rel="modulepreload" href="([^"]+)">')
-_BOARD_IMPORT_RE = re.compile(r"""import\(\s*['"]\./board\.js(\?v=[^'"]*)?['"]""")
-_APPS_IMPORT_RE = re.compile(r"""import\(\s*['"]\./apps\.js(\?v=[^'"]*)?['"]""")
+_BOARD_IMPORT_RE = re.compile(r"""import\(\s*['"]\.\./board/board\.js(\?v=[^'"]*)?['"]""")
+_APPS_IMPORT_RE = re.compile(r"""import\(\s*['"]\.\.?/apps/apps\.js(\?v=[^'"]*)?['"]""")
 
 
 def _preloads(page: str, template_id: str) -> List[str]:
@@ -210,9 +210,9 @@ def test_a_board_first_boot_preloads_the_instance_lazy_views_imports(webapp_clie
     board = _preloads(page, "boardPreload")
     first = set(_preloads(page, "modulePreload"))
     assert board and not first.intersection(board)
-    stamps = _BOARD_IMPORT_RE.findall(client.get("/static/lazy-views.js").text)
+    stamps = _BOARD_IMPORT_RE.findall(client.get("/static/shell/lazy-views.js").text)
     assert stamps, "lazy-views.js no longer imports the Board"
-    assert board[0] == "/static/board.js" + stamps[0]
+    assert board[0] == "/static/board/board.js" + stamps[0]
     assert "/static/board/chief-plan.js" + stamps[0] in board
 
 
@@ -230,7 +230,7 @@ def test_any_other_boot_preloads_the_code_tab_instance_lazy_views_imports(webapp
     client, _, _ = webapp_client
     page = client.get("/").text
     apps = _preloads(page, "appsPreload")
-    for module in ("/static/main.js", "/static/lazy-views.js"):
+    for module in ("/static/main.js", "/static/shell/lazy-views.js"):
         stamps = _APPS_IMPORT_RE.findall(client.get(module).text)
         assert stamps, f"{module} no longer imports the Code tab's code"
-        assert apps[0] == "/static/apps.js" + stamps[0]
+        assert apps[0] == "/static/apps/apps.js" + stamps[0]
