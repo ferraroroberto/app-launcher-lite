@@ -23,7 +23,6 @@ from typing import Any, Mapping, NamedTuple, Optional
 
 from src.jobs.history import list_runs, write_run_json
 from src.jobs.run_status import RunStatus, run_status
-from src.jobs.script_missing import script_absent
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +53,10 @@ class Told(NamedTuple):
 
 def classify(job: Any, exc: Exception) -> PreStart:
     """The reason class of an error raised while building or spawning ``job``."""
+    # Local import: it reads ``src.jobs_kinds``, whose own import loads the
+    # ``src.jobs`` package and, through the queue, this module.
+    from src.jobs.script_missing import script_absent
+
     if script_absent(job) is True:
         return PreStart.SCRIPT_MISSING
     return PreStart.BAD_COMMAND if isinstance(exc, ValueError) else PreStart.SPAWN_ERROR

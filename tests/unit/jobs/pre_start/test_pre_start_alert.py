@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import sys
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -22,6 +24,7 @@ from src.app_config import AppConfig
 from src.chief import job_failed
 from src.jobs import history, queue, reap
 from src.jobs.config import Job, JobsConfig, save_jobs
+from src.subprocess_flags import NO_WINDOW
 from src.webapp_config import WebappConfig
 
 
@@ -218,3 +221,12 @@ def test_a_queued_run_of_a_removed_job_does_not_stay_queued(world, monkeypatch):
     queue.drain_mutex_queue("g", spawn=_raises(OSError("CreateProcess failed")))
     assert history.read_run(run_dir)["status"] == "failed"
     assert _events(world) == []
+
+
+@pytest.mark.parametrize("first", ["app.cli.main", "src.jobs_kinds", "src.jobs", "src.notifications"])
+def test_each_entry_point_imports_in_a_fresh_interpreter(first):
+    """The suite's own import order hides a cycle that stops the executor from starting."""
+    done = subprocess.run(
+        [sys.executable, "-c", f"import {first}"], capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=60, creationflags=NO_WINDOW)
+    assert done.returncode == 0, done.stderr
