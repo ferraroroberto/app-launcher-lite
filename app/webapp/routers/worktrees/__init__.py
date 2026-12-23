@@ -9,6 +9,9 @@
     POST /api/board/worktrees/{wid}/remove    → remove it through the Copilot folder's
                                                 safe helper (Tailscale + passkey)
 
+Remove answers at once: the teardown runs as a job on the sweep pool, and the
+list's ``removal`` field counts it, as Package sync's run does.
+
 ``wid`` is the list's own id, so a folder never comes from the browser. When
 the sweep runs is :mod:`app.webapp.worktree_sweep`'s.
 """
@@ -66,6 +69,7 @@ async def worktree_list(request: Request, refresh: bool = False) -> Dict[str, An
     runner = worktree_sweep.RUNNER
     cfg = request.app.state.webapp_config
     if refresh:
+        runner.sweep.dismiss_removal()
         runner.request(cfg, apply=False)
     else:
         runner.on_view(cfg)
@@ -83,7 +87,7 @@ async def worktree_diff(wid: str, path: str = "") -> Dict[str, Any]:
 
 
 async def _decide(request: Request, wid: str, action: str) -> Dict[str, Any]:
-    """Run Keep or Remove and answer with the list as it now stands."""
+    """Run Keep, or start the removal job, and answer with the list as it now stands."""
     body = await maybe_json(request)
     mark = body.get("mark")
     if mark is not None and not isinstance(mark, str):
@@ -94,8 +98,11 @@ async def _decide(request: Request, wid: str, action: str) -> Dict[str, Any]:
         if action == "keep":
             await run_on(OUTBOUND, runner.sweep.keep, wid, mark)
         else:
-            await run_on(
-                SWEEP, runner.sweep.remove, wid, mark, worktree_sweep.settings_from(cfg),
+            # No await between the claim and the hand-over, so two taps start one job and
+            # it runs whatever the event loop does next.
+            runner.sweep.begin_removal(wid)
+            SWEEP.submit(
+                runner.sweep.run_removal, wid, mark, worktree_sweep.settings_from(cfg),
                 lambda: worktree_sweep.live_cards(cfg.session_host_port),
             )
     except NotListed:

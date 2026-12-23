@@ -7,6 +7,10 @@
  * says why, never zero. Keep and Remove are passkey-gated and send the row's
  * `mark`, so a tree that changed since it was drawn is refused, not removed.
  * The card is absent on an instance that never sweeps (`state: "off"`).
+ *
+ * A removal is a job on the server, one at a time, as a package sync is: the
+ * list's `removal` counts it, its row says so, then holds the outcome and the
+ * helper's reason until the next removal or the Board's ↻.
  */
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
@@ -15,9 +19,16 @@ import { confirmDialog } from '../confirm-dialog.js';
 import { openChanges } from '../lazy-views.js';
 import { chip } from '../glance.js';
 import { el } from '../dom-utils.js';
+import { startPoll } from '../_vendored/poll/poll.js';
 import { plural, shortDate } from '../shared/format.js';
 
 const POLL_MS = 15 * 1000;
+// While a removal or a re-read runs.
+const FOLLOW_MS = 1000;
+const OUTCOME = {
+  removed: ['removed', 'accent'],
+  kept: ['kept', 'attention'], failed: ['failed', 'danger'],
+};
 
 // The last list read; null before the first.
 let section = null;
@@ -26,8 +37,11 @@ let inFlight = false;
 // Bumped by every Keep or Remove, so a read issued before one is dropped.
 let edits = 0;
 let wired = false;
-// Rows with a Keep or Remove still on its way.
-const busy = new Set();
+// Rows with a Keep or Remove still on its way, and what each says meanwhile.
+const busy = new Map();
+// Rows whose changes are still opening.
+const opening = new Set();
+let follow = null;
 let drawn = '';
 
 function day(iso) {
@@ -80,17 +94,38 @@ function lossText(item) {
   return lines.join('\n');
 }
 
+function removal() {
+  return (section && section.removal) || null;
+}
+
+// The id the running job is removing, or null.
+function removing() {
+  const run = removal();
+  // Only a job still going names a current row.
+  return (run && run.current) || null;
+}
+
+function following() {
+  return removing() != null || !!(section && section.scanning);
+}
+
+// What the job did with one row, or null.
+function resultOf(id) {
+  const run = removal();
+  return ((run && run.results) || []).find(function (r) { return r.id === id; }) || null;
+}
+
 async function decide(item, action, failure, done) {
   if (busy.has(item.id)) return;
-  busy.add(item.id);
+  busy.set(item.id, action === 'keep' ? 'Keeping…' : 'Removing…');
   paint();
   try {
     const res = await terminalJsonApi('/api/board/worktrees/' + encodeURIComponent(item.id) + '/' + action, {
       method: 'POST', body: { mark: item.mark },
     });
     edits += 1;
-    section = res;
-    toast(done, 'good', { icon: 'circle-check' });
+    accept(res);
+    if (done) toast(done, 'good', { icon: 'circle-check' });
   } catch (exc) {
     apiFailToast(failure, exc);
     readAt = 0;   // the row may have changed: the next read fetches it again
@@ -104,7 +139,8 @@ async function confirmRemove(item) {
   const ok = await confirmDialog({
     title: 'Remove ' + label(item) + '?', message: lossText(item), action: 'Remove worktree', tone: 'danger',
   });
-  if (ok) decide(item, 'remove', 'Couldn’t remove', 'Worktree removed');
+  // The outcome comes from the job, so nothing is said yet.
+  if (ok) decide(item, 'remove', 'Couldn’t remove', '');
 }
 
 function button(cls, text, onTap) {
@@ -114,43 +150,94 @@ function button(cls, text, onTap) {
   return b;
 }
 
-function row(item) {
+// A row's title line, with the job's chip when it has one.
+function headRow(item, outcome) {
   const li = el('li', 'board-worktree');
   li.dataset.id = item.id;
   const head = el('div', 'board-worktree-head');
   head.appendChild(el('span', 'board-worktree-title', label(item)));
   if (item.state === 'unknown') head.appendChild(chip('Unknown', 'attention', 'board-worktree-unknown'));
+  if (outcome) {
+    li.dataset.outcome = outcome;
+    head.appendChild(chip(OUTCOME[outcome][0], OUTCOME[outcome][1], 'board-worktree-outcome'));
+  }
   li.appendChild(head);
+  return li;
+}
+
+function row(item) {
+  const result = resultOf(item.id);
+  const running = removing() === item.id;
+  // A running row says so on its own button, so it carries no chip.
+  const li = headRow(item, result && result.outcome);
+  if (result && result.reason) li.appendChild(el('p', 'board-worktree-result', result.reason));
   li.appendChild(el('p', 'board-worktree-holds', holds(item)));
   li.appendChild(el('p', 'board-worktree-why muted small', why(item)));
   if (item.why) li.appendChild(el('p', 'board-worktree-why muted small', item.why));
 
   const actions = el('div', 'board-worktree-actions');
   if (item.can_view) {
-    const see = button('button-tint', 'See changes', function () {
-      const base = '/api/board/worktrees/' + encodeURIComponent(item.id) + '/changes';
-      openChanges({ id: item.id, name: label(item), base: base });
+    const see = button('button-tint', opening.has(item.id) ? 'Opening…' : 'See changes', function () {
+      seeChanges(item);
     });
+    see.disabled = opening.has(item.id);
     see.dataset.track = 'board.worktree-changes';
     actions.appendChild(see);
   }
   if (item.mark) {
-    const keep = button('button-tint', 'Keep', function () {
+    const keep = button('button-tint', busy.get(item.id) === 'Keeping…' ? 'Keeping…' : 'Keep', function () {
       decide(item, 'keep', 'Couldn’t keep it', 'Kept. It returns if it changes');
     });
     keep.dataset.track = 'board.worktree-keep';
     actions.appendChild(keep);
   }
   if (item.can_remove) {
-    const remove = button('button-tint danger', 'Remove', function () { confirmRemove(item); });
+    const text = running || busy.get(item.id) === 'Removing…' ? 'Removing…' : 'Remove';
+    const remove = button('button-tint danger', text, function () { confirmRemove(item); });
+    remove.disabled = removing() != null;   // one job at a time
     remove.dataset.track = 'board.worktree-remove';
     actions.appendChild(remove);
   }
-  if (busy.has(item.id)) {
+  if (busy.has(item.id) || running) {
     actions.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
   }
   li.appendChild(actions);
   return li;
+}
+
+async function seeChanges(item) {
+  if (opening.has(item.id)) return;
+  opening.add(item.id);
+  paint();
+  try {
+    const base = '/api/board/worktrees/' + encodeURIComponent(item.id) + '/changes';
+    await openChanges({ id: item.id, name: label(item), base: base });
+  } finally {
+    opening.delete(item.id);
+    paint();
+  }
+}
+
+// The rows to draw: the list, plus the removed one held in its old place.
+function rows() {
+  const list = section.items.map(row);
+  ((removal() && removal().results) || []).forEach(function (r) {
+    if (r.outcome !== 'removed') return;
+    list.splice(Math.min(r.index, list.length), 0, headRow(r, 'removed'));
+  });
+  return list;
+}
+
+// What the job did, in one line.
+function summaryText() {
+  const run = removal();
+  if (removing() != null) return 'You can leave this page; the removal goes on.';
+  const lines = ((run && run.results) || []).map(function (r) {
+    if (r.outcome === 'removed') return 'Removed ' + label(r) + '.';
+    return label(r) + (r.outcome === 'kept' ? ' kept: ' : ' not removed: ') + r.reason;
+  });
+  if (run && run.error) lines.push(run.error);
+  return lines.join(' ');
 }
 
 // The line under the rows: why the list cannot be trusted, or what it hides.
@@ -160,6 +247,7 @@ function footText() {
   if (section.state === 'unread') return 'Not checked yet.';
   const kept = section.kept
     ? plural(section.kept, 'kept one is', 'kept ones are') + ' hidden until it changes.' : '';
+  if (section.scanning) return 'Checking the worktrees…';
   if (!section.items.length) return ('Nothing left to decide. ' + kept).trim();
   return kept;
 }
@@ -169,14 +257,18 @@ function paint() {
   if (!root) return;
   root.hidden = !section || section.state === 'off';
   if (root.hidden) return;
-  const signature = JSON.stringify([section.state, section.reason, section.items, section.kept, Array.from(busy)]);
+  const signature = JSON.stringify([section.state, section.reason, section.items, section.kept,
+    section.scanning, section.removal, Array.from(busy), Array.from(opening)]);
   if (signature === drawn) return;
   drawn = signature;
   const ok = section.state === 'ok';
   root.dataset.state = section.state;
   root.querySelector('.board-worktrees-count').textContent = ok ? String(section.items.length) : '—';
-  root.querySelector('.board-worktrees-list').replaceChildren.apply(
-    root.querySelector('.board-worktrees-list'), ok ? section.items.map(row) : []);
+  const listNode = root.querySelector('.board-worktrees-list');
+  listNode.replaceChildren.apply(listNode, ok ? rows() : []);
+  const summary = root.querySelector('.board-worktrees-summary');
+  summary.textContent = summaryText();
+  summary.hidden = !summary.textContent;
   const line = root.querySelector('.board-worktrees-line');
   line.textContent = footText();
   line.hidden = !line.textContent;
@@ -197,8 +289,32 @@ async function read(refresh) {
     inFlight = false;
   }
   if (issued !== edits) return;
-  section = next;
+  accept(next);
   paint();
+}
+
+// Take a fresh list: announce a job that just ended, and follow one still going.
+function accept(next) {
+  const was = removing();
+  section = next;
+  if (was != null && removing() == null) {
+    const done = resultOf(was);
+    if (done) {
+      const good = done.outcome === 'removed';
+      toast(good ? 'Worktree removed' : (done.outcome === 'kept' ? 'Kept: ' : 'Not removed: ') + done.reason,
+        good ? 'good' : 'warn', good ? { icon: 'circle-check' } : undefined);
+    }
+  }
+  if (following() && !follow) {
+    follow = startPoll(tick, FOLLOW_MS, { activeWhile: following });
+  } else if (!following() && follow) {
+    follow.stop();
+    follow = null;
+  }
+}
+
+async function tick() {
+  if (!inFlight) await read(false);
 }
 
 // Called after each Board read; the first call also hears the Board's ↻.

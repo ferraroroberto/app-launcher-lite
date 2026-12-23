@@ -32,6 +32,11 @@ def _item(wid: str, number: int, **extra) -> dict:
     }
 
 
+def _job(state: str, *results: dict) -> dict:
+    return {"run": 1, "state": state, "current": "aaa" if state == "running" else None,
+            "results": list(results), "error": None}
+
+
 def test_leftover_worktrees_are_read_kept_and_removed_only_after_asking(
     authed_page: Page, base_url: str,
 ) -> None:
@@ -43,8 +48,12 @@ def test_leftover_worktrees_are_read_kept_and_removed_only_after_asking(
     posts: list = []
 
     def decide(route) -> None:
-        posts.append((route.request.url.rsplit("/", 1)[-1], json.loads(route.request.post_data)))
-        served.update(items=[second], kept=1)
+        action = route.request.url.rsplit("/", 1)[-1]
+        posts.append((action, json.loads(route.request.post_data)))
+        if action == "remove":
+            served.update(removal=_job("running"))
+        else:
+            served.update(items=[second], kept=1)
         route.fulfill(json=served)
 
     _mock_board(page, _board_payload(with_chief=False))
@@ -81,12 +90,23 @@ def test_leftover_worktrees_are_read_kept_and_removed_only_after_asking(
     expect(confirm).to_be_hidden()
     assert posts == []
 
+    # The removal is a job: its row follows it and ends with the helper's reason.
+    rows.first.get_by_role("button", name="Remove").click()
+    confirm.get_by_role("button", name="Remove worktree").click()
+    expect(rows.first.get_by_role("button", name="Removing…")).to_be_disabled()
+    reason = "It holds 1 commit not merged anywhere."
+    served.update(removal=_job("done", {
+        "id": "aaa", "repo": "demo-repo", "number": 12, "index": 0, "outcome": "kept", "reason": reason}))
+    expect(rows.first.locator(".board-worktree-result")).to_have_text(reason)
+    expect(card.locator(".board-worktrees-summary")).to_have_text("demo-repo, #12 kept: " + reason)
+
     rows.first.get_by_role("button", name="Keep").click()
     expect(rows).to_have_count(1)
     expect(card.locator(".board-worktrees-line")).to_contain_text("1 kept one is hidden")
-    assert posts == [("keep", {"mark": "maaa"})]
+    assert posts == [("remove", {"mark": "maaa"}), ("keep", {"mark": "maaa"})]
 
     served.update(state="unavailable", reason="No sweep here.", items=[], kept=0)
     page.locator("#boardRefresh").click()
     expect(card.locator(".board-worktrees-count")).to_have_text("—")
     expect(card.locator(".board-worktrees-line")).to_have_text("Worktrees unavailable. No sweep here.")
+

@@ -118,7 +118,11 @@ class SweepRunner:
 
     def section(self) -> Dict[str, Any]:
         """The card's list; ``off`` on an instance that never sweeps."""
-        return self.sweep.section() if self.armed else {"state": "off"}
+        if not self.armed:
+            return {"state": "off"}
+        with self._lock:
+            scanning = self._in_pass or self._queued is not None
+        return {**self.sweep.section(), "scanning": scanning}
 
 
 RUNNER = SweepRunner()

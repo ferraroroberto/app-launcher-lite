@@ -81,6 +81,17 @@ class LeftoversTests(unittest.TestCase):
         self.assertTrue((self.work / "notes.txt").is_file())
         self.assertTrue(self.held.is_dir())
 
+    def test_apply_never_removes_a_kept_tree(self) -> None:
+        asked = json.dumps({"sessions": [], "keep": [str(self.done)]})
+        proc = subprocess.run(
+            [sys.executable, str(LIB / "chief_ops.py"), "leftovers", "--root", str(self.root), "--apply"],
+            input=asked, capture_output=True, text=True, encoding="utf-8", timeout=180,
+            creationflags=NO_WINDOW,
+            env={**os.environ, "COPILOT_HOOKS_STATE_DIR": str(self.state), "PYTHONUTF8": "1"},
+        )
+        self.assertTrue(json.loads(proc.stdout.strip().splitlines()[-1])["ok"], proc.stderr)
+        self.assertTrue(self.done.is_dir())
+
     def test_unread_sessions_remove_nothing(self) -> None:
         rows = self.apply(None)
         self.assertEqual(rows["demo-lite-wt-1"]["cls"], "unknown")
