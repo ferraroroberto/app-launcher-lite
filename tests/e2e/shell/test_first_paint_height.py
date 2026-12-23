@@ -21,6 +21,7 @@ from typing import List, Optional
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from tests.e2e.fixtures.pages import lazy_module_url
 from tests.e2e.fixtures.waits import stable_eval, wait_until
 
 pytestmark = pytest.mark.smoke
@@ -169,7 +170,7 @@ def test_next_up_and_running_cards_keep_their_height_when_their_data_arrives(
         _answer(page, r".*/api/jobs/agenda(\?.*)?$", _AGENDA)
         # The Jobs code loads on the tab's first visit, with the pane already on
         # screen: hold it, so the first measure is the served markup's own paint.
-        held = [_Held(page, r".*/static/(js-bundle/jobs-[A-Z0-9]+|jobs)\.js(\?.*)?$")]
+        held = [_Held(page, lazy_module_url("jobs.js").pattern)]
         page.goto(f"{base_url}/", wait_until="domcontentloaded")
         page.locator("#tabJobs").click()
         _assert_stable(

@@ -20,7 +20,7 @@ export function wireUsageMenu(openHistory) {
       dataset: { item: 'usage-details-btn', track: 'coding.usage-details' },
       glyph: 'gauge', label: 'Usage details',
       onTap: function () {
-        import('../copilot-usage.js').then(function (m) { m.openUsageSheet(); })
+        import('../bundles/after-list.js').then(function (b) { b.copilotUsage.openUsageSheet(); })
           .catch(function (exc) { console.warn('usage details did not load', exc); });
       },
     },

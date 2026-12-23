@@ -71,6 +71,13 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   `board/chief-actions.js`, apart from the views.
   `tests/api/webapp/test_first_load_budget.py` fails when a static import pulls
   one of these views back into the first load.
+- The views download as a few bundles (`static/bundles/*.js`): the session
+  overlay with the composer, what the Board opens on its lanes, the Settings
+  pane, the tab-sized views, and what every boot wires after the list. The
+  bundler below splits one file per `import()` target and one more per distinct
+  set of targets sharing a module, so a target per module made the launch ask
+  for one file per module. A lazy `import()` of a bundled module names its
+  bundle, never the module; a second target for it splits the chunk again.
 - The page asks for the whole first-load module graph at once. A browser finds
   a module's imports only when the module arrives, so the graph's import depth
   cost one round trip per level on a phone link. `app/webapp/module_preload.py`

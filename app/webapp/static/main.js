@@ -168,7 +168,8 @@ let screenWindow = null;
 // The readout's restart sheet, the startup update toast and the Update
 // automatically row share one lazy module and one passkey-gated POST.
 function wireBuildRestartAndUpdates() {
-  return import('./shared/build-restart.js').then(function (m) {
+  return import('./bundles/after-list.js').then(function (b) {
+    const m = b.buildRestart;
     return Promise.all([
       m.wireBuildRestart(els.buildReadout),
       m.wireStartupUpdate(),
@@ -290,15 +291,13 @@ window.addEventListener('hashchange', function () {
 // so it can never hold up the list.
 function loadAfterList(status) {
   prefetchViews(status);
-  Promise.all([import('./quote-copy.js'), import('./_vendored/build-watch/build-watch.js')])
-    .then(function (m) {
-      m[0].wireQuoteCopy();
-      m[1].initBuildWatch();
+  import('./bundles/after-list.js')
+    .then(function (b) {
+      b.quoteCopy.wireQuoteCopy();
+      b.buildWatch.initBuildWatch();
+      b.copilotUsage.wireCopilotUsage();
     })
     .catch(function (exc) { console.warn('boot: a deferred module did not load', exc); });
-  import('./copilot-usage.js')
-    .then(function (mod) { mod.wireCopilotUsage(); })
-    .catch(function (exc) { console.warn('usage card did not load', exc); });
 }
 
 // A tapped notification opened this page (push-sw.js): strip its marker at once,
