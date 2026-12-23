@@ -96,10 +96,12 @@ def walk_lane_trail(page: Page) -> None:
     before = page.viewport_size
     try:
         page.set_viewport_size({"width": 390, "height": 844})
-        full = _trail(60, [LANE] * wake_trail.MAX_LANES)
+        # At its fullest the list also counts the lanes left out, which is one row more.
+        full = {**_trail(60, [LANE] * wake_trail.MAX_LANES), "more": 3}
         page.route(TRAIL, lambda route: route.fulfill(json=full))
         open_settings_sheet(page, "diagnosticsSheet")
-        expect(rows).to_have_count(wake_trail.MAX_LANES + 1)
+        expect(rows).to_have_count(wake_trail.MAX_LANES + 2)
+        expect(rows.last).to_have_text("3 older lanes not shown.")
         expect(rows.nth(1)).to_contain_text("A: turn end debounced, not published, quiet 1h 13m")
         expect(rows.nth(1)).to_contain_text("10:27 debounced (31s) · 10:26 published, "
             "ring failed (typed, but the chief started no turn), handled")

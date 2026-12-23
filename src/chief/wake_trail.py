@@ -37,8 +37,9 @@ EVENTS_LOG_NAME = "chief-events.log"
 #: How far back the logs are read, whatever window is shown: a lane's name, or the first half
 #: of a turn end that straddles the window's edge, can be logged long before the window opens.
 EVIDENCE_HOURS = 24
-#: Lanes and turn ends per lane, bounded so the whole card fits one phone screenshot.
-MAX_LANES = 8
+#: Lanes and turn ends per lane, bounded so the whole card fits one phone screenshot, also in
+#: Apple's system font, which wraps a lane one line further than Windows does.
+MAX_LANES = 7
 MAX_TURNS = 2
 #: An unpublished turn end this old was missed: the reconciler publishes a dropped one
 #: within 45 s (``src/chief/reconcile.py``: its grace plus one tick), so two minutes is past it.

@@ -53,7 +53,7 @@ Tapping it opens **Launcher health**: the last answer, the session host, the las
 
 ## Lane wake trail
 
-Below them, the sheet shows up to 8 chief-managed lanes of the window picked at the top, newest first, to answer one question from one screenshot: when a lane sat idle, was its turn end missed, or did the chief have it and leave the lane waiting? Each lane's middle line names the cause:
+Below them, the sheet shows up to 7 chief-managed lanes of the window picked at the top, newest first, to answer one question from one screenshot: when a lane sat idle, was its turn end missed, or did the chief have it and leave the lane waiting? Each lane's middle line names the cause:
 
 | Cause | Means |
 |---|---|
