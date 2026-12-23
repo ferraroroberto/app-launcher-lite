@@ -238,7 +238,7 @@ class TestPatchConfig:
     def test_chief_timings_default_and_round_trip(self, webapp_client):
         """Each tunable timing: today's value until edited, its range in the
         payload and saved by Settings; the fixed panel rides along."""
-        from src.chief import timings
+        from src.chief.lanes import timings
         from src.webapp_config import load_webapp_config
 
         client, app, overrides = webapp_client

@@ -37,8 +37,8 @@ from src._json_io import atomic_write_json
 from src.agents import DEFAULT_AGENT
 from src.app_config import resolve_session_host_port, resolve_webapp_port
 from src.chief import copilot_state
-from src.chief import timings as chief_timings
-from src.chief.triggers import DEFAULT_LABEL_NAME, check_chief_triggers
+from src.chief.lanes import timings as chief_timings
+from src.chief.lanes.triggers import DEFAULT_LABEL_NAME, check_chief_triggers
 from src.data_structure import default_rows
 from src.webapp_settings import performance
 from src.webapp_settings.config_file import read_json, refuse_unreadable
@@ -210,7 +210,7 @@ class WebappConfig:
     fleet_config_dir: str = field(default_factory=_default_fleet_config_dir)
     # Folder holding the four issue skills (issue-add/start/yolo/finish) a lane runs,
     # for a machine whose skills live in a repo of its own. Empty uses the skills
-    # bundled in the Copilot folder (`src.chief.skills_preflight`).
+    # bundled in the Copilot folder (`src.chief.lanes.skills_preflight`).
     skills_dir: str = ""
     # --- Board tab -----------------------------------
     # The sessions-state file written by fleet-config's session_state hook. The board
@@ -262,7 +262,7 @@ class WebappConfig:
     # `copilot_effort` to `--effort` (sent only with an explicit model), and
     # `copilot_skip_permissions` to `--allow-all`. `copilot_web_url_prefix`
     # only overrides the Copy link base derived from the CLI's signed-in
-    # host (`src.session_view.copilot_host`).
+    # host (`src.session_view.conversation.copilot_host`).
     copilot_skip_permissions: bool = False
     copilot_web_url_prefix: str = ""
     copilot_models: list = field(default_factory=lambda: list(DEFAULT_COPILOT_MODELS))
@@ -311,7 +311,7 @@ class WebappConfig:
     # doorbell switch, since it is the backup for a doorbell that is off or
     # missed.
     chief_fallback_minutes: int = DEFAULT_CHIEF_FALLBACK_MINUTES
-    # The chief's tunable timings; defaults and ranges in src/chief/timings.py.
+    # The chief's tunable timings; defaults and ranges in src/chief/lanes/timings.py.
     # The doorbell reads the first three every tick; chief_ops.py inbox reads
     # chief_reoffer_minutes and the turn-end hook chief_hold_minutes straight
     # from this file.
@@ -339,7 +339,7 @@ class WebappConfig:
     # One chief-mailbox event per failed Job run; on by default, written only
     # while a chief is live.
     chief_job_failures: bool = True
-    # The chief's queue triggers (src.chief.triggers): events the drain may turn
+    # The chief's queue triggers (src.chief.lanes.triggers): events the drain may turn
     # into a queued plan row. Each is off by default, because each queues work
     # nobody asked for.
     chief_trigger_label: bool = False
@@ -381,7 +381,7 @@ class WebappConfig:
     outbox_scratch_roots: list = field(default_factory=lambda: ["%TEMP%/claude"])
     # Settings > Folders > Open files anywhere on this computer. On, every
     # reader of the roots above also takes any file on a local drive, but for
-    # the fixed list in src.session_view.protected_paths; network and device
+    # the fixed list in src.session_view.files.protected_paths; network and device
     # paths stay refused. Off by default.
     outbox_allow_any_local_path: bool = False
     # Settings > Documents: the allowlist of files the reading sheet may show,
@@ -523,7 +523,7 @@ class WebappConfig:
     # --- Job secrets ----------------------------------
     # One gitignored place for secret values, referenced from jobs.json by
     # opaque "$secret:<key>" strings resolved at fire time
-    # (src.jobs.secrets): a job's webhook.secret and every
+    # (src.jobs.registry.secrets): a job's webhook.secret and every
     # Job.env value both draw from this dict, so a rotated
     # credential lives here and never in jobs.json. Loaded from the
     # "secrets" key, falling back to the legacy "webhook_secrets" key this

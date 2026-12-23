@@ -9,8 +9,8 @@ from __future__ import annotations
 import pytest
 
 from src import instance_role, web_push
-from src.chief import job_failed as cjf
-from src.chief import job_silent as cjs
+from src.chief.events import job_failed as cjf
+from src.chief.events import job_silent as cjs
 from tests.unit.chief.test_chief_job_failed import _cfg, _events, _job, _run_dir
 
 

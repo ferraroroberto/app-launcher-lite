@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from src.session_view import copilot_name, transcript_locate
+from src.session_view.conversation import copilot_name
+from src.session_view.reading import transcript_locate
 
 _FOLDER = "79c18133-52bd-4f8f-9260-b33c853158be"
 _STARTED = 1_789_682_250.0

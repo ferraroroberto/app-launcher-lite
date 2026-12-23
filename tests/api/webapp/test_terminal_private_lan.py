@@ -99,7 +99,7 @@ _PC = ("127.0.0.1", 50000)
 
 
 def _screen_client(webapp_client, monkeypatch, *, terminal, screen):
-    from app.webapp.routers import desktop_screen
+    from app.webapp.routers.machine import desktop_screen
 
     monkeypatch.setattr(desktop_screen.desktop_capture, "list_monitors", lambda: [])
     _c, app, _o = webapp_client
@@ -153,7 +153,7 @@ def test_the_screen_socket_asks_the_screen_gate() -> None:
     open the whole desktop."""
     from pathlib import Path
 
-    source = Path("app/webapp/routers/desktop_screen.py").read_text(encoding="utf-8")
+    source = Path("app/webapp/routers/machine/desktop_screen.py").read_text(encoding="utf-8")
     assert 'ws_terminal_gate(websocket, label="screen", screen=True)' in source
 
 

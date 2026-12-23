@@ -24,20 +24,6 @@ def _private_routes_reachable(monkeypatch, tmp_path):
     monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "copilot-home"))
 
 
-@pytest.fixture
-def captured(monkeypatch):
-    from app.webapp.routers import team_os as team_os_router
-
-    seen: dict = {}
-
-    def fake_spawn(project_dir, name, flags, port, kind, agent, rows=40, cols=120, history_lines=None):
-        seen.update(project_dir=str(project_dir), name=name, flags=flags, kind=kind)
-        return {"session_id": "s1", "kind": kind}
-
-    monkeypatch.setattr(team_os_router, "spawn_claude_session", fake_spawn)
-    return seen
-
-
 def _conversations(team_os_client) -> Path:
     _, _, overrides = team_os_client
     folder = Path(overrides["team_os_dir"]) / ".claude" / "skills" / "journal-daily" / "conversations"

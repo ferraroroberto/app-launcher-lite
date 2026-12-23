@@ -2,7 +2,7 @@
 
 :func:`src.notifications.summarise_failure` asks the hub for a one-line root
 cause of a failed Job run through the hub's OpenAI-shape
-``POST /v1/chat/completions``; :mod:`src.board.proof_judge` asks it about a
+``POST /v1/chat/completions``; :mod:`src.board.proof.proof_judge` asks it about a
 proof's screenshots through the Anthropic-shape ``POST /v1/messages``, the
 only route that carries images. Both are non-streaming. The hub binds loopback
 and serves plain HTTP, and the call is a blocking ``requests`` round-trip.

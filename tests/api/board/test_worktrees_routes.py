@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.webapp import worktree_sweep
-from app.webapp.routers import worktrees as routes
+from app.webapp.routers.machine import worktrees as routes
 from src.middleware import _terminal_guard_level
 from src.worktrees.service import NotListed, Refused, WorktreeSweep
 

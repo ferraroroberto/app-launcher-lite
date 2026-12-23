@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from src import board
-from src.board import transcript as board_transcript
+from src.board.live import transcript as board_transcript
 from tests.unit.board._support import (
     NOW,
     _bash_tool_use_line,
@@ -91,7 +91,7 @@ def test_overlay_pending_dispatch_survives_large_intervening_tool_result(tmp_pat
 def _turn_duration_line(ts: datetime, pending_agent_count: int) -> str:
     """Claude Code's own end-of-turn accounting line, emitted the moment a
     turn ends — the harness-native signal
-    :func:`src.board.transcript._pending_background_dispatch_launched_at`
+    :func:`src.board.live.transcript._pending_background_dispatch_launched_at`
     falls back to when its id-keyed scan comes up empty (#627)."""
     return json.dumps({
         "type": "system",
@@ -281,7 +281,7 @@ def test_overlay_foreground_bash_tool_use_is_not_flagged_pending(tmp_path: Path)
 def _tool_use_line(ts: datetime, tool_use_id: str, name: str) -> str:
     """One assistant line dispatching an arbitrary foreground tool call —
     the generic counterpart to :func:`_bash_tool_use_line`, for exercising
-    :func:`src.board.transcript._refine_waiting_status`'s own tail scan
+    :func:`src.board.live.transcript._refine_waiting_status`'s own tail scan
     rather than the background-dispatch-specific one."""
     return json.dumps({
         "type": "assistant",
@@ -496,7 +496,7 @@ def test_long_dispatch_with_fresh_pty_output_stays_waiting_on_task(tmp_path: Pat
     """#1304: a gate that runs past 30 minutes while the lane still paints is
     healthy waiting; the dispatch's age alone is no proof of a stall. The
     breadcrumb names the evidence that kept it out of ``stalled``."""
-    with caplog.at_level("INFO", logger="src.board.transcript"):
+    with caplog.at_level("INFO", logger="src.board.live.transcript"):
         card = _long_dispatch_card(tmp_path, last_output_at=_quiet_for(0.2))
     assert card["status"] == "waiting-on-task"
     assert "fresh PTY output" in caplog.text
@@ -508,7 +508,7 @@ def test_long_dispatch_quiet_pty_but_growing_task_output_stays_waiting_on_task(
     """#1304: a quiet PTY with a task output file written minutes ago is a
     gate still producing output, so it is not stalled."""
     output = _task_output_file(tmp_path, quiet_minutes=2)
-    with caplog.at_level("INFO", logger="src.board.transcript"):
+    with caplog.at_level("INFO", logger="src.board.live.transcript"):
         card = _long_dispatch_card(tmp_path, output_file=output, last_output_at=_quiet_for(40))
     assert card["status"] == "waiting-on-task"
     assert "task output file" in caplog.text

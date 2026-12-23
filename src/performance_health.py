@@ -20,7 +20,7 @@ from typing import Any, Dict, Optional, Set, Tuple
 import psutil
 
 from src import request_timing, system_load
-from src.board import state as board_state
+from src.board.live import state as board_state
 from src.chief_session_end import read_registry
 from src.health_snapshot import AGENT_PROCESS_NAMES
 

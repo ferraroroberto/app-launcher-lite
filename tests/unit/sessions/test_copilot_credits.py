@@ -15,8 +15,8 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from app.webapp import session_credits
-from src.session_view import copilot_figures, copilot_session
-from src.session_view.copilot_credits import ai_credits_used
+from src.session_view.conversation import copilot_figures, copilot_session
+from src.session_view.conversation.copilot_credits import ai_credits_used
 from tests.unit.sessions.test_copilot_session import (
     IDLE,
     NARROW,

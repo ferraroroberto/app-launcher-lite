@@ -9,11 +9,11 @@ from typing import Any, Dict, List
 
 import pytest
 
-from app.webapp.routers import board_lane
-from app.webapp.routers import session_restart as restart_router
-from src.board import card_status, lane_steer
+from app.webapp.routers.board import board_lane
+from app.webapp.routers.sessions import session_restart as restart_router
+from src.board.cards import card_status, lane_steer
 from src.clients.session import SessionHostError
-from src.session_view import transcript_locate
+from src.session_view.reading import transcript_locate
 from tests._pc_trust import treat_testclient_as_pc
 
 SENT_AT = 1_000_000.0

@@ -14,15 +14,15 @@ from typing import Any, List
 
 import pytest
 
-from src.board import card_status as cs
-from src.board.card_summary import (
+from src.board.cards import card_status as cs
+from src.board.cards.card_summary import (
     TurnFacts,
     compose,
     facts_from_text,
     permission_of,
     plan_of,
 )
-from src.session_view import permission_prompt
+from src.session_view.screen import permission_prompt
 from src.transcript_flavors.copilot_permission import (
     PendingPermission,
     open_permissions,
@@ -219,8 +219,8 @@ def test_two_open_requests_show_the_line_but_offer_no_tap():
 
 @pytest.fixture
 def permission_route(webapp_client, monkeypatch, tmp_path):
-    from app.webapp.routers import session_permission as router
-    from app.webapp.routers import session_plan_review as plan_router
+    from app.webapp.routers.sessions import session_permission as router
+    from app.webapp.routers.sessions import session_plan_review as plan_router
 
     treat_testclient_as_pc(monkeypatch)
     monkeypatch.setattr(plan_router, "_POLL_S", 0.001)
@@ -313,7 +313,7 @@ def test_nothing_is_typed_unless_this_exact_request_is_waiting_and_showing(permi
 
 
 def test_a_deny_whose_cursor_never_lands_presses_no_enter(permission_route, monkeypatch):
-    from app.webapp.routers import session_permission as router
+    from app.webapp.routers.sessions import session_permission as router
     client, term, _ = permission_route
 
     async def stuck(port, sid, keys):

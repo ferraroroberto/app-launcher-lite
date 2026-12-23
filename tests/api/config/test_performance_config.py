@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.webapp import hot_poll
-from app.webapp.routers import claude_code
+from app.webapp.routers.sessions import claude_code
 from src.webapp_config import load_webapp_config
 from src.webapp_settings import performance as perf
 

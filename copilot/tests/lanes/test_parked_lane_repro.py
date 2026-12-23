@@ -32,7 +32,7 @@ import chief_managed  # noqa: E402
 import chief_ops  # noqa: E402
 
 from chief import lite_merge  # noqa: E402
-from src.chief import wake_trail  # noqa: E402
+from src.chief.lanes import wake_trail  # noqa: E402
 
 SID = "sid-parked"
 

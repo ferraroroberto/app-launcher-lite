@@ -19,8 +19,8 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-from app.webapp.routers import apps as apps_router
 from app.webapp.routers import misc
+from app.webapp.routers.machine import apps as apps_router
 from src import app_links, diagnostics, private_network
 from src.diagnostics import PortOwner
 from src.ports_scan import Listener

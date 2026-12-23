@@ -152,7 +152,7 @@ def turn_end_state(path: str) -> Tuple[str, Dict[str, Any]]:
 
 def stamp_path(directory: Path, kind: str, sid: str) -> Path:
     """The marker whose mtime is when ``kind`` was last published for ``sid``. The reaper and the
-    reconciler (``src/chief_session_end.py``, ``src/chief/reconcile.py``) read and write the same
+    reconciler (``src/chief_session_end.py``, ``src/chief/lanes/reconcile.py``) read and write the same
     names, so one event is published once whichever of them sees it first."""
     return directory / f".{kind}-{sid}.stamp"
 

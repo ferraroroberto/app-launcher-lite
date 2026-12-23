@@ -12,7 +12,8 @@ import pytest
 
 from src.registry import AppEntry
 from src.scanner import KIND_CLAUDE_CODE
-from src.session_view import conversation_link, transcript_locate
+from src.session_view.conversation import conversation_link
+from src.session_view.reading import transcript_locate
 from tests.api.sessions.test_resolve_conversation import write_conversation
 
 CID = "11111111-2222-3333-4444-555555555555"

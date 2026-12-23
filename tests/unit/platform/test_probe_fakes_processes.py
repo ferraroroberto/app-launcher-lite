@@ -187,6 +187,13 @@ def test_health_and_agent_counts_by_platform(monkeypatch, platform: str) -> None
     assert performance_health.agent_processes(now=100.0) is None  # unknown, never zero
 
 
+def test_the_lane_count_is_unknown_without_a_readable_state_file(tmp_path) -> None:
+    managed = tmp_path / "lanes.json"
+    managed.write_text("[]", encoding="utf-8")
+    count, why = performance_health.lane_count(managed, tmp_path / "absent.json")
+    assert count is None and why  # unknown, never zero
+
+
 # ---------------------------------------------------------- run_job_supervision
 
 

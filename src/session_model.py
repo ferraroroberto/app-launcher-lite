@@ -2,7 +2,7 @@
 
 Derived on the webapp side from the spawn ``flags`` the session-host already
 reports, plus the ``transcript_model`` the webapp reads from the session's
-event log (:func:`src.board.sessions.attach_transcript_model`). Never from a
+event log (:func:`src.board.live.sessions.attach_transcript_model`). Never from a
 new session-host field: a change to the session-host's import closure is not
 live until ``:8466`` restarts, and that restart kills every live session.
 

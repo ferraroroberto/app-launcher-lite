@@ -59,7 +59,7 @@ def test_real_fleet_toml_declares_usable_e2e_table(cfg: E2EConfig) -> None:
         ("app/webapp/static/index.html", Category.FULL),          # real page, not vendored
         ("app/webapp/static/_vendored/nav/nav.css", Category.FULL),  # vendored CSS is layout
         ("app/webapp/server.py", Category.FULL),
-        ("app/webapp/routers/board.py", Category.FULL),
+        ("app/webapp/routers/board/board.py", Category.FULL),
         ("app/webapp/session_host/server.py", Category.FULL),
         ("src/session_host.py", Category.FULL),
         ("src/session_host_pty.py", Category.FULL),  # future split, not on disk yet
@@ -297,7 +297,7 @@ def test_real_surfaces_are_usable(cfg: E2EConfig) -> None:
     [
         ("app/webapp/static/board.js", "board", _BOARD_TARGETS),
         ("app/webapp/static/board/board-dispatch.js", "board", _BOARD_TARGETS),
-        ("app/webapp/routers/board_chief.py", "board", _BOARD_TARGETS),
+        ("app/webapp/routers/board/board_chief.py", "board", _BOARD_TARGETS),
         ("tests/e2e/board/test_board_tab.py", "board", _BOARD_TARGETS),
         ("tests/e2e/board/test_board_drawer.py", "board", _BOARD_TARGETS),
     ],

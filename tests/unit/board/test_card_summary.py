@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from src.board import card_summary, tail_cache
+from src.board.cards import card_summary
+from src.board.live import tail_cache
 from tests.unit.board._support import _iso, _live
 
 
@@ -222,7 +223,7 @@ def test_a_working_card_with_no_hook_transcript_reads_the_log_the_launcher_locat
 
 
 def test_the_board_poll_carries_each_cards_summary(webapp_client, monkeypatch, tmp_path):
-    from app.webapp.routers import board as board_router
+    from app.webapp.routers.board import board as board_router
     from src.clients import gitlab as forge
 
     client, app, overrides = webapp_client

@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.webapp.routers import apps as apps_router
-from app.webapp.routers import team_os
+from app.webapp.routers.machine import apps as apps_router
+from app.webapp.routers.settings import team_os
 from src.launching import launcher
 
 

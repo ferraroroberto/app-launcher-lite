@@ -83,7 +83,7 @@ def _copilot_outcome(data: Dict[str, Any]) -> Tuple[str, bool]:
     **unrecorded** — the harness's own trailing
     ``<shellId: N completed with exit code 1>`` footer is the only trace,
     and reading an outcome out of result prose is a rule no reader here
-    makes (see :data:`src.session_view.transcript.FLAVORS`).
+    makes (see :data:`src.session_view.reading.transcript.FLAVORS`).
     """
     error = data.get("error")
     if data.get("success") is False:
@@ -106,7 +106,7 @@ def copilot_entries(lines: List[Line], *, uncapped: bool = False) -> List[Entry]
     One self-contained JSON event per line — ``{"type", "data", "id",
     "parentId", "timestamp"}`` — so no entry ever needs a neighbouring line
     (:func:`copilot_line_key`) and a line yields at most one turn, which is
-    what :func:`src.session_view.transcript.entry_full_text` resolves against.
+    what :func:`src.session_view.reading.transcript.entry_full_text` resolves against.
     Measured on a session launched through the launcher's own API,
     plus the 37 event logs already on disk:
 
@@ -158,7 +158,7 @@ def copilot_entries(lines: List[Line], *, uncapped: bool = False) -> List[Entry]
     (written once per session here, not per turn), and a single
     ``assistant.message`` line reaches 14 KB because of its opaque blobs.
     The paging contract absorbs this exactly as designed —
-    :data:`src.session_view.transcript.REQUEST_BYTE_CAP` ends a page early and hands
+    :data:`src.session_view.reading.transcript.REQUEST_BYTE_CAP` ends a page early and hands
     back a cursor — but a Copilot page carries few turns per request, so
     "Load older" is tapped often. Nothing is
     lost, and the system prompt never reaches a card.

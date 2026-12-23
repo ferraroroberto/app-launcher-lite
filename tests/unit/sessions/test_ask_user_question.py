@@ -14,9 +14,9 @@ from typing import Any, Dict, List
 
 import pytest
 
-from src.session_view import ask_form
-from src.session_view import transcript as st
-from src.session_view.capture_screen import screen_lines
+from src.session_view.reading import transcript as st
+from src.session_view.screen import ask_form
+from src.session_view.screen.capture_screen import screen_lines
 from src.transcript_flavors import ask_user_question as ask
 from src.vt_snapshot import VtSnapshot
 from tests._pc_trust import treat_testclient_as_pc
@@ -428,7 +428,7 @@ class _Terminal:
 def answer(webapp_client, monkeypatch, tmp_path):
     """``answer(message, answers)`` posts to the route with that captured
     question waiting; ``.terminal`` is the fake it types into."""
-    from app.webapp.routers import session_answer as router
+    from app.webapp.routers.sessions import session_answer as router
     from src.clients import session as session_client
 
     treat_testclient_as_pc(monkeypatch)
@@ -676,7 +676,7 @@ def test_an_option_label_with_an_emoji_is_read_off_the_screen():
 
 
 def test_two_answers_at_once_are_refused(answer):
-    from app.webapp.routers import session_answer as router
+    from app.webapp.routers.sessions import session_answer as router
 
     router._answering.add("s1")
     try:
@@ -688,7 +688,7 @@ def test_two_answers_at_once_are_refused(answer):
 
 
 def test_a_socket_that_fails_first_says_nothing_was_sent(answer, monkeypatch):
-    from app.webapp.routers import session_answer as router
+    from app.webapp.routers.sessions import session_answer as router
 
     async def broken(port, sid, keys):
         raise router._PartialAnswer(0, 1, "terminal socket failed")

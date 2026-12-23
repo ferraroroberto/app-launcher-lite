@@ -17,8 +17,8 @@ from datetime import datetime, timezone
 import pytest
 
 from src import board
-from src.board import ci_runs
-from src.board.attention_state import AttentionState
+from src.board.cards.attention_state import AttentionState
+from src.board.ci import ci_runs
 from src.clients import gitlab as forge
 from src.clients import glab_cli
 

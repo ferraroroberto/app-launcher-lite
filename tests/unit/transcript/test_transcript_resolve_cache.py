@@ -15,10 +15,10 @@ from typing import Any, Dict, List
 
 import pytest
 
-from app.webapp.routers import session_transcript
+from app.webapp.routers.sessions import session_transcript
 from src import board
-from src.session_view import transcript as st
-from src.session_view import transcript_locate as tl
+from src.session_view.reading import transcript as st
+from src.session_view.reading import transcript_locate as tl
 from src.webapp_config import WebappConfig
 from tests.unit.transcript._support import _user, _write_jsonl
 

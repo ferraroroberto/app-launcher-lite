@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from src.board import roster
+from src.board.live import roster
 from src.launching import launch_requests
 
 
@@ -16,7 +16,7 @@ from src.launching import launch_requests
 def launch(webapp_client, monkeypatch):
     """``(post, spawns, client)``: POST a launch of ``live-proj`` and the list of spawns made."""
     client, _app, overrides = webapp_client
-    from app.webapp.routers import apps as apps_router
+    from app.webapp.routers.machine import apps as apps_router
 
     (overrides["tmp_projects_dir"] / "live-proj").mkdir()
     monkeypatch.setattr(apps_router.agents, "is_installed", lambda _: True)
@@ -49,7 +49,7 @@ def test_a_repeat_with_the_same_request_id_answers_from_the_first_launch(launch)
 
 def test_a_repeat_while_the_first_is_spawning_is_202_and_spawns_nothing(launch, webapp_client):
     post, spawns, client = launch
-    from app.webapp.routers import apps as apps_router
+    from app.webapp.routers.machine import apps as apps_router
     apps_router._launch_requests(webapp_client[1].state).claim("live-proj", "r-1")
     resp = post(request_id="r-1")
     assert (resp.status_code, resp.json()["state"]) == (202, "pending")
@@ -59,7 +59,7 @@ def test_a_repeat_while_the_first_is_spawning_is_202_and_spawns_nothing(launch, 
 
 def test_a_refused_launch_is_refused_again_on_repeat_without_a_second_spawn(launch, monkeypatch):
     post, spawns, client = launch
-    from app.webapp.routers import apps as apps_router
+    from app.webapp.routers.machine import apps as apps_router
 
     def refusing_spawn(*_a, **_kw):
         spawns.append("refused")
@@ -82,7 +82,7 @@ def test_unknown_and_malformed_request_ids(launch):
 def test_the_spawn_finishes_into_its_slot_after_the_caller_has_gone():
     """The handler waits on the spawn shielded: a caller that disconnects (its handler
     cancelled) still leaves the finished launch for its repeat or its poll."""
-    from app.webapp.routers import apps as apps_router
+    from app.webapp.routers.machine import apps as apps_router
 
     async def scenario():
         finished = asyncio.Event()
@@ -130,7 +130,7 @@ def test_roster_rows_read_only_the_hosts_own_record():
 
 def test_the_roster_route_is_503_when_the_host_does_not_answer(webapp_client):
     client, _app, _overrides = webapp_client
-    from app.webapp.routers import sessions as sessions_router
+    from app.webapp.routers.sessions import sessions as sessions_router
     host = sessions_router.session_client
     host.list_sessions_bounded = AsyncMock(return_value=[
         {"session_id": "a", "project_dir": "C:/x/demo", "alive": True, "live_title": None}])

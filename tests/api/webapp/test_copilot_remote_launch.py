@@ -45,7 +45,7 @@ def test_the_switch_defaults_on_and_round_trips(webapp_client):
 
 
 def test_team_os_launch_applies_the_switch(webapp_client, tmp_path, monkeypatch, copilot_remote_calls):
-    from app.webapp.routers import team_os as team_os_router
+    from app.webapp.routers.settings import team_os as team_os_router
 
     treat_testclient_as_pc(monkeypatch)
     client, app, _ = webapp_client

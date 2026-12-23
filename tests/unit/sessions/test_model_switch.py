@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.session_view import model_switch as ms
+from src.session_view.conversation import model_switch as ms
 
 
 def test_copilot_switches_to_a_listed_id_by_its_own_command():

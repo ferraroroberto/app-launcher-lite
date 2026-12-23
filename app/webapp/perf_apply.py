@@ -13,9 +13,9 @@ import logging
 from typing import Any
 
 from app.webapp import hot_poll, input_pool
-from app.webapp.routers import claude_code
+from app.webapp.routers.sessions import claude_code
 from src import request_timing
-from src.board import tail_cache
+from src.board.live import tail_cache
 
 logger = logging.getLogger(__name__)
 

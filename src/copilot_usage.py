@@ -49,7 +49,7 @@ count calls the plan bills differently. An entry whose account could not be
 checked may be another account's, so the card reads ``unknown``.
 
 Reads are synchronous and bounded (a 1 s lock timeout); the webapp runs them
-in a worker thread, off the request path (``app/webapp/routers/copilot_usage.py``).
+in a worker thread, off the request path (``app/webapp/routers/machine/copilot_usage.py``).
 """
 
 from __future__ import annotations

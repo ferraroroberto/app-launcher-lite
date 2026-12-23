@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from src import board
-from src.board import exchange as board_exchange
+from src.board.cards import exchange as board_exchange
 from tests.api.board._support import (
     NOW,
     _assistant_line,

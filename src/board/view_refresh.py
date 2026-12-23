@@ -22,7 +22,8 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
-from src.board import owner_checks, proof_judge
+from src.board.owner import owner_checks
+from src.board.proof import proof_judge
 from src.clients import gitlab as forge
 
 logger = logging.getLogger(__name__)

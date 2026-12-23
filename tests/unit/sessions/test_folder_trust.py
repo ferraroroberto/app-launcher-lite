@@ -14,7 +14,7 @@ import pytest
 
 from src import audit
 from src.clients import session as session_client
-from src.session_view import folder_trust
+from src.session_view.screen import folder_trust
 from tests._pc_trust import treat_testclient_as_pc
 
 FOLDER = r"E:\stub\unseen-project"
@@ -201,7 +201,7 @@ def test_the_same_input_delivers_once_the_folder_is_trusted(host, capture):
 
 @pytest.fixture
 def trust_client(webapp_client, monkeypatch, capture):
-    from app.webapp.routers import session_folder_trust as router
+    from app.webapp.routers.sessions import session_folder_trust as router
 
     treat_testclient_as_pc(monkeypatch)
     client, _, overrides = webapp_client
@@ -261,8 +261,8 @@ def test_the_trust_route_409s_for_a_session_that_is_gone(trust_client):
 def test_the_board_card_names_the_trust_state(capture):
     from datetime import datetime, timezone
 
-    from src.board import card_status
-    from src.board.sessions import merge_sessions
+    from src.board.cards import card_status
+    from src.board.live.sessions import merge_sessions
 
     live = [{**_live(), "name": "unseen-project", "project_dir": FOLDER}]
     _write_capture(capture, DIALOG)

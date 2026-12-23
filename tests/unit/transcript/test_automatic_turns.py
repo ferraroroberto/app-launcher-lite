@@ -8,9 +8,9 @@ from typing import Any, Dict, List
 import pytest
 
 from src import audit, board
-from src.board.exchange import copilot_last_exchange
-from src.session_view import automatic_turns as at
-from src.session_view import transcript as st
+from src.board.cards.exchange import copilot_last_exchange
+from src.session_view.reading import automatic_turns as at
+from src.session_view.reading import transcript as st
 from tests.unit.transcript._support import (
     _assistant,
     _event,

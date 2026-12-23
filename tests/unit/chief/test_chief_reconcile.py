@@ -18,7 +18,7 @@ import pytest
 
 from app.webapp.chief_doorbell import count_pending
 from src import chief_session_end
-from src.chief import reconcile
+from src.chief.lanes import reconcile
 from src.chief_session_end import publish_session_ends
 
 REPO = Path(__file__).resolve().parents[3]

@@ -30,7 +30,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from src.session_view.outbox import ANYWHERE_HINT, OUTSIDE_MESSAGE
+from src.session_view.files.outbox import ANYWHERE_HINT, OUTSIDE_MESSAGE
 from tests.e2e import _fake_clock
 from tests.e2e.chat import _folder_view
 from tests.e2e.chat.test_chat_edited_card import (

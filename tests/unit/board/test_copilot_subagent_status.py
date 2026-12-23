@@ -23,8 +23,8 @@ from typing import Any, Dict, List
 import pytest
 
 from src.board import build_board
-from src.board.sessions import merge_sessions
-from src.board.state import iso_z, read_sessions_state
+from src.board.live.sessions import merge_sessions
+from src.board.live.state import iso_z, read_sessions_state
 from src.subprocess_flags import NO_WINDOW
 
 _HOOK = Path(__file__).resolve().parents[3] / "copilot" / "hooks" / "session_state.py"

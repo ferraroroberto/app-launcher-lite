@@ -137,7 +137,7 @@ async def test_board_cards_carry_the_same_provider_link_as_the_coding_tab(
     Drives ``get_board`` directly with every other input stubbed, the same
     shape as ``test_webapp_board_merge_nonblocking.py``.
     """
-    from app.webapp.routers import board as board_router
+    from app.webapp.routers.board import board as board_router
     from tests._board_request import board_request
 
     _stub_transcripts(monkeypatch, tmp_path, {"s-board": _WRAPPED_CARD})
@@ -222,7 +222,7 @@ def _link(rows, override="", state_rows=None):
 @pytest.fixture
 def copilot_env(monkeypatch, tmp_path):
     """Copilot's session-state dir under tmp_path, signed in to ``host``."""
-    from src.session_view import transcript_locate
+    from src.session_view.reading import transcript_locate
 
     monkeypatch.setattr(transcript_locate, "_COPILOT_STATE_DIR", tmp_path)
     signed_in = {"host": _GHE_HOST}
@@ -292,7 +292,7 @@ def test_override_wins_and_an_unknown_sign_in_derives_nothing(copilot_env, tmp_p
 def test_the_signed_in_host_is_read_from_the_copilot_config(
     monkeypatch, tmp_path, body, host
 ):
-    from src.session_view import copilot_host
+    from src.session_view.conversation import copilot_host
 
     config = tmp_path / "config.json"
     config.write_text(body, encoding="utf-8")

@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from scripts import sync_gitlab_mirror as mirror
-from src.jobs.outcome import OUTCOME_FAILED, run_outcome
-from src.jobs.run_status import RunStatus, finished_status
+from src.jobs.run.outcome import OUTCOME_FAILED, run_outcome
+from src.jobs.run.run_status import RunStatus, finished_status
 from src.subprocess_flags import NO_WINDOW
 
 

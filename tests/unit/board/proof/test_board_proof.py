@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from app.webapp.routers import board_owner
-from src.board import proof_judge, proof_reports, proof_verdicts, view_refresh
+from app.webapp.routers.board import board_owner
+from src.board import view_refresh
+from src.board.proof import proof_judge, proof_reports, proof_verdicts
 from src.clients import copilot_vision, glab_cli, llm
 from src.clients import gitlab as forge
 from tests._pc_trust import treat_testclient_as_pc

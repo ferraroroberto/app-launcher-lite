@@ -1,6 +1,6 @@
 """A session background task's state, server and browser copy.
 
-``src/session_view/task_state.py`` declares the phases and the one
+``src/session_view/reading/task_state.py`` declares the phases and the one
 transition rule the Chat view's background-task read uses.
 """
 
@@ -10,7 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from src.session_view.task_state import COMPLETED, TaskPhase, next_status, task_phase
+from src.session_view.reading.task_state import (
+    COMPLETED,
+    TaskPhase,
+    next_status,
+    task_phase,
+)
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 

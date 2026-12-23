@@ -12,9 +12,9 @@ import pytest
 
 from app.webapp import chief_doorbell as bell_mod
 from app.webapp.chief_doorbell import Observation, _SkipLog, fallback_tick_once
-from src.board import owner_checks
-from src.chief import fallback_wake, startable
-from src.chief.fallback_wake import Facts, FallbackWake, RowCheck
+from src.board.owner import owner_checks
+from src.chief.lanes import fallback_wake, startable
+from src.chief.lanes.fallback_wake import Facts, FallbackWake, RowCheck
 
 _CONFIRMED = {"reason": "ok", "delivered": True, "submit_state": "confirmed"}
 _MIN = 60.0

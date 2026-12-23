@@ -14,9 +14,9 @@ from typing import Any, List
 
 import pytest
 
-from src.board import card_status as cs
-from src.board.card_summary import TurnFacts, compose, facts_from_text, plan_of
-from src.session_view import plan_review
+from src.board.cards import card_status as cs
+from src.board.cards.card_summary import TurnFacts, compose, facts_from_text, plan_of
+from src.session_view.screen import plan_review
 from src.transcript_flavors.copilot_plan import SUMMARY_CAP, PendingPlan, pending_plan
 from tests._pc_trust import treat_testclient_as_pc
 from tests.unit.sessions import _dialog_route
@@ -178,7 +178,7 @@ def test_a_waiting_plan_reads_on_the_card_and_yields_to_what_the_screen_shows():
 
 
 def test_a_working_lane_stopped_on_its_plan_moves_to_your_turn(monkeypatch):
-    from src.board import sessions
+    from src.board.live import sessions
 
     facts = TurnFacts(plan=PendingPlan("c1", SUMMARY))
     monkeypatch.setattr(sessions.card_summary, "turn_facts", lambda _path: facts)
@@ -192,7 +192,7 @@ def test_a_working_lane_stopped_on_its_plan_moves_to_your_turn(monkeypatch):
 
 @pytest.fixture
 def plan_route(webapp_client, monkeypatch, tmp_path):
-    from app.webapp.routers import session_plan_review as router
+    from app.webapp.routers.sessions import session_plan_review as router
 
     treat_testclient_as_pc(monkeypatch)
     monkeypatch.setattr(router, "_POLL_S", 0.001)
@@ -277,7 +277,7 @@ def test_nothing_is_typed_unless_this_exact_plan_is_waiting_and_showing(plan_rou
 
 
 def test_a_refine_whose_cursor_never_lands_types_no_note(plan_route, monkeypatch):
-    from app.webapp.routers import session_plan_review as router
+    from app.webapp.routers.sessions import session_plan_review as router
     client, term, _ = plan_route
 
     async def stuck(port, sid, keys):

@@ -78,7 +78,7 @@ class TestTranscriptEndpoint:
         """A Copilot session has no state row either — its hooks do not fire
         in the interactive TUI — so the route correlates its event log from
         the filesystem and reports its own source name."""
-        from app.webapp.routers import session_transcript as router_mod
+        from app.webapp.routers.sessions import session_transcript as router_mod
         client, _, overrides = webapp_client
         overrides["session"].list_sessions.return_value = [_live(agent="copilot")]
         monkeypatch.setattr(
@@ -142,7 +142,7 @@ class TestTranscriptEndpoint:
     def test_read_failure_is_distinct_from_missing(
         self, webapp_client, _bypass_gate, monkeypatch, tmp_path, failing_fn, url
     ):
-        from app.webapp.routers import session_transcript as router_mod
+        from app.webapp.routers.sessions import session_transcript as router_mod
         client, _, overrides = webapp_client
         overrides["session"].list_sessions.return_value = [_live()]
         path = _write_jsonl(tmp_path / "t.jsonl", [_user("hi")])

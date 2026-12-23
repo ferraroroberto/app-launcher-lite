@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List
 
-from src.board import exchange as board_exchange
-from src.session_view import transcript_locate
+from src.board.cards import exchange as board_exchange
+from src.session_view.reading import transcript_locate
 
 
 def _event(kind: str, data: Dict[str, Any], ts: str) -> str:

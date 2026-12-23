@@ -10,7 +10,7 @@ import pytest
 
 from src import board
 from src.board import morning_digest
-from src.board.attention_state import AttentionState
+from src.board.cards.attention_state import AttentionState
 from tests._pc_trust import treat_testclient_as_pc
 
 

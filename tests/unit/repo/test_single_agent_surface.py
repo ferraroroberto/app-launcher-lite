@@ -16,7 +16,7 @@ from pathlib import Path
 
 from src import agents
 from src.launching import flags, model_catalog
-from src.session_view.transcript import FLAVORS
+from src.session_view.reading.transcript import FLAVORS
 from src.webapp_config import WebappConfig
 
 # Agent ids the full app launches and this fork does not.
@@ -27,7 +27,7 @@ _RETIRED_GATE = re.compile(rf"""[=!]=\s*["'](?:{"|".join(_RETIRED_AGENTS)})["']"
 # Gates still shipped, as file -> count. Only shrinks.
 _KNOWN_GATES = {
     "app/webapp/routers/_helpers.py": 2,  # Claude's remote-control web link
-    "app/webapp/routers/session_transcript.py": 1,  # the background-tasks reader
+    "app/webapp/routers/sessions/session_transcript.py": 1,  # the background-tasks reader
 }
 
 # A `claude_*` field that is not a launch setting of the Claude agent.
@@ -55,7 +55,7 @@ def test_the_config_holds_no_setting_for_a_retired_agent() -> None:
 
 
 def test_the_transcript_reader_maps_only_launchable_agents() -> None:
-    from app.webapp.routers.session_transcript import _FLAVOR_BY_AGENT
+    from app.webapp.routers.sessions.session_transcript import _FLAVOR_BY_AGENT
 
     assert set(_FLAVOR_BY_AGENT) <= set(agents.AGENTS)
     assert set(_FLAVOR_BY_AGENT.values()) == set(FLAVORS)

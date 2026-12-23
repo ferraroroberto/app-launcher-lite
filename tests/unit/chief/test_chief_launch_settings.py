@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.chief.launch_settings import chief_launch_model, chief_model_problem
+from src.chief.lanes.launch_settings import chief_launch_model, chief_model_problem
 from src.launching.flags import build_copilot_flags
 from src.webapp_config import WebappConfig, _validate
 

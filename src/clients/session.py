@@ -19,7 +19,7 @@ import requests
 
 from src.agents import DEFAULT_AGENT
 from src.clients import _loopback_http
-from src.session_view import folder_trust
+from src.session_view.screen import folder_trust
 
 logger = logging.getLogger(__name__)
 
