@@ -142,7 +142,7 @@ function appendHealthRows(body, h, alerts) {
   ipRowNode().after(row);
   if (alerts && !alerts.parentNode) row.after(alerts);
   const notes = h.verdict === 'unknown' ? [unknownHealthText(h)]
-    : [alerts ? null : h.reason, h.fix ? 'Suggested: ' + h.fix : null];
+    : alerts ? [] : [h.reason, h.fix ? 'Suggested: ' + h.fix : null];
   if (over.length) notes.push('Cleared, still over the limit: ' + over.join('; '));
   notes.filter(Boolean).forEach(function (text) {
     body.appendChild(el('p', 'cpu-sheet-note', text));

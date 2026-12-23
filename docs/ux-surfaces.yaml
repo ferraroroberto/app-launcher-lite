@@ -146,7 +146,7 @@ surfaces:
     holds:
       - the PC's private IP address
       - a Health row with the hub's verdict on what is not cleared (OK, Watch, Needs action, Cleared or Not confirmed)
-      - under it one row per alert the hub flags, each with a Clear action, then the hub's suggested fix; a hub that lists no alerts gives its one reason instead
+      - under it one row per alert the hub flags, each with a Clear action and its suggested fix; a hub that lists no alerts gives its one reason and fix instead
       - rows for ports in use, memory commit, the load on each disk, the top port holders and the last port exhaustion, when the hub measured them
       - with those rows, the top five memory users under Commit, each with its name, process id, size and app label when the hub gives one, or Not available when the hub sends no readable list
       - the load reading and what is using it

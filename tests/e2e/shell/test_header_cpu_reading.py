@@ -553,7 +553,8 @@ def _assert_a_clear_takes_one_alert_out_and_names_what_is_still_over(
     once. A poll between press and release must not swallow the tap, a refused
     clear says so and keeps the alert, and a cleared condition still over its
     limit reads Cleared, never OK."""
-    port = {"id": "tcpip_4231|1", "level": "act", "reason": "TCP ran out of ephemeral ports"}
+    port = {"id": "tcpip_4231|1", "level": "act", "reason": "TCP ran out of ephemeral ports",
+            "fix": "Find the burst"}
     commit = {"id": "commit_percent", "level": "watch", "reason": "Memory commit 88%"}
     asked: list = []
     answers = [
@@ -576,6 +577,8 @@ def _assert_a_clear_takes_one_alert_out_and_names_what_is_still_over(
     reading.click()
     expect(body.locator("[data-row^='alert-']")).to_have_count(2)
     expect(body.locator("[data-row='alert-1']")).to_contain_text("Watch: Memory commit 88%")
+    expect(body.locator("[data-row='alert-0'] + p")).to_have_text("Suggested: Find the burst")
+    expect(body.locator("[data-row='alert-1'] + p")).to_be_hidden()
     clear = body.get_by_role("button", name="Clear alert: TCP ran out")
     clear.click()
     expect(page.locator("#cpuSheetToast")).to_contain_text("Could not clear the alert")

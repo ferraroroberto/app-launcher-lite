@@ -172,7 +172,7 @@ class ClearedAlerts:
         with self._lock:
             hidden = [f for f in findings if f["id"] in self._clears and _covers(self._clears[f["id"]], f)]
         left = sorted((f for f in findings if f not in hidden), key=lambda f: -_RANK[f["level"]])
-        out["alerts"] = [{k: f[k] for k in ("id", "level", "reason")}
+        out["alerts"] = [{k: f[k] for k in ("id", "level", "reason", "fix")}
                          for f in left if f["level"] in ("watch", "act")][:_MAX_SHOWN]
         out["still_over"] = [f["reason"] for f in hidden if f["event_ts"] is None][:_MAX_SHOWN]
         # A verdict worse than every finding has a cause no clear covers.

@@ -1,5 +1,5 @@
-/* The PC load sheet's alerts: one row per thing the hub flags, each with a
- * Clear that takes it off this window until it happens again.
+/* The PC load sheet's alerts: one row per thing the hub flags, with its fix
+ * under it and a Clear that takes it off this window until it happens again.
  *
  * The server keeps the clears (src/monitoring/pc_alerts.py) and answers with
  * the verdict that is left; the hub's own verdict does not change.
@@ -47,15 +47,20 @@ export function alertsBlock(health, onCleared) {
       const row = el('div', 'row usage-sheet-row');
       row.dataset.row = 'alert-' + i;
       row.append(el('span'), clearButton(a.id, onCleared));
-      block.appendChild(row);
+      const item = el('div');
+      item.append(row, el('p', 'cpu-sheet-note'));
+      block.appendChild(item);
     });
   }
   alerts.forEach(function (a, i) {
-    const row = block.children[i];
+    const row = block.children[i].firstChild;
+    const note = row.nextSibling;
     // The Health row above names the worst level; a milder alert says its own.
     const text = (a.level !== health.verdict && a.level === 'watch' ? 'Watch: ' : '') + a.reason;
     row.firstChild.textContent = text;
     row.lastChild.setAttribute('aria-label', 'Clear alert: ' + a.reason);
+    note.textContent = a.fix ? 'Suggested: ' + a.fix : '';
+    note.hidden = !a.fix;
   });
   return block;
 }
