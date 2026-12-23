@@ -22,6 +22,8 @@ _ROWS = [
      "auto_merge": True, "settings_error": None, "source_error": None, "revert_to": None},
     {"id": "beta-tools", "name": "beta-tools", "package": "fleet-ratchets", "pinned": "0.9.0", "latest": "1.1.0",
      "auto_merge": False, "settings_error": None, "source_error": None, "revert_to": "0.8.0"},
+    {"id": "gamma-lab", "name": "gamma-lab", "package": "fleet-ratchets", "pinned": "1.1.0", "latest": "1.1.0",
+     "auto_merge": True, "settings_error": None, "source_error": None, "revert_to": None},
 ]
 _RESULTS = [
     {"id": "alpha-site", "name": "alpha-site", "from": "1.0.0", "to": "1.1.0", "outcome": "merged",
@@ -40,13 +42,18 @@ def check_package_sync(page: Page) -> None:
         return lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
     page.route(re.compile(r".*/api/package-sync(\?.*)?$"), answer({"packages": [], "repos": _ROWS, "run": _IDLE}))
-    page.route("**/api/package-sync/run", answer(running))
+    posted = []
+    page.route("**/api/package-sync/run",
+               lambda route: posted.append(route.request.post_data_json) or answer(running)(route))
     page.route("**/api/package-sync-progress", lambda route: route.fulfill(
         status=200, content_type="application/json", body=json.dumps(progress["now"])))
 
     card = page.locator("#packageSyncCard")
     card.locator("summary").click()
-    expect(card.locator(".action-row-meta").first).to_contain_text("1.0.0 · latest 1.1.0 · fleet-ratchets")
+    expect(card.locator(".action-row-meta").first).to_contain_text("1.0.0 · latest 1.1.0 · fleet-ratchets · merges itself")
+    expect(card.locator(".action-row-meta").nth(1)).to_contain_text("needs your OK")
+    # An up-to-date row has nothing to merge, so it says nothing about who merges.
+    expect(card.locator(".action-row").nth(2)).not_to_contain_text(re.compile("merge|OK"))
     expect(card.locator("#packageSyncMeta")).to_have_text("2")
     expect(card.get_by_role("button", name="Revert to 0.8.0")).to_be_visible()
 
@@ -54,7 +61,7 @@ def check_package_sync(page: Page) -> None:
     sheet = page.locator("#packageSyncSheet")
     expect(page.locator('[data-surface="code.package-sync-run"]')).to_be_visible()
     surface(page, "code.package-sync-run")
-    expect(sheet.locator("#packageSyncSteps li").nth(1)).to_contain_text("a major: its gate runs, then it waits for you")
+    expect(sheet.locator("#packageSyncSteps li").nth(1)).to_contain_text("a major: its gate runs, then it needs your OK")
     sheet.locator("#packageSyncConfirm").click()
     expect(sheet.locator("#packageSyncIntro")).to_contain_text("Syncing 1 of 2")
     expect(sheet.locator("#packageSyncConfirm")).to_be_disabled()
@@ -84,3 +91,14 @@ def check_package_sync(page: Page) -> None:
 
     sheet.locator("#packageSyncConfirm").click()
     expect(sheet).not_to_be_visible()
+
+    # Update all: the same sheet says majors merge, and its one confirm sends that.
+    assert posted == [{}]
+    card.locator("#packageSyncAll").click()
+    expect(sheet.locator("#packageSyncTitle")).to_have_text("Update all")
+    expect(sheet.locator("#packageSyncSteps li").nth(1)).to_contain_text("a major: its gate runs, then it merges on a pass")
+    progress["now"] = running
+    sheet.get_by_role("button", name="Update all", exact=True).click()
+    expect(sheet.locator("#packageSyncIntro")).to_contain_text("Syncing 1 of 2")
+    assert posted == [{}, {"merge_all": True}]
+    sheet.locator(".detail-close").click()

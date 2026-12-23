@@ -34,6 +34,11 @@ class Package:
     table: str  # the .fleet.toml table holding the repo's settings for this package
     runtime: bool  # the running app imports it, so a served repo needs a restart to take a move
 
+    @property
+    def bot_branch_prefix(self) -> str:
+        """Where project-scaffolding's update bot pushes its own move: ``<slug>-bump/v<X.Y.Z>``."""
+        return self.tag_prefix.removesuffix("-v") + "-bump/v"
+
 
 PACKAGES: Tuple[Package, ...] = (
     Package(

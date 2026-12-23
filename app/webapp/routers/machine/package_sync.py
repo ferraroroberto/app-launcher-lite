@@ -4,7 +4,9 @@
                                               pinned, latest, auto_merge, settings_error, revert_to}], run}``
                                               (``?refresh=1`` reads the package sources again)
 ``GET  /api/package-sync-progress``        -> the running (or last) run: ``done`` of ``total``, ``current``, ``results``
-``POST /api/package-sync/run``             -> starts a run over every listed repo (or ``ids``) to the latest release
+``POST /api/package-sync/run``             -> starts a run over every listed repo (or ``ids``) to the latest release;
+                                              ``merge_all: true`` (Update all) merges every passing move,
+                                              majors included
 ``POST /api/package-sync/revert/{id}``     -> starts a run moving one repo back to the version it was moved from
                                               (``?package=``)
 ``POST /api/package-sync/restart/{id}``    -> installs requirements, then runs that repo's ``tray.bat --restart``,
@@ -103,7 +105,7 @@ def _snapshot() -> Dict[str, Any]:
     return _RUN.snapshot() or idle_run()
 
 
-def _start(cfg: WebappConfig, items: List[Item]) -> Dict[str, Any]:
+def _start(cfg: WebappConfig, items: List[Item], merge_all: bool = False) -> Dict[str, Any]:
     """Begin a run over ``items`` on its own thread; 409 while one runs.
 
     The check and the begin run with no await between them, so two taps cannot both start one.
@@ -113,9 +115,10 @@ def _start(cfg: WebappConfig, items: List[Item]) -> Dict[str, Any]:
         raise HTTPException(status_code=409, detail="a package sync is already running")
     _RUN.begin(len(items))
     ctx = Context(sessions=lambda: _sessions(cfg), gitlab_host=cfg.gitlab_host, run=_snapshot()["run"],
-                  own_root=repo_root())
+                  own_root=repo_root(), gitlab_group=cfg.gitlab_group, merge_all=merge_all)
     names = ", ".join(sorted({row.name for row, _ in items}))
-    logger.info("ℹ️ package sync: run %s started over %d repos (%s)", ctx.run, len(items), names)
+    logger.info("ℹ️ package sync: run %s%s started over %d repos (%s)", ctx.run,
+                " (update all)" if merge_all else "", len(items), names)
 
     def _done(future: "Future[Any]") -> None:
         _FLIGHT.discard(future)
@@ -155,7 +158,8 @@ async def package_sync_run(request: Request) -> Dict[str, Any]:
         rows = [r for r in rows if r.id in wanted]
     if not rows:
         raise HTTPException(status_code=400, detail="no repo pins a package")
-    return _start(cfg, [(row, None) for row in rows])
+    return _start(cfg, [(row, None) for row in rows],
+                  merge_all=isinstance(body, dict) and body.get("merge_all") is True)
 
 
 @router.post("/api/package-sync/revert/{project_id}")
