@@ -6,7 +6,7 @@ terminates a process this manager owns. Adoption needs the process holding
 the port to run from this checkout: a second clone on the same port answers
 /healthz just the same, and adopting it would leave the other tree serving.
 
-Health is a THREE-state fact, not a boolean. A wedged uvicorn still
+Health is a multi-state fact, not a boolean. A wedged uvicorn still
 LISTENs, so "the port accepts a connection" cannot establish that the webapp
 is serving - it only rules out "nothing is there". Folding that into
 ``running=True`` is what let start() adopt a wedge and report it ready, and
@@ -18,6 +18,10 @@ wedge for hours. So ``WebappStatus.health`` reports ``answering``,
 ``answering``, and every caller branches on ``health`` explicitly rather than
 testing ``running`` for truth.
 
+A fourth state, ``tls_rejected``, says the TLS handshake with the port failed: a
+process is there and talking, so it is not evidence of a dead webapp, and the
+self-heal never restarts on it.
+
 Used by the tray so launching `tray.bat` brings the webapp up.
 Standalone `scripts/webapp.bat` is the "server only, no tray" alternative.
 """
@@ -26,14 +30,14 @@ from __future__ import annotations
 
 import logging
 import os
-import signal
 import socket
+import ssl
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 
@@ -43,6 +47,7 @@ from app.webapp.serve import HYPERCORN, SERVERS
 from app.webapp.serve_modes import SERVE_MODES_MODULE, ServePlan, serve_plan
 from src.app_config import DEFAULT_WEBAPP_PORT, webapp_port
 from src.diagnostics import listener_pids
+from src.launching.child_stop import is_alive, stop_child
 from src.launching.process_checkout import FOREIGN, OURS, port_owner
 from src.monitoring import webapp_stderr
 from src.subprocess_flags import NO_WINDOW, NO_WINDOW_NEW_GROUP
@@ -57,7 +62,10 @@ OWNERSHIP_EXTERNAL = "external"
 # `WebappStatus.health` - what a probe could actually establish.
 HEALTH_ANSWERING = "answering"            # /healthz returned 200
 HEALTH_BOUND_NOT_ANSWERING = "bound_not_answering"  # port accepts, /healthz does not
+HEALTH_TLS_REJECTED = "tls_rejected"      # port accepts, this side refused its TLS
 HEALTH_DOWN = "down"                      # nothing is listening
+# Something holds the port, and whether it is serving could not be established.
+HEALTH_UNCONFIRMED = (HEALTH_BOUND_NOT_ANSWERING, HEALTH_TLS_REJECTED)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 # A renewal asks Tailscale for a new certificate over the network; 90 s is an
@@ -84,6 +92,18 @@ class WebappManagerConfig:
     poll_interval_seconds: float = 0.4
     # `uvicorn` is the HTTP/1.1 fallback if HTTP/2 misbehaves.
     server: str = HYPERCORN
+
+
+@dataclass(frozen=True)
+class ProbeVerdict:
+    """One health probe: the ``HEALTH_*`` state, why each scheme missed, and how long it took."""
+
+    health: str
+    why: str
+    ms: int
+
+    def text(self) -> str:
+        return f"state={self.health} in {self.ms}ms" + (f" ({self.why})" if self.why else "")
 
 
 @dataclass
@@ -145,6 +165,23 @@ def probe_url(scheme: str, host: str, port: int) -> str:
     return f"{scheme}://{probe_host(host)}:{port}"
 
 
+def _rejected_tls(exc: BaseException) -> bool:
+    """True for a failed TLS handshake; False when the peer only hung up in the middle of one."""
+    if not isinstance(exc, requests.exceptions.SSLError):
+        return False
+    link: Optional[BaseException] = exc
+    seen: set[int] = set()
+    while link is not None and id(link) not in seen:
+        seen.add(id(link))
+        reason = getattr(link, "reason", None)
+        if isinstance(link, (ssl.SSLEOFError, ssl.SSLZeroReturnError)):
+            return False
+        inner = reason if isinstance(reason, BaseException) else next(
+            (arg for arg in link.args if isinstance(arg, BaseException)), None)
+        link = inner or link.__cause__ or link.__context__
+    return True
+
+
 def check_tailscale_cert() -> None:
     """Auto-renew a Tailscale cert expiring within 30 days, before uvicorn
     binds. No-op on a self-signed cert or when no
@@ -181,6 +218,9 @@ class WebappManager:
         self._plan: Optional[ServePlan] = None
         self._session = requests.Session()
         self._session.verify = False
+        # REQUESTS_CA_BUNDLE overrides a session's verify=False, and a proxy variable
+        # would route loopback away: neither may decide whether this webapp is healthy.
+        self._session.trust_env = False
         try:
             import urllib3
             from urllib3.exceptions import InsecureRequestWarning
@@ -200,25 +240,44 @@ class WebappManager:
         return probe_url(self.scheme, self.config.host, self.config.port)
 
     def is_reachable(self) -> bool:
+        return self._ask_healthz()[0] == HEALTH_ANSWERING
+
+    def _ask_healthz(self) -> Tuple[Optional[str], str]:
+        """``(state, why)`` of a /healthz request over HTTPS, then HTTP.
+
+        The state is ``None`` when neither answered and TLS was not what refused:
+        only the port check can then tell a silent webapp from an absent one.
+        """
+        misses: List[str] = []
+        rejected = spoke_http = False
         for scheme in ("https", "http"):
             url = probe_url(scheme, self.config.host, self.config.port) + "/healthz"
             try:
                 # security-exempt: a GET of this webapp's own /healthz at the host and port its manager
                 # config names; the answer only decides reachable or not.
-                # probe-fake-exempt: a comment-only change; the probe's logic is untouched.
                 r = self._session.get(url, timeout=self.config.request_timeout_seconds)
                 if r.status_code == 200:
-                    return True
-            except requests.RequestException:
-                continue
-        return False
+                    return HEALTH_ANSWERING, ""
+                spoke_http = True
+                misses.append(f"{scheme}: HTTP {r.status_code}")
+            except requests.RequestException as exc:
+                # A plain-HTTP webapp fails the handshake too, then answers over HTTP.
+                rejected = rejected or _rejected_tls(exc)
+                misses.append(f"{scheme}: {type(exc).__name__}")
+        why = ", ".join(misses)
+        return (HEALTH_TLS_REJECTED if rejected and not spoke_http else None), why
 
     def child_exit_code(self) -> Optional[int]:
         """Exit code of the webapp process this manager spawned, once it has exited.
 
         ``None`` while it runs, and when this manager spawned nothing (an
         adopted webapp's exit is not observable from here)."""
-        return None if self._proc is None else self._proc.poll()
+        if self._proc is None:
+            return None
+        try:
+            return self._proc.poll()
+        except OSError:
+            return None  # the handle is unusable, so its exit code cannot be read
 
     def child_pid(self) -> Optional[int]:
         """Pid of the webapp process this manager spawned while it is alive.
@@ -226,7 +285,7 @@ class WebappManager:
         Unlike ``status().pid`` this is set from the moment of the spawn, before
         the port is bound, which is when a respawn guard needs it.
         """
-        if self._proc is None or self._proc.poll() is not None:
+        if self._proc is None or not is_alive(self._proc):
             return None
         return self._proc.pid
 
@@ -240,16 +299,20 @@ class WebappManager:
 
         A successful TCP connect is evidence that *something* holds the
         port, and nothing more; only a /healthz round-trip shows the webapp
-        is serving. The middle state is reported as itself.
+        is serving. The middle states are reported as themselves.
         """
-        if self.is_reachable():
-            return HEALTH_ANSWERING
-        if self.is_port_in_use():
-            return HEALTH_BOUND_NOT_ANSWERING
-        return HEALTH_DOWN
+        return self.probe().health
+
+    def probe(self) -> ProbeVerdict:
+        """:meth:`probe_health` with its reason and latency, for the log."""
+        began = time.monotonic()
+        health, why = self._ask_healthz()
+        if health is None:
+            health = HEALTH_BOUND_NOT_ANSWERING if self.is_port_in_use() else HEALTH_DOWN
+        return ProbeVerdict(health, why, round(1000 * (time.monotonic() - began)))
 
     def status(self) -> WebappStatus:
-        running_here = self._proc is not None and self._proc.poll() is None
+        running_here = self._proc is not None and is_alive(self._proc)
         health = self.probe_health()
 
         if health == HEALTH_ANSWERING:
@@ -272,7 +335,7 @@ class WebappManager:
                 base_url=self.base_url,
                 detail="running (external — adopted)",
             )
-        if health == HEALTH_BOUND_NOT_ANSWERING:
+        if health in HEALTH_UNCONFIRMED:
             # Deliberately NOT running: health could not be established, and
             # an unresolved probe is its own state, never a pass. Ownership is
             # still known - a wedge we spawned is ours to stop and restart,
@@ -285,8 +348,9 @@ class WebappManager:
                 port=self.config.port,
                 base_url=self.base_url,
                 detail=(
-                    f"bound on :{self.config.port} but not answering /healthz "
-                    "— health unknown"
+                    f"bound on :{self.config.port} but not answering /healthz — health unknown"
+                    if health == HEALTH_BOUND_NOT_ANSWERING
+                    else f"serving on :{self.config.port} but its TLS was rejected — health unknown"
                 ),
             )
         return WebappStatus(
@@ -313,16 +377,16 @@ class WebappManager:
         # it never blocks startup. Vendored byte-identical from the scaffold.
         with cross_process_lock(rf"Global\app-launcher-lite-webapp-start-{self.config.port}"):
             current = self.status()
-            if current.health == HEALTH_BOUND_NOT_ANSWERING:
+            if current.health in HEALTH_UNCONFIRMED:
                 # Something holds the port and will not say whether it is
                 # serving. Adopting it would report a wedge as "ready";
                 # spawning over it would just fail to bind. Give it the same
                 # budget a fresh spawn gets, then say exactly what is unknown.
                 current = self._await_answer()
-            if current.health == HEALTH_BOUND_NOT_ANSWERING:
+            if current.health in HEALTH_UNCONFIRMED:
                 raise RuntimeError(
                     f"❌ webapp on :{self.config.port} is bound but did not answer "
-                    f"/healthz within {self.config.startup_timeout_seconds}s"
+                    f"/healthz (health={current.health}) within {self.config.startup_timeout_seconds}s"
                     + (
                         " (this process spawned it)"
                         if current.ownership == OWNERSHIP_OURS
@@ -378,7 +442,7 @@ class WebappManager:
         # webapp" and "a wedge nobody here owns" are different problems with
         # different remedies, and the old code reported both as the first.
         if (
-            status.health == HEALTH_BOUND_NOT_ANSWERING
+            status.health in HEALTH_UNCONFIRMED
             and status.ownership == OWNERSHIP_EXTERNAL
         ):
             raise RuntimeError(
@@ -399,7 +463,7 @@ class WebappManager:
     def stop(self) -> WebappStatus:
         status = self.status()
         if status.ownership == OWNERSHIP_EXTERNAL:
-            if status.health == HEALTH_BOUND_NOT_ANSWERING:
+            if status.health in HEALTH_UNCONFIRMED:
                 logger.info(
                     f"✋ Leaving the external process on :{self.config.port} alone "
                     "(bound, not answering — not ours to kill)"
@@ -413,25 +477,11 @@ class WebappManager:
         if self._proc is None:
             return status
 
-        p = self._proc
-        logger.info(f"🛑 Stopping webapp (pid={p.pid})")
-        try:
-            if sys.platform == "win32":
-                try:
-                    p.send_signal(signal.CTRL_BREAK_EVENT)
-                except Exception as exc:
-                    logger.debug(f"CTRL_BREAK_EVENT failed: {exc}")
-            p.terminate()
-            try:
-                p.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.wait(timeout=3)
-        finally:
-            self._proc = None
+        child, self._proc = self._proc, None
+        stop_child(child, "webapp")
 
-        # Re-probe rather than assert: our process is gone, but something
-        # else may still hold the port, and "stopped" would be a claim this
+        # Re-probe rather than assert: our process may be gone and something
+        # else still hold the port, and "stopped" would be a claim this
         # method never checked - the same shape of lie the tri-state fixes.
         after = self.status()
         if after.health != HEALTH_DOWN:
@@ -450,14 +500,20 @@ class WebappManager:
         """Kill the last process this manager launched and return its pid; ``None`` when none is alive.
 
         Acts on the process handle, never on a port, a name or a stored pid, so
-        nothing this manager did not launch can be hit. Raises when it survives.
+        nothing this manager did not launch can be hit. Raises when it outlives
+        the wait; a handle that no longer works is logged, never raised.
         """
         child, self._proc = self._spawned, None
-        if child is None or child.poll() is not None:
+        if child is None or not is_alive(child):
             return None
         logger.warning(f"🛑 Killing webapp (pid={child.pid})")
-        child.kill()
-        child.wait(timeout=KILL_WAIT_S)
+        try:
+            child.kill()
+            child.wait(timeout=KILL_WAIT_S)
+        except OSError as exc:
+            # The respawn guard checks the pid itself before any second copy starts.
+            state = "still listed" if is_alive(child) else "already gone"
+            logger.info(f"ℹ️ webapp pid {child.pid}: kill raised {exc}; process {state}")
         return child.pid
 
     def _build_command(self) -> List[str]:
@@ -524,7 +580,7 @@ class WebappManager:
         while time.time() < deadline:
             time.sleep(self.config.poll_interval_seconds)
             status = self.status()
-            if status.health != HEALTH_BOUND_NOT_ANSWERING:
+            if status.health not in HEALTH_UNCONFIRMED:
                 return status
         return self.status()
 
@@ -550,7 +606,7 @@ class WebappManager:
     def wait_until_ready(self) -> None:
         deadline = time.time() + self.config.startup_timeout_seconds
         while time.time() < deadline:
-            if self._proc is None or self._proc.poll() is not None:
+            if self.child_pid() is None:
                 logger.error(f"❌ webapp exited before becoming ready ({self._port_holder_detail()})")
                 raise RuntimeError("❌ webapp uvicorn exited before becoming ready")
             if self.is_reachable():

@@ -12,6 +12,7 @@ from app.tray.escalation import Escalation
 from app.tray.self_heal import (
     MAX_TRACEBACK_LINES,
     WEDGE_GRACE_PROBES,
+    ReplacementExited,
     RestartBudget,
     SelfHealer,
     failure_detail,
@@ -86,7 +87,7 @@ def test_deferral_logs_once_per_streak_and_failures_are_logged_not_raised():
     lines: List[str] = []
 
     def _boom() -> str:
-        raise RuntimeError("bind failed")
+        raise ReplacementExited("bind failed")
 
     healer = SelfHealer("webapp", _boom, RestartBudget(clock=clock), lines.append)
     assert healer.attempt("t1") is True
@@ -97,8 +98,26 @@ def test_deferral_logs_once_per_streak_and_failures_are_logged_not_raised():
         lines[1],
         lines[2],
     ]
-    assert lines[1].startswith("SELF-HEAL webapp restart failed: RuntimeError: bind failed\n  Traceback")
+    assert lines[1].startswith("SELF-HEAL webapp restart failed: ReplacementExited: bind failed\n  Traceback")
     assert lines[2].startswith("SELF-HEAL webapp deferred (t2): backing off")
+
+
+def test_a_restart_that_started_nothing_is_retried_at_the_next_probe():
+    clock, lines, failures = _Clock(), [], [RuntimeError("port held")] * 5
+
+    def _restart() -> str:
+        if failures:
+            raise failures.pop()
+        return "started"
+
+    healer = SelfHealer("webapp", _restart, RestartBudget(clock=clock), lines.append)
+    for minute in range(6):
+        clock.now = minute * 60.0
+        assert healer.attempt("down") is True
+    assert lines[-1] == "SELF-HEAL webapp started"
+    assert sum("Traceback" in line for line in lines) == 1
+    clock.now += 60
+    assert healer.attempt("down") is False  # a replacement that did start is backed off as before
 
 
 def test_a_failed_restart_logs_the_error_a_systemerror_wraps(tmp_path, monkeypatch):
