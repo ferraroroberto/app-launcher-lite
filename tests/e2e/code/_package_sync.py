@@ -52,6 +52,8 @@ def check_package_sync(page: Page) -> None:
     card.locator("summary").click()
     expect(card.locator(".action-row-meta").first).to_contain_text("1.0.0 · latest 1.1.0 · fleet-ratchets · merges itself")
     expect(card.locator(".action-row-meta").nth(1)).to_contain_text("needs your OK")
+    # Those words end the line, so an ellipsis would hide them.
+    assert card.locator(".action-row-meta-text").evaluate_all("els => els.every(e => e.scrollWidth <= e.clientWidth)")
     # An up-to-date row has nothing to merge, so it says nothing about who merges.
     expect(card.locator(".action-row").nth(2)).not_to_contain_text(re.compile("merge|OK"))
     expect(card.locator("#packageSyncMeta")).to_have_text("2")
