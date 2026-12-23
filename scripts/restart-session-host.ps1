@@ -86,7 +86,7 @@ Write-Host "Restarting the tray (also spawns a fresh session-host since none is 
 # https-only probe never sees) and ends in one of three distinct states: live, answering but not
 # provably on the merged code, or not answering, each with the time waited. It gates on
 # `freshness`, not raw `stale`: `stale` is true after any merge anywhere in the repo, `freshness`
-# carries the stale_relevant scoping (docs/restart-and-liveness.md). Exit 0 only when live.
+# carries the stale_relevant scoping (docs/sessions/restart-and-liveness.md). Exit 0 only when live.
 Push-Location $repoRoot
 try {
     & $venvPython -m src.launching.restart_check session-host --port $webappPort

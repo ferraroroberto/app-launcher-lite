@@ -4,7 +4,7 @@ App Launcher Lite installs, updates and migrates with one `setup.bat`: clone it 
 
 ## Install
 
-You need Windows 10 or 11, `git`, and Python 3.11 or newer (the `py` launcher, or `python` on `PATH`), plus the GitHub Copilot CLI and `glab`, each signed in: [installing-agent-clis.md](installing-agent-clis.md). [Tailscale](https://tailscale.com/) is optional, for the phone-trusted HTTPS certificate.
+You need Windows 10 or 11, `git`, and Python 3.11 or newer (the `py` launcher, or `python` on `PATH`), plus the GitHub Copilot CLI and `glab`, each signed in: [installing-agent-clis.md](setup/installing-agent-clis.md). [Tailscale](https://tailscale.com/) is optional, for the phone-trusted HTTPS certificate.
 
 ```powershell
 git clone <this repository> app-launcher-lite
@@ -28,10 +28,10 @@ The optional features, each needed only for what it unlocks:
 
 - **Sign-in password** (remote sign-in): Settings → Security → Password on this PC, or `.venv\Scripts\python.exe -m src.password set`.
 - **HTTPS certificate** (phone access): `.venv\Scripts\python.exe scripts\gen_tailscale_cert.py` (see the README's HTTPS section).
-- **Copilot CLI** and **GitLab CLI (glab)** (Copilot sessions, the Board's GitLab data): [installing-agent-clis.md](installing-agent-clis.md).
+- **Copilot CLI** and **GitLab CLI (glab)** (Copilot sessions, the Board's GitLab data): [installing-agent-clis.md](setup/installing-agent-clis.md).
 - **Start at log on:** run `.\setup.bat -Startup`, or turn it on in Settings.
 
-The whole path from a machine with nothing on it to a first lane, with a proof for each step: [fresh-machine-checklist.md](fresh-machine-checklist.md). `.\setup.bat -WhatIf` lists every change it would make, makes none and asks nothing.
+The whole path from a machine with nothing on it to a first lane, with a proof for each step: [fresh-machine-checklist.md](setup/fresh-machine-checklist.md). `.\setup.bat -WhatIf` lists every change it would make, makes none and asks nothing.
 
 ### Execution policy
 
@@ -116,7 +116,7 @@ cd <new folder>
 
 ### Only you can do these steps
 
-- **After a move to another folder, repoint what stored the old path.** Run `.venv\Scripts\python.exe copilot\install.py --uninstall` in the old folder, then `.venv\Scripts\python.exe copilot\install.py` in the new one (the new install keeps a hook that runs another folder's script). Delete `AppLauncherLite.bat` from your Startup folder and run `.\setup.bat -Startup` in the new one. In the Jobs tab, open each scheduled job and save it, which registers its Task Scheduler entry again; register one set to run elevated or without a logged-on user from an elevated shell. A copy that used fleet-config-lite follows [migrating-from-fleet-config-lite.md](migrating-from-fleet-config-lite.md) instead of the first of these.
+- **After a move to another folder, repoint what stored the old path.** Run `.venv\Scripts\python.exe copilot\install.py --uninstall` in the old folder, then `.venv\Scripts\python.exe copilot\install.py` in the new one (the new install keeps a hook that runs another folder's script). Delete `AppLauncherLite.bat` from your Startup folder and run `.\setup.bat -Startup` in the new one. In the Jobs tab, open each scheduled job and save it, which registers its Task Scheduler entry again; register one set to run elevated or without a logged-on user from an elevated shell. A copy that used fleet-config-lite follows [migrating-from-fleet-config-lite.md](setup/migrating-from-fleet-config-lite.md) instead of the first of these.
 - **Check it from the phone:** sign in, open a session and run one Job.
 - **Fall back** if verify fails (the report names the step): stop the new copy, rename the new folder away and the backup to its original name, and start it; it is untouched.
 - **Retire the backup** once you are sure the new copy works, by deleting it yourself. An agent working through this playbook asks you before it deletes anything.

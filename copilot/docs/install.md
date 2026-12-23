@@ -41,7 +41,7 @@ Settings > Chief > **Skills folder** holds the setting. The line under it report
 
 ## 1. A fresh machine
 
-1. **Install the tools.** Install Python 3, Git, the Copilot CLI and `glab`, and sign in to both (steps: [installing-agent-clis.md](../../docs/installing-agent-clis.md)).
+1. **Install the tools.** Install Python 3, Git, the Copilot CLI and `glab`, and sign in to both (steps: [installing-agent-clis.md](../../docs/setup/installing-agent-clis.md)).
 2. **Clone and set up.**
 
    ```powershell
@@ -70,7 +70,7 @@ Settings > Chief > **Skills folder** holds the setting. The line under it report
 
 ## 2. A machine moving off fleet-config-lite
 
-The full order, including what moves and what does not: [migrating-from-fleet-config-lite.md](../../docs/migrating-from-fleet-config-lite.md). In short:
+The full order, including what moves and what does not: [migrating-from-fleet-config-lite.md](../../docs/setup/migrating-from-fleet-config-lite.md). In short:
 
 1. Stop the chief at a turn end (a **Your turn** card, not mid-turn).
 2. `git pull --ff-only` in this checkout, and leave the tray running.
