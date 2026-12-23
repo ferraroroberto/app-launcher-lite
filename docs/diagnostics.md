@@ -86,7 +86,7 @@ Then every log record from the window, oldest first, each line tagged with its s
 | `webapp-stderr` | webapp | its own output: startup tracebacks, crash stacks, event-loop stall dumps, and copies of lines the other webapp logs hold |
 | `slow-requests` | webapp | slow and over-budget requests, in-flight spikes, hot-poll step timings |
 | `chief-doorbell` | webapp | each doorbell and fallback ring with its delivery verdict and reason, each skip reason |
-| `chief-events` | webapp | the mailbox events the webapp publishes (job failed, cap raised, script missing, a lane's missed turn end) and why one was skipped, and each lane mark a Board dispatch writes |
+| `chief-events` | webapp | the mailbox events the webapp and the Job executor publish (job failed, cap raised, script missing, a lane's missed turn end) and why one was skipped, and each lane mark a Board dispatch writes |
 | `chief-decisions` | Copilot hooks and chief helpers | each mailbox event written or skipped, each claim and ack, each lane mark `chief_ops.py` writes |
 | `terminal_audit` | webapp | session starts and stops |
 | `session-host` | session-host | its own output, tracebacks included |
