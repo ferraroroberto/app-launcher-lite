@@ -23,7 +23,6 @@ state, imported here rather than owning their own copy of the logic.
 
 from __future__ import annotations
 
-import datetime
 import logging
 import shutil
 import subprocess
@@ -191,7 +190,7 @@ def _breadcrumb(path: Path, msg: str) -> None:
     """Append a timestamped breadcrumb line to ``path`` (best-effort)."""
     try:
         runtime_files.make_dirs(path.parent)
-        stamp = datetime.datetime.now().isoformat(timespec="seconds")
+        stamp = datetime.now().isoformat(timespec="seconds")
         with runtime_files.open_for_write(path, "a", encoding="utf-8") as fh:
             fh.write(f"{stamp} {msg}\n")
     except OSError:
