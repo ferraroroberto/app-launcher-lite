@@ -21,10 +21,9 @@ def _imported_modules(path: Path) -> set[str]:
         if isinstance(node, ast.Import):
             sources.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
-            if node.module == "src.jobs":
-                sources.update(f"src.jobs.{alias.name}" for alias in node.names)
-            elif node.module:
+            if node.module:
                 sources.add(node.module)
+                sources.update(f"{node.module}.{alias.name}" for alias in node.names)
     return sources
 
 

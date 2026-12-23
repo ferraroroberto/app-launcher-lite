@@ -32,7 +32,7 @@ def _shipped_files() -> List[Path]:
         for path in _STATIC.rglob(pattern)
         if "vendor" not in path.parts and "_vendored" not in path.parts
     ]
-    return sorted(files) + sorted(_ROUTERS.glob("*.py"))
+    return sorted(files) + sorted(_ROUTERS.rglob("*.py"))
 
 
 def test_no_retired_feature_surface_ships() -> None:
