@@ -197,10 +197,10 @@ class GuardTests(unittest.TestCase):
         ):
             denied = chief_guard.on_pre_tool_use({**self._shell(command), "cwd": CHIEF_CWD}, "chief-1")
             self.assertEqual(denied["permissionDecision"], "deny", command)
-            self.assertIn("open <project> --lane", denied["permissionDecisionReason"])
+            self.assertIn("open <project> --message-file", denied["permissionDecisionReason"])
             self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
         # chief_ops.py makes the same calls from Python, so its own command line is not one; nor is a read.
-        for command in ("python skills/_lib/chief_ops.py open team-os-mock --lane --message-file m.txt",
+        for command in ("python skills/_lib/chief_ops.py open team-os-mock --message-file m.txt",
                         f"Invoke-RestMethod {base}/api/board"):
             self.assertIsNone(chief_guard.on_pre_tool_use({**self._shell(command), "cwd": CHIEF_CWD}, "chief-1"))
         # A session that is not the chief (the owner's own, or a lane) keeps the route.

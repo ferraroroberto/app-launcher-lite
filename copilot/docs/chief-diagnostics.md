@@ -14,17 +14,16 @@ Run `chief-ops doctor`. It prints one `CHECK <area>.<name>=pass|fail|unknown ...
 
 ## Step 2: the live round trip (only on the owner's OK)
 
-Ask first, in this turn's reply: "The round trip opens two throwaway Copilot sessions in project `<P>` and stops only those two. OK?" Run it only when the owner says yes to that question. Otherwise mark every round-trip row `skipped (no OK)`.
+Ask first, in this turn's reply: "The round trip opens one throwaway Copilot session in project `<P>` and stops only that one. OK?" Run it only when the owner says yes to that question. Otherwise mark every round-trip row `skipped (no OK)`.
 
 `<P>` is a Coding-tab project with no live session in it (`chief-ops sessions`). Write the message `Reply with the single word OK, then stop.` to a scratch file.
 
-1. **Managed session.** `chief-ops open <P> --lane --message-file <file>`. It is marked chief-managed before its first message, so its turn end must reach the mailbox. Record `OPENED session=<sid>`, `DISPATCH_ID=` and the three fact lines.
+1. **Open.** `chief-ops open <P> --message-file <file>`. It is marked chief-managed before its first message, so its turn end must reach the mailbox. Record `OPENED session=<sid>`, `DISPATCH_ID=` and the three fact lines.
 2. **Turn-end and doorbell.** Every 15 s for up to 3 minutes run `chief-ops inbox --count`. The doorbell is on when `wake` printed `doorbell=on`: then the ring itself arrives as `⟳ chief-inbox: pending` in your terminal, so note whether it came. When `PENDING` is above 0, run `chief-ops inbox`, find the `kind=turn-end` event for `<sid>`, and run its `ACK=` command. No event in 3 minutes is a fail.
 3. **The card.** `chief-ops board --json`: find the row for `<sid>` and record its column and status. A finished turn reads as your turn (`your_turn`) with an idle status.
 4. **Stop and session-end.** `chief-ops stop <sid>`. Then poll `inbox --count` again for up to 2 minutes for that session's `kind=session-end` event; ack it. No event is a fail.
-5. **Plain session (expected silence).** `chief-ops open <P> --message-file <file>` with no `--lane`. A plain session is never chief-managed, so no turn-end event is expected. Wait 90 s after `DELIVERED`, check `inbox --count` stays 0 for that sid, then `chief-ops stop <sid>`. An event from it is a fail; silence is a pass.
 
-Stop only the two sessions this step opened. If one will not stop, report its sid prefix and leave it.
+Stop only the session this step opened. If it will not stop, report its sid prefix and leave it.
 
 ## Step 3: your own failed calls
 

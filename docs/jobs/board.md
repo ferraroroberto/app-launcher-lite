@@ -222,7 +222,7 @@ A source that could not be read shows `?` in its count with the reason on a line
 
 ## The chief
 
-> **The chief works, from this repo's `copilot/` folder.** The launcher side is `src/chief/`, `app/webapp/routers/board/board_chief.py` and `app/webapp/static/board/chief-*.js`; the helpers the chief session runs and the state files it writes live in `copilot/`. Without those helpers the chief card, plan card and answer sheet stay hidden and the Board works fully without them. Verified live on Copilot CLI 1.0.114: the chief answers in the Board chat, raises a question that shows on the plan card and clears when answered, dispatches a lane with its brief, and opens a plain session. The doorbell rings an idle Copilot chief (below). A finished background shell wakes the agent (verified on CLI 1.0.117); a focused `/compact` is `unknown`.
+> **The chief works, from this repo's `copilot/` folder.** The launcher side is `src/chief/`, `app/webapp/routers/board/board_chief.py` and `app/webapp/static/board/chief-*.js`; the helpers the chief session runs and the state files it writes live in `copilot/`. Without those helpers the chief card, plan card and answer sheet stay hidden and the Board works fully without them. Verified live on Copilot CLI 1.0.114: the chief answers in the Board chat, raises a question that shows on the plan card and clears when answered, dispatches a lane with its brief, and opens a session with no issue. The doorbell rings an idle Copilot chief (below). A finished background shell wakes the agent (verified on CLI 1.0.117); a focused `/compact` is `unknown`.
 
 The chief is a conversational orchestrator: one long-lived Copilot session that reads the Board and dispatches work to lane sessions.
 

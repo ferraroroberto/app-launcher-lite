@@ -32,7 +32,7 @@ the hook's own ``turn-failed`` is never repeated as a plain turn end.
 
 An active lane never gets an event: a ``user.message`` or
 ``assistant.turn_start`` after the last turn end means a turn is running. A
-plain session is never in the registry and is never read.
+session the chief did not start is never in the registry and is never read.
 "Could not tell" is not "nothing to do": an unreadable registry or transcript
 is logged and publishes nothing.
 """
