@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e import _fake_clock
+from tests.e2e._surface import surface
 from tests.e2e.board._support import (
     _board_payload,
     _mock_board,
@@ -169,6 +170,8 @@ def test_board_drawer_detached_session_sends_through_the_shared_composer(
     terminal = drawer.locator(".board-open-terminal")
     expect(terminal).to_have_attribute("aria-disabled", "true")
     drawer.locator(".board-drawer-kebab").click()
+    expect(authed_page.locator('[data-surface="board.drawer-menu"]')).to_be_visible()
+    surface(authed_page, "board.drawer-menu")
     expect(open_row_menu(authed_page).locator("[data-item=board-stop-btn]")).not_to_have_attribute(
         "aria-disabled", "true")
     authed_page.keyboard.press("Escape")

@@ -62,11 +62,19 @@ let view = null;
 const FILTER_ABOVE_ROWS = 12;
 
 function showState(html) {
+  delete els.changesState.dataset.surface;
   els.changesState.innerHTML = html;
   els.changesState.hidden = false;
 }
 
+// The nothing-changed state is a surface the map lists on its own.
+function showEmpty(html) {
+  showState(html);
+  els.changesState.dataset.surface = 'code.changes-empty';
+}
+
 function hideState() {
+  delete els.changesState.dataset.surface;
   els.changesState.hidden = true;
   els.changesState.innerHTML = '';
 }
@@ -543,7 +551,7 @@ function renderProject(body) {
     (body.branch ? '<span class="chg-branch">' + icon('git-branch') + escapeHtml(body.branch) + '</span>' : '');
   const files = body.files || [];
   if (!files.length) {
-    showState(icon('git-branch') + '<div>Working tree clean</div>' +
+    showEmpty(icon('git-branch') + '<div>Working tree clean</div>' +
       (view.outside ? '<div class="muted small">' + escapeHtml(REPO_DIFF_NOTE) + '</div>' : ''));
     return;
   }
@@ -670,7 +678,7 @@ function renderSession(body, refocus) {
   list.innerHTML = '';
   const files = body.files || [];
   if (!files.length) {
-    showState(icon('file-diff') + '<div>No files changed in this session</div>');
+    showEmpty(icon('file-diff') + '<div>No files changed in this session</div>');
     if (view.turn) list.appendChild(scopeSwitch());
     return;
   }

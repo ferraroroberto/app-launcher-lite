@@ -13,6 +13,7 @@ import re
 from playwright.sync_api import Page, expect
 
 from tests.e2e import _fake_clock
+from tests.e2e._surface import surface
 
 _IDLE = {"run": 0, "state": "idle", "done": 0, "total": None, "current": None, "results": [], "error": None,
          "started_at": None, "finished_at": None}
@@ -51,6 +52,8 @@ def check_package_sync(page: Page) -> None:
 
     card.locator("#packageSyncGo").click()
     sheet = page.locator("#packageSyncSheet")
+    expect(page.locator('[data-surface="code.package-sync-run"]')).to_be_visible()
+    surface(page, "code.package-sync-run")
     expect(sheet.locator("#packageSyncSteps li").nth(1)).to_contain_text("a major: its gate runs, then it waits for you")
     sheet.locator("#packageSyncConfirm").click()
     expect(sheet.locator("#packageSyncIntro")).to_contain_text("Syncing 1 of 2")

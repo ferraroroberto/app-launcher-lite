@@ -22,6 +22,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import flush_requests, wait_until
 
@@ -345,6 +346,8 @@ def test_path_and_rename_remove_live_in_the_menu(
     row.locator(".action-row-kebab").click()
     menu = open_row_menu(authed_page)
     expect(menu.locator(".row-menu-head")).to_have_text("Streamlit app")
+    expect(authed_page.locator('[data-surface="apps.app-menu"]')).to_be_visible()
+    surface(authed_page, "apps.app-menu")
     expect(menu.locator("[data-item=app-rename-btn]")).to_be_visible()
     # Copy path puts the bat path on the clipboard, never on screen.
     authed_page.evaluate(

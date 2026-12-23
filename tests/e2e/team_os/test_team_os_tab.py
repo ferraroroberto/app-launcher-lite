@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.pages import lazy_module_url, loopback
 from tests.e2e.fixtures.sessions import auth_headers
 from tests.e2e.fixtures.ui import open_row_menu
@@ -138,12 +139,17 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     expect(rows).to_have_count(2)
     expect(rows.first).to_contain_text("Draft the daily standup.")
     running = _expect_pins_and_running(page, rows)
+    expect(page.locator('[data-surface="team.running"]')).to_be_visible()
+    page.locator('[data-surface="team.running"]').scroll_into_view_if_needed()
+    surface(page, "team.running")
     expect(page.locator("#teamHeadStatus")).to_have_text("recap due")
 
     # The model combo: Default (Copilot picks) plus the config's models.
     page.locator("#teamOsModelBtn").click()
     options = page.locator("#teamOsModelMenu [role=option]")
     expect(options).to_have_text(["Default", *models])
+    expect(page.locator('[data-surface="team.model-menu"]')).to_be_visible()
+    surface(page, "team.model-menu")
     options.nth(1).click()
     expect(page.locator("#teamOsModelBtn")).to_have_text(models[0])
 
@@ -158,6 +164,8 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
 
     # The kebab's Pick a session… asks for Copilot's picker.
     rows.first.locator(".action-row-kebab").click()
+    expect(page.locator('[data-surface="team.skill-menu"]')).to_be_visible()
+    surface(page, "team.skill-menu")
     open_row_menu(page).locator("[data-item=teamos-pick-session-btn]").click()
     expect(page.locator("#toast")).to_contain_text("Opening Copilot’s session picker for standup")
     assert launches[-1][1]["resume"] is True
@@ -168,6 +176,9 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     recap = page.locator("#teamOsRecapList .teamos-recap-item")
     expect(recap).to_contain_text("last run 9 days ago")
     expect(recap.locator(".teamos-recap-chip")).to_have_text(["due", "draft ready"])
+    expect(page.locator('[data-surface="team.recap"]')).to_be_visible()
+    page.locator('[data-surface="team.recap"]').scroll_into_view_if_needed()
+    surface(page, "team.recap")
     page.locator("#teamOsRecapLaunch").click()
     expect(page.locator("#toast")).to_contain_text("Launched weekly recap")
     assert launches[-1][0].endswith("/api/team-os/recap/launch")

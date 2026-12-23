@@ -15,6 +15,8 @@ import json
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
+
 pytestmark = [pytest.mark.smoke, pytest.mark.iphone]
 
 _PHONE = {"width": 390, "height": 844}
@@ -85,7 +87,8 @@ def _assert_toolbar_rows(page: Page) -> None:
         assert max(c["y"] for c in top) - min(c["y"] for c in top) < 1, f"{theme}: top row not aligned: {top}"
         assert len({round(c["h"]) for c in top}) == 1, f"{theme}: top row heights differ: {top}"
         assert m["picker"]["right"] < m["sync"]["x"] and m["sync"]["right"] < m["refresh"]["x"]
-        assert m["sync"]["w"] == m["sync"]["h"], f"{theme}: Sync all is a square button, not a bare glyph"
+        # A download glyph alone names nothing a reader knows, so it says what it does.
+        assert page.locator("#gitSyncAllBtn").inner_text().strip() == "Sync all"
         assert abs(m["detachedSwitch"]["y"] - m["resumeSwitch"]["y"]) < 1, f"{theme}: switches on two lines"
         assert m["detachedSwitch"]["y"] > m["picker"]["y"] + m["picker"]["h"]
         assert abs(m["detached"]["x"] - m["picker"]["x"]) < 1, f"{theme}: switches not flush with the picker"
@@ -120,6 +123,8 @@ def test_a_picked_preset_sets_the_launch_model_effort_and_context(
     trigger.click()
     options = authed_page.locator("#codingPresetMenu [role=option]")
     expect(options).to_have_text(["Default", "MAI Flash high · high", "Luna long · xhigh · long_context"])
+    expect(authed_page.locator('[data-surface="code.preset-menu"]')).to_be_visible()
+    surface(authed_page, "code.preset-menu")
 
     options.nth(1).click()
     expect(combo).to_have_attribute("data-value", "p-high")

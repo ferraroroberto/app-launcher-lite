@@ -748,6 +748,17 @@ surfaces:
         via: project file row kebab
       - to: code.changes-bar-menu
         via: bar kebab
+      - to: code.changes-empty
+        via: nothing changed
+
+  - id: code.changes-empty
+    area: code
+    title: No changed files
+    root: data-surface
+    reach:
+      - the changes overlay on a clean project, or on a session that changed no file
+    holds:
+      - an icon and one line, Working tree clean or No files changed in this session
 
   - id: code.changes-file-menu
     area: code

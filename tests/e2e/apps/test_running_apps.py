@@ -16,6 +16,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.ui import open_row_menu
 
 pytestmark = pytest.mark.smoke
@@ -167,6 +168,8 @@ def test_stop_confirms_and_posts(authed_page: Page, base_url: str) -> None:
     expect(row1.locator(".avatar use")).to_have_attribute("href", "#i-gauge")
     row0.locator(".action-row-kebab").click()
     expect(open_row_menu(authed_page).locator(".row-menu-head")).to_have_text("pid 12345")
+    expect(authed_page.locator('[data-surface="apps.running-menu"]')).to_be_visible()
+    surface(authed_page, "apps.running-menu")
     authed_page.keyboard.press("Escape")
 
     expect(row1.locator(".action-row-title")).to_have_text("Repo A")

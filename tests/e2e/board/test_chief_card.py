@@ -8,6 +8,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.board._chief_support import (
     _board_payload,
     _mock_board,
@@ -96,6 +97,8 @@ def test_chief_settings_sheet_roundtrip(
 
     # Model: one PUT carrying only the model.
     authed_page.locator("#chiefModelSelect .model-combo-trigger").click()
+    expect(authed_page.locator('[data-surface="settings.chief-model-menu"]')).to_be_visible()
+    surface(authed_page, "settings.chief-model-menu")
     authed_page.locator("#chiefModelMenu [data-value='demo-model-b']").click()
     wait_until(authed_page, lambda: puts == [{"model": "demo-model-b"}],
                "the chief model PUT")

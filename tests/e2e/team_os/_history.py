@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import Page, Route, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.ui import open_row_menu
 
 _ROWS: List[Dict[str, Any]] = [
@@ -69,6 +70,7 @@ def walk_history(page: Page) -> None:
     expect(rows.locator(".action-row-title")).to_have_text(["Forecast review", "lunch"])
     expect(rows.first).to_contain_text("The quarterly forecast and its late inputs.")
     expect(rows.last).to_contain_text("archived · read only")
+    surface(page, "team.history-sheet")
 
     # The search is read by the server and says so when nothing matches.
     page.locator("#teamOsHistory input[type=search]").fill("forecast")
@@ -81,6 +83,8 @@ def walk_history(page: Page) -> None:
 
     # A read-only row greys Resume with the library's reason and spawns nothing.
     rows.last.locator(".action-row-kebab").click()
+    expect(page.locator('[data-surface="team.history-menu"]')).to_be_visible()
+    surface(page, "team.history-menu")
     blocked = open_row_menu(page).locator("[data-item=teamos-history-resume-btn]")
     expect(blocked).to_have_attribute("aria-disabled", "true")
     blocked.click(force=True)

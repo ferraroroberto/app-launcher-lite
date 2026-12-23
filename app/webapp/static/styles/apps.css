@@ -165,14 +165,6 @@
    top row as the trailing control. */
 .projects-toolbar .launch-toolbar-slot { flex: 1; min-width: 0; }
 .git-toolbar-actions { display: inline-flex; gap: 8px; }
-/* Sync all is icon-only: the Refresh button's surface at a square, so the pair
-   reads as two buttons of one height rather than a bare glyph beside one. */
-.git-sync-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); padding: 0; }
-/* The vendored surface button grows its tap target 4px up and down; the square
-   one needs the same sideways to reach 44px. The 8px gaps beside it leave the
-   neighbours' targets clear. */
-.git-sync-btn::before { inset: -4px; }
-
 /* Sync all's report: one line per repo, its outcome as a chip. */
 .git-sync-body { list-style: none; margin: 0 0 12px; padding: 0; max-height: 45vh; overflow-y: auto; }
 .git-sync-body li {
