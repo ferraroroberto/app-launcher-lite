@@ -208,6 +208,7 @@ def apply_event(payload: Dict[str, Any], event: str) -> None:
             _write_rows(path, rows)
         return
 
+    # runtime-write-exempt: Lite's state folder under the Copilot home (state_dir()), never a code folder
     path.parent.mkdir(parents=True, exist_ok=True)
     if transition.effect is Effect.REFRESH:
         # Refresh the heartbeat only; keep the stronger status.
