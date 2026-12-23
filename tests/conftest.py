@@ -449,6 +449,13 @@ def copilot_subagent_syncs(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_cleared_alerts(monkeypatch, tmp_path):
+    """The cleared PC load alerts are a file the webapp writes."""
+    from src.monitoring import pc_alerts
+    monkeypatch.setattr(pc_alerts, "CLEARED_FILE", tmp_path / "pc-load-cleared.json")
+
+
+@pytest.fixture(autouse=True)
 def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     """Never read or write the real chief pointer from a test (issue #675).
 

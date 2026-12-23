@@ -9,7 +9,7 @@ lifespan) runs the scan on the sampler's own one-thread pool.
 
 * **Demand-driven.** The tick scans only while a read arrived within
   :data:`DEMAND_WINDOW_SECONDS`, the same pattern as ``src/system_load.py``;
-  an unwatched launcher does no scan.
+  an unwatched launcher does no scan, unless the sampler's own ``wanted`` asks.
 * **Spaced by the finish.** The next scan is due :data:`TICK_SECONDS` after the
   last one *finished*, so a slow box spends a bounded share of its CPU here
   however long a scan takes.
@@ -78,7 +78,10 @@ class ListenersSampler(Generic[T]):
         budget_s: float = SCAN_BUDGET_SECONDS,
         max_age_s: float = MAX_AGE_SECONDS,
         label: str = "listeners",
+        wanted: Optional[Callable[[], bool]] = None,
     ) -> None:
+        # A second reason to scan, besides a recent read.
+        self.wanted = wanted
         self.label = label
         self.scan = scan
         self.executor = executor
@@ -143,10 +146,11 @@ class ListenersSampler(Generic[T]):
     def maybe_scan(self) -> bool:
         """Start one scan if someone is reading, none is running and one is due."""
         now = self.clock()
+        wanted = self.wanted is not None and self.wanted()
         with self._lock:
             if self._in_flight_since is not None:
                 return False
-            if self._last_demand is None or now - self._last_demand > self.demand_s:
+            if not wanted and (self._last_demand is None or now - self._last_demand > self.demand_s):
                 return False
             if self._last_finished is not None and now - self._last_finished < self.tick_s:
                 return False

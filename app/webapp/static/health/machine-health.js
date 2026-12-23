@@ -14,6 +14,8 @@
 import { el, sheetRow } from '../dom-utils.js';
 import { agoFromSeconds, formatBytes, pctText, plural } from '../shared/format.js';
 
+export { alertsBlock } from './pc-alerts.js';
+
 function isNum(v) {
   return typeof v === 'number' && !isNaN(v);
 }
