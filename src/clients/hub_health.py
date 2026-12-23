@@ -11,8 +11,9 @@ be slow and must never get stuck on a reading.
 in the background sampler of ``src/monitoring/listeners_sampler.py``: one fetch
 at a time, on a pool of its own, spaced :data:`CACHE_SECONDS` after the last one
 *finished* (a failed read waits as long as a good one, so a down hub costs one
-bounded connect per half minute), and only while the page asks. The route reads
-the cached answer.
+bounded connect per half minute), and only while the page asks or a cleared live
+condition is being watched (:mod:`src.monitoring.pc_alerts`). The route reads the
+cached answer.
 
 **Unknown is its own state.** No hub saved or found, a hub that does not answer,
 answers with something that is not a verdict, itself reports ``unknown``, or a
@@ -37,6 +38,7 @@ import requests
 
 from src.clients import _loopback_http, hub_endpoint, llm
 from src.monitoring.listeners_sampler import ListenersSampler
+from src.monitoring.pc_alerts import ClearedAlerts, parse_findings
 from src.request_timing import TimedExecutor
 
 breadcrumbs = logging.getLogger("launcher.slowreq")
@@ -196,6 +198,9 @@ def parse(body: Any) -> Dict[str, Any]:
         machine = _machine(body)
         if machine is not None:
             out["machine"] = machine
+        findings = parse_findings(body)
+        if findings:
+            out["findings"] = findings
         return out
     if verdict == VERDICT_UNKNOWN:
         return _unknown("hub", _text(body.get("reason")))
@@ -278,14 +283,17 @@ def fetch(base_url: str) -> Dict[str, Any]:
 class _Reader:
     """The sampler's scan: one fetch of the looked-up hub, with the transition breadcrumbs."""
 
-    def __init__(self, base_url: Callable[[], str]) -> None:
+    def __init__(self, base_url: Callable[[], str], cleared: Optional[ClearedAlerts] = None) -> None:
         self._base_url = base_url
+        self._cleared = cleared
         self._was_unknown = False
 
     def scan(self) -> Dict[str, Any]:
         hub = hub_endpoint.resolve(self._base_url())
         reading = fetch(hub.url) if hub.url else _unknown("not_found", hub.reason)
         self._note_transition(reading)
+        if self._cleared is not None:
+            self._cleared.observe(reading)
         return reading
 
     def _note_transition(self, reading: Dict[str, Any]) -> None:
@@ -300,17 +308,20 @@ class _Reader:
 def build_sampler(
     base_url: Callable[[], str],
     *,
+    cleared: Optional[ClearedAlerts] = None,
     executor: Any = POOL,
     clock: Callable[[], float] = time.monotonic,
 ) -> ListenersSampler[Dict[str, Any]]:
     """The background sampler behind ``/api/system/health``. ``base_url`` is the
-    saved hub address (empty: detect it), read at each fetch."""
+    saved hub address (empty: detect it), read at each fetch. ``cleared``
+    sees every reading, and keeps the reads going while it watches a condition."""
     return ListenersSampler(
-        _Reader(base_url).scan,
+        _Reader(base_url, cleared).scan,
         executor=executor,
         clock=clock,
         tick_s=CACHE_SECONDS,
         budget_s=FETCH_BUDGET_SECONDS,
         max_age_s=3 * CACHE_SECONDS,
         label="hub health",
+        wanted=cleared.watching if cleared is not None else None,
     )

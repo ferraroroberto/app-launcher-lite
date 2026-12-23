@@ -74,6 +74,8 @@ webapp/chief-answered.json
 webapp/chief-journal-look.json
 # When the Board's morning digest card was last read — machine-written state
 webapp/board-digest-read.json
+# PC load alerts the owner cleared — machine-written state
+webapp/pc-load-cleared.json
 # Failed job runs the owner dismissed from the Board (issue #1669) — machine-written state
 webapp/jobs-dismissed.json
 # Red CI runs already seen by the chief's ci-failed feed — machine-written state

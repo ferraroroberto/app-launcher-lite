@@ -55,7 +55,7 @@ app-launcher-lite/
 │   ├── request_timing.py       # per-request queue/worker time, the budget table, in-flight peaks
 │   ├── health_snapshot.py      # the read-only `scripts/launcher.py health` report
 │   ├── performance_health.py   # the read-only health line under Settings > Performance
-│   ├── monitoring/             # background samplers behind the read-only readings: the Apps tab port listeners and the hub's machine health (listeners_sampler.py); the facts behind the header's health light (launcher_health.py); and the webapp's own output on disk (webapp_stderr.py) with the event-loop stall dumps (stall_watch.py); the last forced webapp restarts (heal_incidents.py), the evidence read around each (failure_evidence.py, network_check.py) and the likely cause it gives (failure_cause.py)
+│   ├── monitoring/             # background samplers behind the read-only readings: the Apps tab port listeners and the hub's machine health (listeners_sampler.py); the PC load alerts the owner cleared (pc_alerts.py); the facts behind the header's health light (launcher_health.py); and the webapp's own output on disk (webapp_stderr.py) with the event-loop stall dumps (stall_watch.py); the last forced webapp restarts (heal_incidents.py), the evidence read around each (failure_evidence.py, network_check.py) and the likely cause it gives (failure_cause.py)
 │   ├── static_versioning.py    # content-hash query strings for asset cache-busting
 │   ├── stylesheet_bundle.py    # the linked stylesheets concatenated into the one /static/bundle.css
 │   ├── static_bundles/         # js_bundle.py: main.js's module graph bundled at start by a pinned esbuild into /static/js-bundle/

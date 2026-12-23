@@ -19,7 +19,13 @@ from fastapi.responses import HTMLResponse, Response
 
 from app.webapp.demand_cache import DemandCache
 from app.webapp.module_preload import expand_preloads
-from app.webapp.route_pools import APP_PROBES, OUTBOUND, SESSION_HOST, run_on
+from app.webapp.route_pools import (
+    APP_PROBES,
+    MISC_FILES,
+    OUTBOUND,
+    SESSION_HOST,
+    run_on,
+)
 from app.webapp.routers._helpers import PROJECT_ROOT, STATIC_DIR, maybe_json
 from app.webapp.shell_html import assemble_shell, shell_stat_key, trim_shell
 from src import instance_role, system_load
@@ -48,6 +54,7 @@ from src.middleware import is_pc_itself
 from src.middleware.trust import is_browser_on_this_pc
 from src.monitoring import launcher_health
 from src.monitoring.listeners_sampler import ListenersSampler
+from src.monitoring.pc_alerts import AlertGone, ClearedAlerts
 from src.registry import load_registry
 from src.scanner import pretty_folder_name
 from src.session_host_paths import declared_session_host_paths, paths_touched_between
@@ -374,15 +381,32 @@ def launcher_health_sampler(app: Any) -> ListenersSampler[Dict[str, Any]]:
     return sampler
 
 
+def cleared_alerts(app: Any) -> ClearedAlerts:
+    """The PC load alerts cleared on this machine."""
+    cleared = getattr(app.state, "cleared_alerts", None)
+    if cleared is None:
+        cleared = app.state.cleared_alerts = ClearedAlerts()
+    return cleared
+
+
 def hub_health_sampler(app: Any) -> ListenersSampler[Dict[str, Any]]:
     """The app's hub machine-health sampler (its lifespan ticks it while polled).
     The saved hub URL is read from the app's config at each fetch."""
     sampler = getattr(app.state, "hub_health_sampler", None)
     if sampler is None:
         sampler = app.state.hub_health_sampler = hub_health.build_sampler(
-            lambda: getattr(app.state.webapp_config, "llm_hub_url", "")
+            lambda: getattr(app.state.webapp_config, "llm_hub_url", ""),
+            cleared=cleared_alerts(app),
         )
     return sampler
+
+
+def _health_payload(app: Any) -> Dict[str, Any]:
+    reading = hub_health_sampler(app).read()
+    out = cleared_alerts(app).view(reading.value) if reading.value is not None else hub_health.unavailable(
+        reading.reason or "error", reading.detail)
+    out["age_seconds"] = reading.age_seconds
+    return out
 
 
 @router.get("/api/system/health")
@@ -395,13 +419,29 @@ async def system_health_verdict(request: Request) -> Dict[str, Any]:
     bounded fetch per 30 s while this is polled) and this returns it with its
     age. No hub saved or found, an unreachable or hung hub, an answer that is not a verdict,
     a fetch still warming up and one gone stale are all ``unknown`` with a
-    ``why``, never ``ok``.
+    ``why``, never ``ok``. An alert the owner cleared no longer counts
+    (:mod:`src.monitoring.pc_alerts`).
     """
+    return _health_payload(request.app)
+
+
+@router.post("/api/system/health/clear")
+async def clear_system_health_alert(request: Request) -> Dict[str, Any]:
+    """Clear one alert (``{"id": ...}``, from the verdict's ``alerts``) and return
+    the verdict without it. Token-gated: it changes only what the window shows."""
+    body = await maybe_json(request)
+    alert_id = body.get("id") if isinstance(body, dict) else None
+    if not isinstance(alert_id, str) or not alert_id:
+        raise HTTPException(status_code=400, detail="id is required")
     reading = hub_health_sampler(request.app).read()
-    out = dict(reading.value) if reading.value is not None else hub_health.unavailable(
-        reading.reason or "error", reading.detail)
-    out["age_seconds"] = reading.age_seconds
-    return out
+    try:
+        await run_on(MISC_FILES, cleared_alerts(request.app).clear, reading.value, alert_id)
+    except AlertGone:
+        raise HTTPException(status_code=409, detail="that alert is not in the current reading") from None
+    except OSError as exc:
+        _log.warning("⚠️ PC load alert clear not saved: %s", exc.__class__.__name__)
+        raise HTTPException(status_code=500, detail="the clear could not be saved") from exc
+    return _health_payload(request.app)
 
 
 def _is_this_pc(request: Request) -> bool:

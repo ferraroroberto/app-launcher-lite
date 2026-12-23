@@ -546,6 +546,58 @@ def _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(
     page.locator("#cpuSheetDone").click()
 
 
+def _assert_a_clear_takes_one_alert_out_and_names_what_is_still_over(
+    page: Page, health: dict, health_calls: list
+) -> None:
+    """Each alert has its Clear; the answer to it redraws the sheet and the dot at
+    once. A poll between press and release must not swallow the tap, a refused
+    clear says so and keeps the alert, and a cleared condition still over its
+    limit reads Cleared, never OK."""
+    port = {"id": "tcpip_4231|1", "level": "act", "reason": "TCP ran out of ephemeral ports"}
+    commit = {"id": "commit_percent", "level": "watch", "reason": "Memory commit 88%"}
+    asked: list = []
+    answers = [
+        (500, {"detail": "the clear could not be saved"}),
+        (200, {**_ACT_HEALTH, "verdict": "watch", "reason": commit["reason"], "alerts": [commit]}),
+        (200, {**_OK_HEALTH, "alerts": [], "still_over": [commit["reason"]]}),
+    ]
+
+    def handle(route) -> None:
+        asked.append(route.request.post_data_json["id"])
+        status, body = answers[len(asked) - 1]
+        health["body"] = body if status == 200 else health["body"]
+        route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
+
+    page.route(re.compile(r".*/api/system/health/clear$"), handle)
+    reading = page.locator("#paneClaude > .home-head .cpu-reading")
+    body = page.locator("#cpuSheetBody")
+    health["body"] = {**_ACT_HEALTH, "alerts": [port, commit]}
+    _poll_until_the_verdict_is_asked(page, health_calls)
+    reading.click()
+    expect(body.locator("[data-row^='alert-']")).to_have_count(2)
+    expect(body.locator("[data-row='alert-1']")).to_contain_text("Watch: Memory commit 88%")
+    clear = body.get_by_role("button", name="Clear alert: TCP ran out")
+    clear.click()
+    expect(page.locator("#cpuSheetToast")).to_contain_text("Could not clear the alert")
+    expect(clear).to_be_enabled()
+
+    clear.evaluate("el => { window.__pressed = el; }")
+    _poll(page)
+    assert clear.evaluate("el => el === window.__pressed"), "the poll replaced the Clear button"
+    clear.click()
+    expect(body.locator("[data-row^='alert-']")).to_have_count(1)
+    expect(body.locator("[data-row='health']")).to_contain_text("Watch")
+    expect(reading).to_have_attribute("data-pc-health", "attention")
+
+    body.get_by_role("button", name="Clear alert: Memory commit").click()
+    expect(body.locator("[data-row^='alert-']")).to_have_count(0)
+    expect(body.locator("[data-row='health'] strong")).to_have_text("Cleared")
+    expect(body).to_contain_text("still over the limit: Memory commit 88%")
+    expect(reading).to_have_attribute("data-pc-health", "")
+    assert asked == [port["id"], port["id"], commit["id"]]
+    page.locator("#cpuSheetDone").click()
+
+
 _UNREAD_HEALTH = [
     ("not_found", None, "No hub found on this PC"),
     ("unreachable", "local-llm-hub unreachable", "Couldn't reach the hub"),
@@ -720,6 +772,7 @@ def test_the_tap_sheet_lists_cpu_memory_and_the_top_three(
     _assert_an_unreadable_sample_says_why_in_the_sheet(page, current)
     current["body"] = _reading("normal", 20.0)
     _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(page, health, health_calls)
+    _assert_a_clear_takes_one_alert_out_and_names_what_is_still_over(page, health, health_calls)
     _assert_a_verdict_that_could_not_be_read_is_not_confirmed_with_its_reason(page, health, health_calls)
     _assert_the_verdict_is_asked_for_every_thirty_seconds_not_every_poll(page, health_calls)
     _assert_the_health_light_says_each_state_and_goes_red_when_the_webapp_stops(page, current)

@@ -49,6 +49,7 @@ LAZY_VIEWS = (
     "/static/screen/screen-view.js",
     "/static/progress/progress-sheet.js",
     "/static/health/machine-health.js",
+    "/static/health/pc-alerts.js",
     "/static/health/launcher-sheet.js",
     "/static/jobs.js",
     "/static/board.js",

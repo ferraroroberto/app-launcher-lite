@@ -145,7 +145,8 @@ surfaces:
       - the CPU reading in any tab header
     holds:
       - the PC's private IP address
-      - a Health row with the hub's verdict (OK, Watch, Needs action or Not confirmed) and the hub's reason and suggested fix under it
+      - a Health row with the hub's verdict on what is not cleared (OK, Watch, Needs action, Cleared or Not confirmed)
+      - under it one row per alert the hub flags, each with a Clear action, then the hub's suggested fix; a hub that lists no alerts gives its one reason instead
       - rows for ports in use, memory commit, the load on each disk, the top port holders and the last port exhaustion, when the hub measured them
       - with those rows, the top five memory users under Commit, each with its name, process id, size and app label when the hub gives one, or Not available when the hub sends no readable list
       - the load reading and what is using it
@@ -154,9 +155,11 @@ surfaces:
       - Done
     does:
       - Copy on the IP row puts the address on the clipboard
+      - Clear takes that alert out of the sheet and the header's dot until a new event, or the next crossing of its limit; the hub is not changed
       - View live opens the Screen view
     states:
       - Unknown instead of an address, with Copy disabled, when the PC's address could not be read
+      - Cleared instead of OK, naming the condition, while a cleared one is still over its limit and nothing else is flagged
       - Not confirmed instead of OK, with the reason in words, when no hub is set, the hub does not answer in time, its answer is not a verdict or the last reading is too old; the machine rows are then absent
     links:
       - to: screen.view

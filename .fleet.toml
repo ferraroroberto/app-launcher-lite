@@ -105,6 +105,7 @@ copy = [
   "webapp/chief-answered.json",
   "webapp/chief-journal-look.json",
   "webapp/board-digest-read.json",
+  "webapp/pc-load-cleared.json",
   "webapp/owner-check-marks.json",
   "webapp/worktree-keeps.json",
   "webapp/board-answer-jobs.json",
@@ -725,7 +726,7 @@ why        = "bounded wait during a send for the agent's turn to start; ends aft
 path       = "src/monitoring/listeners_sampler.py"
 function   = "ListenersSampler.tick_forever"
 interval_s = 1
-why        = "starts a listeners scan or the hub machine-health fetch only while its page polled within the demand window, one at a time and spaced after the last finished; an idle wake only reads a timestamp"
+why        = "starts a listeners scan or the hub machine-health fetch only while its page polled within the demand window (or a cleared live PC load alert is held, until it ends), one at a time and spaced after the last finished; an idle wake only reads a timestamp"
 
 [[request_budget.loops]]
 path       = "src/monitoring/stall_watch.py"

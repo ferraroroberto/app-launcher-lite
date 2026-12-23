@@ -19,7 +19,8 @@
  * a request never does), asked for on every third load poll while the page is
  * visible. One that could not be read is "Not confirmed" in the sheet with the
  * reason, never "OK". The same verdict feeds the ports, commit, memory-user and
- * disk rows (health/machine-health.js).
+ * disk rows (health/machine-health.js) and the alerts, each with its Clear
+ * (health/pc-alerts.js); a cleared one is out of the verdict until it recurs.
  *
  * The sheet also shows the PC's private IP with a Copy action. The address
  * comes from the /api/status payload the page already holds and is re-read
@@ -49,6 +50,7 @@ let healthAskedAt = -Infinity;
 // The machine rows' drawing code, loaded when the sheet first opens: only a tap
 // needs it, so the first load does not carry it.
 let appendMachineRows = null;
+let alertsBlock = null;
 let retryTimer = null;
 let warmingRetries = 0;
 
@@ -128,13 +130,20 @@ function renderHealthMark() {
   });
 }
 
-// The verdict first: the dot on the header's reading points here.
-function appendHealthRows(body, h) {
-  const row = sheetRow('Health', h.verdict === 'pending' ? 'Reading…' : HEALTH_WORDS[h.verdict], 'health');
+// The verdict first: the dot on the header's reading points here. Then what is
+// flagged: a Clear per alert, or the hub's one line when it lists none. A cleared
+// condition still over its limit is said in words, so it never reads "OK".
+function appendHealthRows(body, h, alerts) {
+  const over = h.still_over || [];
+  const word = h.verdict === 'pending' ? 'Reading…'
+    : h.verdict === 'ok' && over.length ? 'Cleared' : HEALTH_WORDS[h.verdict];
+  const row = sheetRow('Health', word, 'health');
   if (HEALTH_TONES[h.verdict]) row.lastChild.dataset.tone = HEALTH_TONES[h.verdict];
-  body.appendChild(row);
+  ipRowNode().after(row);
+  if (alerts && !alerts.parentNode) row.after(alerts);
   const notes = h.verdict === 'unknown' ? [unknownHealthText(h)]
-    : [h.reason, h.fix ? 'Suggested: ' + h.fix : null];
+    : [alerts ? null : h.reason, h.fix ? 'Suggested: ' + h.fix : null];
+  if (over.length) notes.push('Cleared, still over the limit: ' + over.join('; '));
   notes.filter(Boolean).forEach(function (text) {
     body.appendChild(el('p', 'cpu-sheet-note', text));
   });
@@ -170,14 +179,16 @@ function syncIpRow() {
   return row;
 }
 
-// Keeps the IP row attached and replaces everything after it.
-function resetSheetBody(body) {
+// Keeps the IP row and the alerts attached and drops everything else.
+function resetSheetBody(body, alerts) {
   const row = syncIpRow();
   if (row.parentNode !== body) {
     body.replaceChildren(row);
     return;
   }
-  while (body.lastChild !== row) body.lastChild.remove();
+  Array.from(body.children).forEach(function (n) {
+    if (n !== row && n !== alerts) n.remove();
+  });
 }
 
 // Re-read the address when the sheet opens, so a changed one shows without a
@@ -199,11 +210,12 @@ async function refreshIp() {
 function renderSheet() {
   const body = document.getElementById('cpuSheetBody');
   if (!body) return;
-  resetSheetBody(body);
+  const h = healthView();
+  const alerts = alertsBlock && alertsBlock(h, takeHealth);
+  resetSheetBody(body, alerts);
   // The address stays first: it is read at a glance and shows whether or not
   // the rest could be read. The verdict and the machine rows follow, then the CPU.
-  const h = healthView();
-  appendHealthRows(body, h);
+  appendHealthRows(body, h, alerts);
   if (h.verdict !== 'unknown' && appendMachineRows) appendMachineRows(body, h);
   appendReadingRows(body);
 }
@@ -261,14 +273,23 @@ function render() {
 // The server answers from its sampler's cache, so this never waits on the hub.
 // A verdict still warming up is asked again on the next poll, not in 30 s.
 async function fetchHealth() {
-  healthAskedAt = Date.now();
+  const askedAt = healthAskedAt = Date.now();
+  let answer = null;
   try {
-    health = await jsonApi('/api/system/health');
+    answer = await jsonApi('/api/system/health');
   } catch (exc) {
-    health = null;
     logPollFailure('pc health poll failed', exc);
   }
+  // A clear answered meanwhile: this one was read before it.
+  if (healthAskedAt !== askedAt) return;
+  health = answer;
   if (health && health.why === 'warming') healthAskedAt = -Infinity;
+  render();
+}
+
+function takeHealth(answer) {
+  health = answer;
+  healthAskedAt = Date.now();
   render();
 }
 
@@ -313,7 +334,7 @@ function openSheet() {
 // The sheet opens at once without the machine rows; they join when the module lands.
 async function loadMachineRows() {
   try {
-    appendMachineRows = (await import('./health/machine-health.js')).appendMachineRows;
+    ({ appendMachineRows, alertsBlock } = await import('./health/machine-health.js'));
   } catch (exc) {
     logPollFailure('machine rows failed to load', exc);
     return;
