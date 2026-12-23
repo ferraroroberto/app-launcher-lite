@@ -24,6 +24,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.waits import boot_retrying_static_failure, flush_requests
 
 pytestmark = pytest.mark.smoke
@@ -105,6 +106,7 @@ def test_the_session_host_restart_shows_the_live_count_and_runs_only_on_confirm(
     toast = page.locator("#startupUpdatePrompt")
     expect(toast).to_have_count(1)
     expect(toast).to_have_attribute("data-surface", "app.startup-update")
+    surface(page, "app.startup-update")
     expect(toast).to_contain_text("Update available")
     expect(toast.locator("[data-track='build.startup-update']")).to_have_text("Pull and restart")
     toast.locator("[data-track='build.startup-dismiss']").click()
@@ -119,6 +121,7 @@ def test_the_session_host_restart_shows_the_live_count_and_runs_only_on_confirm(
     sheet = page.locator('dialog[data-surface="app.restart-sheet"]')
     expect(sheet).to_have_count(1)
     expect(sheet).to_be_visible()
+    surface(page, "app.restart-sheet")
     sheet.locator("select").select_option("session-host")
     flush_requests(page)
 

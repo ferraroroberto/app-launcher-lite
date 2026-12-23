@@ -14,6 +14,7 @@ import time
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.board._chief_support import (
     _board_payload,
     _mock_board,
@@ -114,3 +115,6 @@ def test_chief_and_job_runs_leave_the_lanes(
     expect(finished.first).not_to_be_visible()
     group.locator("summary").click()
     expect(finished.filter(has_text="done-repo")).to_be_visible()
+    expect(authed_page.locator('[data-surface="board.finished-group"]')).to_be_visible()
+    authed_page.locator('[data-surface="board.finished-group"]').scroll_into_view_if_needed()
+    surface(authed_page, "board.finished-group")

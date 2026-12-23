@@ -9,6 +9,7 @@ import re
 
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.chat._support import _SID, _tick, _Transcript, _turn
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS
 
@@ -61,6 +62,7 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     # Endings are history: what was typed, or that there was no answer.
     live = card("call_live")
     expect(live.locator(".tr-ask-opt:enabled")).to_have_count(2, timeout=OVERLAY_OPEN_MS)
+    surface(page, "chat.question-card")
     expect(card("call_typed").locator(".tr-ask-typed")).to_have_text("Typed answer: “kiwi”")
     expect(card("call_declined").locator(".tr-ask-status")).to_contain_text("Declined")
     expect(page.locator("#transcriptList .tr-ask-opt:enabled")).to_have_count(2)

@@ -48,6 +48,8 @@ _MOUNT = """async () => {
   const mod = await import(hit ? hit.name : '/static/voice.js');
   const button = document.createElement('button');
   button.id = 'e2eMic';
+  // The app's mics are icon buttons; a bare one draws the browser's own fill.
+  button.className = 'icon-button';
   button.textContent = 'mic';
   button.style.cssText = 'position:fixed;z-index:9999;left:40px;bottom:200px;min-width:80px;min-height:48px';
   const field = document.createElement('textarea');

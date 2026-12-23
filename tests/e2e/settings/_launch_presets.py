@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.pages import loopback
 from tests.e2e.fixtures.sessions import auth_headers
 from tests.e2e.fixtures.ui import close_settings_sheets, open_agent_sheet, open_row_menu
@@ -80,6 +81,8 @@ def _walk(page: Page, base_url: str, auth_token: str) -> None:
 
     # Edit loads the row into the form; saving keeps the id and changes the fields.
     rows.first.locator(".action-row-kebab").click()
+    expect(page.locator('[data-surface="settings.preset-menu"]')).to_be_visible()
+    surface(page, "settings.preset-menu")
     open_row_menu(page).get_by_role("menuitem", name="Edit Flash high").click()
     expect(page.locator("#launchPresetAdd")).to_have_text("Save preset")
     expect(page.locator("#launchPresetName")).to_have_value("Flash high")

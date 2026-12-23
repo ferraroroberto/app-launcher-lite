@@ -10,6 +10,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e import _fake_clock
+from tests.e2e._surface import surface
 from tests.e2e.board._repo_typeahead import check_repo_typeahead
 from tests.e2e.board._support import (
     _FAKE_BOARD,
@@ -90,6 +91,8 @@ def test_backlog_start_button_posts_issue_start(
     model_b = authed_page.locator("#boardDispatchModelMenu [data-value='copilot:demo-model-b']")
     expect(model_b).to_be_attached()
     authed_page.locator("#boardDispatchModel .model-combo-trigger").click()
+    expect(authed_page.locator('[data-surface="board.model-menu"]')).to_be_visible()
+    surface(authed_page, "board.model-menu")
     with authed_page.expect_request(lambda r: r.url.endswith("/api/config") and r.method == "POST"):
         model_b.click()
     expect(
@@ -191,6 +194,8 @@ def test_backlog_issue_tile_is_flat_row_with_one_verb_and_yolo_in_kebab(
     kebab.click()
     menu = open_row_menu(authed_page)
     expect(menu).to_be_visible()
+    expect(authed_page.locator('[data-surface="board.issue-menu"]')).to_be_visible()
+    surface(authed_page, "board.issue-menu")
     expect(menu.locator(".row-menu-item .row-menu-label")).to_have_text(
         ["YOLO (start and ship)", "Open on GitLab", "Copy link"])
     yolo = menu.locator("[data-item=board-issue-yolo]")
@@ -468,6 +473,8 @@ def test_dispatch_repo_dropdown_is_tap_to_select_and_filters_board_columns(
     # instant, and the board's 5 s poll is what re-renders it once apps
     # land if that lagged the click — give it a full poll-cycle budget.
     expect(combo_list.locator("li[data-repo]")).to_have_count(5, timeout=15_000)  # "All" + 4 projects
+    expect(authed_page.locator('[data-surface="board.repo-menu"]')).to_be_visible()
+    surface(authed_page, "board.repo-menu")
 
     combo_list.locator('li[data-repo="app-launcher"]').click()
     expect(combo_list).to_be_hidden()

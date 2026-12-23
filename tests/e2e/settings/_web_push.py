@@ -19,6 +19,7 @@ import re
 from playwright.sync_api import Page, Route, expect
 
 from tests.e2e import _fake_clock
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.usage_events import capture_taps
 from tests.e2e.fixtures.waits import wait_until
 
@@ -204,6 +205,9 @@ def walk_urgent_switches(page: Page, base_url: str) -> None:
 
     page.locator("#webPushQuietToggle").click()
     expect(rows.locator(".toggle:visible")).to_have_count(len(_KINDS))
+    expect(page.locator('[data-surface="settings.notifications"]')).to_be_visible()
+    page.locator('[data-surface="settings.notifications"]').scroll_into_view_if_needed()
+    surface(page, "settings.notifications")
     expect(rows.locator(".toggle[aria-checked='true']")).to_have_count(0)
 
     chief = page.locator('[data-web-push-urgent="chief_question"] .toggle')

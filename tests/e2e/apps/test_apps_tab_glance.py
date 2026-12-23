@@ -153,6 +153,8 @@ def test_running_card_badges_header_and_other_ports(authed_page: Page, base_url:
     row.locator(".action-row-kebab").click()
     menu = open_row_menu(page)
     expect(menu.locator(":scope > *").last).to_have_attribute("data-item", "listener-kill")
+    expect(page.locator('[data-surface="apps.listener-menu"]')).to_be_visible()
+    surface(page, "apps.listener-menu")
     # Escape closes the menu only, not the sheet under it.
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
@@ -263,6 +265,9 @@ def _assert_mini_apps_group(page: Page) -> None:
     expect(rows).to_have_count(2)
     expect(page.locator("#miniAppsSummaryMeta")).to_have_text("2 · 1 autostart")
     expect(page.locator("#miniAppsEmpty")).to_be_hidden()
+    expect(page.locator('[data-surface="apps.mini-apps"]')).to_be_visible()
+    page.locator('[data-surface="apps.mini-apps"]').scroll_into_view_if_needed()
+    surface(page, "apps.mini-apps")
     # Their own group: not in the Apps list, not counted as apps in the header.
     expect(page.locator("#appsList")).not_to_contain_text("Clip Helper")
     expect(page.locator("#appsHeadStatus")).to_have_text("1 down")

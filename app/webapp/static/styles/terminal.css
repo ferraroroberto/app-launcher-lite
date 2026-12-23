@@ -223,16 +223,19 @@ body.session-fullscreen .tabs {
 }
 /* Not migrated to the button tiers: this is a fixed 4-col
    D-pad grid keyboard popover, not a standalone action button. */
+/* Unpainted at rest, text keys as much as glyph ones: a glyph-only control
+   draws no fill or border, and a half-painted keypad would read as two kinds
+   of key. */
 .key-btn {
   min-height: 52px;
   font-size: var(--icon-title);
-  background: var(--card);
+  background: transparent;
   color: var(--fg);
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.key-btn:active { background: var(--card-2); }
+.key-btn:active { background: var(--accent-soft); }
 .key-btn.key-space { grid-column: 1 / -1; }
 /* Sticky-Shift / sticky-Ctrl engaged: the toggle stays
    lit until tapped off so the user can see the modifier is held for the
@@ -240,14 +243,12 @@ body.session-fullscreen .tabs {
 .key-btn.active {
   background: var(--accent-soft);
   color: var(--accent-text);
-  border-color: var(--accent);
 }
 /* C/U/X: disabled whenever Ctrl isn't held, so a stray tap
-   can't type a letter into the prompt — the fleet's one shared disabled
-   recipe (design.md button-disabled), never opacity on a solid fill. */
+   can't type a letter into the prompt. */
 .key-btn:disabled {
   color: var(--muted);
-  background: var(--input-bg);
+  background: transparent;
   cursor: default;
 }
 .terminal-host {

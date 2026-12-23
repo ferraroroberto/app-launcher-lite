@@ -24,6 +24,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e import _fake_clock
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.ui import set_page_hidden
 from tests.e2e.fixtures.waits import flush_requests, wait_until
 
@@ -162,6 +163,8 @@ def _usage_card_menu_offers_details_and_history(page: Page) -> None:
     expect(page.locator("#gitToolbarActions button[aria-label*='History']")).to_have_count(0)
     page.locator("#codingUsageFooter").click()
     expect(page.locator(".row-menu.usage-menu [role='menuitem']")).to_have_text(["Usage details", "History"])
+    expect(page.locator('[data-surface="code.usage-menu"]')).to_be_visible()
+    surface(page, "code.usage-menu")
     # Usage details writes the card's figures out and closes with Done.
     page.locator('.row-menu [data-item="usage-details-btn"]').click()
     sheet = page.locator("#usageSheet")

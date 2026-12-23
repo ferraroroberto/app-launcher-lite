@@ -24,6 +24,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e import _fake_clock
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.ui import open_row_menu
 
 pytestmark = pytest.mark.smoke
@@ -143,6 +144,8 @@ def test_row_carries_three_controls_and_the_menu_holds_the_rest(
     _anchor(authed_page).click()
     menu = _menu(authed_page)
     expect(menu).to_be_visible()
+    expect(authed_page.locator('[data-surface="code.project-menu"]')).to_be_visible()
+    surface(authed_page, "code.project-menu")
     expect(_anchor(authed_page)).to_have_attribute("aria-expanded", "true")
     # Everything that left the row is here: the issues entry, then the three
     # project actions.

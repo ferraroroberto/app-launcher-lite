@@ -23,7 +23,6 @@ _CONTROLS = [
     ".compose-input",
     ".input-native",
     '.session-mode-btn[aria-disabled="true"]',
-    ".key-btn:disabled",
     '.board-drawer-actions > [aria-disabled="true"]',
     '.board-steer-actions > [aria-disabled="true"]',
 ]

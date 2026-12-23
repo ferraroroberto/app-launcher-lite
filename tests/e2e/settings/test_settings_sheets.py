@@ -170,6 +170,8 @@ def _assert_password_is_set_from_the_security_group(page: Page, posted: list) ->
     restart = sheet.locator(".security-password-restart")
     for restart_needed in (False, True):
         group.locator("#securityPasswordRow").click()
+        expect(sheet).to_be_visible()
+        surface(page, "shared.set-password")
         sheet.locator(".security-password-new").fill("4821 test")
         sheet.locator(".security-password-confirm").fill("4821 test")
         sheet.locator(".security-password-save").click()
@@ -333,6 +335,18 @@ def test_no_save_button_is_left_and_open_settings_at_callers_land_in_their_sheet
             expect(authed_page.locator(f"#{field_id}")).to_be_focused()
         close_settings_sheets(authed_page)
 
+    # The banner an unreadable settings file raises over every tab.
+    def _with_config_error(route) -> None:
+        body = route.fetch().json()
+        body["config_error"] = "config/webapp_config.json: line 3: expecting a value"
+        route.fulfill(json=body)
+
+    authed_page.route(re.compile(r".*/api/status$"), _with_config_error)
+    authed_page.goto(base_url, wait_until="domcontentloaded")
+    banner = authed_page.locator('[data-surface="chrome.config-error"]')
+    expect(banner).to_be_visible()
+    surface(authed_page, "chrome.config-error")
+
 
 def _route_passkeys(page: Page) -> dict:
     """Answer the passkey routes from memory; returns what each one saw."""
@@ -435,7 +449,17 @@ def test_chat_file_folders_add_remove_and_refuse(
     expect(page.locator("#outboxRootInputError")).to_contain_text("already in the list")
     expect(rows).to_have_count(len(before) + 1)
 
+    source_kebab = page.locator("#skillSourcesList .action-row-kebab").first
+    source_kebab.click()
+    expect(page.locator('[data-surface="settings.skill-source-menu"]')).to_be_visible()
+    surface(page, "settings.skill-source-menu")
+    page.keyboard.press("Escape")
+    expect(page.locator('[data-surface="settings.skill-source-menu"]')).to_be_hidden()
+    expect(page.locator("#foldersSheet")).to_be_visible()
+
     kebab.click()
+    expect(page.locator('[data-surface="settings.outbox-menu"]')).to_be_visible()
+    surface(page, "settings.outbox-menu")
     open_row_menu(page).locator("[data-item='outbox-remove-item']").click()
     expect(rows).to_have_count(len(before))
     assert _config(base_url, auth_token)["outbox_scratch_roots"] == before
