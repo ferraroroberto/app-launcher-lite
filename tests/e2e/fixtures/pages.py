@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import warnings
+from pathlib import Path
 from typing import Any, Iterator, Optional
 
 import pytest
@@ -112,12 +113,19 @@ def context(
     request.node.user_properties.append((PROPERTY, outcome))
 
 
+_VIEW_BUNDLES = Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "bundles"
+
+
 def lazy_module_url(path: str) -> re.Pattern[str]:
     """A route pattern for the lazily loaded module ``path`` (static-relative), bundled or not.
 
-    Under the bundle the module is its own chunk, ``js-bundle/<file stem>-<hash>.js``.
+    Under the bundle the module is its own chunk, ``js-bundle/<file stem>-<hash>.js``,
+    named after the view bundle (``static/bundles/``) that re-exports it, if one does.
     """
-    stem = re.escape(path.rsplit("/", 1)[-1].removesuffix(".js"))
+    export = f"from '../{path}';"
+    owner = next((b.name for b in sorted(_VIEW_BUNDLES.glob("*.js"))
+                  if export in b.read_text(encoding="utf-8")), path.rsplit("/", 1)[-1])
+    stem = re.escape(owner.removesuffix(".js"))
     return re.compile(rf".*/static/(?:{re.escape(path)}|js-bundle/{stem}-[A-Z0-9]+\.js)(\?.*)?$")
 
 

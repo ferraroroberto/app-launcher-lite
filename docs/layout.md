@@ -31,6 +31,7 @@ app-launcher-lite/
 │       └── static/            # SPA shell + PWA manifest + icons + vendored components
 │           ├── views/         # each view's markup (panes, dialogs, overlays), spliced into index.html when served
 │           ├── apps/ board/ jobs/ team-os/ settings/    # one folder of modules per tab, beside the tab's entry .js
+│           ├── bundles/     # one file per view bundle: what lazy code import()s, so a bundle is one download, not one per module
 │           ├── chat/ terminal/ changes/ links/ screen/ shared/   # the session overlay's panes and the modules several views import
 │           ├── styles/        # the app's own CSS: base.css (tokens, tabs, shell) + one file per view, linked in cascade order
 │           └── _vendored/     # components vendored byte-for-byte from project-scaffolding

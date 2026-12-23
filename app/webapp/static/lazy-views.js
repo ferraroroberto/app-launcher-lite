@@ -9,7 +9,10 @@
  * every module URL) downloaded all of it before either could draw. Each
  * group below loads and wires its listeners once: on the first call that
  * needs it, or from prefetchViews() once the page has drawn, so a later
- * first open finds it already parsed.
+ * first open finds it already parsed. The groups download as a few view
+ * bundles (bundles/*.js): the bundler makes one file per import() target, so
+ * a target per module is a request per module on the phone's link. A new lazy
+ * view joins a bundle rather than adding a target.
  *
  * Nothing in the first-load graph imports these modules statically; every
  * caller goes through the functions here.
@@ -67,19 +70,15 @@ function group(load, adoptWire) {
 
 // The overlay holds the terminal and the chat pane, and both reach the
 // changes overlay and the links sheet, and a Chat folder chip opens the folder
-// view, so the seven load as one. They wire in
-// the order main.js wired them when they were part of the first load.
+// view, so those seven wire together, in the order main.js wired them when
+// they were part of the first load.
+// The views of bundles/session-views.js; the composer kit below is its other half.
+function loadSessionModules() {
+  return import('./bundles/session-views.js');
+}
+
 const sessionViews = group(function () {
-  return Promise.all([
-    import('./terminal.js'),
-    import('./session-overlay.js'),
-    import('./chat/session-transcript.js'),
-    import('./changes/changes-overlay.js'),
-    import('./links/links-sheet.js'),
-    import('./terminal/terminal-mirror.js'),
-    import('./chat/folder-view.js'),
-  ]).then(function (m) {
-    const views = { terminal: m[0], overlay: m[1], chat: m[2], changes: m[3], links: m[4], mirror: m[5], folder: m[6] };
+  return loadSessionModules().then(function (views) {
     views.terminal.wireTerminal();
     views.chat.wireChatPane();
     views.changes.wireChanges();
@@ -90,7 +89,8 @@ const sessionViews = group(function () {
 });
 
 const screenView = group(function () {
-  return import('./screen/screen-view.js').then(function (m) {
+  return import('./bundles/tab-views.js').then(function (b) {
+    const m = b.screen;
     m.wireScreenView();
     return m;
   });
@@ -100,7 +100,8 @@ const screenView = group(function () {
 // it); until then nothing reads or polls jobs. A search typed before it
 // landed runs once it has.
 const jobsTab = group(function () {
-  return import('./jobs.js').then(function (m) {
+  return import('./bundles/tab-views.js').then(function (b) {
+    const m = b.jobs;
     m.wireJobs();
     const search = document.getElementById('jobsSearchInput');
     if (search && search.value) search.dispatchEvent(new Event('input'));
@@ -146,7 +147,8 @@ const appsView = group(function () {
 // load, so a sheet opened later gates Done on it as before.
 let lastChiefRun;
 const answerSheet = group(function () {
-  return import('./board/board-answers.js').then(function (m) {
+  return import('./bundles/board-views.js').then(function (b) {
+    const m = b.answers;
     m.wireChiefAnswers();
     if (lastChiefRun !== undefined) m.syncChiefAnswers(lastChiefRun);
     return m;
@@ -156,18 +158,19 @@ const answerSheet = group(function () {
 // A Board card's drill-down drawer loads with the first card opened, or once
 // the phone goes idle, never with the Board: its lanes draw without it.
 const boardDrawer = group(function () {
-  return import('./board/drawer.js');
+  return import('./bundles/board-views.js').then(function (b) { return b.drawer; });
 });
 
 // The note sheet a Chief's plan row opens.
 const planNoteSheet = group(function () {
-  return import('./board/plan-note-sheet.js');
+  return import('./bundles/board-views.js').then(function (b) { return b.planNote; });
 });
 
 // The Board's "Since you last looked" card: it draws after its own read, so
 // its code loads with the Board's first read, not before the lanes draw.
 const journalCard = group(function () {
-  return import('./board/chief-journal.js').then(function (m) {
+  return import('./bundles/board-views.js').then(function (b) {
+    const m = b.journal;
     m.wireJournal();
     return m;
   });
@@ -185,15 +188,11 @@ const appsDialogs = group(function () {
 // The shared composer, its mic and the session upload path, for the Board
 // drawer's reply box.
 const composerKit = group(function () {
-  return Promise.all([
-    import('./composer.js'),
-    import('./voice.js'),
-    import('./terminal/terminal-compose.js'),
-  ]).then(function (m) {
+  return loadSessionModules().then(function (m) {
     return {
-      mountComposer: m[0].mountComposer,
-      voiceDictationAvailable: m[1].voiceDictationAvailable,
-      uploadSessionFile: m[2].uploadSessionFile,
+      mountComposer: m.composer.mountComposer,
+      voiceDictationAvailable: m.voice.voiceDictationAvailable,
+      uploadSessionFile: m.compose.uploadSessionFile,
     };
   });
 });
@@ -205,53 +204,33 @@ const composerKit = group(function () {
 // reads (the token count, the documents list, the data structure, the lid switch), whose own tab
 // listeners were not yet attached when the visit began.
 const settingsPane = group(function () {
-  return Promise.all([
-    import('./settings/settings-sheets.js'),
-    import('./settings/performance.js'),
-    import('./settings/lid-keep-awake.js'),
-    import('./settings/install-readiness.js'),
-    import('./settings/diagnostics.js'),
-    import('./settings/tokens.js'),
-    import('./settings/documents.js'),
-    import('./_vendored/fullscreen/fullscreen.js'),
-    import('./_vendored/text-size/text-size.js'),
-    import('./settings/claude-options.js'),
-    import('./settings/speech-settings.js'),
-    import('./settings/network-access.js'),
-    import('./settings/mirror-browser.js'),
-    import('./settings/launch-presets-settings.js'),
-    import('./settings/serving.js'),
-    import('./settings/data-structure.js'),
-    import('./settings/web-push.js'),
-    import('./settings/photo-compression.js'),
+  return import('./bundles/settings-views.js').then(function (m) {
     // Bound before the pane counts as loaded, so a held tap on the Password
     // row finds its listener. Binding reads the password state, so it waits
     // for a visible page.
-    import('./settings/security.js').then(function (security) {
-      return whenVisible().then(function () {
-        return security.wireSecurity(document.getElementById('securityPasswordRow'));
-      });
-    }),
-  ]).then(function (m) {
-    const s = { sheets: m[0], performance: m[1], lid: m[2], speech: m[10], network: m[11], mirror: m[12], presets: m[13], serving: m[14], photos: m[17] };
-    const fetchConfig = m[9].fetchConfig;
+    return whenVisible().then(function () {
+      return m.security.wireSecurity(document.getElementById('securityPasswordRow'));
+    }).then(function () { return m; });
+  }).then(function (m) {
+    const s = { sheets: m.sheets, performance: m.performance, lid: m.lid, speech: m.speech, network: m.network, mirror: m.mirrorBrowser, presets: m.presets, serving: m.serving, photos: m.photos };
+    const fetchConfig = m.claudeOptions.fetchConfig;
     s.network.wireNetworkAccess(fetchConfig);
-    s.presets.wireLaunchPresets(m[9].savePresets);
+    s.presets.wireLaunchPresets(m.claudeOptions.savePresets);
     s.lid.wireLidKeepAwake();
     // Settings > Full screen on Edge: the row stays hidden in any other
     // browser. Same localStorage prefix as the theme and text size.
-    m[7].bindFullscreen(document.getElementById('fullscreenRow'), 'app-launcher');
-    m[3].renderInstallReadiness();
-    m[4].wireDiagnostics();
+    m.fullscreen.bindFullscreen(document.getElementById('fullscreenRow'), 'app-launcher');
+    m.installReadiness.renderInstallReadiness();
+    m.diagnostics.wireDiagnostics();
     s.performance.wirePerformance();
     s.sheets.wireSettingsSheets();
-    m[5].wireTokens();
-    m[6].wireDocuments();
-    m[15].wireDataStructure();
-    m[16].wireWebPush();
+    m.tokens.wireTokens();
+    m.documents.wireDocuments();
+    m.dataStructure.wireDataStructure();
+    m.webPush.wireWebPush();
     // Settings > Text size: the pre-paint boot script reads the same key.
     const textSize = document.getElementById('textSizeControl');
-    if (textSize) m[8].bindTextSize(textSize, 'app-launcher');
+    if (textSize) m.textSize.bindTextSize(textSize, 'app-launcher');
     if (state.config) {
       s.performance.renderPerformance(state.config);
       s.speech.renderSpeech(state.config);
@@ -263,10 +242,10 @@ const settingsPane = group(function () {
     }
     s.sheets.renderSettingsValues();
     if (state.tab === 'settings') {
-      m[5].ensureLoaded();
-      m[6].fetchList(true);
+      m.tokens.ensureLoaded();
+      m.documents.fetchList(true);
       s.lid.loadLidKeepAwake();
-      m[16].refreshWebPush();
+      m.webPush.refreshWebPush();
     }
     return s;
   });
@@ -276,7 +255,8 @@ const settingsPane = group(function () {
 // boot that reopens on it loads it from the boot's skills read. A filter
 // typed before it landed is replayed, as Jobs' search is.
 const teamOsTab = group(function () {
-  return import('./team-os.js').then(function (m) {
+  return import('./bundles/tab-views.js').then(function (b) {
+    const m = b.teamOs;
     m.wireTeamOs();
     const filter = document.getElementById('teamOsFilterInput');
     if (filter && filter.value) filter.dispatchEvent(new Event('input'));
@@ -285,7 +265,8 @@ const teamOsTab = group(function () {
 });
 
 const progressSheet = group(function () {
-  return import('./progress/progress-sheet.js').then(function (m) {
+  return import('./bundles/tab-views.js').then(function (b) {
+    const m = b.progress;
     m.wireProgressSheet();
     return m;
   });
@@ -640,7 +621,7 @@ function terminalUnreachable() {
 // page; the open applies it. A terminal this origin cannot reach never opens,
 // so it gets no stack. A failed load is left for the open to retry.
 function warmSessionOpen() {
-  const loads = [import('./shared/time-stamp.js').then(function (m) { m.warmTimeFormat(); })];
+  const loads = [loadSessionModules().then(function (m) { m.timeStamp.warmTimeFormat(); })];
   if (!terminalUnreachable()) {
     loads.push(import('./terminal/xterm-loader.js').then(function (m) { return m.loadXtermScripts(); }));
   }

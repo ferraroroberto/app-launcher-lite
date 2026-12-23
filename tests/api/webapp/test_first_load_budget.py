@@ -90,6 +90,11 @@ LAZY_VIEWS = (
     "/static/_vendored/auto-update/auto-update.js",
     "/static/terminal/xterm-loader.js",
     "/static/chat/transcript-text.js",
+    "/static/bundles/session-views.js",
+    "/static/bundles/board-views.js",
+    "/static/bundles/settings-views.js",
+    "/static/bundles/tab-views.js",
+    "/static/bundles/after-list.js",
 )
 # Never preloaded by a Board-first boot: none of it draws the lanes.
 BOARD_LATER = (
