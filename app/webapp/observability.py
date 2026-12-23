@@ -161,9 +161,10 @@ def ensure_chief_events_log_handler() -> None:
     """Send the mailbox events the webapp publishes for the chief (job
     failed, cap raised, script missing, a lane's missed turn end) and their
     skip reasons, and the lane marks a Board dispatch writes, to
-    ``webapp/chief-events.log`` at INFO. Those loggers have no
-    file handler of their own, so under the tray's ``pythonw`` their INFO
-    lines would vanish, and Save diagnostics could not show them."""
+    ``webapp/chief-events.log`` at INFO, from the webapp and the Job executor
+    alike. Those loggers have no file handler of their own, so under
+    ``pythonw`` their INFO lines would vanish, and Save diagnostics could not
+    show them."""
     ensure_file_log_handler(
         _CHIEF_EVENTS_LOG_PATH,
         logging.getLogger("src.chief"),

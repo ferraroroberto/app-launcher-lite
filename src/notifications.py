@@ -35,8 +35,9 @@ from src import web_push
 from src.chief.job_failed import publish_job_failed
 from src.clients import hub_endpoint
 from src.clients import llm as llm_client
+from src.jobs import pre_start
 from src.jobs.adapter_job import job_runs_adapter
-from src.jobs.history import read_output_tail
+from src.jobs.history import read_output_tail, read_run
 from src.jobs.outcome import OUTCOME_DEFERRED, OUTCOME_UNCONFIRMED, run_outcome
 from src.jobs.run_status import RunStatus
 from src.jobs.stats import consecutive_failed_runs
@@ -240,9 +241,17 @@ def notify_failure(
     that 124 is a stall. A run this launcher killed, reaped or watchdogged is
     a failure regardless of the code the torn-down tree reported. An exit code
     the job itself declares ``deferred`` sends nothing at all.
+
+    A run that failed before it started (its record carries a
+    :mod:`src.jobs.pre_start` reason class) has no exit code of its own: it
+    renders ``exit=-`` with the class, and alerts once per failure streak.
     """
     try:
         if status != RunStatus.FAILED:
+            return
+        reason = pre_start.reason_of(read_run(run_dir))
+        if reason is not None:
+            _notify_pre_start(cfg, job, run_dir, reason, reaped, notifier)
             return
         wording = _failure_wording(job, run_dir, status, exit_code, reaped, watchdog_note)
         if wording is None:
@@ -256,12 +265,41 @@ def notify_failure(
             exit_code=exit_code,
             outcome="not-confirmed" if wording.unconfirmed else "failed",
         )
-        _push_to_devices(job, run_dir, wording)
-
-        if cfg.notify_on_failure:
-            _push_failure(cfg, job, run_dir, notifier or build_notifier_from_config(cfg), wording)
+        _alert_owner(cfg, job, run_dir, wording, notifier)
     except Exception as exc:  # noqa: BLE001 — never block finalisation
         logger.warning(f"⚠️  notification path raised: {exc}")
+
+
+def _notify_pre_start(
+    cfg: Any, job: Any, run_dir: Path, reason: str, reaped: bool, notifier: Optional[JobNotifier],
+) -> None:
+    """Alert the chief and the owner of a run that never started, each once per streak."""
+    told = pre_start.told_in_streak(job.id, run_dir.name)
+    published = publish_job_failed(
+        cfg, job, run_dir, exit_code=None, outcome=reason, already_told=told.chief,
+    )
+    # Before the sends: a channel that breaks must not turn every repeat into a new alert.
+    pre_start.mark_told(
+        run_dir, pre_start.Told(owner=True, chief=told.chief or published is not None)
+    )
+    late = " (reaped — end time not confirmed)" if reaped else ""
+    wording = _FailureWording(
+        unconfirmed=False, mark="❌", verdict="failed", severity="error", exit_text="-",
+        detail=f"run={run_dir.name} exit=-{late} — did not start: {reason}",
+    )
+    if not told.owner:
+        _alert_owner(cfg, job, run_dir, wording, notifier)
+    elif cfg.notify_on_failure:
+        _push_streak(cfg, job, run_dir, notifier or build_notifier_from_config(cfg), wording)
+
+
+def _alert_owner(
+    cfg: Any, job: Any, run_dir: Path, wording: "_FailureWording", notifier: Optional[JobNotifier],
+) -> None:
+    """The owner's own channels: web push and Pushover."""
+    _push_to_devices(job, run_dir, wording)
+    if cfg.notify_on_failure:
+        _push_failure(cfg, job, run_dir, notifier or build_notifier_from_config(cfg), wording)
 
 
 def _push_to_devices(job: Any, run_dir: Path, wording: "_FailureWording") -> None:
@@ -349,7 +387,13 @@ def _push_failure(cfg: Any, job: Any, run_dir: Path, notifier: JobNotifier, word
         f" — {wording.verdict}" if wording.unconfirmed else ""
     )
     notifier.notify(title, "\n\n".join(body_parts), severity=wording.severity)
+    _push_streak(cfg, job, run_dir, notifier, wording)
 
+
+def _push_streak(cfg: Any, job: Any, run_dir: Path, notifier: JobNotifier, wording: _FailureWording) -> None:
+    """The one Pushover alert for reaching the configured failure count."""
+    if isinstance(notifier, NoopNotifier):
+        return
     streak = cfg.notify_failure_streak
     if streak and streak > 1:
         count = consecutive_failed_runs(job.id)

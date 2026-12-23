@@ -17,7 +17,15 @@ An event is published only when all four hold, checked cheapest first:
 * the run's outcome is a failure or an unconfirmed delivery (the caller has
   already dropped a deferred exit code).
 
+A run that failed before it started (:mod:`src.jobs.pre_start`) publishes its
+reason class as the ``outcome`` with a null ``exit_code``, once per failure
+streak.
+
 Best-effort like the other channels: every failure is logged and swallowed.
+
+Published or skipped, each decision is one line in ``webapp/chief-events.log``
+(``ensure_chief_events_log_handler``). The chief deletes an event once handled,
+so that line is the only lasting record of it.
 """
 
 from __future__ import annotations
@@ -66,6 +74,19 @@ def chief_live(cfg: Any, kind: str = KIND) -> Optional[bool]:
             live, state["rows"], cfg.fleet_config_dir
         )
     ))
+
+
+def skip_reason(cfg: Any, kind: str) -> Optional[str]:
+    """Why no Job event may be published now, or ``None`` when one may."""
+    if getattr(cfg, "chief_job_failures", False) is not True:
+        return "chief_job_failures is off"
+    canonical, role = instance_role.canonical_instance()
+    if not canonical:
+        return f"non-canonical instance ({role})"
+    live = chief_live(cfg, kind)
+    if live is None:
+        return "live chief not confirmed"
+    return None if live else "no live chief"
 
 
 def _event_trigger(raw: Any) -> str:
@@ -151,16 +172,17 @@ def publish_job_failed(
     *,
     exit_code: Optional[int],
     outcome: str,
+    already_told: bool = False,
 ) -> Optional[Path]:
-    """Publish one job-failed event if every precondition holds, else ``None``."""
+    """Publish one job-failed event if every precondition holds, else ``None``.
+
+    ``already_told`` is a repeat within a pre-start failure streak: logged as a
+    skip, never published.
+    """
     try:
-        if getattr(cfg, "chief_job_failures", False) is not True:
-            return None
-        canonical, reason = instance_role.canonical_instance()
-        if not canonical:
-            logger.info(f"ℹ️ job-failed event skipped: non-canonical instance ({reason})")
-            return None
-        if chief_live(cfg) is not True:
+        reason = f"{outcome}, already told in this streak" if already_told else skip_reason(cfg, KIND)
+        if reason:
+            logger.info(f"ℹ️ job-failed event for {job.id} run {run_dir.name} skipped: {reason}")
             return None
         path = publish_event(
             Path(cfg.chief_inbox_dir),
