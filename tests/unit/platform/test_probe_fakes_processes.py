@@ -225,4 +225,4 @@ def test_request_stats_are_read_over_loopback_without_a_credential_by_platform(m
     stats, reason = health_snapshot.fetch_request_stats(4242)
     assert stats is None and reason
     assert [url.split("/api/")[0] for url, _ in calls] == ["https://127.0.0.1:4242", "http://127.0.0.1:4242"]
-    assert all(sent == ["params", "timeout", "verify"] for _, sent in calls)
+    assert all(sent == ["params", "timeout", "trust_env", "verify"] for _, sent in calls)

@@ -761,7 +761,6 @@ _HEALTH_TTL_SECONDS = 5.0
 _HEALTH_RETRY_TTLS: Tuple[float, ...] = (_HEALTH_TTL_SECONDS, 30.0, 120.0)
 _health_cache: Dict[str, Tuple[float, str, int]] = {}
 _health_session = requests.Session()
-_health_session.verify = False
 try:  # silence the self-signed-cert warning on sibling probes
     import urllib3
 
@@ -774,9 +773,10 @@ def _probe_health_sync(tunnel_url: str) -> str:
     """Blocking GET ``<origin>/healthz`` → ``"up"`` | ``"down"``."""
     base = tunnel_url.split("?", 1)[0].rstrip("/")
     try:
+        # verify=False goes on the call: set on the session, REQUESTS_CA_BUNDLE would override it.
         # security-exempt: a GET of /healthz on a tunnel URL the owner registered in the apps list; the
         # response never leaves this function, only "up" or "down" does, so it cannot be read back.
-        resp = _health_session.get(f"{base}/healthz", timeout=3)
+        resp = _health_session.get(f"{base}/healthz", timeout=3, verify=False)
         return "up" if resp.status_code == 200 else "down"
     except requests.RequestException:
         return "down"

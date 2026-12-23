@@ -179,13 +179,57 @@ def test_a_webapp_that_still_does_not_answer_is_force_restarted_once(make_tray, 
     assert f"FORCE-RESTART webapp stopped pid {wedged}, started pid {incident['started_pid']}, came back in" in logged
 
 
-def test_a_restart_that_raises_is_followed_by_the_forced_one_at_once(make_tray, monkeypatch):
+class _GoneHandle:
+    """A child that ends at the first stop step while every call on its handle raises WinError 6."""
+
+    def __init__(self, child: subprocess.Popen) -> None:
+        self._child = child
+        self.pid = child.pid
+
+    def _end(self, *_a, **_kw):
+        self._child.kill()
+        self._child.wait(10)
+        self._invalid()
+
+    def _invalid(self, *_a, **_kw):
+        raise OSError(9, "The handle is invalid", None, 6)
+
+    send_signal = terminate = kill = _end
+    poll = wait = _invalid
+
+
+def test_a_stop_on_an_invalid_handle_still_starts_the_replacement(make_tray):
+    world = make_tray([_WEDGED, _SERVING])
+    manager = world.app.manager
+    manager._proc = manager._spawned = _GoneHandle(manager._proc)
+    world.app._heal_webapp(DUE)
+    world.prevent_lock_runs_again()
+    assert heal_incidents.read() == [] and world.alerts == []
+
+
+def test_a_stop_that_raises_still_starts_the_replacement(make_tray, monkeypatch):
     world = make_tray([_WEDGED, _SERVING])
 
     def _boom(**_kw):
         raise SystemError("returned a result with an exception set")
 
     monkeypatch.setattr(world.app.manager, "stop", _boom)
+    monkeypatch.setattr(tray, "_reclaim_port", lambda _p: world.app.manager.kill_child() and None)
+    world.app._heal_webapp(DUE)
+    world.prevent_lock_runs_again()
+    assert heal_incidents.read() == []
+
+
+def test_a_restart_that_raises_is_followed_by_the_forced_one_at_once(make_tray, monkeypatch):
+    world = make_tray([_WEDGED, _SERVING])
+    start, failures = world.app.manager.start, [SystemError("returned a result with an exception set")]
+
+    def _start(**kw):
+        if failures:
+            raise failures.pop()
+        return start(**kw)
+
+    monkeypatch.setattr(world.app.manager, "start", _start)
     world.app._heal_webapp(DUE)
     [incident] = heal_incidents.read()
     assert incident["came_back"] is True

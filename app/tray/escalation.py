@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, Optional, Tuple
 
-from app.tray.self_heal import RestartBudget, failure_detail
+from app.tray.self_heal import ReplacementExited, RestartBudget, failure_detail
 from app.tray.watchdog import DEFAULT_STARTUP_WINDOW_S
 from app.webapp.manager import HEALTH_BOUND_NOT_ANSWERING, HEALTH_DOWN
 from src.monitoring import failure_cause, heal_incidents
@@ -172,6 +172,8 @@ class Escalation:
         try:
             done = self._force()
         except Exception as exc:  # noqa: BLE001 — recorded and alerted, never raised into the watchdog thread
+            if not isinstance(exc, ReplacementExited):
+                self._budget.uncount_last()
             self._log(f"FORCE-RESTART webapp failed: {failure_detail(exc)}")
             return heal_incidents.clip(f"Failed: {type(exc).__name__}: {exc}"), None, None
         self._came_back = done.came_back

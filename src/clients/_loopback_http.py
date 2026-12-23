@@ -49,6 +49,8 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 _POOL_SIZE = 20
 
 SESSION = requests.Session()
+# A PC's proxy or REQUESTS_CA_BUNDLE setting is about the outside network, never about its own loopback.
+SESSION.trust_env = False
 _adapter = HTTPAdapter(pool_connections=_POOL_SIZE, pool_maxsize=_POOL_SIZE)
 # security-exempt: only sizes the pool for http:// URLs callers already use (the loopback
 # session-host serves no TLS); it never turns an https:// request into a plain one.

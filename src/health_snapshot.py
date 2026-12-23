@@ -82,6 +82,7 @@ def fetch_request_stats(port: int) -> Tuple[Optional[Dict[str, Any]], str]:
                 # security-exempt: a 127.0.0.1 GET of this webapp with no credential; the certificate
                 # it serves does not verify for that address.
                 verify=False,
+                trust_env=False,
                 timeout=STATS_TIMEOUT_S,
             )
             resp.raise_for_status()
