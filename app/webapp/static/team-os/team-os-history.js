@@ -12,7 +12,7 @@
 import { els } from '../state.js';
 import { jsonApi, logPollFailure } from '../api.js';
 import { icon } from '../_vendored/icons/icons.js';
-import { ACTION_ROW_MENU, actionRow } from '../action-rows.js';
+import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 import { openFile, renameLogFile } from './team-os-content.js';
 

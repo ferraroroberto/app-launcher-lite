@@ -26,20 +26,20 @@ import { apiFailToast, toast } from '../api.js';
 import {
   copySessionLink, detachedSendRefused, openSessionRename, sendOutcome,
   sendSessionMessage, sessionTitle, stopSession,
-} from '../sessions.js';
+} from '../sessions/sessions.js';
 import { openRepoDiff, openSessionChanges } from '../changes/changes-overlay.js';
 import { openLinks } from '../links/links-sheet.js';
-import { hasLinks, hasTranscriptReader } from '../session-modes.js';
+import { hasLinks, hasTranscriptReader } from '../sessions/session-modes.js';
 import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
-import { createLatestPill } from '../latest-pill.js';
+import { createLatestPill } from '../composer/latest-pill.js';
 import { refreshTerminalTitle, setTerminalTitleText } from './terminal-mirror.js';
 import {
   automaticIsHidden, groupsAreHidden, toggleAutomatic, toggleGroups,
 } from '../chat/session-transcript.js';
 import { liveTerminalFor } from '../chat/chat-send.js';
 import { downloadSnapshot } from '../chat/snapshot-export.js';
-import { inChatMode } from '../session-overlay.js';
-import { isWideLayout } from '../layout.js';
+import { inChatMode } from '../sessions/session-overlay.js';
+import { isWideLayout } from '../shell/layout.js';
 import { sessionFullscreenOn, toggleSessionFullscreen } from './session-fullscreen.js';
 import { CTRL_KEY_BYTES } from './terminal-keys-bytes.js';
 

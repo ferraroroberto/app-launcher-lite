@@ -7,7 +7,7 @@
  * itself when it has been seen.
  */
 
-import { terminalJsonApi } from '../webauthn.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
 
 let afterLook = function () {};
 

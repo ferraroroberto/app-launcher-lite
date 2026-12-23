@@ -1,4 +1,4 @@
-// Pin for a send's terminal-token step (static/webauthn.js terminalJsonApi with
+// Pin for a send's terminal-token step (static/shell/webauthn.js terminalJsonApi with
 // `timeToken`): a cached token goes straight to the send with source `cached`;
 // a missing one runs the passkey ceremony first and reports `passkey`; a
 // ceremony that fails sends nothing at all. Invoked by
@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 const { state } = await import('../../app/webapp/static/state.js');
 const { terminalJsonApi, writeTerminalToken, clearTerminalToken } =
-  await import('../../app/webapp/static/webauthn.js');
+  await import('../../app/webapp/static/shell/webauthn.js');
 
 const SEND = '/api/claude-code/sessions/s1/input';
 let calls = [];

@@ -51,8 +51,8 @@ def test_page_polls_are_not_hand_rolled_on_a_timer() -> None:
 
 
 def test_the_context_ring_runs_on_one_start_poll() -> None:
-    code = _module("context-ring.js")
-    assert "from './_vendored/poll/poll.js'" in code and code.count("startPoll(") == 1
+    code = _module("sessions/context-ring.js")
+    assert "from '../_vendored/poll/poll.js'" in code and code.count("startPoll(") == 1
     assert not re.search(r"setTimeout|setInterval|visibilitychange", code), "the ring keeps its own timer"
 
 

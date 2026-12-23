@@ -13,7 +13,7 @@
 import { els } from '../state.js';
 import { apiFailToast, apiRaw, jsonApi } from '../api.js';
 import { runBusy } from '../_vendored/button/busy.js';
-import { ensureTerminalToken, terminalJsonApi } from '../webauthn.js';
+import { ensureTerminalToken, terminalJsonApi } from '../shell/webauthn.js';
 import { saveAs } from '../shared/save-as.js';
 import { loadLaneTrail } from './lane-trail.js';
 

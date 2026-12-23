@@ -3,7 +3,7 @@
  * dictation and composer code loads only when a composer opens.
  */
 
-import { icon } from './_vendored/icons/icons.js';
+import { icon } from '../_vendored/icons/icons.js';
 
 // Tiny "working" indicator: swap a button's label for a ticking
 // elapsed-seconds timer so a blind background wait — single-shot

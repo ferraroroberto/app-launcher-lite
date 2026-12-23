@@ -12,14 +12,14 @@
  * same form, which then saves the changes in place.
  */
 
-import { el } from '../dom-utils.js';
+import { el } from '../widgets/dom-utils.js';
 import { state } from '../state.js';
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import { icon } from '../_vendored/icons/icons.js';
-import { ACTION_ROW_MENU } from '../action-rows.js';
+import { ACTION_ROW_MENU } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 import { fetchConfig } from './claude-options.js';
-import { fetchSkills } from '../lazy-views.js';
+import { fetchSkills } from '../shell/lazy-views.js';
 
 const FIELDS = { label: 'skillSourceLabel', skills_dir: 'skillSourceSkillsDir', cwd: 'skillSourceCwd' };
 const menu = createRowMenu({ className: 'project-menu', placement: ACTION_ROW_MENU });

@@ -124,7 +124,7 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     # The tab's code loads on its first visit: held here, the visit draws no
     # rows until it lands, then reads the skills itself.
     held: list = []
-    code = lazy_module_url("team-os.js")
+    code = lazy_module_url("team-os/team-os.js")
     page.route(code, lambda route: held.append(route))
     page.goto(f"{base_url}/", wait_until="domcontentloaded")
     page.locator("#tabTeamOS").click()

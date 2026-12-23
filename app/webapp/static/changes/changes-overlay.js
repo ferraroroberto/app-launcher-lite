@@ -35,11 +35,11 @@ import { apiFailToast, escapeHtml, jsonApi, sessionRoute, toast, writeClipboard 
 import { icon } from '../_vendored/icons/icons.js';
 import { diffTint, renderHunks } from './diff-view.js';
 import { tintDiffLines } from './syntax-tint.js';
-import { terminalJsonApi } from '../webauthn.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
 import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 import { fileBadge, fileCounts, fileKey, fileName } from '../chat/edited-card.js';
 import { previewKind, renderFileView, windowsPath } from './file-view.js';
-import { openTextPreview } from '../lightbox.js';
+import { openTextPreview } from '../widgets/lightbox.js';
 import { mergeOlder, olderLine, sessionTail } from './changes-merge.js';
 import { onThePc } from '../chat/transcript-render.js';
 import { saveAs } from '../shared/save-as.js';

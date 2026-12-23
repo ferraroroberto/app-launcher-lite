@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from src.runtime_data import runtime_db_path
 from src.usage_log import usage_router
 
-#: What static/usage.js sends from an automated browser. The name and the value
+#: What static/shell/usage.js sends from an automated browser. The name and the value
 #: are app-launcher's, so one declaration reads the same in both apps.
 ORIGIN_HEADER = "x-launcher-origin"
 TEST_ORIGIN = "test"

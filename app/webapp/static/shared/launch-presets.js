@@ -13,7 +13,7 @@
  */
 
 import { state as appState } from '../state.js';
-import { el } from '../dom-utils.js';
+import { el } from '../widgets/dom-utils.js';
 import { wireModelCombo } from './model-combo.js';
 
 const DEFAULT_VALUE = 'default';

@@ -21,7 +21,7 @@
   - `[dead_code_ratchet]`: `docs/ratchets/code/dead-code-ratchet.md`. Remove a baselined entry by hand with its definition: the `--update-baseline` hint misleads here.
   - `[conventions_ratchet]`: `docs/ratchets/code/conventions-ratchet.md`. Local: `git-wrapper` is `src/git_utils.py`, `must-use` is the pooled session in `src/clients/_loopback_http.py`, and `secret-compare` is off (`hmac.compare_digest` has six callers and no owning helper).
   - `[runtime_write_ratchet]`: `docs/ratchets/safety/runtime-write-ratchet.md`.
-  - `[usage_track_ratchet]`: `docs/ratchets/web/usage-track-ratchet.md`. A feature counted on success calls `usage.track('<id>')` from `static/usage.js`.
+  - `[usage_track_ratchet]`: `docs/ratchets/web/usage-track-ratchet.md`. A feature counted on success calls `usage.track('<id>')` from `static/shell/usage.js`.
   - `[ux_surface_ratchet]`: `docs/ratchets/web/ux-surface-ratchet.md`.
   - `[design_lint_ratchet]`: `docs/ratchets/web/design-lint-ratchet.md`.
   - `[request_budget_ratchet]`: `docs/ratchets/web/request-budget-ratchet.md`. Local: the timing middleware is `app/webapp/observability.py` on this repo's own `src/request_timing.py` (its pools resize from Settings > Performance, so it is not the vendored file); router directory scans read through `src/skill_repo/stat_cache.py`'s `DirListingCache`; a stoppable browser poll uses `_vendored/poll/` (`startPoll`), and `shared/poll.js` is the page-lifetime variant.

@@ -12,9 +12,9 @@
 
 import { state } from '../state.js';
 import { apiFailToast, toast } from '../api.js';
-import { terminalJsonApi } from '../webauthn.js';
-import { usage } from '../usage.js';
-import { renderBoard } from '../board.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
+import { usage } from '../shell/usage.js';
+import { renderBoard } from './board.js';
 
 // Only a question with the chief's own id can be named to the writer; an
 // older plan row without one is answered as before.

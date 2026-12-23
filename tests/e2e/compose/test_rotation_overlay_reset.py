@@ -64,7 +64,7 @@ def test_orientationchange_releases_stale_overlay_pin(
     authed_page.evaluate(
         """async (sid) => {
           const live = """ + _LIVE_MODULE + """;
-          const term = await import(live('lazy-views.js'));
+          const term = await import(live('shell/lazy-views.js'));
           const { state } = await import(live('state.js'));
           const s = (state.sessions || []).find(
             (x) => x.session_id === sid

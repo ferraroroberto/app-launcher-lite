@@ -30,7 +30,7 @@ from src.session_host import PtySession
 from src.vt_snapshot import VtSnapshot
 
 _TERMINAL_JS = (
-    Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "terminal.js"
+    Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "terminal" / "terminal.js"
 )
 
 

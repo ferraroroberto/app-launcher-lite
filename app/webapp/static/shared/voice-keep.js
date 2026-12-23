@@ -12,7 +12,7 @@
  */
 
 import { apiRaw, apiRawJson } from '../api.js';
-import { readTerminalToken } from '../webauthn.js';
+import { readTerminalToken } from '../shell/webauthn.js';
 
 const _BASE = '/api/transcribe/recordings';
 // How much audio a crash can cost: the slice still in the recorder.

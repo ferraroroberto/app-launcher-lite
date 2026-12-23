@@ -319,6 +319,8 @@ def _assert_lid_keep_awake_states(authed_page: Page, base_url: str) -> None:
         lid.update(state="on" if posts[-1]["enabled"] else "off", reason=None)
         route.fulfill(json={"ok": True, "lid_keep_awake": dict(lid)})
 
+    # Leave the page first: its open Settings may still be about to read the lid.
+    authed_page.goto("about:blank")
     authed_page.route("**/api/settings/lid-keep-awake", _lid)
     authed_page.goto(base_url, wait_until="domcontentloaded")
     with authed_page.expect_response("**/api/settings/lid-keep-awake"):

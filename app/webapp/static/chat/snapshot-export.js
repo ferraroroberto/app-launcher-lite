@@ -9,8 +9,8 @@
 
 import { state } from '../state.js';
 import { apiFailToast, jsonApi, sessionRoute, toast } from '../api.js';
-import { confirmDialog } from '../confirm-dialog.js';
-import { projectFolder, sessionDeepLink, sessionTitle } from '../sessions.js';
+import { confirmDialog } from '../widgets/confirm-dialog.js';
+import { projectFolder, sessionDeepLink, sessionTitle } from '../sessions/sessions.js';
 import { automaticDefault } from './automatic-fold.js';
 import { isChiefSession } from '../shared/session-kinds.js';
 import { automaticIsHidden, chatPaneSession } from './session-transcript.js';

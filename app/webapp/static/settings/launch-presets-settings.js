@@ -16,11 +16,11 @@
  * about and shows beside that field.
  */
 
-import { el } from '../dom-utils.js';
+import { el } from '../widgets/dom-utils.js';
 import { state } from '../state.js';
 import { toast } from '../api.js';
 import { icon } from '../_vendored/icons/icons.js';
-import { ACTION_ROW_MENU } from '../action-rows.js';
+import { ACTION_ROW_MENU } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
 
 // The most presets the server keeps (src/launching/presets.py MAX_PRESETS).

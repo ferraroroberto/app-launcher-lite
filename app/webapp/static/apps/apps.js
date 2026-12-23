@@ -9,30 +9,30 @@
  * set.
  */
 
-import { els, state } from './state.js';
-import { apiFailToast, copyText, jsonApi, toast, logPollFailure } from './api.js';
-import { renderHomeHead } from './home-head.js';
-import { fmtAgo } from './sessions.js';
-import { applyLaunchSizePayload } from './shared/launch-size.js';
-import { handleLaunchResponse, openRename, scanApps } from './lazy-views.js';
-import { SensitiveOutcome, runSensitiveAction } from './shared/sensitive-action.js';
-import { switchEl } from './_vendored/switch/switch.js';
-import { codingLaunch, renderCodingList, wireCoding } from './apps/apps-coding.js';
-import { ACTION_ROW_MENU, actionRow } from './action-rows.js';
-import { listFilter } from './list-filter.js';
-import { nameLabel } from './shared/format.js';
-import { revealInCard } from './dom-utils.js';
+import { els, state } from '../state.js';
+import { apiFailToast, copyText, jsonApi, toast, logPollFailure } from '../api.js';
+import { renderHomeHead } from '../shell/home-head.js';
+import { fmtAgo } from '../sessions/sessions.js';
+import { applyLaunchSizePayload } from '../shared/launch-size.js';
+import { handleLaunchResponse, openRename, scanApps } from '../shell/lazy-views.js';
+import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
+import { switchEl } from '../_vendored/switch/switch.js';
+import { codingLaunch, renderCodingList, wireCoding } from './apps-coding.js';
+import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
+import { listFilter } from '../widgets/list-filter.js';
+import { nameLabel } from '../shared/format.js';
+import { revealInCard } from '../widgets/dom-utils.js';
 import {
   copyUrl, fetchListeners, noUrlHint, renderOtherPortsRow, wireListeners,
-} from './apps/apps-listeners.js';
-import { createRowMenu } from './_vendored/row-menu/row-menu.js';
-import { avatar, chip } from './glance.js';
-import { confirmDialog } from './confirm-dialog.js';
-import { behindGate } from './apps/git-sync.js';
-import { appsReadAt, readApps } from './apps/apps-reads.js';
-import { failedFetchState, setAsyncState } from './async-state.js';
-import { WIDE_LAYOUT_QUERY, isWideLayout } from './layout.js';
-import { icon } from './_vendored/icons/icons.js';
+} from './apps-listeners.js';
+import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { avatar, chip } from '../widgets/glance.js';
+import { confirmDialog } from '../widgets/confirm-dialog.js';
+import { behindGate } from './git-sync.js';
+import { appsReadAt, readApps } from './apps-reads.js';
+import { failedFetchState, setAsyncState } from '../widgets/async-state.js';
+import { WIDE_LAYOUT_QUERY, isWideLayout } from '../shell/layout.js';
+import { icon } from '../_vendored/icons/icons.js';
 
 // The Apps and Trays rows' kebab menu, on the vendored row-menu.
 const appMenu = createRowMenu({ className: 'project-menu', placement: ACTION_ROW_MENU });

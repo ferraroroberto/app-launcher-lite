@@ -7,7 +7,7 @@
  * the sheet, not with the Board, so the Board's first draw never waits for it.
  */
 
-import { el } from '../dom-utils.js';
+import { el } from '../widgets/dom-utils.js';
 import { ownerGroup } from './owner-needs.js';
 import { details, groupLabel, links } from './owner-checks.js';
 import { attachedLines, emptyFiles } from './answer-files.js';

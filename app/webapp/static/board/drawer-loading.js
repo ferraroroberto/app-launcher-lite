@@ -9,8 +9,8 @@
  */
 
 import { state } from '../state.js';
-import { loadBoardDrawer } from '../lazy-views.js';
-import { renderBoard } from '../board.js';
+import { loadBoardDrawer } from '../shell/lazy-views.js';
+import { renderBoard } from './board.js';
 import { exchangeState } from './exchange-state.js';
 
 // The open drawer's id, which its card header's aria-controls names.

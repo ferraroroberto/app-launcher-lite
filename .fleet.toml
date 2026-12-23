@@ -509,7 +509,7 @@ enabled  = true
 baseline = ".ratchets/usage-track.json"
 rules    = ["untracked-control", "untracked-sheet", "dynamic-id", "usage-log-wired", "health-routes-wired"]
 builders = [
-  "app/webapp/static/apps.js:runningVerb",
+  "app/webapp/static/apps/apps.js:runningVerb",
   "app/webapp/static/board/answer-item.js:optionList",
   "app/webapp/static/board/backlog-buckets.js:bucketGroup",
   "app/webapp/static/board/backlog-buckets.js:foldedBucket",
@@ -1233,7 +1233,7 @@ label      = "repo-meta"
 [[e2e.surface]]
 name     = "board"
 paths    = [
-    "app/webapp/static/board.js",
+    "app/webapp/static/board/board.js",
     "app/webapp/static/board/board-dispatch.js",
     "app/webapp/static/board/board-answers.js",
     "app/webapp/static/board/drawer.js",
@@ -1531,7 +1531,7 @@ derive = "submitState"
 
 [[state_machines]]
 name   = "copilot-usage-state-ui"
-module = "app/webapp/static/copilot-usage.js"
+module = "app/webapp/static/shell/copilot-usage.js"
 type   = "UsageState"
 derive = "usageState"
 

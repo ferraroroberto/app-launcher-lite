@@ -13,11 +13,11 @@
  */
 
 import { apiFailToast, jsonApi, toast } from '../../api.js';
-import { actionRow, ACTION_ROW_MENU } from '../../action-rows.js';
-import { confirmDialog, promptDialog } from '../../confirm-dialog.js';
-import { el } from '../../dom-utils.js';
+import { actionRow, ACTION_ROW_MENU } from '../../widgets/action-rows.js';
+import { confirmDialog, promptDialog } from '../../widgets/confirm-dialog.js';
+import { el } from '../../widgets/dom-utils.js';
 import { createRowMenu } from '../../_vendored/row-menu/row-menu.js';
-import { terminalJsonApi } from '../../webauthn.js';
+import { terminalJsonApi } from '../../shell/webauthn.js';
 import { agoFromSeconds } from '../../shared/format.js';
 
 const PLAYBOOKS_POLL_MS = 30 * 1000;
@@ -86,7 +86,7 @@ async function view(p, trigger) {
     // The viewer's code loads with the first playbook opened, not with the lanes.
     const [full, viewer] = await Promise.all([
       terminalJsonApi('/api/board/playbooks/' + encodeURIComponent(p.id)),
-      import('../../lightbox.js'),
+      import('../../widgets/lightbox.js'),
     ]);
     viewer.openTextPreview(full.name + '.md', full.text, 'markdown', trigger);
   } catch (exc) {

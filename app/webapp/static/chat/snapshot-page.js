@@ -9,7 +9,7 @@
  * every fetch the document could make.
  */
 
-import { el } from '../dom-utils.js';
+import { el } from '../widgets/dom-utils.js';
 import { appendEntries } from './transcript-render.js';
 import { fullStamp } from '../shared/time-stamp.js';
 import { foldGroups, itemOf } from './automatic-fold.js';

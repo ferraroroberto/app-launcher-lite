@@ -15,8 +15,8 @@
 
 import { els, state } from '../state.js';
 import { apiFailToast, sessionRoute, toast } from '../api.js';
-import { terminalJsonApi } from '../webauthn.js';
-import { bindLongPressHint } from '../long-press-hint.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
+import { bindLongPressHint } from '../widgets/long-press-hint.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { startPoll } from '../_vendored/poll/poll.js';
 

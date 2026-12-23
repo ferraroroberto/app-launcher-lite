@@ -25,7 +25,7 @@ import pathlib
 from scripts.classify_e2e import classify, load_config
 
 STATIC = pathlib.Path(__file__).resolve().parents[3] / "app" / "webapp" / "static"
-MARKDOWN_MODULE = "app/webapp/static/markdown.js"
+MARKDOWN_MODULE = "app/webapp/static/widgets/markdown.js"
 
 
 def _read(name: str) -> str:
@@ -35,8 +35,8 @@ def _read(name: str) -> str:
 def test_both_tabs_import_it_from_the_shared_module():
     for name in ("team-os/team-os-content.js", "chat/transcript-render.js"):
         source = _read(name)
-        assert "from '../markdown.js'" in source, f"{name} must import the shared renderer"
-        for feature_module in ("../team-os.js", "./team-os-content.js", "../team-os/team-os-content.js"):
+        assert "from '../widgets/markdown.js'" in source, f"{name} must import the shared renderer"
+        for feature_module in ("../team-os/team-os.js", "./team-os.js", "./team-os-content.js", "../team-os/team-os-content.js"):
             assert f"renderMarkdown }} from '{feature_module}'" not in source, (
                 f"{name} must not reach into a Team OS feature module for it"
             )

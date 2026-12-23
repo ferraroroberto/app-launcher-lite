@@ -8,8 +8,8 @@
  */
 
 import { api, apiFailToast, authHeaders } from '../api.js';
-import { ensureTerminalToken } from '../webauthn.js';
-import { chip } from '../glance.js';
+import { ensureTerminalToken } from '../shell/webauthn.js';
+import { chip } from '../widgets/glance.js';
 import { canSaveAsPlaybook, saveAsPlaybook } from './playbooks/playbooks.js';
 
 // The row's meta-line chips: "no proof" when a UI PR shipped without a report,
@@ -34,7 +34,7 @@ export async function openProof(card, btn) {
     }
     // Named as the store names it; the viewer's Download saves it under that name.
     // The viewer's code loads with the first report opened, not with the lanes.
-    const [text, viewer] = await Promise.all([res.text(), import('../lightbox.js')]);
+    const [text, viewer] = await Promise.all([res.text(), import('../widgets/lightbox.js')]);
     viewer.openTextPreview(card.repo + '-' + card.proof_pr + '.html', text, 'html', btn);
   } catch (exc) {
     apiFailToast('Could not open the proof report', exc);

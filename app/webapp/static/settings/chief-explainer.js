@@ -5,7 +5,7 @@
  * module only lays it out; each save re-reads the config, which redraws it.
  */
 
-import { revealInCard } from '../dom-utils.js';
+import { revealInCard } from '../widgets/dom-utils.js';
 import { icon } from '../_vendored/icons/icons.js';
 
 let openStep = '';

@@ -23,14 +23,14 @@
 
 import { els, state } from '../state.js';
 import { apiFailToast, jsonApi } from '../api.js';
-import { el } from '../dom-utils.js';
-import { actionRow } from '../action-rows.js';
+import { el } from '../widgets/dom-utils.js';
+import { actionRow } from '../widgets/action-rows.js';
 import { icon } from '../_vendored/icons/icons.js';
 import { isOffBoard } from '../shared/session-kinds.js';
 import { fmtCardStamp, newestDateFirst, plural } from '../shared/format.js';
-import { openChiefAnswers } from '../lazy-views.js';
+import { openChiefAnswers } from '../shell/lazy-views.js';
 import { setTab } from '../tabs.js';
-import { isFinishedCard, renderBoard } from '../board.js';
+import { isFinishedCard, renderBoard } from './board.js';
 import { AttentionState } from './attention-state.js';
 import { allJobs, answeringRefs } from './answer-jobs.js';
 import { boardRepoFilter, clearBoardRepoFilter, matchesRepoFilter } from './board-dispatch.js';

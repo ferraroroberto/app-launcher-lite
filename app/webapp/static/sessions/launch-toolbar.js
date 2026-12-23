@@ -22,9 +22,9 @@
  * A caller with neither gets the switches alone (Team OS).
  */
 
-import { setSwitch, switchEl } from './_vendored/switch/switch.js';
-import { el } from './dom-utils.js';
-import { activeLaunchPreset, mountLaunchPresets } from './shared/launch-presets.js';
+import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
+import { el } from '../widgets/dom-utils.js';
+import { activeLaunchPreset, mountLaunchPresets } from '../shared/launch-presets.js';
 
 // One labelled switch: the visible word and the vendored track in one
 // <label>, so the word is part of the tap target.

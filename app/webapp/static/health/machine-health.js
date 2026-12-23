@@ -11,7 +11,7 @@
  * says Not available.
  */
 
-import { el, sheetRow } from '../dom-utils.js';
+import { el, sheetRow } from '../widgets/dom-utils.js';
 import { agoFromSeconds, formatBytes, pctText, plural } from '../shared/format.js';
 
 export { alertsBlock } from './pc-alerts.js';

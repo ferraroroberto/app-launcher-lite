@@ -687,7 +687,7 @@ def _mount_routers(app: FastAPI) -> None:
     app.include_router(web_push.router)
     app.include_router(build_restart_router(app))
     # Local-only view/tap log. Behind the bearer-token middleware like
-    # every /api route; static/usage.js hands the vendored client the bearer
+    # every /api route; static/shell/usage.js hands the vendored client the bearer
     # header through its `headers` option.
     app.include_router(build_usage_router())
 
