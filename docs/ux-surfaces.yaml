@@ -1020,11 +1020,12 @@ surfaces:
     reach:
       - the agent called ask_user
     holds:
-      - the question with its fields, each with numbered options and a typed answer, or a text or number box, and a dictation mic on each field when dictation is on
+      - the question with its fields, each with numbered options and a typed answer, or a text or number box, a dictation mic on each field and a paperclip on each but a number box
       - a Submit button for anything but a lone single choice
     does:
       - tapping an option answers a lone single-choice question at once
-      - a mic dictates into its own field only, as on the Board answer sheet; Submit waits while a take is still transcribing
+      - a mic dictates into its own field only, as on the Board answer sheet; Submit waits while a take is still transcribing or a file uploading
+      - the paperclip or a pasted image stores the file on the session and adds its path to that field
       - the answer is typed into Copilot's form in the terminal, and Enter goes in only once the screen shows it
       - an Enter the form ignores is pressed once more, and a failure says whether the answer was partly sent or not accepted
       - the card locks until the agent's answer lands in the transcript, then shows what was picked
@@ -2072,7 +2073,7 @@ surfaces:
       - one block per waiting item with its options, the recommended one already picked
       - on chief questions with a recommendation, one button reading Clear all or Pick all recommended
       - an owner check's command block with Copy and its expected result
-      - an Other field on every item
+      - an Other field on every item, with a mic and a paperclip as Anything else has
       - a trash icon ending the Other row of every chief question the chief gave an id
       - an Anything else box
       - Send answers, which reads Close once every answer is sent
@@ -2157,7 +2158,7 @@ surfaces:
       - Refine on a lane's plan block under Your turn
     holds:
       - the plan as the lane left it
-      - a box for what the plan should change, at most 500 characters
+      - a box for what the plan should change, at most 500 characters, with a mic and a paperclip
       - a Send note button, the only way it sends
     does:
       - types the note into Copilot's Suggest changes field and submits it, so the lane keeps planning; an empty note sends nothing
@@ -2434,7 +2435,7 @@ surfaces:
     does:
       - every field saves as it changes
       - Test connection sends a short test recording with the saved settings and reports Transcribes, Refuses audio, Reachable (transcription not confirmed), Refused or Unknown, with a reason
-      - with Dictation off no record button shows in any message box
+      - with Dictation off, or no speech server found, every mic in a message box or answer field is greyed; a tap on it says why and reads the settings again
       - with a local hub as the Base URL a take's text appears in the box while it is recorded; any other endpoint gets the text once the take stops
       - the recordings list loads each time the sheet opens; Play fetches the kept audio, Transcribe converts it to 16 kHz mono WAV in the browser and sends that to the saved endpoint (the stored recording goes as it is only where the browser cannot convert, and the server then needs ffmpeg)
     states:

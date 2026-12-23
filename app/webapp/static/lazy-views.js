@@ -191,7 +191,6 @@ const composerKit = group(function () {
   return loadSessionModules().then(function (m) {
     return {
       mountComposer: m.composer.mountComposer,
-      voiceDictationAvailable: m.voice.voiceDictationAvailable,
       uploadSessionFile: m.compose.uploadSessionFile,
     };
   });

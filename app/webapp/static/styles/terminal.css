@@ -474,6 +474,10 @@ body.session-fullscreen .tabs {
 /* Background work in progress (transcribe) — keep the ticking timer
    legible despite the disabled dim, and tint it so it reads as "busy". */
 .compose-record.working { color: var(--accent); font-size: var(--font-label); }
+/* Dictation unavailable: the disabled glyph, on aria-disabled so a tap still
+   lands and says why. */
+.icon-button.compose-record[aria-disabled="true"],
+.icon-button.compose-record[aria-disabled="true"]:hover { color: var(--line); cursor: default; }
 /* Arming: the tap landed and the mic is starting — an
    hourglass in the accent, so a second tap is not needed to find out. */
 .compose-record.arming { color: var(--accent-text); cursor: progress; }

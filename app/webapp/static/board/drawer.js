@@ -69,20 +69,12 @@ const drawerMenu = createRowMenu({
 
 const DRAWER_KEYS_OFF = 'Open the terminal for keys';
 
-// The composer kit the open drawer's reply box was mounted from.
-let drawerKit = null;
-
-function composerAvailability() {
-  return { dictate: drawerKit.voiceDictationAvailable() };
-}
-
 function buildDrawerComposer(card) {
   const host = document.createElement('div');
   host.className = 'board-drawer-composer';
   drawerComposerHost = host;
   withComposer(function (kit) {
     if (drawerComposerHost !== host) return;
-    drawerKit = kit;
     drawerComposer = kit.mountComposer(host, {
       placeholder: 'Reply to ' + (card.project || 'session') + '…',
       send: function (text) { return sendFromDrawer(card, text); },
@@ -98,7 +90,6 @@ function buildDrawerComposer(card) {
     if (detachedSendRefused(card)) {
       drawerComposer.setSendable(false, 'No console input for this agent: sending is off');
     }
-    drawerComposer.setAvailability(composerAvailability());
   });
   return host;
 }
@@ -474,8 +465,8 @@ export function syncDrawerLifecycle(openItem) {
     }
   } else if (drawerComposer) {
     // A kept drawer's composer outlives the render that built it, so its
-    // mic availability follows an /api/status that lands after it.
-    drawerComposer.setAvailability(composerAvailability());
+    // mic availability follows a config read that lands after it.
+    drawerComposer.syncMic();
   }
 }
 

@@ -271,21 +271,29 @@ def test_compose_send_forwards_text_to_pty(
 
 
 def _assert_mic_follows_the_speech_setting(page: Page, base_url: str, auth_token: str, sid: str) -> None:
-    """Each step reopens the terminal: the composer re-reads the setting per open."""
+    """The mic always shows, greyed with its reason while dictation cannot start. A page
+    that read the settings too early or before the switch went on looks again on a tap."""
     mic = page.locator(f"{COMPOSER} .composer-mic")
     # The mic also needs MediaRecorder, which an iPhone has and Playwright's
     # WebKit build on Windows lacks: stand one in so the setting alone decides.
     page.add_init_script("window.MediaRecorder = window.MediaRecorder || class {};")
     try:
-        for patch, visible in (
-            ({"speech_enabled": False, "speech_base_url": "http://127.0.0.1:8000/v1"}, False),
-            ({"speech_enabled": True}, True),
-            ({"speech_base_url": ""}, False),
+        for patch, reason in (
+            ({"speech_enabled": False, "speech_base_url": "http://127.0.0.1:8000/v1"}, "Dictation is off"),
+            ({"speech_enabled": True}, ""),
+            ({"speech_base_url": ""}, "No speech server found"),
         ):
             set_speech(base_url, auth_token, **patch)
             _open_terminal(page, base_url, sid)
-            expect(page.locator(COMPOSER)).to_be_visible()
-            expect(mic).to_be_visible() if visible else expect(mic).to_be_hidden()
+            expect(mic).to_be_visible()
+            expect(mic).to_have_attribute("title", re.compile("^" + (reason or "Dictate")))
+            expect(mic).to_be_disabled() if reason else expect(mic).to_be_enabled()
+        # The server is found after the page loaded: no reload brings the mic back.
+        set_speech(base_url, auth_token, speech_base_url="http://127.0.0.1:8000/v1")
+        mic.dispatch_event("click")
+        expect(mic).to_be_enabled()
+        expect(mic).to_have_attribute("aria-pressed", "false")
+        expect(page.locator("#toast")).to_contain_text("tap the mic again")
     finally:
         set_speech(base_url, auth_token, speech_enabled=False, speech_base_url="")
 

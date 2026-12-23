@@ -80,14 +80,23 @@ def _assert_answer_sheet_questions(dialog, blocks):
         "href", "https://gitlab.com/octo/app-launcher/-/issues/1131")
 
     expect(dialog.locator(".tr-ask-input")).to_have_count(3)  # Other on every item
-    # No dictation: no Other mic.
-    expect(dialog.locator(".tr-ask-mic")).to_have_count(0)
+    # Text, mic, paperclip on every field, as Anything else has. Dictation is off here,
+    # so each mic is greyed with the one reason, never left out.
+    for i in range(3):
+        kinds = blocks.nth(i).locator(".tr-ask-other > *").evaluate_all(
+            "els => els.slice(0, 3).map(e => ['tr-ask-input', 'tr-ask-mic', 'tr-ask-attach'].find(c => e.classList.contains(c)))")
+        assert kinds == ["tr-ask-input", "tr-ask-mic", "tr-ask-attach"], kinds
+    mics = dialog.locator(".tr-ask-mic, .composer-mic")
+    expect(mics).to_have_count(4)
+    reasons = set(mics.evaluate_all("els => els.map(e => e.getAttribute('aria-disabled') + ' ' + e.title)"))
+    assert len(reasons) == 1 and reasons.pop().startswith("true "), "every mic says why it is off"
     expect(third.locator(".tr-ask-input")).to_have_attribute("placeholder", "Your answer")
     # Anything else is the shared composer Chat and Terminal mount: its mic
     # and image controls, but not its Send (Done is the one send) or keys.
     also = dialog.locator("#chiefAnswersAlso")
     expect(also).to_have_class(re.compile(r"\bcomposer\b"))
     expect(also.locator(".composer-input")).to_be_visible()
+    expect(also.locator(".composer-mic")).to_be_visible()
     expect(also.locator(".composer-image")).to_be_visible()
     expect(also.locator(".composer-send")).to_be_hidden()
     expect(also.locator(".composer-keys")).to_be_hidden()

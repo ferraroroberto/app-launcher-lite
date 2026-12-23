@@ -8,14 +8,16 @@
  * and that the dialog is on the screen before it types; the row keeps offering
  * the taps until the log shows the plan answered, so a tap that did not land is
  * never reported as done. Refine opens a sheet because the Board re-renders on
- * every poll and would drop a note typed inline.
+ * every poll and would drop a note typed inline. Its box is the shared composer
+ * as a field (mic and paperclip, as Anything else on the answer sheet), mounted
+ * per open so an upload or a take of a closed sheet never lands in the next one.
  */
 
 import { apiFailToast, sessionRoute, toast } from '../../api.js';
 import { fetchBoard } from '../../board.js';
 import { state } from '../../state.js';
 import { el } from '../../dom-utils.js';
-import { openTerminal } from '../../lazy-views.js';
+import { openTerminal, withComposer } from '../../lazy-views.js';
 import { terminalJsonApi } from '../../webauthn.js';
 import { icon } from '../../_vendored/icons/icons.js';
 import { overlaySession } from '../overlay-session.js';
@@ -48,15 +50,33 @@ async function approve(card, btn) {
   btn.disabled = false;
 }
 
+// The longest note the route takes (src/session_view/plan_review.py NOTE_MAX).
+const NOTE_MAX = 500;
+
 let noteCard = null;
+// The open sheet's box, and its text while the sheet is closed.
+let noteBox = null;
+let noteText = '';
 let wired = false;
 
 async function sendNote(btn) {
-  const note = byId('planReviewNote').value.trim();
+  const box = noteBox;
+  if (!box) return;
+  if (box.isBusy()) { toast('Still transcribing: wait for the transcript, then send'); return; }
+  if (box.isUploading()) { toast('Still uploading: wait for the file, then send'); return; }
+  // The server types the note as one line, so its limit is on that line.
+  const note = box.textarea.value.split(/\s+/).filter(Boolean).join(' ');
   if (!note) { toast('Write what to change first'); return; }
+  if (note.length > NOTE_MAX) {
+    toast('The note is ' + (note.length - NOTE_MAX) + ' characters over the ' + NOTE_MAX + ' limit: shorten it', 'error');
+    return;
+  }
   btn.disabled = true;
   try {
     const res = await send(noteCard, { action: 'refine', note: note });
+    // Sent: the next open starts empty, whether or not the sheet closed meanwhile.
+    box.textarea.value = '';
+    noteText = '';
     byId('planReviewDialog').close();
     answered(res, 'Note sent; the lane is revising its plan.');
   } catch (exc) {
@@ -69,8 +89,31 @@ function wire() {
   const dialog = byId('planReviewDialog');
   byId('planReviewClose').addEventListener('click', function () { dialog.close(); });
   dialog.addEventListener('click', function (ev) { if (ev.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', function () {
+    if (noteBox) {
+      noteText = noteBox.textarea.value;
+      noteBox.reset();
+    }
+    noteBox = null;
+    byId('planReviewNote').replaceChildren();
+  });
   byId('planReviewSend').addEventListener('click', function () { sendNote(byId('planReviewSend')); });
   wired = true;
+}
+
+function mountNote(card) {
+  const host = el('div', '');
+  byId('planReviewNote').replaceChildren(host);
+  withComposer(function (kit) {
+    if (!host.isConnected || !byId('planReviewDialog').open) return;
+    noteBox = kit.mountComposer(host, {
+      field: true,
+      upload: function (file, signal, kind) { return kit.uploadSessionFile(card.session_id, file, signal, kind); },
+    });
+    noteBox.setPlaceholder('What should the plan change?');
+    noteBox.textarea.maxLength = NOTE_MAX;
+    noteBox.textarea.value = noteText;
+  });
 }
 
 function openRefineSheet(card) {
@@ -78,10 +121,11 @@ function openRefineSheet(card) {
   if (!dialog) return;
   if (!wired) wire();
   // The same plan keeps its half-typed note across the poll's redraws.
-  if (!noteCard || noteCard.summary.plan.id !== card.summary.plan.id) byId('planReviewNote').value = '';
+  if (!noteCard || noteCard.summary.plan.id !== card.summary.plan.id) noteText = '';
   noteCard = card;
   byId('planReviewPlan').textContent = card.summary.plan.summary;
   if (!dialog.open) dialog.showModal();
+  mountNote(card);
 }
 
 function planButton(label, cls, onClick) {

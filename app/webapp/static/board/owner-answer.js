@@ -125,7 +125,7 @@ export function ownerMessageLine(item, ans, files) {
 
 // One owner check in the answer sheet: its kind, repo and ref, the title as
 // the question, why and what to try, its links, then the same option rows and
-// Other row a chief question has (answer-item.js). `mic(input, onRender)` adds
+// Other row a chief question has (answer-item.js). `mic(input, onRender)` makes
 // the field's dictation, which the sheet owns, as `files` (answer-files.js)
 // adds the item's paperclip and chips.
 export function ownerSheetBlock(item, draft, onChange, mic, files) {
