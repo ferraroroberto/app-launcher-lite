@@ -93,3 +93,28 @@ assert.equal(plan.afterPublish({ result: 'merge_queued', url: 'u' }).key, 'open'
 assert.deepEqual(plan.afterPublish({ result: 'no_identity', error: 'set git' }), { key: 'failed', reason: 'set git' });
 assert.deepEqual(plan.tally([{ project: 'a', key: 'failed' }, { project: 'b', key: 'merged' }, { project: 'c', key: 'failed' }]),
   [{ key: 'merged', count: 1, names: ['b'] }, { key: 'failed', count: 2, names: ['a', 'c'] }]);
+// A transport error is tried once more, after the rest; anything else is not.
+const ends = {
+  a: [{ key: 'failed', reason: 'hung up', transport: true }, { key: 'merged', url: 'u' }],
+  b: [{ key: 'failed', reason: 'refused', transport: false }],
+  c: [{ key: 'failed', reason: 'reset', transport: true }, { key: 'failed', reason: 'early EOF', transport: true }],
+  d: [{ key: 'failed', reason: 'timed out', transport: true }, { key: 'failed', reason: 'refused' }],
+};
+const tried = [];
+const shown = {};
+await plan.runWithRetry(['a', 'b', 'c', 'd'],
+  async function (item, again) { tried.push(item + (again ? '+' : '')); return ends[item][again ? 1 : 0]; },
+  function (item, step, extra) { shown[item] = (shown[item] || []).concat([[step, extra.reason]]); });
+assert.deepEqual(tried, ['a', 'b', 'c', 'd', 'a+', 'c+', 'd+']);
+assert.deepEqual(shown.a, [['retrying', 'will retry after the rest · hung up'],
+  ['merged', 'retried and published · first try: hung up']]);
+assert.deepEqual(shown.b, [['failed', 'refused']]);
+assert.deepEqual(shown.c.at(-1), ['failed', 'failed twice: reset · then: early EOF']);
+assert.deepEqual(shown.d.at(-1), ['failed', 'retried after: timed out · refused']);
+assert.deepEqual(plan.afterCheck({ state: 'error', error: 'hung up', transport: true }),
+  { end: { key: 'failed', reason: 'could not check the team repo: hung up', transport: true } });
+// A finished row never repeats its plan.
+const planned = { behind: 4 };
+assert.equal(plan.rowLine({ step: 'waiting', status: planned }), '4 commits to publish');
+assert.equal(plan.rowLine({ step: 'merged', status: planned }), 'published');
+assert.equal(plan.rowLine({ step: 'current', status: planned }), 'nothing to publish');

@@ -16,6 +16,7 @@ what made a first preview slow.
 from __future__ import annotations
 
 import logging
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, List, Optional, Sequence, Tuple
@@ -56,7 +57,25 @@ _SCRATCH_CONFIG = (
 
 
 class SnapshotError(RuntimeError):
-    """A git step failed; the message is the one the page shows."""
+    """A git step failed; the message is the one the page shows.
+
+    ``transport`` is set when the connection to the team repo dropped or timed out, so the same step may
+    work on another try.
+    """
+
+    def __init__(self, message: str, *, transport: bool = False) -> None:
+        super().__init__(message)
+        self.transport = transport
+
+
+# What git, curl and ssh print when the connection itself failed.
+_TRANSPORT_SIGNS = ("remote end hung up", "connection reset", "connection was reset", "early eof", "timed out")
+
+
+def is_transport_error(stderr: str) -> bool:
+    """Whether a network git step's stderr says the connection failed, not the request."""
+    text = stderr.lower()
+    return any(sign in text for sign in _TRANSPORT_SIGNS)
 
 
 @dataclass(frozen=True)
@@ -93,13 +112,22 @@ def scratch_repo(project: str, root: Optional[Path] = None) -> Path:
 def _git(repo: Path, args: Sequence[str], what: str, *, timeout: float = LOCAL_TIMEOUT,
          network: bool = False) -> str:
     """stdout of one git step; :class:`SnapshotError` with ``what`` and git's first stderr line."""
-    proc = run_git_proc(repo, args, timeout=timeout, no_prompt=network, log=logger.warning)
+    try:
+        proc = run_git_proc(repo, args, timeout=timeout, no_prompt=network, raise_on_timeout=True,
+                            log=logger.warning)
+    except subprocess.TimeoutExpired as exc:
+        logger.warning("⚠️ team mirror: %s timed out after %ss", what, timeout)
+        raise SnapshotError(f"{what}: git timed out", transport=network) from exc
     if proc is None:
-        raise SnapshotError(f"{what}: git did not run or timed out")
+        raise SnapshotError(f"{what}: git did not run")
     if proc.returncode != 0:
         lines = [l for l in (proc.stderr or "").splitlines() if l.strip()]
-        logger.warning("⚠️ team mirror: %s failed (exit %s)", what, proc.returncode)
-        raise SnapshotError(f"{what}: {lines[-1].strip() if lines else 'git exited ' + str(proc.returncode)}")
+        # The whole of stderr is read: git's last line often only says what broke after the drop.
+        transport = network and is_transport_error(proc.stderr or "")
+        logger.warning("⚠️ team mirror: %s failed (exit %s%s)", what, proc.returncode,
+                       ", transport error" if transport else "")
+        raise SnapshotError(f"{what}: {lines[-1].strip() if lines else 'git exited ' + str(proc.returncode)}",
+                            transport=transport)
     return proc.stdout.strip()
 
 

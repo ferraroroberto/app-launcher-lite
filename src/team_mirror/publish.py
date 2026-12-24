@@ -308,7 +308,7 @@ def _status(ctx: Context) -> Dict[str, Any]:
             row.update(state="behind", behind=_behind(got), published_before=bool(got.last.get("published_at")),
                        team_changes=len(_team_changes(got)))
     except snapshot.SnapshotError as exc:
-        row.update(state="error", error=str(exc))
+        row.update(state="error", error=str(exc), transport=exc.transport)
     logger.info("ℹ️ team mirror: check %s: %s after %.2fs", ctx.project, row["state"], time.monotonic() - started)
     return row
 

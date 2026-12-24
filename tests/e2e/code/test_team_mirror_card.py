@@ -345,7 +345,9 @@ def _publish_all_runs_every_app(page: Page) -> None:
     def publish(route: Route):
         name = route.request.url.split("/api/team-mirror/")[1].split("/")[0]
         sent.append((name, json.loads(route.request.post_data or "{}")))
-        if name == "one":
+        if name == "one" and held:
+            _json(route, {"result": "merged"})  # the retry, after the rest
+        elif name == "one":
             held.append(route)  # answered later, by hand
         elif name == "two":
             _json(route, {"detail": "the push was refused"}, status=502)
@@ -387,17 +389,20 @@ def _publish_all_runs_every_app(page: Page) -> None:
     expect(items.nth(1).locator(".chip")).to_have_text("waiting")
     expect(go).to_be_disabled()
     expect(button).to_have_text("Publishing 1 of 3…")
-    _json(held[0], {"result": "merged"})
+    _json(held[0], {"detail": "the remote end hung up", "transport": True}, status=502)
+    # A transport error is tried once more after the rest, and no other failure is.
     # A failure does not stop the run, and a privacy match is skipped, never published over.
     expect(go).to_have_text("Close")
     expect(items.locator(".chip")).to_have_text(["merged", "failed", "skipped"])
+    expect(items.nth(0)).to_contain_text("retried and published · first try: the remote end hung up")
     expect(items.nth(1)).to_contain_text("the push was refused")
+    expect(items.nth(0)).not_to_contain_text("commits to publish")
     expect(items.nth(2)).to_contain_text("privacy match, open it to review")
     expect(sheet.locator("#teamMirrorAllSummary li")).to_have_text(
         [re.compile("^Merged.*one$"), re.compile("^Skipped.*three$"), re.compile("^Failed.*two$")])
     _rows_sit_centred_between_their_hairlines(items)
     _rows_sit_centred_between_their_hairlines(sheet.locator("#teamMirrorAllSummary li"))
-    assert [name for name, _ in sent] == ["one", "two", "three"]
+    assert [name for name, _ in sent] == ["one", "two", "three", "one"]
     assert all(body == {"mode": "merge", "confirm_team_changes": True} for _, body in sent)
     go.click()
     expect(sheet).to_be_hidden()

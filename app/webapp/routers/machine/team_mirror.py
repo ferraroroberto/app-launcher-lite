@@ -176,7 +176,7 @@ async def pull_project(project: str, request: Request) -> Dict[str, Any]:
 
 
 @router.post("/api/team-mirror/{project}/publish")
-async def publish_project(project: str, request: Request) -> Dict[str, Any]:
+async def publish_project(project: str, request: Request) -> Any:
     ctx = await _linked(request, project)
     body = await maybe_json(request)
     mode = str(body.get("mode") or publish.MODE_MERGE)
@@ -195,4 +195,7 @@ async def publish_project(project: str, request: Request) -> Dict[str, Any]:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (snapshot.SnapshotError, forge.ForgeError) as exc:
         logger.warning("⚠️ team mirror: publish of %s failed: %s", project, exc)
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # ``transport`` tells Publish all which failures to try once more. A forge
+        # step is never one: a request it timed out on may exist already.
+        return JSONResponse(status_code=502, content={
+            "detail": str(exc), "transport": getattr(exc, "transport", False)})

@@ -138,6 +138,21 @@ def _unreachable(*_args):
     raise snapshot.SnapshotError("fetching the team repo's main: gone")
 
 
+@pytest.mark.parametrize("transport", [True, False])
+def test_a_failed_publish_says_whether_it_is_worth_another_try(mirror_env, monkeypatch, transport):
+    client, _, world = mirror_env
+    _link(client, world)
+
+    def drop(*_args):
+        raise snapshot.SnapshotError("fetching the team repo's main: gone", transport=transport)
+
+    monkeypatch.setattr(snapshot, "fetch_team", drop)
+    refused = client.post("/api/team-mirror/shared-app/publish", json={})
+
+    assert refused.status_code == 502
+    assert refused.json() == {"detail": "fetching the team repo's main: gone", "transport": transport}
+
+
 def test_publish_through_the_api_mirrors_the_files(mirror_env):
     client, _, world = mirror_env
     _link(client, world)
