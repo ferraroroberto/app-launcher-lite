@@ -49,7 +49,7 @@ The repos run one at a time, in the repo's own checkout:
 2. **Branch.** `package-sync/<package>-v<version>` is cut off the base. A branch of that name already there is an earlier move waiting for you, and the repo is skipped. **Update all** cuts that branch again when it holds only the pin commit, here and on its `origin`; a branch with anything else on it is skipped, never overwritten.
 3. **Pin.** The one pin line moves (the version in the tag and in the wheel name) and is committed. A commit that is refused (a hook, no git identity) leaves nothing behind: the requirements file is put back and the empty branch is removed.
 4. **Install.** The pin is installed into the repo's own `.venv`.
-5. **Gate.** Exit 0 passes; exit 3 or a timeout is unknown, never a pass; anything else fails, and the result names the first line of the gate's output that reports a failure (`FAIL` or `CONFIG ERROR`). The full output is kept in the runtime data root under `package-sync-logs/`.
+5. **Gate.** Exit 0 passes; exit 3 or a timeout is unknown, never a pass; anything else fails, and the result names the first line of the gate's output that reports a failure (`FAIL` or `CONFIG ERROR`) and lists its failing checks (below). The full output is kept in the runtime data root under `package-sync-logs/`.
 6. **Merge.** A pass merges only where `auto_merge` is on and the move is a patch or a minor, or under **Update all** for every move of a repo whose settings could be read. A repo whose `origin` is on GitLab (gitlab.com or the host Settings > GitLab names) pushes the branch and merges through a merge request, read back the way [Team Mirror](../setup/team-mirror.md#where-it-publishes) does; a merge request an earlier run left waiting for the same version is closed and its branch deleted first, never pushed over. Any other repo pushes the branch onto its base at `origin` (never forced) when it has one, then fast-forwards its local base. A pass that may not merge waits for you: a merge request on GitLab, else the kept branch. A checkout that someone moved while the gate ran (another branch or commit) is not merged, and a session mid-turn at merge time leaves the passing branch for you.
 7. **Superseded merge requests.** Whatever the move's result, the update bot's open merge requests to a version at or below the pin on GitLab's base branch are closed, read back and given a "superseded by vX.Y.Z" comment, and their branches deleted (never by force-push). Only the bot's own branch names (`ratchets-bump/v<X.Y.Z>`, `helpers-bump/v<X.Y.Z>`), in the project itself and aimed at its base, in projects of the GitLab group Settings names. A close that could not be confirmed is reported unknown on the repo's result, never as closed. A revert closes none, and a repo on another forge is not looked at.
 
@@ -64,6 +64,15 @@ A merged move of a runtime package, where a Python process started from the chec
 - **Anything else** is named in the reason for you to restart yourself.
 
 Restarting is passkey-gated. The offer lasts as long as the last run's report.
+
+## A failed move
+
+A failed row that kept its branch lists **Failing checks**, folded: the gate's own summary lines (check, rule, file and line, count, or a failing test's name), or the install's error. A finding's message is left out, since it can quote the file, and local paths are removed. A failure whose lines could not be read says **failure detail unknown**.
+
+- **Copy fix prompt** puts a self-contained prompt on the clipboard: the repo, the kept branch, the version bump, the failing checks, and the ask to fix the code on that branch until the gate passes, never by growing a baseline, then merge.
+- **Send to chief** files that prompt as a `bug` issue on the repo's GitLab project, one per bump (an open issue with the same title is used again), and publishes a `fix-filed` event to the chief mailbox so the chief queues it. It needs an `origin` under the GitLab group Settings names; otherwise it says so and files nothing. It is passkey-gated, and only the canonical webapp writes the mailbox; otherwise the toast says the chief was not told.
+
+Both last as long as the last run's report.
 
 ## Results
 

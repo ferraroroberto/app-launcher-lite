@@ -640,9 +640,13 @@ surfaces:
       - while running, each finished repo's result chip (merged, needs your OK, failed, skipped, unknown or current) with from, to and the reason, naming the update bot's superseded merge requests it closed or could not confirm closed, and the repo in progress
       - on a merged fleet-helpers move whose app is running, Restart - this app opens its restart sheet (app, or app and session host), another app restarts through its own tray.bat after one confirm, Cancel leaves it running
       - at the end, the totals per result naming their repos, or that the run stopped early and why
+      - on a failed repo that kept its branch, its failing checks folded, Copy fix prompt and Send to chief
       - one full-width button - Sync packages or Update all, Syncing while the run is out, Close once it ends
     does:
       - one confirm starts the run on the server, one repo at a time; closing the sheet leaves it going, with the card's count and a toast of the totals when it ends
+      - Copy fix prompt copies the request to repair the move; Send to chief files it as an issue and queues it
+    states:
+      - "failure detail unknown: a failed repo whose gate lines could not be read"
 
   - id: code.team-mirror-link
     area: code

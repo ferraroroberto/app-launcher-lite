@@ -355,6 +355,23 @@ def create_issue(group: str, repo: str, title: str, body: str, host: str = "",
     return url
 
 
+def open_issue_titled(group: str, repo: str, title: str, host: str = "") -> Optional[str]:
+    """The URL of an open issue on ``group/repo`` with exactly ``title``, else None.
+
+    :class:`GlabError` when that could not be established, so a caller never files blind.
+    """
+    rows = _api_json(f"projects/{_project(group, repo)}/issues?state=opened&in=title"
+                     f"&search={quote(title, safe='')}&per_page={_PAGE}", host)
+    if not isinstance(rows, list):
+        raise GlabError("glab issue search printed no list")
+    for row in rows:
+        if isinstance(row, dict) and row.get("title") == title and row.get("web_url"):
+            return str(row["web_url"])
+    if len(rows) >= _PAGE:
+        raise GlabError("the issue search filled a page, so an open one could not be ruled out")
+    return None
+
+
 # GitLab's web URL for an issue ends in ``issues`` or, on newer versions, ``work_items``.
 _ISSUE_URL_NUMBER = re.compile(r"/-/(?:issues|work_items)/(\d+)/?$")
 
