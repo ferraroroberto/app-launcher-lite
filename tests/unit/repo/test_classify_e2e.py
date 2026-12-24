@@ -256,7 +256,7 @@ _BOARD_TARGETS = (
     "tests/e2e/board/test_board_tab.py tests/e2e/board "
     "tests/e2e/board/test_board_nav_badge.py tests/e2e/board/test_board_job_dismiss.py "
     "tests/e2e/shell/test_page_headers.py "
-    "tests/e2e/shell/test_header_cpu_reading.py "
+    "tests/e2e/shell/test_header_cpu_reading.py tests/e2e/shell/test_header_targets.py "
     "tests/e2e/shell/test_text_size.py "
     "tests/e2e/shell/test_wide_layout.py "
     "tests/e2e/code/test_wide_code_detail.py "
