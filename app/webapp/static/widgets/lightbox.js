@@ -17,7 +17,7 @@
 
 import { els } from '../state.js';
 import { apiFailToast, toast, writeClipboard, writeClipboardRich } from '../api.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 
 export function openImageLightbox(url, alt) {
   if (!url || !els.imageLightbox) return;

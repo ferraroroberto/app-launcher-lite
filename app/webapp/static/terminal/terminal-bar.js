@@ -30,7 +30,7 @@ import {
 import { openRepoDiff, openSessionChanges } from '../changes/changes-overlay.js';
 import { openLinks } from '../links/links-sheet.js';
 import { hasLinks, hasTranscriptReader } from '../sessions/session-modes.js';
-import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { createLatestPill } from '../composer/latest-pill.js';
 import { refreshTerminalTitle, setTerminalTitleText } from './terminal-mirror.js';
 import {

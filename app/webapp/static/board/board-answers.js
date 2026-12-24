@@ -72,7 +72,7 @@ import {
 } from './owner-answer.js';
 import { allJobs, answeringRefs, jobList, newAnswerKey, rememberJobs, shownJobs } from './answer-jobs.js';
 import { canDismiss, dismissQuestion } from './question-dismiss.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { usage } from '../shell/usage.js';
 
 // Question and answer are joined by an arrow in the message the chief

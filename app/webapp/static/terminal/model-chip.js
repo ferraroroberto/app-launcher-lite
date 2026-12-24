@@ -17,8 +17,8 @@ import { els, state } from '../state.js';
 import { apiFailToast, sessionRoute, toast } from '../api.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { bindLongPressHint } from '../widgets/long-press-hint.js';
-import { icon } from '../_vendored/icons/icons.js';
-import { startPoll } from '../_vendored/poll/poll.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
+import { startPoll } from '../_vendored/data/poll/poll.js';
 
 // What a switch does, shown on the sheet (Copilot's own wording, probed live).
 const SWITCH_NOTE = 'Copilot switches for this session only; the default model in Settings stays as it is.';

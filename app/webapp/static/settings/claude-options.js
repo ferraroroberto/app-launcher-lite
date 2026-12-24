@@ -18,7 +18,7 @@ import {
   renderPhotoCompression,
   renderServing, renderSettingsValues, renderSpeech, setTeamOsModelOptions,
 } from '../shell/lazy-views.js';
-import { setSwitch } from '../_vendored/switch/switch.js';
+import { setSwitch } from '../_vendored/controls/switch/switch.js';
 
 export async function fetchConfig(shouldApply) {
   const body = await jsonApi('/api/config');

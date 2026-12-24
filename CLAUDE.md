@@ -24,7 +24,7 @@
   - `[usage_track_ratchet]`: `docs/ratchets/web/usage-track-ratchet.md`. A feature counted on success calls `usage.track('<id>')` from `static/shell/usage.js`.
   - `[ux_surface_ratchet]`: `docs/ratchets/web/ux-surface-ratchet.md`.
   - `[design_lint_ratchet]`: `docs/ratchets/web/design-lint-ratchet.md`.
-  - `[request_budget_ratchet]`: `docs/ratchets/web/request-budget-ratchet.md`. Local: the timing middleware is `app/webapp/observability.py` on this repo's own `src/request_timing.py` (its pools resize from Settings > Performance, so it is not the vendored file); router directory scans read through `src/skill_repo/stat_cache.py`'s `DirListingCache`; a stoppable browser poll uses `_vendored/poll/` (`startPoll`), and `shared/poll.js` is the page-lifetime variant.
+  - `[request_budget_ratchet]`: `docs/ratchets/web/request-budget-ratchet.md`. Local: the timing middleware is `app/webapp/observability.py` on this repo's own `src/request_timing.py` (its pools resize from Settings > Performance, so it is not the vendored file); router directory scans read through `src/skill_repo/stat_cache.py`'s `DirListingCache`; a stoppable browser poll uses `_vendored/data/poll/` (`startPoll`), and `shared/poll.js` is the page-lifetime variant.
   - `[windows_only_ratchet]`: `docs/ratchets/testing/windows-only-ratchet.md`.
   - `[probe_fake_ratchet]`: `docs/ratchets/testing/probe-fake-ratchet.md`. A `MAC_NIGHTLY: unverified` gate line goes into the finish report and PR body.
   - `[port_host_ratchet]`: `docs/ratchets/machine/port-host-ratchet.md`. Ports and hosts come from ignored config through `src/app_config.py`, the hub address from `src/clients/hub_endpoint.py`.

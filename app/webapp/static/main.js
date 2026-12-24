@@ -18,7 +18,7 @@ import { fetchWebauthnStatus, wireWebauthn, writeTerminalToken } from './shell/w
 import { renderSettingsHead } from './shell/home-head.js';
 import { isWideLayout } from './shell/layout.js';
 import { openDesktopColumns } from './board/board-columns.js';
-import { icon } from './_vendored/icons/icons.js';
+import { icon } from './_vendored/shell/icons/icons.js';
 import { startPoll } from './shared/poll.js';
 import { pauseWhenHidden, pollMs } from './shared/perf-config.js';
 
@@ -113,7 +113,7 @@ async function fetchVersion() {
   for (let attempt = 0; ; attempt++) {
     try {
       const [body, foot] = await Promise.all([
-        jsonApi('/api/version'), import('./_vendored/page-foot/page-foot.js'),
+        jsonApi('/api/version'), import('./_vendored/shell/page-foot/page-foot.js'),
       ]);
       const sha = body.git_sha || 'unknown';
       els.buildReadout.textContent = foot.buildReadoutText(sha, body.built_at || '');

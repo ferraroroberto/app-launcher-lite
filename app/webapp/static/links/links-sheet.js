@@ -21,7 +21,7 @@ import { els } from '../state.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { AuthRequiredError, apiFailToast, sessionRoute, toast, writeClipboard } from '../api.js';
 import { setAsyncState } from '../widgets/async-state.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { cutoffLabel, timeLabel } from './link-time.js';
 import { mergeLinks } from './links-merge.js';
 

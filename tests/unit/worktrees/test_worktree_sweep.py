@@ -220,16 +220,25 @@ sys.exit(2)
 """
 
 
-@pytest.mark.parametrize("said,reason", [
-    ("REFUSING: {path} is a primary checkout, not a linked worktree -- deleting it would destroy the repo's "
-     "main working tree (fleet-config#589). Nothing was touched.",
-     "This folder is a primary checkout, not a linked worktree."),
-    ("Worktree NOT removed (a live process is likely holding a file inside it): {path}\n# try a sweep",
-     "A live process is likely holding a file inside it."),
-    ("rmdir of the junction did not finish within 30s; stopping",
-     "Rmdir of the junction did not finish within 30s; stopping."),
-    ("", ""),
-])
+@pytest.mark.parametrize(
+    "said,reason",
+    [
+        (
+            "REFUSING: {path} is a primary checkout, not a linked worktree -- deleting it would destroy the repo's "
+            "main working tree (fleet-config#589). Nothing was touched.",
+            "This folder is a primary checkout, not a linked worktree.",
+        ),
+        (
+            "Worktree NOT removed (a live process is likely holding a file inside it): {path}\n# try a sweep",
+            "A live process is likely holding a file inside it.",
+        ),
+        (
+            "rmdir of the junction did not finish within 30s; stopping",
+            "Rmdir of the junction did not finish within 30s; stopping.",
+        ),
+        ("", ""),
+    ],
+)
 def test_the_helpers_reason_reads_in_plain_words(tmp_path, said, reason):
     assert refusal_reason(said.format(path=tmp_path), tmp_path) == reason
 
@@ -239,7 +248,9 @@ def test_a_refused_removal_job_reports_the_helpers_reason(tmp_path):
 
     class Refusing(_Contract):
         def remove(self, path):
-            return SweepContract(tmp_path, Path(sys.executable), env=lambda: dict(os.environ)).remove(path)
+            return SweepContract(
+                tmp_path, Path(sys.executable), env=lambda: dict(os.environ)
+            ).remove(path)
 
     contract = Refusing([_finding(tmp_path, "demo-wt-2", "has-work")])
     sweep = WorktreeSweep(load=lambda _dir: contract, facts=lambda _path: _FACTS,

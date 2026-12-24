@@ -25,7 +25,7 @@ import { els, state } from '../state.js';
 import { apiFailToast, jsonApi } from '../api.js';
 import { el } from '../widgets/dom-utils.js';
 import { actionRow } from '../widgets/action-rows.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { isOffBoard } from '../shared/session-kinds.js';
 import { fmtCardStamp, newestDateFirst, plural } from '../shared/format.js';
 import { openChiefAnswers } from '../shell/lazy-views.js';

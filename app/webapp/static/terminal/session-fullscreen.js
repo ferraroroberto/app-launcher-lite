@@ -11,7 +11,7 @@
  * request (no user gesture) is ignored, as the vendored binding ignores it.
  */
 
-import { readFullscreen } from '../_vendored/fullscreen/fullscreen.js';
+import { readFullscreen } from '../_vendored/shell/fullscreen/fullscreen.js';
 
 const CLASS = 'session-fullscreen';
 // The vendored binding's localStorage prefix, as lazy-views.js passes it.

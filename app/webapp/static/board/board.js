@@ -56,9 +56,9 @@ import { applyLaunchSizePayload } from '../shared/launch-size.js';
 import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
 import { boardDrawerLoaded, openTerminal, pollJournal } from '../shell/lazy-views.js';
 import { drawerId, loadingDrawer } from './drawer-loading.js';
-import { emptyStateEl } from '../_vendored/empty-state/empty-state.js';
-import { runBusy } from '../_vendored/button/busy.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { emptyStateEl } from '../_vendored/surfaces/empty-state/empty-state.js';
+import { runBusy } from '../_vendored/controls/button/busy.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { brandIconEl } from '../widgets/dom-utils.js';
 import { isOffBoard } from '../shared/session-kinds.js';
@@ -70,7 +70,7 @@ import { appendSummary, mergeRequestLink, statusChip, summaryTitle } from './car
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { failedFetchState, setAsyncState } from '../widgets/async-state.js';
 import { renderBoardBadge, renderFittedHeadStatus } from '../shell/home-head.js';
-import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import {
   boardRepoFilter, getBoardDispatchModel, isChiefCard, matchesRepoFilter, syncDispatchBar,
   wireDispatch,

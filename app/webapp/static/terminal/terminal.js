@@ -29,7 +29,7 @@ import { apiFailToast, isDesktopClient, jsonApi } from '../api.js';
 import { fetchSessions, sessionTitle } from '../sessions/sessions.js';
 import { enableNativeTouchScroll } from './terminal-touch.js';
 import { loadXterm } from './xterm-loader.js';
-import { startPoll } from '../_vendored/poll/poll.js';
+import { startPoll } from '../_vendored/data/poll/poll.js';
 import {
   announceMirrorWindow,
   dropEarlyMirrorMarker,

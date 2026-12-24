@@ -10,7 +10,7 @@ import {
   AuthRequiredError, apiFailToast, escapeHtml, sessionRoute, urlTicket,
 } from '../api.js';
 import { clearTerminalToken, ensureTerminalToken } from '../shell/webauthn.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { createRepaintClearer } from './repaint-scrollback.js';
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000];

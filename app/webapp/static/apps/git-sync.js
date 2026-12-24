@@ -13,8 +13,8 @@ import { chip } from '../widgets/glance.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { setAsyncState } from '../widgets/async-state.js';
 import { plural } from '../shared/format.js';
-import { hideToast } from '../_vendored/toast/toast.js';
-import { startPoll } from '../_vendored/poll/poll.js';
+import { hideToast } from '../_vendored/surfaces/toast/toast.js';
+import { startPoll } from '../_vendored/data/poll/poll.js';
 
 
 // A repo the server would fast-forward: clean, on its default branch, behind

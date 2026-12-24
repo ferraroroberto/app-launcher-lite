@@ -2,7 +2,7 @@
    (transcript-decisions.js) and the Board's answer sheet (answer-item.js)
    build, styled by the `.tr-ask-*` rows. */
 
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 
 function span(cls, text) {
   const node = document.createElement('span');

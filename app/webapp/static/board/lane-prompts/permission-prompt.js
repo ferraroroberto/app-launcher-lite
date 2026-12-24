@@ -17,7 +17,7 @@ import { state } from '../../state.js';
 import { el } from '../../widgets/dom-utils.js';
 import { openTerminal } from '../../shell/lazy-views.js';
 import { terminalJsonApi } from '../../shell/webauthn.js';
-import { icon } from '../../_vendored/icons/icons.js';
+import { icon } from '../../_vendored/shell/icons/icons.js';
 import { overlaySession } from '../overlay-session.js';
 
 function refresh() { fetchBoard().catch(function () {}); }

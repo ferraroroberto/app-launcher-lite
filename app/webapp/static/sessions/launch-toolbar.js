@@ -22,7 +22,7 @@
  * A caller with neither gets the switches alone (Team OS).
  */
 
-import { setSwitch, switchEl } from '../_vendored/switch/switch.js';
+import { setSwitch, switchEl } from '../_vendored/controls/switch/switch.js';
 import { el } from '../widgets/dom-utils.js';
 import { activeLaunchPreset, mountLaunchPresets } from '../shared/launch-presets.js';
 

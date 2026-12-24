@@ -47,12 +47,12 @@ def test_page_polls_are_not_hand_rolled_on_a_timer() -> None:
         if (rel := path.relative_to(_STATIC).as_posix()) not in _TIMER_POLL_OK
         and not rel.startswith(("_vendored/", "vendor/")) and _TIMER_POLL.search(_module(rel))
     ]
-    assert not offenders, f"a hand-rolled poll loop; use _vendored/poll startPoll: {offenders}"
+    assert not offenders, f"a hand-rolled poll loop; use _vendored/data/poll startPoll: {offenders}"
 
 
 def test_the_context_ring_runs_on_one_start_poll() -> None:
     code = _module("sessions/context-ring.js")
-    assert "from '../_vendored/poll/poll.js'" in code and code.count("startPoll(") == 1
+    assert "from '../_vendored/data/poll/poll.js'" in code and code.count("startPoll(") == 1
     assert not re.search(r"setTimeout|setInterval|visibilitychange", code), "the ring keeps its own timer"
 
 

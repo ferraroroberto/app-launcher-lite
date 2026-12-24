@@ -52,7 +52,7 @@ import { closeTerminalMenu, updateLatestPill } from '../terminal/terminal-bar.js
 import { syncContextRing, wireContextRing } from './context-ring.js';
 import { setModelSwitchRefresh, wireModelChip } from '../terminal/model-chip.js';
 import { refreshTerminalTitle, setTerminalTitleText } from '../terminal/terminal-mirror.js';
-import { startPoll } from '../_vendored/poll/poll.js';
+import { startPoll } from '../_vendored/data/poll/poll.js';
 import { terminalComposer } from '../terminal/terminal-compose.js';
 import { isWideLayout } from '../shell/layout.js';
 import { setTab } from '../tabs.js';

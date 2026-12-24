@@ -26,7 +26,7 @@
 import { els } from '../state.js';
 import { apiFailToast, sessionRoute, toast } from '../api.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { askOption } from './ask-option.js';
 import { dictationMics, otherRow } from '../board/answer-item.js';
 import { mountFieldFiles } from '../board/answer-files.js';

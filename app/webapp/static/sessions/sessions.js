@@ -37,8 +37,8 @@ import { SubmitState, submitState } from '../chat/submit-state.js';
 import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { attentionChip, chip, sessionRowBody, sessionStatusParts } from '../widgets/glance.js';
-import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 // The chief row's Start, Resume and Restart share the Board's lifecycle
 // helper, which imports nothing of the Board, so the list stays drawable
 // before the Board's code has loaded.

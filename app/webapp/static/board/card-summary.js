@@ -9,7 +9,7 @@
  */
 
 import { chip } from '../widgets/glance.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 
 // The closed status set's chip tones: only a status a person must look at is
 // louder than neutral, and a stall or failed turn is a fault.
