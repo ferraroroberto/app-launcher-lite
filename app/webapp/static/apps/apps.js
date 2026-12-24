@@ -21,7 +21,6 @@ import { codingLaunch, renderCodingList, wireCoding } from './apps-coding.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { listFilter } from '../widgets/list-filter.js';
 import { nameLabel } from '../shared/format.js';
-import { revealInCard } from '../widgets/dom-utils.js';
 import {
   copyUrl, fetchListeners, noUrlHint, renderOtherPortsRow, wireListeners,
 } from './apps-listeners.js';
@@ -116,7 +115,6 @@ function renderBatLists() {
   const miniAutostart = miniApps.filter(function (a) { return a.autostart; }).length;
   els.miniAppsSummaryMeta.hidden = miniApps.length === 0;
   els.miniAppsSummaryMeta.textContent = miniApps.length + ' · ' + miniAutostart + ' autostart';
-  renderIdleLine();
   renderHomeHead();
 }
 
@@ -439,18 +437,9 @@ const runningMenu = createRowMenu({ className: 'project-menu', placement: ACTION
 // The running app ids the Apps list was last badged from: it re-renders
 // only when that set changes, not on every poll.
 let badgedRunning = '';
-// When the running list last read well: its empty state and the
-// footnote wait for one, and a failure before it is the error with Retry.
+// When the running list last read well: a failure before that is the error
+// with Retry, after it the stale line.
 let runningReadAt = 0;
-
-// The wide layout's line in place of the empty-state block: CSS
-// shows it only at that query, and only while nothing runs.
-function renderIdleLine() {
-  if (!els.appsIdleLine) return;
-  const n = launchableApps().length;
-  els.appsIdleLine.hidden = !runningReadAt || state.runningApps.length !== 0;
-  els.appsIdleLine.textContent = 'Nothing running · ' + n + (n === 1 ? ' app' : ' apps') + ' to start';
-}
 
 // A running row's common actions as visible buttons: CSS shows them
 // at the wide layout only, where hiding them behind the kebab is a phone
@@ -487,13 +476,6 @@ function runningActions(r, noUrl) {
 export function renderRunningApps() {
   const host = els.runningAppsList;
   host.innerHTML = '';
-  const none = state.runningApps.length === 0;
-  els.runningAppsEmpty.hidden = !none || !runningReadAt;
-  // The note is on from first paint and leaves only once a read finds rows:
-  // it is the one line the empty answer adds under the block that stood in
-  // for it, so the card keeps its height when the answer lands.
-  els.runningAppsNote.hidden = !!runningReadAt && !none;
-  renderIdleLine();
   renderOtherPortsRow();
   const ids = Array.from(runningIds()).sort().join('\n');
   if (ids !== badgedRunning) {
@@ -634,15 +616,6 @@ export function wireApps() {
     fetchListeners().catch(function () {});
   });
   wireWideApps();
-  // Nothing running: an app starts from the Apps list below.
-  const runningEmptyAction = document.getElementById('runningAppsEmptyAction');
-  if (runningEmptyAction) {
-    runningEmptyAction.addEventListener('click', function () {
-      revealInCard(document.querySelector('details.apps-list-card'));
-    });
-  }
-  // Nothing running points at Other ports, the row right under the empty
-  // state, which is where a restart's orphans show.
   wireListeners();
   wireCoding();
   // The Apps card's last row (moved here from Settings › Folders), and the
