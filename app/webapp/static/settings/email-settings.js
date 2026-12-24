@@ -9,7 +9,7 @@
 import { state } from '../state.js';
 import { jsonApi } from '../api.js';
 import { wireConfigSwitch } from './claude-options.js';
-import { setSwitch } from '../_vendored/switch/switch.js';
+import { setSwitch } from '../_vendored/controls/switch/switch.js';
 
 const byId = function (id) { return document.getElementById(id); };
 

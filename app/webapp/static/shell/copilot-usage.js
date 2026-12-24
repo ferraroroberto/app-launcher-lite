@@ -17,7 +17,7 @@
 import { jsonApi } from '../api.js';
 import { el, sheetRow } from '../widgets/dom-utils.js';
 import { state } from '../state.js';
-import { startPoll } from '../_vendored/poll/poll.js';
+import { startPoll } from '../_vendored/data/poll/poll.js';
 
 const POLL_MS = 60000;
 // The server's first read runs in the background; ask again shortly.

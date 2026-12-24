@@ -8,7 +8,7 @@
  * session list has drawn.
  */
 
-import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 
 export function wireUsageMenu(openHistory) {
   const kebab = document.getElementById('codingUsageKebab');

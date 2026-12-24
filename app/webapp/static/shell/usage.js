@@ -1,5 +1,5 @@
 /* Usage log wiring: which views and controls the owner uses, on which
- * device class — see _vendored/usage-log/README.md for the contract.
+ * device class — see _vendored/data/usage-log/README.md for the contract.
  *
  * The loopback PC bypasses the bearer token, a phone on the tunnel or tailnet
  * does not, so the client's one endpoint needs the token or the phone's events
@@ -13,7 +13,7 @@
  * none of them.
  */
 
-import { initUsageLog } from '../_vendored/usage-log/usage-log.js';
+import { initUsageLog } from '../_vendored/data/usage-log/usage-log.js';
 import { authHeaders } from '../api.js';
 
 export const USAGE_ENDPOINT = '/api/usage/events';

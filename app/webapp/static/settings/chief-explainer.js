@@ -6,7 +6,7 @@
  */
 
 import { revealInCard } from '../widgets/dom-utils.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 
 let openStep = '';
 

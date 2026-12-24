@@ -9,7 +9,7 @@
 
 import { els } from '../state.js';
 import { jsonApi, toast } from '../api.js';
-import { runBusy } from '../_vendored/button/busy.js';
+import { runBusy } from '../_vendored/controls/button/busy.js';
 import { fetchConfig, patchConfig } from './claude-options.js';
 
 const MODE_WORD = { auto: 'Automatic', https: 'HTTPS', http: 'HTTP', both: 'Both' };

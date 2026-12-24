@@ -19,9 +19,9 @@
 import { el } from '../widgets/dom-utils.js';
 import { state } from '../state.js';
 import { toast } from '../api.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { ACTION_ROW_MENU } from '../widgets/action-rows.js';
-import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 
 // The most presets the server keeps (src/launching/presets.py MAX_PRESETS).
 const MAX_PRESETS = 12;

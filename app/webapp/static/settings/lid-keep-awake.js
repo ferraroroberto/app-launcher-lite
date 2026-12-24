@@ -10,7 +10,7 @@
  */
 import { els } from '../state.js';
 import { apiFailToast, jsonApi, toast } from '../api.js';
-import { setSwitch } from '../_vendored/switch/switch.js';
+import { setSwitch } from '../_vendored/controls/switch/switch.js';
 
 const LID_URL = '/api/settings/lid-keep-awake';
 

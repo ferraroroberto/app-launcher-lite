@@ -16,10 +16,10 @@
 
 import { els } from '../state.js';
 import { apiFailToast, apiRaw, apiRawJson, jsonApi, toast, writeClipboard } from '../api.js';
-import { runBusy } from '../_vendored/button/busy.js';
+import { runBusy } from '../_vendored/controls/button/busy.js';
 import { ensureTerminalToken, terminalJsonApi } from '../shell/webauthn.js';
 import { patchConfig, wireConfigSwitch } from './claude-options.js';
-import { setSwitch } from '../_vendored/switch/switch.js';
+import { setSwitch } from '../_vendored/controls/switch/switch.js';
 import { HUB_SOURCES } from './hub-settings.js';
 
 // The connection test's verdicts, strongest first: only `transcribes` proves a

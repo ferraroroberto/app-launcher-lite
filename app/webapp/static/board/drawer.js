@@ -20,12 +20,12 @@ import {
 } from '../sessions/sessions.js';
 import { openSessionOverlay, openTerminal, withComposer } from '../shell/lazy-views.js';
 import { chatAvailable, modeReason, terminalAvailable } from '../sessions/session-modes.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { CHIEF_KILL_CONFIRM } from '../shared/session-kinds.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
-import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
-import { startPoll } from '../_vendored/poll/poll.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
+import { startPoll } from '../_vendored/data/poll/poll.js';
 import { exchangeState } from './exchange-state.js';
 import { isChiefCard } from './board-dispatch.js';
 import { markLooked } from './journal-look.js';

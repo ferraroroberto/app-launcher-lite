@@ -11,7 +11,7 @@
  * keeps. Otherwise, or when the page cannot capture PCM, the take is buffered,
  * converted to 16 kHz mono WAV and POSTed once to /api/transcribe. Recording
  * starts as soon as the mic is granted (the vendored recorder,
- * _vendored/recorder): the session opens behind it, gets the audio held
+ * _vendored/controls/recorder): the session opens behind it, gets the audio held
  * meanwhile first, and a take stopped before it opens goes up as the one upload. The
  * transcript always lands in the target textarea for review — never straight
  * into a PTY or a dispatch.
@@ -30,14 +30,14 @@
  */
 
 import { AuthRequiredError, apiFailToast, apiRawJson, toast } from '../api.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { startWorkTimer } from '../widgets/work-timer.js';
 import { state } from '../state.js';
 import { readTerminalToken } from '../shell/webauthn.js';
 import { trackFeature } from '../settings/feature-track.js';
 import { usage } from '../shell/usage.js';
 import { watchMicLongPress } from '../shared/voice-mic-picker.js';
-import { attachMicNotice } from '../_vendored/mic-notice/mic-notice.js';
+import { attachMicNotice } from '../_vendored/controls/mic-notice/mic-notice.js';
 import { REMOTE_MIC_HINT, inRemoteDesktopSession } from './voice-remote.js';
 import { watchForPause } from './voice-autostop.js';
 import { keepTake } from '../shared/voice-keep.js';
@@ -46,7 +46,7 @@ import {
   closeVoiceEvents, drainChunks, flushPcm, newStreamState, openStreamSession,
   queuePcm, renderDictation, startStreamedSpan,
 } from '../shared/voice-stream.js';
-import { createRecorder, createTakeFeed } from '../_vendored/recorder/recorder.js';
+import { createRecorder, createTakeFeed } from '../_vendored/controls/recorder/recorder.js';
 import { uploadForm } from '../shared/voice-upload.js';
 import { perfValue } from '../shared/perf-config.js';
 import { MIC_TITLE, paintMic, refuseTake } from '../shared/voice-gate.js';

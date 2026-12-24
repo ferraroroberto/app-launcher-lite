@@ -19,7 +19,7 @@ import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { openChanges } from '../shell/lazy-views.js';
 import { chip } from '../widgets/glance.js';
 import { el } from '../widgets/dom-utils.js';
-import { startPoll } from '../_vendored/poll/poll.js';
+import { startPoll } from '../_vendored/data/poll/poll.js';
 import { plural, shortDate } from '../shared/format.js';
 
 const POLL_MS = 15 * 1000;

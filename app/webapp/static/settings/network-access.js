@@ -13,7 +13,7 @@
 import { els } from '../state.js';
 import { apiFailToast, toast } from '../api.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
-import { setSwitch } from '../_vendored/switch/switch.js';
+import { setSwitch } from '../_vendored/controls/switch/switch.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 
 const PRIVATE_RANGES = '10/8, 172.16/12, 192.168/16, link-local and IPv6 unique-local';

@@ -6,7 +6,7 @@
  */
 
 import { els, state, TOKEN_KEY } from './state.js';
-import { showToast as toast } from './_vendored/toast/toast.js';
+import { showToast as toast } from './_vendored/surfaces/toast/toast.js';
 import { escapeHtml } from './widgets/dom-utils.js';
 
 // --------------------------------------------------------------- tokens
@@ -220,7 +220,7 @@ let signInOpen = false;
 export function showLogin() {
   if (signInOpen) return;
   signInOpen = true;
-  import('./_vendored/sign-in/sign-in.js').then(function (m) {
+  import('./_vendored/access/sign-in/sign-in.js').then(function (m) {
     return m.requestSignIn({
       endpoint: '/api/login',
       hint: 'Enter the password to use the launcher.',

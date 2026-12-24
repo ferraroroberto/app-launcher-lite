@@ -7,7 +7,7 @@
 
 import { apiFailToast, jsonApi, sessionRoute, toast } from '../api.js';
 import { chip } from '../widgets/glance.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 
 async function trustFolder(card, btn, refresh) {
   btn.disabled = true;

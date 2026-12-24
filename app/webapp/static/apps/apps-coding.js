@@ -11,15 +11,15 @@
 
 import { els, state } from '../state.js';
 import { apiFailToast, jsonApi, logPollFailure, toast } from '../api.js';
-import { runBusy } from '../_vendored/button/busy.js';
+import { runBusy } from '../_vendored/controls/button/busy.js';
 import { agoFromMinutes } from '../shared/format.js';
 import { chip } from '../widgets/glance.js';
 import { mountLaunchToolbar } from '../sessions/launch-toolbar.js';
-import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { listFilter } from '../widgets/list-filter.js';
 import { openChanges } from '../shell/lazy-views.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { fetchApps, launchApp, renderApps } from './apps.js';
 import { openSettingsAt } from '../tabs.js';
 import { canPull, fetchAll, pullProject, syncAll, wireGitSync } from './git-sync.js';

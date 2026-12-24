@@ -5,7 +5,7 @@
 
 import { els } from '../state.js';
 import { jsonApi } from '../api.js';
-import { runBusy } from '../_vendored/button/busy.js';
+import { runBusy } from '../_vendored/controls/button/busy.js';
 
 const _STATE_WORD = {
   ok: 'OK',

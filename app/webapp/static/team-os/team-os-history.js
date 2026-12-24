@@ -11,9 +11,9 @@
 
 import { els } from '../state.js';
 import { jsonApi, logPollFailure } from '../api.js';
-import { icon } from '../_vendored/icons/icons.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
-import { createRowMenu } from '../_vendored/row-menu/row-menu.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { openFile, renameLogFile } from './team-os-content.js';
 
 // A search that waits for the typing to pause: one read per pause, not per key.

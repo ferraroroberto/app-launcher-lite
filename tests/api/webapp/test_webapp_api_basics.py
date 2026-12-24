@@ -107,7 +107,7 @@ class TestIndex:
         assert "immutable" in resp.headers.get("cache-control", "")
         source = (STATIC / "index.html").read_text(encoding="utf-8")
         sheets = re.findall(r'<link rel="stylesheet" href="/static/([^"?]+)"', source)
-        assert "_vendored/nav/nav-tabs.css" in sheets
+        assert "_vendored/shell/nav/nav-tabs.css" in sheets
         # Each sheet, without its comments or indentation, in the order the page links them.
         expected = "".join(
             squeeze_css(trim_css((STATIC / name).read_text(encoding="utf-8") + "\n")) for name in sheets
@@ -138,14 +138,14 @@ class TestStaticCaching:
         assert re.search(r"from\s+['\"]\./api\.js\?v=[a-f0-9]{8}['\"]", body)
 
     def test_vendored_subdir_import_gets_stamped(self, webapp_client):
-        # Regression net for issue #395: main.js's `./_vendored/icons/
+        # Regression net for issue #395: main.js's `./_vendored/shell/icons/
         # icons.js` import used to be silently skipped because the old
         # regex/hash-key only matched root-level filenames.
         client, _, _ = webapp_client
         resp = client.get("/static/main.js")
         body = resp.text
         assert re.search(
-            r"from\s+['\"]\./_vendored/icons/icons\.js\?v=[a-f0-9]{8}['\"]", body
+            r"from\s+['\"]\./_vendored/shell/icons/icons\.js\?v=[a-f0-9]{8}['\"]", body
         )
 
 

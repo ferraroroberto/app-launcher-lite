@@ -35,10 +35,11 @@ RENDER_BLOCKING_BYTES = 70 * 1024
 # icon and styles about 1 KB), and the vendored components grow with the
 # scaffold; linking settings-group's page, groups and sheet fit is about 1.5 KB
 # net of the local rules it replaced; the header's health light is about 1.2 KB: its mark
-# on five headers, its sheet's markup and the code that must notice the webapp is down). The cap keeps about 0.5 KB of headroom: the page's asset
+# on five headers, its sheet's markup and the code that must notice the webapp is down; the
+# component folders' group names lengthen every vendored URL, about 250 bytes). The cap keeps about 0.5 KB of headroom: the page's asset
 # version stamps change with every commit and move the gzipped total by up to
 # about 60 bytes either way, so a tighter cap fails on commits that add nothing.
-FIRST_LOAD_BYTES = 153 * 1024 + 256
+FIRST_LOAD_BYTES = 153 * 1024 + 768
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal/terminal.js",
@@ -65,13 +66,13 @@ LAZY_VIEWS = (
     "/static/settings/documents.js",
     "/static/settings/data-structure.js",
     "/static/settings/web-push.js",
-    "/static/_vendored/data-structure/data-structure.js",
+    "/static/_vendored/data/data-structure/data-structure.js",
     "/static/settings/tokens.js",
     "/static/settings/diagnostics.js",
     "/static/settings/lid-keep-awake.js",
     "/static/settings/install-readiness.js",
-    "/static/_vendored/fullscreen/fullscreen.js",
-    "/static/_vendored/text-size/text-size.js",
+    "/static/_vendored/shell/fullscreen/fullscreen.js",
+    "/static/_vendored/shell/text-size/text-size.js",
     "/static/widgets/markdown.js",
     "/static/shared/mermaid-render.js",
     "/static/settings/speech-settings.js",
@@ -83,12 +84,12 @@ LAZY_VIEWS = (
     "/static/apps/apps-dialogs.js",
     "/static/apps/package-sync.js",
     "/static/composer/quote-copy.js",
-    "/static/_vendored/build-watch/build-watch.js",
-    "/static/_vendored/page-foot/page-foot.js",
+    "/static/_vendored/shell/build-watch/build-watch.js",
+    "/static/_vendored/shell/page-foot/page-foot.js",
     "/static/shared/build-restart.js",
-    "/static/_vendored/page-foot/restart-sheet.js",
-    "/static/_vendored/page-foot/startup-update.js",
-    "/static/_vendored/auto-update/auto-update.js",
+    "/static/_vendored/shell/page-foot/restart-sheet.js",
+    "/static/_vendored/shell/page-foot/startup-update.js",
+    "/static/_vendored/shell/auto-update/auto-update.js",
     "/static/terminal/xterm-loader.js",
     "/static/chat/transcript-text.js",
     "/static/bundles/session-views.js",
@@ -107,7 +108,7 @@ BOARD_LATER = (
     "/static/widgets/list-filter.js",
     "/static/shared/launch-presets.js",
     "/static/widgets/lightbox.js",
-    "/static/_vendored/sign-in/sign-in.js",
+    "/static/_vendored/access/sign-in/sign-in.js",
     "/static/board/drawer.js",
     "/static/widgets/markdown.js",
     "/static/board/board-answers.js",
