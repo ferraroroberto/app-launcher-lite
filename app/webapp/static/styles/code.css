@@ -61,7 +61,7 @@
   background: transparent;
   cursor: pointer;
 }
-.home-head .health-light::before { inset: -5px 0 -5px calc(-1 * var(--light-reach, 34px)); }
+.home-head .health-light::before { inset: -5px 0 -5px var(--light-reach, -34px); }
 /* Two tappable parts and the light need 44px each: on a phone the title's
    glyph gives them its room. The title still names the tab. */
 @media (max-width: 480px) {

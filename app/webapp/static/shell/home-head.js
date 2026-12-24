@@ -48,7 +48,7 @@ function fitLightReach(el) {
   const last = el.querySelector('button.head-exception:last-of-type');
   const room = last
     ? Math.floor(light.getBoundingClientRect().left - last.getBoundingClientRect().right) : LIGHT_REACH;
-  light.style.setProperty('--light-reach', Math.max(0, Math.min(LIGHT_REACH, room)) + 'px');
+  light.style.setProperty('--light-reach', -Math.max(0, Math.min(LIGHT_REACH, room)) + 'px');
 }
 
 function fitHeadStatus(el) {

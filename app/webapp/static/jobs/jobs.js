@@ -42,9 +42,8 @@ import {
   runOutcome,
   statusIcon,
 } from './jobs-row.js';
-import { focusJobs, jobsInFocus, setJobsFocus } from './jobs-focus.js';
+import { focusJobs, jobsInFocus, revealJobsFocus, setJobsFocus, wireJobsFocus } from './jobs-focus.js';
 import { renderRunRow } from './run-row.js';
-import { revealInCard } from '../widgets/dom-utils.js';
 import { formatBytes } from '../shared/format.js';
 import { RunStatus, isActive } from './run-status.js';
 import { renderRunSentFiles } from './run-sent-files.js';
@@ -189,7 +188,7 @@ export function showJobsInTrouble(kind) {
   clearSearch();
   setJobsFocus(kind);
   renderJobs();
-  revealInCard(document.getElementById('jobsFocus'));
+  revealJobsFocus();
 }
 
 // The Board's one failing job: the tab may never have read its jobs yet.
@@ -947,10 +946,7 @@ export function wireJobs() {
       if (els.jobsSearchInput) els.jobsSearchInput.focus();
     });
   }
-  document.getElementById('jobsFocusClear').addEventListener('click', function () {
-    setJobsFocus(null);
-    renderJobs();
-  });
+  wireJobsFocus(renderJobs);
   els.tabJobs.addEventListener('click', function () {
     fetchJobs().catch(function () {});
   });

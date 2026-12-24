@@ -2,10 +2,8 @@
 /* The page, its groups, its rows and the sheets' fit are the vendored
    settings-group's; only what is this app's own lives here. */
 
-/* What needs a hand, else the running build, above the first group. */
+/* The running build, above the first group. */
 .settings-page-status { margin-top: var(--space-md); }
-.settings-page-status .head-exception[data-tone="attention"] { color: var(--attention-text); }
-.settings-page-status .head-exception[data-tone="danger"] { color: var(--danger-text); }
 .settings-page-status:empty { display: none; }
 .settings-page-status:empty + .settings-group-label { margin-top: var(--space-md); }
 /* A wrapper's first label counts as a first child, so the wrapper supplies the
