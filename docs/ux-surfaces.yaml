@@ -1251,9 +1251,8 @@ surfaces:
     holds:
       - one row per app launched from here, with a kebab
       - an Other ports row that opens the sheet
-      - an idle line and the note Only apps launched from here appear
     states:
-      - empty - Nothing launched from here is running, with Show apps
+      - empty - the header and the Other ports row only
       - an error line in a status strip
       - on another device, a row for an app listening on this PC alone says this PC only, greyed out with no Copy URL
     links:

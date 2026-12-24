@@ -158,10 +158,8 @@ def test_wide_apps_is_two_columns_list_then_pane(
     # is painted at rest, in light or dark.
     for verb in page.locator("#runningAppsList .running-app-actions button").all():
         assert_unpainted_at_rest(page, verb)
-    # The sheet's drill row gives way to the inline card; the phone's empty
-    # block and idle line stay away while something runs.
+    # The sheet's drill row gives way to the inline card.
     expect(page.locator("#otherPortsRow")).to_be_hidden()
-    expect(page.locator("#appsIdleLine")).to_be_hidden()
 
     # -- was test_wide_running_actions_stop_through_the_confirm (last: it posts) --
     # The visible Stop asks first: Escape is a "no", OK stops that instance.
@@ -181,7 +179,7 @@ def test_wide_apps_is_two_columns_list_then_pane(
     _assert_unknown_probe_keeps_the_list(page)
 
 
-def test_wide_idle_column_says_nothing_runs_with_the_app_count(
+def test_wide_idle_running_card_is_its_header_alone(
     authed_page: Page, base_url: str, browser_name: str
 ) -> None:
     if browser_name != "chromium":
@@ -191,21 +189,11 @@ def test_wide_idle_column_says_nothing_runs_with_the_app_count(
     _mock(page, running={"running": []})
     page.goto(f"{base_url}/", wait_until="domcontentloaded")
     page.locator("#tabApps").click()
-    line = page.locator("#appsIdleLine")
-    expect(line).to_have_text("Nothing running · 2 apps to start")
-    # The text is set while the line is still hidden, until the Running read
-    # answers, and a hidden node measures 0.
-    expect(line).to_be_visible()
-    # One plain line: the phone's empty block and footnote stay away, and the
-    # line sits on the card's own inset, level with its title.
-    expect(page.locator("#runningAppsEmpty")).to_be_hidden()
-    expect(page.locator("#runningAppsNote")).to_be_hidden()
-    m = stable_eval(page.locator(".running-apps-card"), """card => {
-      const title = card.querySelector('.collapse-main').getBoundingClientRect().left;
-      const range = document.createRange();
-      range.selectNodeContents(card.querySelector('#appsIdleLine'));
-      return { title: title, text: range.getBoundingClientRect().left }; }""")
-    assert abs(m["title"] - m["text"]) <= 2, f"the idle line is not on the card's inset: {m}"
+    # Other ports is the inline card below, so nothing is left in the body (#3395).
+    expect(page.locator("#otherPortsCard")).to_be_visible()
+    expect(page.locator("#runningAppsState")).to_be_hidden()
+    expect(page.locator(".running-apps-card .collapse-title")).to_be_visible()
+    expect(page.locator(".running-apps-card > .collapse-body")).to_be_hidden()
 
 
 def test_probe_runs_only_on_a_visible_apps_tab(authed_page: Page, base_url: str) -> None:
@@ -303,7 +291,6 @@ def test_failed_loads_show_an_error_with_retry(
     trays = page.locator("#traysState")
     expect(trays).to_have_attribute("data-state", "error")
     expect(trays.locator(".empty-state-message")).to_have_text("Could not load the trays.")
-    expect(page.locator("#runningAppsEmpty")).to_be_hidden()
     if layout == "phone":
         expect(page.locator("#otherPortsMeta")).to_have_text("Could not check")
     else:
