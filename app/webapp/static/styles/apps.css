@@ -195,9 +195,8 @@
 /* A row's state stays whole: on a narrow phone its chip takes a second line. */
 .team-mirror-item .action-row-meta { flex-wrap: wrap; }
 .team-mirror-item .action-row-meta-text { flex: none; max-width: 100%; }
-/* A Packages row says who merges its move at the end of its words, so they wrap, chips below. */
-#packageSyncList .action-row-meta.has-chips { flex-wrap: wrap; row-gap: 2px; }
-#packageSyncList .action-row-meta.has-chips .action-row-meta-text { flex-basis: 100%; white-space: normal; }
+#packageSyncList .action-row, #packageSyncList .has-chips { flex-wrap: wrap; row-gap: 2px; }
+#packageSyncList .has-chips .action-row-meta-text { flex-basis: 100%; white-space: normal; }
 .team-mirror-access { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
 .team-mirror-access-result { min-width: 0; font-size: var(--font-label); color: var(--muted); }
 .team-mirror-access-result[data-tone="danger"] { color: var(--danger-text); }
