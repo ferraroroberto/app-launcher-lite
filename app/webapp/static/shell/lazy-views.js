@@ -395,6 +395,15 @@ export function openBoardCard(sid) {
   return use(boardTab, function (m) { return m.openBoardCard(sid); });
 }
 
+// A page header's failing / not firing part (head-targets.js).
+export function showJobsInTrouble(kind) {
+  return use(jobsTab, function (m) { return m.showJobsInTrouble(kind); });
+}
+
+export function showJobLastRun(jobId) {
+  return use(jobsTab, function (m) { return m.showJobLastRun(jobId); });
+}
+
 // main.js's Board-first boot, once the tabs are wired.
 export function adoptBoard(mod) {
   boardTab.adopt(mod);

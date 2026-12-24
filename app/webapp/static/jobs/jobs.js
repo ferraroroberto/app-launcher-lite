@@ -42,6 +42,7 @@ import {
   runOutcome,
   statusIcon,
 } from './jobs-row.js';
+import { focusJobs, jobsInFocus, revealJobsFocus, setJobsFocus, wireJobsFocus } from './jobs-focus.js';
 import { renderRunRow } from './run-row.js';
 import { formatBytes } from '../shared/format.js';
 import { RunStatus, isActive } from './run-status.js';
@@ -114,7 +115,7 @@ export function renderJobs() {
     named.forEach(function (job) { appendRow(rows, job); });
     renderSearchMatches(rows, named.length);
   } else {
-    sortedJobs().forEach(function (job) { appendRow(rows, job); });
+    focusJobs(sortedJobs()).forEach(function (job) { appendRow(rows, job); });
   }
   host.replaceChildren(rows);
   // An open ⋯ menu whose row is gone drops its state (row-menu contract).
@@ -152,6 +153,8 @@ function renderSearchMatches(host, namedCount) {
 async function runJobsSearch() {
   const query = (els.jobsSearchInput && els.jobsSearchInput.value || '').trim();
   state.jobsSearchQuery = query;
+  // A search covers every job, so it ends the header's narrowed list.
+  if (query) setJobsFocus(null);
   if (!query) {
     state.jobsSearchMatches = [];
     renderJobs();
@@ -171,14 +174,36 @@ async function runJobsSearch() {
   }
 }
 
+function clearSearch() {
+  if (els.jobsSearchInput) els.jobsSearchInput.value = '';
+  state.jobsSearchQuery = '';
+  state.jobsSearchMatches = [];
+}
+
+// The page header's failing / not firing part: one job's last run, else the
+// list narrowed to them.
+export function showJobsInTrouble(kind) {
+  const hits = jobsInFocus(kind, state.jobs);
+  if (hits.length === 1) return openJobSheet(hits[0].id);
+  clearSearch();
+  setJobsFocus(kind);
+  renderJobs();
+  revealJobsFocus();
+}
+
+// The Board's one failing job: the tab may never have read its jobs yet.
+export async function showJobLastRun(jobId) {
+  if (!findJob(jobId)) await fetchJobs();
+  if (findJob(jobId)) openJobSheet(jobId);
+  else toast('That job is no longer registered.', 'error');
+}
+
 function openSearchMatch(match) {
   if (!findJob(match.job_id)) {
     toast('That job is no longer registered.', 'error');
     return;
   }
-  if (els.jobsSearchInput) els.jobsSearchInput.value = '';
-  state.jobsSearchQuery = '';
-  state.jobsSearchMatches = [];
+  clearSearch();
   openJobSheet(match.job_id, match.run_id);
 }
 
@@ -921,6 +946,7 @@ export function wireJobs() {
       if (els.jobsSearchInput) els.jobsSearchInput.focus();
     });
   }
+  wireJobsFocus(renderJobs);
   els.tabJobs.addEventListener('click', function () {
     fetchJobs().catch(function () {});
   });
