@@ -24,6 +24,15 @@ export function planLine(s) {
   return parts.join(' · ');
 }
 
+// The line under a row in the sheet: its reason, else the plan until it ends,
+// and then what it ended in, never the plan it has already carried out.
+export function rowLine(item) {
+  if (item.reason) return item.reason;
+  if (item.step === 'merged') return 'published';
+  if (item.step === 'current') return 'nothing to publish';
+  return planLine(item.status);
+}
+
 // Why a tap on Publish all has nothing to run, in one line. `checking` and
 // `unread` are the projects whose check is out or got no answer.
 export function nothingReason(rows, checking, unread) {

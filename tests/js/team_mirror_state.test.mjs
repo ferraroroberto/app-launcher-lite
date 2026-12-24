@@ -113,3 +113,8 @@ assert.deepEqual(shown.c.at(-1), ['failed', 'failed twice: reset · then: early 
 assert.deepEqual(shown.d.at(-1), ['failed', 'retried after: timed out · refused']);
 assert.deepEqual(plan.afterCheck({ state: 'error', error: 'hung up', transport: true }),
   { end: { key: 'failed', reason: 'could not check the team repo: hung up', transport: true } });
+// A finished row never repeats its plan.
+const planned = { behind: 4 };
+assert.equal(plan.rowLine({ step: 'waiting', status: planned }), '4 commits to publish');
+assert.equal(plan.rowLine({ step: 'merged', status: planned }), 'published');
+assert.equal(plan.rowLine({ step: 'current', status: planned }), 'nothing to publish');

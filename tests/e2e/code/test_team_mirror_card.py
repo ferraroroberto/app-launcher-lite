@@ -396,6 +396,7 @@ def _publish_all_runs_every_app(page: Page) -> None:
     expect(items.locator(".chip")).to_have_text(["merged", "failed", "skipped"])
     expect(items.nth(0)).to_contain_text("retried and published · first try: the remote end hung up")
     expect(items.nth(1)).to_contain_text("the push was refused")
+    expect(items.nth(0)).not_to_contain_text("commits to publish")
     expect(items.nth(2)).to_contain_text("privacy match, open it to review")
     expect(sheet.locator("#teamMirrorAllSummary li")).to_have_text(
         [re.compile("^Merged.*one$"), re.compile("^Skipped.*three$"), re.compile("^Failed.*two$")])

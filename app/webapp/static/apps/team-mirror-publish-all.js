@@ -15,7 +15,7 @@ import { jsonApi, toast } from '../api.js';
 import { chip } from '../widgets/glance.js';
 import { ensureTerminalToken, terminalJsonApi } from '../shell/webauthn.js';
 import {
-  STEP_CHIP, afterCheck, afterPublish, nothingReason, planLine, planRows, runWithRetry, tally,
+  STEP_CHIP, afterCheck, afterPublish, nothingReason, planRows, rowLine, runWithRetry, tally,
 } from './team-mirror-plan.js';
 
 const TOTAL_WORDS = {
@@ -43,7 +43,7 @@ function itemLine(item) {
   li.append(name, chip(c[0], c[1]));
   const why = document.createElement('span');
   why.className = 'git-sync-reasons';
-  why.textContent = item.reason || planLine(item.status);
+  why.textContent = rowLine(item);
   li.appendChild(why);
   if (item.url) {
     const a = document.createElement('a');
