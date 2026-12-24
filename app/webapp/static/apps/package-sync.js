@@ -123,7 +123,7 @@ function rowItem(row) {
   // A merged row's chip says it all, a failed gate's chip names itself; any other outcome
   // carries its word with its reason.
   const said = !x || x.outcome === 'merged' ? '' : x.gate_failed ? x.reason : outcomeWord(x) + ': ' + x.reason;
-  const li = actionRow({
+  const made = actionRow({
     id: row.id + ':' + row.package,
     title: row.name,
     userTitle: true,
@@ -131,12 +131,16 @@ function rowItem(row) {
     chips: [stateChip(row, x)],
     inert: true,
     trailing: row.revert_to ? revertButton(row) : null,
-  }).li;
+  });
   if (x && x.fix_prompt) {
+    // Inside the row's text column, so they line up with its words.
     const key = checksKey(x);
-    li.append(failingChecks(x, key), ...fixButtons(x, key));
+    const fix = document.createElement('div');
+    fix.className = 'team-mirror-access';
+    fix.append(failingChecks(x, key), ...fixButtons(x, key));
+    made.main.append(fix);
   }
-  return li;
+  return made.li;
 }
 
 // The card's count: how far a run is, else how many repos are behind.

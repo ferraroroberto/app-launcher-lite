@@ -196,7 +196,6 @@
 /* A row's state stays whole: on a narrow phone its chip takes a second line. */
 .team-mirror-item .action-row-meta-text { flex: none; max-width: 100%; }
 .team-mirror-item .action-row-meta,
-#packageSyncList .action-row,
 #packageSyncList .has-chips { flex-wrap: wrap; }
 #packageSyncList .has-chips .action-row-meta-text { flex-basis: 100%; white-space: normal; }
 .team-mirror-access { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
