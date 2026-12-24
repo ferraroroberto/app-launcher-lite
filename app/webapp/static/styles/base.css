@@ -98,6 +98,9 @@
   --deficit: var(--danger);
   --deficit-soft: rgb(from var(--danger) r g b / 0.12);
   --deficit-border-soft: rgb(from var(--danger) r g b / 0.30);
+  /* Over any page, in both themes: the image viewer. */
+  --lightbox-bg: rgba(0, 0, 0, 0.92);
+  --lightbox-fg: #ffffff;
   /* radii (rounded scale) — theme-independent */
   --radius-sm: 8px;
   --radius-md: 12px;

@@ -55,7 +55,7 @@
   position: fixed;
   inset: 0;
   z-index: 350;
-  background: rgba(0, 0, 0, 0.92);
+  background: var(--lightbox-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -79,8 +79,8 @@
   height: 40px;
   border-radius: 50%;
   border: none;
-  background: rgba(22, 27, 34, 0.9);
-  color: #fff;
+  background: var(--lightbox-bg);
+  color: var(--lightbox-fg);
   font-size: var(--icon-title);
   cursor: pointer;
 }
