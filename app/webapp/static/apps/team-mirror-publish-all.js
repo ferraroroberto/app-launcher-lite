@@ -6,14 +6,17 @@
  * people's commits. One confirm runs them in order: a fresh check, then a
  * merging publish that replaces the team's changes. The server re-runs every
  * check, so a privacy match stops that app's publish and the run goes on; it is
- * never published over from here. The sheet keeps the results and a summary
+ * never published over from here. A transport error is tried once more, after
+ * the other apps. The sheet keeps the results and a summary
  * until Close, which reads the list again.
  */
 
 import { jsonApi, toast } from '../api.js';
 import { chip } from '../widgets/glance.js';
 import { ensureTerminalToken, terminalJsonApi } from '../shell/webauthn.js';
-import { STEP_CHIP, afterCheck, afterPublish, nothingReason, planLine, planRows, tally } from './team-mirror-plan.js';
+import {
+  STEP_CHIP, afterCheck, afterPublish, nothingReason, planLine, planRows, runWithRetry, tally,
+} from './team-mirror-plan.js';
 
 const TOTAL_WORDS = {
   merged: 'Merged', current: 'Already up to date', open: 'Request open', skipped: 'Skipped', failed: 'Failed',
@@ -105,8 +108,9 @@ function step(item, next, extra) {
   host.changed();
 }
 
-async function runOne(item) {
-  step(item, 'checking');
+// One try at one app. A retry keeps the row on its `retrying` chip.
+async function runOne(item, again) {
+  if (!again) step(item, 'checking');
   let status = null;
   try {
     status = await jsonApi('/api/team-mirror-status/' + encodeURIComponent(item.project) + '?refresh=1');
@@ -115,17 +119,15 @@ async function runOne(item) {
     // afterCheck names the missing answer.
   }
   const checked = afterCheck(status);
-  if (checked.end) return step(item, checked.end.key, { reason: checked.end.reason });
-  step(item, 'publishing');
-  let end = null;
+  if (checked.end) return checked.end;
+  if (!again) step(item, 'publishing');
   try {
     const r = await terminalJsonApi('/api/team-mirror/' + encodeURIComponent(item.project) + '/publish',
       { method: 'POST', body: { mode: 'merge', confirm_team_changes: true } });
-    end = afterPublish(r);
+    return afterPublish(r);
   } catch (exc) {
-    end = { key: 'failed', reason: exc.message || 'the publish failed' };
+    return { key: 'failed', reason: exc.message || 'the publish failed', transport: !!(exc.body && exc.body.transport) };
   }
-  step(item, end.key, { reason: end.reason, url: end.url });
 }
 
 async function start() {
@@ -140,10 +142,13 @@ async function start() {
   } catch (exc) {
     run.items.forEach(function (i) { i.step = 'failed'; i.reason = 'not signed in: ' + (exc.message || 'passkey refused'); });
   }
-  for (const item of run.items) {
-    if (item.step === 'waiting') await runOne(item);
-    run.done += 1;
-  }
+  // A failed sign-in has already ended every row, so none is left to run.
+  const waiting = run.items.filter(function (i) { return i.step === 'waiting'; });
+  run.done = run.items.length - waiting.length;
+  await runWithRetry(waiting, runOne, function (item, next, extra) {
+    if (next !== 'retrying') run.done += 1;
+    step(item, next, extra);
+  });
   run.running = false;
   run.finished = true;
   render();

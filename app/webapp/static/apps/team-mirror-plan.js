@@ -49,7 +49,8 @@ export function afterCheck(s) {
   if (!s) return { end: { key: 'failed', reason: 'the check got no answer' } };
   if (s.state === 'up_to_date') return { end: { key: 'current' } };
   if (s.state === 'behind') return { go: true };
-  return { end: { key: 'failed', reason: 'could not check the team repo' } };
+  const why = s.error ? ': ' + s.error : '';
+  return { end: { key: 'failed', reason: 'could not check the team repo' + why, transport: !!s.transport } };
 }
 
 // A publish answer as the app's final result. A privacy match is never
@@ -76,11 +77,48 @@ export function afterPublish(r) {
   return { key: 'failed', reason: r.error || 'not published' };
 }
 
+// The final result of an app tried again after a transport error: `first` is
+// that failure, `second` what the retry ended in.
+export function afterRetry(first, second) {
+  if (second.key === 'merged') {
+    return { key: 'merged', reason: 'retried and published · first try: ' + first.reason, url: second.url };
+  }
+  if (second.key === 'failed' && second.transport) {
+    return { key: 'failed', reason: 'failed twice: ' + first.reason + ' · then: ' + second.reason };
+  }
+  return {
+    key: second.key,
+    reason: 'retried after: ' + first.reason + (second.reason ? ' · ' + second.reason : ''),
+    url: second.url,
+  };
+}
+
+// Runs every app in order, then once more, after the rest, each one a transport
+// error failed. `attempt(item, again)` ends in {key, reason, url, transport};
+// `show(item, step, extra)` puts that on the app's row.
+export async function runWithRetry(items, attempt, show) {
+  const again = [];
+  for (const item of items) {
+    const end = await attempt(item, false);
+    if (end.transport) {
+      again.push({ item: item, first: end });
+      show(item, 'retrying', { reason: 'will retry after the rest · ' + end.reason });
+    } else {
+      show(item, end.key, { reason: end.reason, url: end.url });
+    }
+  }
+  for (const r of again) {
+    const end = afterRetry(r.first, await attempt(r.item, true));
+    show(r.item, end.key, { reason: end.reason, url: end.url });
+  }
+}
+
 // A step's chip: the words and tone a row shows while waiting, running or done.
 export const STEP_CHIP = {
   waiting: ['waiting', 'neutral'],
   checking: ['checking…', 'neutral'],
   publishing: ['publishing…', 'neutral'],
+  retrying: ['retrying', 'attention'],
   merged: ['merged', 'accent'],
   current: ['up to date', 'accent'],
   open: ['request open', 'attention'],

@@ -599,13 +599,14 @@ surfaces:
     holds:
       - one row per linked app found behind, with its planned action - the commits to publish and the team changes that will be replaced
       - a line saying replacing the team's changes overwrites commits other people made on the team repo, when any app has some
-      - while running, each row's step chip (waiting, checking, publishing) and then its result (merged, up to date, request open, skipped or failed) with the reason, and a link to an open request
+      - while running, each row's step chip (waiting, checking, publishing, or retrying after a transport error) and then its result (merged, up to date, request open, skipped or failed) with the reason, and a link to an open request
       - at the end, the totals per result naming their apps
       - Publish all, which reads Publishing while the run is out and Close once it ends
     does:
       - one confirm runs every app in order - a fresh check, then a merging publish that replaces the team's changes
       - a privacy match or a scan that could not run skips that app, never published over, and the run goes on
       - a failure in one app does not stop the rest
+      - a transport error is tried once more after the rest, and the row then says it was retried and published, or failed twice with both reasons
       - closing mid-run leaves the run going, with a toast of the totals and Report when it ends; closing a finished run reads the list again
 
   - id: code.package-sync
