@@ -30,6 +30,9 @@ one keeps its answer key.
 Lane and queue rows may carry an optional ``model`` (a Copilot model id or ``default``). It passes through unvalidated for the card's quiet text; anything but
 a string reads as blank. A queue row may also carry ``trigger`` (``label`` | ``ci`` |
 ``schedule``), the event that queued it without anyone asking, read the same way.
+So are a held row's ``reason`` (why), ``clears`` (the condition that releases it)
+and ``live`` (that condition's state as of the last plan write, starting with
+``unknown`` when it could not be read).
 """
 
 from __future__ import annotations
@@ -61,7 +64,9 @@ logger = logging.getLogger(__name__)
 SUPPORTED_VERSION = 1
 
 _LANE_FIELDS = ("repo", "session", "item", "status", "model")
-_QUEUE_FIELDS = ("repo", "ref", "title", "status", "note", "model", "trigger")
+_QUEUE_FIELDS = (
+    "repo", "ref", "title", "status", "note", "model", "trigger", "reason", "clears", "live",
+)
 # What the backlog buckets read off a queue row: the card above has no use
 # for why a row is parked or what it waits for.
 _INDEX_QUEUE_FIELDS = ("repo", "ref", "status", "kind", "blocked_by", "after")
@@ -69,7 +74,7 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _WAITING_FIELDS = ("text", "ref", "repo", "detail", "recommendation")
 # Read only when the chief wrote a string: a number here is a wrong type, not
 # a label to show.
-_STRING_ONLY_FIELDS = frozenset({"model", "trigger"})
+_STRING_ONLY_FIELDS = frozenset({"model", "trigger", "reason", "clears", "live"})
 MAX_OPTIONS = 4
 # ``repo -> True / False / why not established (a str, or None)``: gitlab.membership.
 Membership = Callable[[str], Union[bool, str, None]]

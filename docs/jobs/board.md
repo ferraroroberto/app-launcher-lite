@@ -20,6 +20,8 @@ Column assembly is pure logic in `src/board/__init__.py::build_board()`.
 
 **Backlog** cards render thin (project, number, title, age) and link out to GitLab. A card whose project exists in the projects folder also carries **Start** and **YOLO** (see One-tap issue start). If the active-issues file holds a marker for the same `<repo>#<number>`, the row gains the accent-soft tint and an explicit "in progress" label and both buttons are disabled (see the lifecycle join).
 
+**Held plan rows.** A `parked` or `waiting-roberto` row of the chief's plan may carry `reason` (why), `clears` (what releases it) and `live` (that condition's state at the last plan write, starting with `unknown` when it could not be read). The row shows `live` on a third line, and its sheet, headed *Held*, shows all three. Lite's own plan writer does not store these fields, so a row without them is unchanged.
+
 **Backlog buckets.** Every open issue sits in exactly one bucket, the buckets add up to the Backlog's count, and every other count on the Board reads this same assignment. `src/board/cards/backlog_buckets.py` joins the GitLab cache, the chief's plan (when present), and the active-issue markers, and stamps each card with a `bucket` and its `bucket_chips`; first match wins. Issues carrying a non-actionable bookkeeping label (the `/codebase-audit` ledger) are cached apart as records and never count as work.
 
 **Done is issues only.** A merged MR that closed an issue is already reflected by that issue showing closed, so Done is just the closed-issues read (`src/clients/gitlab.py::search_done_today()`).
