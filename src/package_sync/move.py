@@ -3,22 +3,19 @@
 The steps, in order (docs/jobs/package-sync.md has the table of outcomes):
 
 1. Preflight (:mod:`src.package_sync.preflight`): anything off skips the repo.
-2. Cut ``package-sync/<package>-v<version>`` off the base branch. A branch of that name
-   already there is an earlier move waiting for the owner: the repo is skipped. Update all
-   (``Context.merge_all``) is the owner's answer to it, so it cuts that branch again, but only
-   when it holds nothing but an earlier run's pin commit, here and on its ``origin``.
-3. Move the one pin line and commit it.
+2. Skip a repo whose ``.fleet.toml`` table cannot be read: its gate and base branch would be guesses.
+3. Cut ``package-sync/<package>-v<version>`` off the base, move the one pin line and commit it. A
+   branch of that name from an earlier run is cut again only when it holds nothing but that run's
+   pin commit, here and on its ``origin``.
 4. Install the pin into the repo's own ``.venv``.
 5. Run the repo's gate: exit 0 passes, exit 3 or a timeout is unknown, anything else fails,
    naming the stage that printed the failure.
-6. On a pass, merge into the base only where the repo switched auto-merge on and the move is
-   a patch or a minor; under Update all every passing move merges, a major too. A repo whose
-   ``origin`` is on GitLab merges through a merge request (Team Mirror's forge helper); any other repo merges
-   locally and pushes the base to its ``origin`` when it has one. No deploy. A merged move
-   of a runtime package whose app is running says how it can be restarted
-   (:mod:`src.package_sync.restart`); nothing restarts here.
-   A checkout someone else moved while the gate ran is never merged.
-7. Otherwise the branch stays for the owner. A move whose pin was never committed leaves
+6. Every pass merges into the base, majors included. A repo whose ``origin`` is on GitLab merges
+   through a merge request (Team Mirror's forge helper); any other repo merges locally and pushes
+   the base to its ``origin`` when it has one. No deploy. A merged move of a runtime package whose
+   app is running says how it can be restarted (:mod:`src.package_sync.restart`); nothing restarts
+   here. A checkout someone else moved while the gate ran, or a session gone mid-turn, is never merged.
+7. Otherwise the branch stays. A move whose pin was never committed leaves
    nothing: the requirements file is put back and the empty branch is removed.
 
 Whatever the outcome, the checkout ends on its base branch, and a ``.venv`` left holding the
@@ -76,7 +73,6 @@ class Context:
     processes: Callable[[], Optional[List[preflight.ProcessRow]]] = field(default_factory=lambda: preflight.process_rows)
     gitlab_host: str = ""
     gitlab_group: str = ""  # whose projects get their superseded bot merge requests closed; empty closes none
-    merge_all: bool = False  # Update all: the owner confirmed merging every passing move, majors included
     run: int = 0
     journal_file: Optional[Path] = None
     own_root: Optional[Path] = None  # this app's own checkout, restarted through its own sheet
@@ -100,13 +96,14 @@ class Result:
     restart: str = ""  # "self", "tray" or "manual" when a running app still holds the old version
     mrs: List[Dict[str, Any]] = field(default_factory=list)  # the bot's superseded merge requests: closed or unknown
     checks: List[str] = field(default_factory=list)  # what failed; empty on a failure means it was not read
+    gate_failed: bool = False  # the repo's gate ran and said no, as opposed to an earlier step failing
 
     def to_dict(self) -> Dict[str, Any]:
         out = {
             "id": self.repo, "name": self.name, "package": self.package, "from": self.pinned,
             "to": self.target, "outcome": self.outcome, "reason": self.reason, "kind": self.kind,
             "stage": self.stage, "url": self.url, "branch": self.branch, "restart": self.restart,
-            "mrs": self.mrs, "checks": self.checks,
+            "mrs": self.mrs, "checks": self.checks, "gate_failed": self.gate_failed,
         }
         # A failed move that kept its branch is one somebody can repair.
         out["fix_prompt"] = failure.fix_prompt(out) if self.outcome == FAILED and self.branch else ""
@@ -200,23 +197,6 @@ def failing_stage(output: str) -> str:
     return ""
 
 
-def decide(kind: str, auto_merge: Optional[bool], merge_all: bool = False) -> Tuple[bool, str]:
-    """Whether a passing move may merge, and why (or why not).
-
-    ``merge_all`` is the owner's one confirm for every repo. It does not cover a repo whose
-    settings are unreadable (``auto_merge`` None): its gate and base branch are guesses there.
-    """
-    if kind == "major" and not merge_all:
-        return False, "a major move is always merged by hand"
-    if auto_merge is None:
-        return False, "its .fleet.toml could not be read, so auto-merge is unknown"
-    if merge_all:
-        return True, "Update all was confirmed"
-    if not auto_merge:
-        return False, "auto-merge is off for this repo"
-    return True, f"auto-merge is on and it is a {kind}"
-
-
 def _install(row: PinnedRepo, spec: str, ctx: Context) -> str:
     """Install ``spec`` into the repo's ``.venv``; the error, or empty on success."""
     py = venv_python(row.path)
@@ -266,12 +246,12 @@ def _recut_refusal(row: PinnedRepo, base: str, branch: str, target: str) -> str:
     """Why an earlier run's ``branch`` may not be cut again; empty when it holds just the pin, here and on ``origin``."""
     try:
         if not _only_the_pin(row, base, branch, target):
-            return "it holds more than the pin"
+            return "it holds other work"
         there = _origin_head(row.path, branch) if _origin(row.path) else ""
         if there:
             _git(row.path, ["fetch", "origin", f"refs/heads/{branch}"], "fetch it", network=True)
             if not _only_the_pin(row, base, there, target):
-                return "it holds more than the pin on its origin"
+                return "it holds other work on its origin"
     except (_StepError, ValueError) as exc:
         return f"what it holds could not be read ({exc})"
     return ""
@@ -329,21 +309,6 @@ def _merge(row: PinnedRepo, branch: str, base: str, title: str, body: str, ctx: 
     return MERGED, "merged locally (the repo has no origin)", ""
 
 
-def _leave_open(row: PinnedRepo, branch: str, base: str, title: str, body: str, why: str, ctx: Context) -> Tuple[str, str, str]:
-    """A pass that may not merge itself: a merge request where the origin is on GitLab, else the local branch."""
-    origin = _origin(row.path)
-    if origin and forge.source_of(origin, ctx.gitlab_host) == forge.GITLAB:
-        try:
-            if _origin_head(row.path, branch):
-                return OPEN, f"passed; waits for the owner: {why} (an earlier move's {branch} is still on its origin)", ""
-            _git(row.path, ["push", "origin", f"{branch}:{branch}"], "push the branch", network=True)
-            pr = forge.open_and_merge(forge.remote_of(origin), branch, base, title, body, merge=False)
-            return OPEN, f"passed; waits for the owner: {why}", pr.url
-        except (_StepError, forge.ForgeError) as exc:
-            return OPEN, f"passed; waits for the owner: {why} (no merge request: {exc}; the branch is kept)", ""
-    return OPEN, f"passed; waits for the owner: {why} (branch {branch} is kept)", ""
-
-
 def _restore(row: PinnedRepo, ctx: Context) -> str:
     """Put the ``.venv`` back to the base's pin; a note for the reason when that failed."""
     try:
@@ -393,7 +358,7 @@ def _run_gate(row: PinnedRepo, gate: Tuple[List[str], Dict[str, str], str], bran
     if code != 0:
         res.stage = failing_stage(out)
         res.checks = failure.failing_checks(out, row.path) or ([failure.redact(res.stage, row.path)] if res.stage else [])
-        res.outcome = FAILED
+        res.outcome, res.gate_failed = FAILED, True
         res.reason = f"{gate_name} failed" + (f" at: {res.stage}" if res.stage else f" (exit {code})") + \
             f"; branch {branch} is kept"
         return False
@@ -404,12 +369,15 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
     """Move ``row`` to ``target``; every outcome is a :class:`Result`, never an exception."""
     res = Result(row.id, row.name, row.package.name, row.pinned, target, UNKNOWN)
     if row.pinned == target:
-        res.outcome, res.reason = CURRENT, f"already pins {target}"
+        res.outcome, res.reason = CURRENT, f"already on {target}"
         return res
     if target not in versions:
         res.outcome, res.reason = FAILED, f"version {target} was not found at the package source"
         return res
     res.kind = bump_kind(row.pinned, target)
+    if row.settings.error:
+        res.outcome, res.reason = SKIPPED, row.settings.error
+        return res
     sessions = ctx.sessions()
     verdict = preflight.check(row.path, row.settings.base, sessions, ctx.processes, runtime=row.package.runtime)
     if verdict.skip:
@@ -418,7 +386,7 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
     argv, gate_env, gate_name = gate_argv(row)
     if not argv:
         res.outcome = SKIPPED
-        res.reason = f"no gate exercises it: set a gate in its [{row.package.table}] table"
+        res.reason = f"no test covers it: set a gate in its [{row.package.table}] settings"
         return res
     base = row.settings.base or git_status(row.path).default_branch or "main"
     branch = f"{BRANCH_PREFIX}{row.package.name}-v{target}"
@@ -429,9 +397,9 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
         return res
     recut = exists.returncode == 0
     if recut:
-        refusal = _recut_refusal(row, base, branch, target) if ctx.merge_all else "an earlier move waits for the owner"
+        refusal = _recut_refusal(row, base, branch, target)
         if refusal:
-            res.outcome, res.reason = SKIPPED, f"branch {branch} is already there: {refusal}"
+            res.outcome, res.reason = SKIPPED, f"branch {branch} is left alone: {refusal}"
             return res
     cut = committed = installed = False
     try:
@@ -462,18 +430,15 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
             return res
         body = (f"Moves {row.package.name} from {row.pinned} to {target} (a {res.kind} move). "
                 f"The repo's gate ({gate_name}) passed on this branch. Opened by package sync.")
-        allowed, why = decide(res.kind, None if row.settings.error else row.settings.auto_merge, ctx.merge_all)
-        mid_turn = preflight.busy(row.path, ctx.sessions()) if allowed else None
+        mid_turn = preflight.busy(row.path, ctx.sessions())
         if mid_turn:
-            allowed, why = False, mid_turn
-        if allowed:
+            res.outcome, res.reason = OPEN, f"passed, but {mid_turn}; branch {branch} is kept"
+        else:
             res.outcome, res.reason, res.url = _merge(row, branch, base, title, body, ctx, target if recut else "")
             # A base that was not moved has no new code to restart onto.
             if res.outcome == MERGED and verdict.served and checkout_head(row.path)[0] == base \
                     and pin_spec(row.package, req.read_text(encoding="utf-8")) == spec:
                 _restart_of(row, verdict.served, res, ctx)
-        else:
-            res.outcome, res.reason, res.url = _leave_open(row, branch, base, title, body, why, ctx)
         return res
     except (_StepError, OSError, UnicodeDecodeError, ValueError) as exc:
         res.outcome, res.reason = FAILED, f"{exc}; " + (f"branch {branch} is kept" if committed else "nothing was changed")

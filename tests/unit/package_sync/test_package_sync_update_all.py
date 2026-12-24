@@ -1,4 +1,4 @@
-"""Update all (majors merge on a pass) and closing the bot merge requests a repo has moved past.
+"""Update (every passing move merges, majors included) and closing the bot merge requests a repo has moved past.
 
 Git, the gate, the merge and the push run for real on throwaway repos; GitLab is a fake that
 answers the ``glab`` calls from memory and serves files from the repo's own bare origin.
@@ -17,7 +17,7 @@ import pytest
 from src.clients import glab_cli
 from src.package_sync import move as move_mod
 from src.package_sync import pins
-from src.package_sync.move import Context, decide, move
+from src.package_sync.move import Context, move
 from src.package_sync.run import run_all
 from src.package_sync.superseded import close_superseded
 from src.progress.run_tracker import RunProgress
@@ -45,6 +45,7 @@ class FakeGitLab:
         self.mrs: Dict[int, Dict[str, Any]] = {}
         self.fails: set = set()
         self.close_is_ignored = False
+        self.hold = False  # a merge request stays open behind its pipeline
         self.comments: List[str] = []
         self.deleted: List[str] = []
 
@@ -131,29 +132,21 @@ def _commit_on(repo: Path, branch: str) -> None:
     git(repo, "checkout", "-q", "main")
 
 
-def test_update_all_merges_a_passing_major_and_keeps_a_failing_one(tmp_path, lab):
+def test_a_passing_major_merges_and_a_failing_one_keeps_its_branch(tmp_path, lab):
     src = make_source(tmp_path)
     passes = _repo(tmp_path, src, name="passes")
     fails = _repo(tmp_path, src, name="refuses", gate=gate_line(1, out="docs ratchet: FAIL"))
-    out = _run(tmp_path, [passes, fails], merge_all=True)
+    out = _run(tmp_path, [passes, fails])
     assert [r["outcome"] for r in out] == ["merged", "failed"], out
     assert out[0]["kind"] == "major" and _pin_on(tmp_path / "origins" / "passes.git", "main") == "2.0.0"
-    assert "docs ratchet: FAIL" in out[1]["reason"] and _pin_on(fails, "main") == "1.0.0"
+    assert out[1]["gate_failed"] and "docs ratchet: FAIL" in out[1]["reason"] and _pin_on(fails, "main") == "1.0.0"
     assert git(fails, "branch", "--list", out[1]["branch"])
 
 
-def test_update_all_merges_nothing_where_the_settings_are_unreadable():
-    assert decide("major", False, True)[0] and decide("minor", False, True)[0]
-    assert not decide("major", None, True)[0]
-
-
-def test_update_all_takes_over_a_move_that_was_waiting(tmp_path, lab):
-    """A Sync leaves a passing major on its branch; that does not hold Update all."""
-    repo = _repo(tmp_path, make_source(tmp_path), auto_merge=True)
-    assert _run(tmp_path, [repo])[0]["outcome"] == "open"
+def test_the_bots_own_merge_request_does_not_hold_a_move_back(tmp_path, lab):
+    repo = _repo(tmp_path, make_source(tmp_path))
     lab.add(7, "ratchets-bump/v2.0.0")
-    assert _run(tmp_path, [repo])[0]["outcome"] == "skipped"
-    res = _run(tmp_path, [repo], merge_all=True)[0]
+    res = _run(tmp_path, [repo])[0]
     assert res["outcome"] == "merged" and _pin_on(repo, "main") == "2.0.0"
     assert res["mrs"][0]["state"] == "closed" and lab.deleted == ["ratchets-bump/v2.0.0"]
 
@@ -167,6 +160,7 @@ def merge_requests(lab, tmp_path, monkeypatch) -> FakeGitLab:
     def open_and_merge(remote, head, base, title, body, merge):
         number = len(lab.mrs) + 1
         lab.add(number, head)
+        merge = merge and not lab.hold
         if merge:
             bare = tmp_path / "origins" / "sample-app.git"
             git(bare, "update-ref", f"refs/heads/{base}", git(bare, "rev-parse", head))
@@ -179,46 +173,49 @@ def merge_requests(lab, tmp_path, monkeypatch) -> FakeGitLab:
 
 
 def test_a_waiting_merge_request_is_replaced_never_pushed_over(tmp_path, merge_requests):
-    repo = _repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    repo = _repo(tmp_path, make_source(tmp_path))
+    merge_requests.hold = True
     first = _run(tmp_path, [repo])[0]
     assert first["outcome"] == "open" and first["url"]
-    # A retry whose gate fails leaves its own commit here and the first one on origin: still just the pin.
+    merge_requests.hold = False
+    # A retry leaves its own commit here and the first one on origin: still just the pin.
     git(repo, "checkout", "-q", first["branch"])
     git(repo, "commit", "-q", "--amend", "-m", "another try")
     git(repo, "checkout", "-q", "main")
-    res = _run(tmp_path, [repo], merge_all=True)[0]
+    res = _run(tmp_path, [repo])[0]
     assert res["outcome"] == "merged" and _pin_on(repo, "main") == "2.0.0", res
     assert merge_requests.mrs[1]["state"] == "closed" and merge_requests.deleted == [first["branch"]]
 
 
 @pytest.mark.parametrize("fails", ["close", "view", "delete"])
 def test_a_waiting_merge_request_that_stays_keeps_the_move_open(tmp_path, merge_requests, fails):
-    repo = _repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    repo = _repo(tmp_path, make_source(tmp_path))
+    merge_requests.hold = True
     _run(tmp_path, [repo])
-    merge_requests.fails = {fails}
-    res = _run(tmp_path, [repo], merge_all=True)[0]
+    merge_requests.hold, merge_requests.fails = False, {fails}
+    res = _run(tmp_path, [repo])[0]
     assert res["outcome"] == "open" and "was not replaced" in res["reason"] and _pin_on(repo, "main") == "1.0.0"
 
 
 @pytest.mark.parametrize("where", ["here", "origin"])
 def test_a_waiting_branch_with_someones_work_on_it_is_never_cut_again(tmp_path, merge_requests, where):
-    repo = _repo(tmp_path, make_source(tmp_path), auto_merge=True)
+    repo = _repo(tmp_path, make_source(tmp_path))
+    merge_requests.hold = True
     branch = move(row_of(repo), "2.0.0", VERSIONS, _ctx(tmp_path)).branch
     ours = git(repo, "rev-parse", branch)
     _commit_on(repo, branch)
     if where == "origin":
         git(repo, "push", "-q", "origin", branch)
         git(repo, "branch", "-f", branch, ours)
-    res = move(row_of(repo), "2.0.0", VERSIONS, _ctx(tmp_path, merge_all=True))
-    assert res.outcome == "skipped" and "more than the pin" in res.reason
+    res = move(row_of(repo), "2.0.0", VERSIONS, _ctx(tmp_path))
+    assert res.outcome == "skipped" and "holds other work" in res.reason
     holder = repo if where == "here" else tmp_path / "origins" / "sample-app.git"
     assert git(holder, "show", f"{branch}:fix.txt") == "by hand" and merge_requests.deleted == []
 
 
-@pytest.mark.parametrize("merge_all", [False, True])
-def test_a_pin_newer_than_every_release_is_never_moved_back(tmp_path, lab, merge_all):
-    repo = _repo(tmp_path, make_source(tmp_path, ("1.0.0", "1.1.0")), pinned="1.2.0", auto_merge=True)
-    res = _run(tmp_path, [repo], merge_all=merge_all)[0]
+def test_a_pin_newer_than_every_release_is_never_moved_back(tmp_path, lab):
+    repo = _repo(tmp_path, make_source(tmp_path, ("1.0.0", "1.1.0")), pinned="1.2.0")
+    res = _run(tmp_path, [repo])[0]
     assert res["outcome"] == "unknown" and "newer than every release" in res["reason"]
     assert _pin_on(repo, "main") == "1.2.0"
 
@@ -281,7 +278,7 @@ def test_what_did_not_follow_a_confirmed_close_is_said(tmp_path, lab, fails, sai
 
 
 def test_a_revert_closes_no_merge_request(tmp_path, lab):
-    repo = _repo(tmp_path, make_source(tmp_path), pinned="1.1.0", auto_merge=True)
+    repo = _repo(tmp_path, make_source(tmp_path), pinned="1.1.0")
     lab.add(1, "ratchets-bump/v1.0.0")
     res = _run(tmp_path, [repo], target="1.0.1")[0]
     assert res["outcome"] == "merged" and res["mrs"] == [] and lab.mrs[1]["state"] == "opened"

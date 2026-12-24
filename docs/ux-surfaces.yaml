@@ -617,31 +617,31 @@ surfaces:
       - the card after Team mirrors on the Code tab, closed by default
     holds:
       - the heading's count - the repos behind, or Syncing N of M while a run is out
-      - Sync packages, counting the repos behind, Update all (off when nothing is behind), and Refresh
-      - one row per project folder and package it pins - the pinned version, the latest release, one chip (patch, minor or major behind, current, latest unknown or version unknown); a row that is behind also says whether a pass merges itself (with an auto-merge chip) or needs your OK
+      - an Update button with the behind count, and Refresh (check for new versions)
+      - 'one row per project folder and package it pins - the version it is on, one chip (up to date, behind with both versions, version or latest unknown, updated or gate failed) and the last run''s reason where it did not update'
+      - on a row whose gate failed, its failing checks folded, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
-      - a footer saying auto-merge is set per repo in .fleet.toml
     does:
-      - reads only while open; Refresh reads the package sources again
-      - Update all opens the same sheet for a run that merges every pass, majors included
+      - reads only while open; Refresh checks for new versions
+      - Update opens the run sheet for a run that merges every pass, majors included
       - Revert asks first, then runs the same steps for that repo alone
     links:
       - to: code.package-sync-run
-        via: Sync packages, Update all, Revert, or the Report on the totals toast
+        via: Update, Revert, or the Report on the totals toast
 
   - id: code.package-sync-run
     area: code
-    title: Sync packages sheet
+    title: Update packages sheet
     root: data-surface
     reach:
-      - Sync packages or Update all in Packages, or Report on the totals toast
+      - Update in Packages, or Report on the totals toast
     holds:
-      - before a run, every row with what the run will do - already current, a patch or minor that merges itself or needs your OK on a pass, a major that needs your OK (under Update all, every pass merges)
-      - while running, each finished repo's result chip (merged, needs your OK, failed, skipped, unknown or current) with from, to and the reason, naming the update bot's superseded merge requests it closed or could not confirm closed, and the repo in progress
+      - before a run, every row with what the run will do - up to date, behind with both versions, skipped and why, or unknown and why
+      - while running, each finished repo's result chip (updated, not merged, gate failed, failed, skipped, unknown or up to date) with from, to and the reason, naming the update bot's superseded merge requests it closed or could not confirm closed, and the repo in progress
       - on a merged fleet-helpers move whose app is running, Restart - this app opens its restart sheet (app, or app and session host), another app restarts through its own tray.bat after one confirm, Cancel leaves it running
       - at the end, the totals per result naming their repos, or that the run stopped early and why
       - on a failed repo that kept its branch, its failing checks folded, Copy fix prompt and Send to chief
-      - one full-width button - Sync packages or Update all, Syncing while the run is out, Close once it ends
+      - one full-width button - Update, Updating while the run is out, Close once it ends
     does:
       - one confirm starts the run on the server, one repo at a time; closing the sheet leaves it going, with the card's count and a toast of the totals when it ends
       - Copy fix prompt copies the request to repair the move; Send to chief files it as an issue and queues it
