@@ -75,7 +75,7 @@ _PLAN_V1 = {
          "model": "sonnet"},
         "not a row",
         {"repo": "automation", "ref": "#135", "title": "parking burst\ttrial", "status": "someday",
-         "note": ["not", "text"], "model": 5},
+         "note": ["not", "text"], "model": 5, "reason": 5, "clears": ["x"], "live": True},
         {"repo": "automation", "ref": "#136", "title": "no model", "status": "queued"},
     ],
     "waiting_on_owner": [{"text": "Remember the last tab?", "ref": "app-launcher#1131"}],
@@ -100,11 +100,11 @@ def test_chief_plan_reader_is_tolerant(tmp_path: Path):
         # missing value reads as blank.
         "queue": [
             {"repo": "app-launcher", "ref": "#1273", "title": "Chat by default", "status": "gate", "note": "",
-             "model": "sonnet", "trigger": "", "ref_url": ""},
+             "model": "sonnet", "trigger": "", "reason": "", "clears": "", "live": "", "ref_url": ""},
             {"repo": "automation", "ref": "#135", "title": "parking burst trial", "status": "someday",
-             "note": "", "model": "", "trigger": "", "ref_url": ""},
+             "note": "", "model": "", "trigger": "", "reason": "", "clears": "", "live": "", "ref_url": ""},
             {"repo": "automation", "ref": "#136", "title": "no model", "status": "queued",
-             "note": "", "model": "", "trigger": "", "ref_url": ""},
+             "note": "", "model": "", "trigger": "", "reason": "", "clears": "", "live": "", "ref_url": ""},
         ],
         # An old text-only item reads as a free-text question (#1295).
         "waiting_on_owner": [{
