@@ -74,6 +74,7 @@ import { allJobs, answeringRefs, jobList, newAnswerKey, rememberJobs, shownJobs 
 import { canDismiss, dismissQuestion } from './question-dismiss.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { usage } from '../shell/usage.js';
+import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 // Question and answer are joined by an arrow in the message the chief
 // parses. It is message text, never a rendered glyph, so it is spelled as an
@@ -407,7 +408,7 @@ function answerHead(item, index) {
   if (item.ref) {
     if (item.ref_url) {
       const a = el('a', 'chief-answer-ref', item.ref);
-      a.href = item.ref_url;
+      a.href = safeUrl(item.ref_url);
       a.target = '_blank';
       a.rel = 'noopener';
       head.appendChild(a);

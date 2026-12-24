@@ -117,6 +117,7 @@ def forget(base_url: str) -> None:
 def _ssl_context() -> ssl.SSLContext:
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
+    # security-exempt: a call to this app's own server on this PC, whose certificate is self-signed
     ctx.verify_mode = ssl.CERT_NONE
     return ctx
 

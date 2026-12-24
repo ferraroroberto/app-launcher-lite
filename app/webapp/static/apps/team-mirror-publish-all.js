@@ -17,6 +17,7 @@ import { ensureTerminalToken, terminalJsonApi } from '../shell/webauthn.js';
 import {
   STEP_CHIP, afterCheck, afterPublish, nothingReason, planRows, rowLine, runWithRetry, tally,
 } from './team-mirror-plan.js';
+import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 const TOTAL_WORDS = {
   merged: 'Merged', current: 'Already up to date', open: 'Request open', skipped: 'Skipped', failed: 'Failed',
@@ -48,7 +49,7 @@ function itemLine(item) {
   if (item.url) {
     const a = document.createElement('a');
     a.className = 'reference-pill';
-    a.href = item.url;
+    a.href = safeUrl(item.url);
     a.target = '_blank';
     a.rel = 'noopener';
     a.textContent = 'Open the request';

@@ -34,6 +34,7 @@ import {
 } from './owner-needs.js';
 import { bucketName } from './plan-buckets.js';
 import { allJobs, answeringRefs, sendingRefs } from './answer-jobs.js';
+import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 // Before start blocks work from starting, so it leads; Try what shipped is
 // only a check, so it trails.
@@ -125,7 +126,7 @@ function linkLabel(url) {
 // A reference pill inside a 44px tap target.
 function link(url, label) {
   const a = el('a', 'board-owner-link');
-  a.href = url;
+  a.href = safeUrl(url);
   a.target = '_blank';
   a.rel = 'noopener';
   const pill = el('span', 'board-owner-pill');

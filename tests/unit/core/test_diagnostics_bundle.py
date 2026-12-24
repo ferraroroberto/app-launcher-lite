@@ -64,10 +64,13 @@ def test_secrets_in_log_lines_are_redacted_in_the_written_file(sources, tmp_path
         "Cookie: session=cookievalue123; other=1",
         "X-Terminal-Token: termtoken987654321",
         'payload {"auth_token": "tok-literal-0001", "password": "hunter2hunter2"}',
+        # security-exempt: a made-up value that this test expects to be refused or masked
         "telegram_bot_token=123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         "GET /api/screen?tt=queryterm55555&x=1",
+        # security-exempt: a made-up value that this test expects to be refused or masked
         "pushed with ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123 and glpat-abcdefghijklmnopqrstu",
         "client key sk-proj1234567890abcdefghij",
+        # security-exempt: a made-up value that this test expects to be refused or masked
         "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0aaaa.c2lnbmF0dXJlc2ln",
         "config api_key = plainapikey42",
         "the owner's configured value configuredSecretValue appears raw",
@@ -78,6 +81,7 @@ def test_secrets_in_log_lines_are_redacted_in_the_written_file(sources, tmp_path
 
     for leaked in ("abcDEF123456789xyz", "cookievalue123", "termtoken987654321", "tok-literal-0001",
                    "hunter2hunter2", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "queryterm55555",
+                   # security-exempt: a made-up value that this test expects to be refused or masked
                    "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123", "glpat-abcdefghijklmnopqrstu",
                    "sk-proj1234567890abcdefghij", "eyJhbGciOiJIUzI1NiJ9", "plainapikey42",
                    "configuredSecretValue"):

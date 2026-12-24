@@ -64,6 +64,7 @@ from app.webapp.event_loop import LOOP_FACTORY  # noqa: E402
 from src import runtime_files  # noqa: E402
 from src.clients.glab_cli import GLAB_CMD_ENV  # noqa: E402
 from src.git_utils import run_git  # noqa: E402
+from src.safe_files.safe_paths import extract_archive
 from src.subprocess_flags import NO_WINDOW  # noqa: E402
 from tests._credential_hygiene import HOST_STATE_KEYS  # noqa: E402
 from tests.e2e._autoboot_env import runtime_data_env  # noqa: E402
@@ -121,7 +122,7 @@ def export_head(dest: Path) -> Path:
                timeout=ARCHIVE_TIMEOUT_S, warn_on_failure=True) is None:
         raise RuntimeError("git archive HEAD failed")
     with tarfile.open(tar) as archive:
-        archive.extractall(dest, filter="data")
+        extract_archive(tar, dest)
     tar.unlink()
     return dest
 

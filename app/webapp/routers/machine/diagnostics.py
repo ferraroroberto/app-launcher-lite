@@ -29,6 +29,7 @@ from src import performance_health as performance_health_module
 from src.build_info import build_identity
 from src.chief.lanes import wake_trail
 from src.monitoring import heal_incidents
+from src.safe_files.safe_redact import redact
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
@@ -143,7 +144,7 @@ async def save_diagnostics(body: SaveRequest, request: Request) -> Dict[str, Any
         )
     except (OSError, ValueError) as exc:
         logger.warning(f"⚠️ diagnostics not saved: {exc}")
-        raise HTTPException(status_code=500, detail=f"Diagnostics could not be saved: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Diagnostics could not be saved: {redact(exc)}") from exc
     return {
         "name": saved.path.name,
         "path": str(saved.path),

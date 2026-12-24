@@ -681,7 +681,7 @@ async def create_certificate(request: Request) -> Dict[str, Any]:
         raise HTTPException(status_code=409, detail="a certificate already exists; nothing was changed") from exc
     except OSError as exc:
         logger.error(f"❌ certificate not created: {exc}")
-        raise HTTPException(status_code=500, detail=f"certificate not created: {exc.strerror or exc}") from exc
+        raise HTTPException(status_code=500, detail=f"certificate not created: {exc.strerror or redact(exc)}") from exc
     return {"ok": True, "serving": _serving_payload(request.app.state.webapp_config)}
 
 

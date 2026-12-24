@@ -23,6 +23,7 @@ from src.clients.session import SessionHostError
 from src.jobs.registry.config import get_by_id, load_jobs
 from src.launching import copilot_remote
 from src.launching.presets import OPEN_MODEL_AGENTS, PRESET_CONTEXTS, efforts_for
+from src.safe_files.safe_body import limited_json
 from src.session_hosting.body_fields import (
     safe_int as safe_int,  # the routers import it from here
 )
@@ -32,6 +33,9 @@ from src.webapp_config import (
     WebappConfig,
     append_auth_token,
 )
+
+#: The largest JSON body a page or a session sends: a long prompt or pasted text fits well inside.
+MAX_JSON_BYTES = 8 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -131,8 +135,10 @@ async def audit_off_loop(
 async def maybe_json(request: Request) -> Dict[str, Any]:
     if request.headers.get("content-type", "").startswith("application/json"):
         try:
-            data = await request.json()
+            data = await limited_json(request, MAX_JSON_BYTES)
             return data if isinstance(data, dict) else {}
+        except HTTPException:  # over the limit: tell the caller
+            raise
         except Exception:
             return {}
     return {}
