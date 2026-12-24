@@ -79,7 +79,7 @@
   height: 40px;
   border-radius: 50%;
   border: none;
-  background: transparent;
+  background: var(--lightbox-bg);
   color: var(--lightbox-fg);
   font-size: var(--icon-title);
   cursor: pointer;
