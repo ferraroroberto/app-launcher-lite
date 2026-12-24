@@ -47,6 +47,7 @@ from src.middleware import (
     private_network_switch_gate,
     terminal_reachability,
 )
+from src.safe_files.safe_redact import redact
 from src.session_view.files import outbox as session_outbox
 from src.team_os.root import RootRefusal, checked_team_os_root
 from src.team_os.sources import (
