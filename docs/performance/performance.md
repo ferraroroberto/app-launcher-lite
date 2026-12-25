@@ -21,7 +21,7 @@ The table lives in `src/webapp_settings/performance.py`: the config defaults, th
 | `poll_board_s` | 5 | 15 | 2–120 s | How often the Board refreshes while open. |
 | `poll_sessions_s` | 5 | 15 | 2–120 s | How often the running-session list refreshes. |
 | `poll_transcript_s` | 3 | 8 | 1–60 s | How often an open chat asks for new turns. |
-| `poll_pause_hidden` | on | on | on/off | A hidden tab or locked phone asks for nothing and reads once on return. Applies to every page poll. |
+| `poll_pause_hidden` | on | on | on/off | A hidden tab or locked phone asks for nothing and reads once on return. Applies to every page poll; the app list poll always pauses, even with this off. |
 | `pool_hot_poll` | 8 | 4 | 4–32 | Threads building the session list and the Board. |
 | `pool_session_reads` | 12 | 6 | 4–48 | Threads reading open chats. |
 | `pool_input` | 4 | 2 | 1–16 | Threads that deliver a message to a session (`POST .../input`). Nothing else runs on them, so a send never waits behind page reads; each send holds one for the readiness wait and the session-host's write, ingest and confirm windows. |

@@ -9,6 +9,7 @@
  * set.
  */
 
+import { onlyChanged } from '../_vendored/data/poll/poll.js';
 import { els, state } from '../state.js';
 import { apiFailToast, copyText, jsonApi, toast, logPollFailure } from '../api.js';
 import { renderHomeHead } from '../shell/home-head.js';
@@ -404,12 +405,17 @@ function retryApps() {
   fetchApps().catch(function () {});
 }
 
+// A read that answers what is already drawn redraws nothing. Other state the
+// rows show (running apps, git flags, the favorites filter) calls renderApps
+// or renderBatLists itself when it changes.
+const drawApps = onlyChanged(function () { renderApps(); });
+
 // The Apps and Trays cards once a read has landed: also run when this code
 // loads after the boot's read did (a boot that reopened on the Board).
 export function showAppsRead() {
   setAsyncState(els.appsState, 'ready');
   setAsyncState(els.traysState, 'ready');
-  renderApps();
+  drawApps([state.apps, state.miniAppsEnabled]);
 }
 
 export async function fetchApps() {
@@ -421,6 +427,7 @@ export async function fetchApps() {
     await readApps();
   } catch (exc) {
     // The Trays card reads the same registry, so it fails with it.
+    drawApps.reset();
     failedFetchState(els.appsState, !!appsReadAt(), appsReadAt(), 'the apps', retryApps);
     failedFetchState(els.traysState, !!appsReadAt(), appsReadAt(), 'the trays', retryApps);
     throw exc;
