@@ -227,7 +227,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list) -> None:
     WebKit node is *deselected* here rather than skipped: it is never built,
     and never counted as a skip.
 
-    ``tests/unit/repo/test_e2e_iphone_projection.py`` keeps the marker honest: any test
+    ``tests/unit/repo/e2e_harness/test_e2e_iphone_projection.py`` keeps the marker honest: any test
     that reads geometry or computed style, taps, or branches on the engine
     must carry it. Measured basis (#1220): 0 WebKit-engine product bugs in
     400 PRs, WebKit was 61% of browser time, and iOS-only bugs don't

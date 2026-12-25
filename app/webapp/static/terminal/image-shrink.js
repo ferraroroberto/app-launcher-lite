@@ -3,7 +3,7 @@
 // A phone photo is 3-5 MB and a retina screenshot a few MB of PNG, so the
 // extra bytes cost upload time, but shrinking too far loses small text: how
 // much to shrink is the Settings > Photo compression level. The sizing decision
-// is pure (`shrinkPlan`, tests/js/session/image_shrink.test.mjs); decode and
+// is pure (`shrinkPlan`, tests/unit/static_ui/image_shrink.test.mjs); decode and
 // encode are injected so the rest runs under plain Node too.
 //
 // Never makes things worse: an image the browser cannot decode, a type that

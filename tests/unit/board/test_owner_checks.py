@@ -367,7 +367,7 @@ def test_board_payload_carries_the_fleet_root_only_when_it_is_confirmed(webapp_c
 
 
 def test_fill_root_node_pin():
-    assert "ok" in _run_node_pin("board/fill_root.test.mjs")
+    assert "ok" in _run_node_pin("fill_root.test.mjs")
 
 
 def test_needs_count_is_unknown_before_a_list_lands_and_skips_marked_items():
@@ -498,7 +498,7 @@ def _run_node_pin(script):
         pytest.skip("Node.js is required")
     root = Path(__file__).resolve().parents[3]
     result = subprocess.run(
-        ["node", str(root / "tests" / "js" / script)],
+        ["node", str(root / "tests" / "unit" / "board" / script)],
         cwd=root, capture_output=True, text=True, timeout=30, creationflags=NO_WINDOW,
     )
     assert result.returncode == 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"

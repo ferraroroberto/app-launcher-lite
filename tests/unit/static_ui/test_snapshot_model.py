@@ -1,9 +1,9 @@
 """Unit pin for the session snapshot's pure half.
 
-``chat/snapshot-model.js`` decides what the downloaded file carries (messages
+``chat/snapshot/snapshot-model.js`` decides what the downloaded file carries (messages
 and questions, never tool calls or their output), names it, writes the
 Terminal view's text and rewrites themed selectors. Pinned without a browser
-by shelling out to plain Node (``tests/js/snapshot_model.test.mjs``).
+by shelling out to plain Node (``tests/unit/static_ui/snapshot_model.test.mjs``).
 Machines without Node skip cleanly.
 """
 
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "snapshot_model.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "static_ui" / "snapshot_model.test.mjs"
 
 
 def test_snapshot_model():

@@ -1,7 +1,7 @@
 """The Board drawer's last-exchange preview state, declared in ``static/board/exchange-state.js``.
 
 The test shells out to plain Node to import the real ES module
-(``tests/js/board/exchange_state.test.mjs``), checks the no-exchange reason
+(``tests/unit/board/exchange_state.test.mjs``), checks the no-exchange reason
 the drawer treats as Empty is the one ``src/board/exchange`` sends, and that
 every state ``board.css`` styles is a declared one. Machines without Node skip it.
 """
@@ -20,8 +20,8 @@ from src.board.cards import exchange
 from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "board" / "exchange_state.test.mjs"
-_BOARD_CSS = _REPO_ROOT / "app" / "webapp" / "static" / "styles" / "board.css"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "board" / "exchange_state.test.mjs"
+_BOARD_CSS = _REPO_ROOT / "app" / "webapp" / "static" / "styles" / "board" / "board.css"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")

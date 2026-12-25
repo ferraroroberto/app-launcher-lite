@@ -5,4 +5,4 @@
 export * as drawer from '../board/drawer.js';
 export * as answers from '../board/board-answers.js';
 export * as planNote from '../board/plan-note-sheet.js';
-export * as journal from '../board/chief-journal.js';
+export * as journal from '../board/chief/chief-journal.js';

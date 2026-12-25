@@ -68,7 +68,7 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   `?session=`, `?screen=1`) starts its view's load at boot. The predicates the
   session list draws from (which modes a session offers, the one it opens in)
   live in `session-modes.js`, and the chief row's Start, Resume and Restart in
-  `board/chief-actions.js`, apart from the views.
+  `board/chief/chief-actions.js`, apart from the views.
   `tests/api/webapp/test_first_load_budget.py` fails when a static import pulls
   one of these views back into the first load.
 - The views download as a few bundles (`static/bundles/*.js`): the session
@@ -91,7 +91,7 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   `?board=` link, also adds the Board's own modules (the `board.js` marker
   minus `main.js`'s), and `main.js` evaluates the Board before its wiring and
   hands the module to `lazy-views.js`. Those are only what the lanes draw: the
-  card drawer, the answer sheets (`board/owner-answer.js` draws an owner check's
+  card drawer, the answer sheets (`board/owner/owner-answer.js` draws an owner check's
   block there), the plan note sheet and the journal card load after the lanes,
   through `lazy-views.js`. Every other boot but the Screen pop-out adds the Code
   and Apps tabs' code instead (the `apps.js` marker minus `main.js`'s), which

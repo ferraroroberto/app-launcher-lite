@@ -5,7 +5,7 @@
  *
  * Each form decides what a pick or a typed word means; this only draws the
  * controls and reports taps. board-answers.js builds a chief question from them,
- * owner-checks.js an owner check and chat/transcript-decisions.js an agent's
+ * owner-checks.js an owner check and chat/transcript/transcript-decisions.js an agent's
  * question, so the owner answers every kind of question through one form.
  */
 

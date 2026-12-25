@@ -19,8 +19,8 @@
 import { BOARD_POLL_MS, els, state } from '../state.js';
 import { renderHeadStatus } from '../_vendored/shell/home-head/home-head.js';
 import { isOffBoard } from '../shared/session-kinds.js';
-import { openQuestionCount } from '../board/chief-keys.js';
-import { ownerNeedsCount } from '../board/owner-needs.js';
+import { openQuestionCount } from '../board/chief/chief-keys.js';
+import { ownerNeedsCount } from '../board/owner/owner-needs.js';
 import { sessionAttention } from '../widgets/glance.js';
 import { setTabBadge } from '../tabs.js';
 import { plural } from '../shared/format.js';

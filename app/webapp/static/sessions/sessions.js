@@ -42,7 +42,7 @@ import { icon } from '../_vendored/shell/icons/icons.js';
 // The chief row's Start, Resume and Restart share the Board's lifecycle
 // helper, which imports nothing of the Board, so the list stays drawable
 // before the Board's code has loaded.
-import { runChiefAction } from '../board/chief-actions.js';
+import { runChiefAction } from '../board/chief/chief-actions.js';
 import { openSettingsAt } from '../tabs.js';
 import { singleFlight } from '../shared/poll.js';
 

@@ -2,7 +2,7 @@
  *
  * The preset table the picker shows, the choice remembered per device, and the
  * readout's arithmetic, as plain functions and one small class, so the numbers
- * are pinned under plain Node (tests/js/screen_quality.test.mjs) without a
+ * are pinned under plain Node (tests/unit/desktop/screen_quality.test.mjs) without a
  * browser or a clock. The server owns what each preset means (quality, pace,
  * width cap: src/desktop/capture.py PRESETS); the ids here are the values of
  * the connect query's `preset=`. screen-view.js owns the socket and the DOM.

@@ -516,8 +516,8 @@ builders = [
   "app/webapp/static/board/answer-item.js:optionList",
   "app/webapp/static/board/backlog-buckets.js:bucketGroup",
   "app/webapp/static/board/backlog-buckets.js:foldedBucket",
-  "app/webapp/static/board/chief-plan.js:foldGroup",
-  "app/webapp/static/board/chief-plan.js:planBucketGroup",
+  "app/webapp/static/board/chief/chief-plan.js:foldGroup",
+  "app/webapp/static/board/chief/chief-plan.js:planBucketGroup",
   "app/webapp/static/board/drawer.js:drawerAction",
   "app/webapp/static/board/proof-chip.js:actionButton",
   "app/webapp/static/board/proof-verdict.js:verdictButton",
@@ -858,7 +858,7 @@ progress_log          = "webapp/verify-progress-history.log"
 # written reason.
 time_budget_s         = 1200
 # The browser suite's node budget: it equals the collected count exactly, and
-# tests/unit/repo/test_e2e_test_budget.py fails the build on either side (a
+# tests/unit/repo/e2e_harness/test_e2e_test_budget.py fails the build on either side (a
 # regrown suite, or a trim that left the number stale). Lite collects Chromium
 # only by default, so the count is the Chromium projection's. Lower it with
 # every trim; raise it only with a node-for-node reason beside it. 298: the
@@ -1122,6 +1122,12 @@ tier       = "none"
 prefix     = "tests/js/"
 extensions = ["mjs"]
 label      = "non-e2e-test"
+
+[[e2e.rule]]
+tier       = "none"
+prefix     = "tests/unit/"
+extensions = ["mjs"]
+label      = "non-e2e-test"
 # The tray process entry point: the webapp and the e2e fixture never import it
 # (only the lazy `tray` CLI command does).
 [[e2e.rule]]
@@ -1235,7 +1241,7 @@ label      = "repo-meta"
 # The Board tab: kanban (board.js), the dispatch bar and fleet-chief
 # lifecycle (board-dispatch.js), the chief's answer sheet (board-answers.js),
 # the drill-down drawer (board/drawer.js), the Chief's plan card
-# (board/chief-plan.js) and its Clear merged control (board/plan-prune.js),
+# (board/chief/chief-plan.js) and its Clear merged control (board/plan-prune.js),
 # and their routers. test_coding_chief drives the
 # chief from the Coding tab through board-dispatch.js; test_session_rename and
 # test_session_row_glance render board cards.
@@ -1246,7 +1252,7 @@ paths    = [
     "app/webapp/static/board/board-dispatch.js",
     "app/webapp/static/board/board-answers.js",
     "app/webapp/static/board/drawer.js",
-    "app/webapp/static/board/chief-plan.js",
+    "app/webapp/static/board/chief/chief-plan.js",
     "app/webapp/static/board/plan-prune.js",
     "app/webapp/routers/board/board.py",
     "app/webapp/routers/board/board_chief.py",

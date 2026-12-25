@@ -37,7 +37,7 @@ import {
   automaticIsHidden, groupsAreHidden, toggleAutomatic, toggleGroups,
 } from '../chat/session-transcript.js';
 import { liveTerminalFor } from '../chat/chat-send.js';
-import { downloadSnapshot } from '../chat/snapshot-export.js';
+import { downloadSnapshot } from '../chat/snapshot/snapshot-export.js';
 import { inChatMode } from '../sessions/session-overlay.js';
 import { isWideLayout } from '../shell/layout.js';
 import { sessionFullscreenOn, toggleSessionFullscreen } from './session-fullscreen.js';

@@ -3,7 +3,7 @@
 ``glance.js``'s ``sessionStatusBits`` is the one function the Board's session
 rows and the Code tab's rows print their status and last-activity age through.
 Pinned without a browser: this module shells out to plain Node to import the
-real ES module, in ``tests/js/session_status.test.mjs`` (same pattern as
+real ES module, in ``tests/unit/sessions/session_status.test.mjs`` (same pattern as
 ``test_duration_days``). Machines without Node skip cleanly.
 """
 
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "session_status.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "sessions" / "session_status.test.mjs"
 
 
 def test_session_status_formatter():

@@ -92,7 +92,7 @@ LAZY_VIEWS = (
     "/static/_vendored/shell/page-foot/startup-update.js",
     "/static/_vendored/shell/auto-update/auto-update.js",
     "/static/terminal/xterm-loader.js",
-    "/static/chat/transcript-text.js",
+    "/static/chat/transcript/transcript-text.js",
     "/static/bundles/session-views.js",
     "/static/bundles/board-views.js",
     "/static/bundles/settings-views.js",
@@ -113,11 +113,11 @@ BOARD_LATER = (
     "/static/board/drawer.js",
     "/static/widgets/markdown.js",
     "/static/board/board-answers.js",
-    "/static/board/owner-answer.js",
+    "/static/board/owner/owner-answer.js",
     "/static/board/answer-files.js",
     "/static/composer/attach-batch.js",
     "/static/board/plan-note-sheet.js",
-    "/static/board/chief-journal.js",
+    "/static/board/chief/chief-journal.js",
 )
 
 _STATIC_IMPORT_RE = re.compile(r"""from\s*['"](\.\.?/[^'"?]+\.js)(\?v=[^'"]*)?['"]""")
@@ -215,7 +215,7 @@ def test_a_board_first_boot_preloads_the_instance_lazy_views_imports(webapp_clie
     stamps = _BOARD_IMPORT_RE.findall(client.get("/static/shell/lazy-views.js").text)
     assert stamps, "lazy-views.js no longer imports the Board"
     assert board[0] == "/static/board/board.js" + stamps[0]
-    assert "/static/board/chief-plan.js" + stamps[0] in board
+    assert "/static/board/chief/chief-plan.js" + stamps[0] in board
 
 
 def test_a_board_first_boot_preloads_only_what_the_lanes_draw(webapp_client):

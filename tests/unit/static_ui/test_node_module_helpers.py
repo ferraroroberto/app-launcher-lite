@@ -1,6 +1,6 @@
 """Plain-Node pins for pure client-module helpers that used to be probed in a browser.
 
-Each script in ``tests/js`` listed here imports the real ES module under
+Each script beside this module listed here imports the real ES module under
 ``_browser_stubs.mjs`` and asserts a pure helper's result, so no browser
 context is paid for it. Machines without Node skip cleanly.
 """
@@ -24,14 +24,14 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _SCRIPTS = [
     "terminal_module_helpers.test.mjs",
     "session_title.test.mjs",
-    "shell/build_watch.test.mjs",
+    "build_watch.test.mjs",
 ]
 
 
 @pytest.mark.parametrize("script", _SCRIPTS)
 def test_node_module_helper(script: str) -> None:
     result = subprocess.run(
-        ["node", str(_REPO_ROOT / "tests" / "js" / script)],
+        ["node", str(_REPO_ROOT / "tests" / "unit" / "static_ui" / script)],
         cwd=_REPO_ROOT,
         capture_output=True,
         text=True,

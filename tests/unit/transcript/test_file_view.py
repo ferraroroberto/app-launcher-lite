@@ -3,7 +3,7 @@
 ``app/webapp/static/changes/file-view.js`` draws a changed file for its type
 (Markdown, JSON, code, plain text) and builds the Windows path Copy path
 hands out. It is pinned without a browser: this module shells out to plain
-Node to import the real ES module, in ``tests/js/file_view.test.mjs`` (same
+Node to import the real ES module, in ``tests/unit/transcript/file_view.test.mjs`` (same
 pattern as ``test_markdown_tables``), including an inert ``<script>`` in every
 kind. Machines without Node skip cleanly.
 """
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "file_view.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "transcript" / "file_view.test.mjs"
 
 
 def test_file_view():

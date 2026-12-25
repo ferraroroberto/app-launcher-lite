@@ -3,7 +3,7 @@
 ``app/webapp/static/chat/automatic-fold.js`` decides which list items form a
 folded group from their kinds alone, and keeps the per-session default. Like
 ``test_swipe_row``, this shells out to plain Node to import the real ES module,
-in ``tests/js/automatic_fold.test.mjs``; machines without Node skip cleanly.
+in ``tests/unit/static_ui/automatic_fold.test.mjs``; machines without Node skip cleanly.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import pytest
 from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "automatic_fold.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "static_ui" / "automatic_fold.test.mjs"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")

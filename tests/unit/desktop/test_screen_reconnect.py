@@ -3,7 +3,7 @@
 ``app/webapp/static/screen/screen-reconnect.js`` holds the backoff steps, their bound
 and the remembered-monitor choice as pure functions. Like
 ``test_screen_gestures``, this shells out to plain Node to import the real ES
-module and assert against it, in ``tests/js/screen_reconnect.test.mjs``;
+module and assert against it, in ``tests/unit/desktop/screen_reconnect.test.mjs``;
 machines without Node skip cleanly.
 """
 
@@ -18,7 +18,7 @@ import pytest
 from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "screen_reconnect.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "desktop" / "screen_reconnect.test.mjs"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")

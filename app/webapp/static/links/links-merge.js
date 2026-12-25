@@ -3,7 +3,7 @@
  *
  * "Read more" asks the server for the next older slice of the transcript; its
  * links join the sheet without a second row for a URL both slices mention.
- * A plain function of two responses so tests/js/links_merge.test.mjs pins it
+ * A plain function of two responses so tests/unit/static_ui/links_merge.test.mjs pins it
  * under Node.
  *
  * The rows already shown are newer than the older slice, so they keep their

@@ -1,7 +1,7 @@
 """A pending input entry's state, declared in ``static/chat/pending-state.js``.
 
 The test shells out to plain Node to import the real ES module
-(``tests/js/chat/pending_state.test.mjs``) and checks the browser's set is
+(``tests/unit/sessions/pending_state.test.mjs``) and checks the browser's set is
 exactly the places ``src/session_hosting/pending_input`` sends. Machines
 without Node skip it.
 """
@@ -19,7 +19,7 @@ from src.session_hosting import pending_input
 from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "chat" / "pending_state.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "sessions" / "pending_state.test.mjs"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")

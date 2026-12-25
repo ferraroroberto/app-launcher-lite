@@ -8,7 +8,7 @@ click, drag and long-press points the PC gets are the ones it got without it
 still pins those unchanged). It is hidden in View, in Trackpad, with two fingers down
 and while the picture is not live. The geometry (flip under the finger near the
 top, clamp at the sides) is pinned in plain Node by
-``tests/js/screen_gestures.test.mjs``; here the same edges are read off the
+``tests/unit/desktop/screen_gestures.test.mjs``; here the same edges are read off the
 rendered stage.
 
 Disposable webapp and the stub socket only. The 150 ms and 500 ms are the

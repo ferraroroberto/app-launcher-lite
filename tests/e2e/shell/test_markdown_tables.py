@@ -13,7 +13,7 @@ inline markdown in cells with HTML still escaped, and the geometry the issue
 asks for: a wide table scrolls sideways inside its own wrapper at phone width
 while the page never gains a horizontal scroll. The parser's edge cases (pipes
 in code spans and fences, a lone ``a | b`` line, ragged rows) are pinned
-without a browser in ``tests/js/markdown.test.mjs``.
+without a browser in ``tests/unit/static_ui/markdown.test.mjs``.
 
 Content is synthetic. Style assertions use auto-retrying ``expect()`` and the
 raw geometry read goes through ``stable_read`` (#680) — the chat transcript

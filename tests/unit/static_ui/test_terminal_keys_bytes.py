@@ -6,7 +6,7 @@ Ctrl-modified C/U/X) is pure data in
 can be pinned without a browser. This module has no Python mirror — it
 shells out to plain Node (present on this dev box and the Mac
 nightly; no npm install needed) to import the real
-ES module and assert against it, in ``tests/js/terminal_keys_bytes.test.mjs``.
+ES module and assert against it, in ``tests/unit/static_ui/terminal_keys_bytes.test.mjs``.
 Machines without Node skip cleanly, same pattern as the real-CLI PTY tests.
 """
 
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "terminal_keys_bytes.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "static_ui" / "terminal_keys_bytes.test.mjs"
 
 
 def test_terminal_keys_bytes_table():

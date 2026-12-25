@@ -34,7 +34,7 @@ import { wireModelCombo } from '../shared/model-combo.js';
 import { isChiefSession } from '../shared/session-kinds.js';
 import { renderBoard } from './board.js';
 import { patchConfig } from '../settings/claude-options.js';
-import { ensureChief } from './chief-actions.js';
+import { ensureChief } from './chief/chief-actions.js';
 
 // ---------------------------------------------------- fleet chief
 // The standing conversational orchestrator: one label="chief" PTY session.

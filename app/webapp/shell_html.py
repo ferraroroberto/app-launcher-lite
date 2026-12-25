@@ -4,7 +4,7 @@
 mount points, scripts); each view's markup lives in ``static/views/<name>.html``
 and is pulled in where ``index.html`` carries a marker line on its own::
 
-    <!-- @include views/board-pane.html -->
+    <!-- @include views/board/board-pane.html -->
 
 The marker line is replaced by the fragment's text verbatim, so the served
 page is the same bytes a single-file ``index.html`` would give: no client-side
@@ -48,7 +48,7 @@ def shell_stat_key(index_path: Path) -> Tuple[Tuple[int, int], ...]:
     Globs the views dir rather than parsing the markers, so an edit, an added
     fragment or a removed one all move the key.
     """
-    paths = [index_path, *sorted((index_path.parent / VIEWS_DIRNAME).glob("*.html"))]
+    paths = [index_path, *sorted((index_path.parent / VIEWS_DIRNAME).rglob("*.html"))]
     stats = [p.stat() for p in paths]
     return tuple((st.st_mtime_ns, st.st_size) for st in stats)
 

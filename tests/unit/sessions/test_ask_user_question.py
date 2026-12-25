@@ -700,6 +700,6 @@ def test_a_socket_that_fails_first_says_nothing_was_sent(answer, monkeypatch):
 
 def test_the_card_field_limit_and_the_route_limit_are_one_number() -> None:
     import re
-    src = Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "chat" / "transcript-decisions.js"
+    src = Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "chat" / "transcript" / "transcript-decisions.js"
     found = re.search(r"const FREE_TEXT_MAX = (\d+);", src.read_text(encoding="utf-8"))
     assert found and int(found.group(1)) == ask.FREE_TEXT_MAX

@@ -11,7 +11,7 @@ import re
 
 STATIC = pathlib.Path(__file__).resolve().parents[1] / "app" / "webapp" / "static"
 
-_STYLES_LINK = re.compile(r'<link rel="stylesheet" href="/static/(styles/[\w-]+\.css)')
+_STYLES_LINK = re.compile(r'<link rel="stylesheet" href="/static/(styles/[\w/-]+\.css)')
 
 
 def stylesheet_text() -> str:

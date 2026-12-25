@@ -17,8 +17,8 @@ import { fmtCardStamp, formatBytes, plural } from '../shared/format.js';
 import { els } from '../state.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { copyPath as copyPathTo, presentFile } from './chat-file-menu.js';
-import { fetchFileBlob } from './transcript-media.js';
-import { baseName } from './transcript-text.js';
+import { fetchFileBlob } from './transcript/transcript-media.js';
+import { baseName } from './transcript/transcript-text.js';
 
 // { sid, trail, seq, returnTo } while the dialog is open. `trail` is the
 // folders entered, the chip's own first.

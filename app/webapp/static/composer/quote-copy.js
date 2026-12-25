@@ -1,6 +1,6 @@
 /* The copy button on a rendered Markdown blockquote or fenced code
 block, and on the Board's owner-step command block, which borrows the fence's
-frame (board/owner-checks.js). A button marked `data-fill-root` is such an
+frame (board/owner/owner-checks.js). A button marked `data-fill-root` is such an
 owner step: Copy alone fills its `<root>` with this PC's fleet root, and says
 when it could not.
 

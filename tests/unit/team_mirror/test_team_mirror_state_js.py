@@ -1,7 +1,7 @@
 """A linked Team mirrors row has exactly one state pill, over every state.
 
 ``static/apps/team-mirror-state.js``'s ``rowState`` is pinned without a browser
-by shelling out to plain Node (``tests/js/team_mirror_state.test.mjs``).
+by shelling out to plain Node (``tests/unit/team_mirror/team_mirror_state.test.mjs``).
 Machines without Node skip cleanly.
 """
 
@@ -18,7 +18,7 @@ from src.subprocess_flags import NO_WINDOW
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "team_mirror_state.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "team_mirror" / "team_mirror_state.test.mjs"
 
 
 def test_one_state_pill_per_row():

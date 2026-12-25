@@ -2,7 +2,7 @@
  * Publish sheet's commit count and origin line.
  *
  * Kept free of the DOM so a plain-Node test walks every state
- * (tests/js/team_mirror_state.test.mjs). A row has exactly one pill: a second
+ * (tests/unit/team_mirror/team_mirror_state.test.mjs). A row has exactly one pill: a second
  * one beside it read as a contradiction. Only a state just read is blue or
  * yellow: a saved one past its time, or whose check got no answer, keeps its
  * words in the line beside a neutral or failed pill. The words are short so a

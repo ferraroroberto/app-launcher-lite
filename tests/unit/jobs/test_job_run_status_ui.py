@@ -2,7 +2,7 @@
 
 ``static/jobs/run-status.js`` is the browser's copy of ``RunStatus``
 (``src/jobs/run/run_status.py``). This shells out to plain Node to import the real
-ES module (``tests/js/job_run_status.test.mjs``), then checks its values are
+ES module (``tests/unit/jobs/job_run_status.test.mjs``), then checks its values are
 exactly the server's. Machines without Node skip cleanly.
 """
 
@@ -21,7 +21,7 @@ from src.subprocess_flags import NO_WINDOW
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "job_run_status.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "jobs" / "job_run_status.test.mjs"
 
 
 def test_ui_refuses_kill_and_live_stream_for_a_finished_run() -> None:

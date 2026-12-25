@@ -7,7 +7,7 @@ NOT in `dom-utils.js`: that module declares itself dependency-free and ten
 modules import it, and a leaf of its own keeps that property intact.
 `escapeHtml` lives in `dom-utils.js`; this module imports nothing DOM- or
 storage-bound and runs under plain Node, which is how
-`tests/js/markdown.test.mjs` pins the parser without a browser.
+`tests/unit/static_ui/markdown.test.mjs` pins the parser without a browser.
 */
 
 import { escapeHtml } from './dom-utils.js';

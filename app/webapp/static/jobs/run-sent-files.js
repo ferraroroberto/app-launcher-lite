@@ -5,7 +5,7 @@
  * on a tap (a passkey prompt needs the user's gesture), never from a poll.
  */
 
-import { renderRunFile, resetRunBlobs } from '../chat/transcript-media.js';
+import { renderRunFile, resetRunBlobs } from '../chat/transcript/transcript-media.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 
 function outboxPath(jobId, runId) {
