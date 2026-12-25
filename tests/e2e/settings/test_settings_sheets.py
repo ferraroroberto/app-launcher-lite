@@ -1,7 +1,7 @@
 """Settings as inset groups (#1435, step 3 of #1432).
 
-Settings is groups of rows (Appearance, Agents, Sessions, Board,
-Connections, Security, This PC). Each row shows its current value and a chevron and
+Settings is groups of rows (Display, Notifications, Agents, Sessions, Board,
+Connections, This PC, Security, Diagnostics). Each row shows its current value and a chevron and
 opens a sheet on the vendored modal shell: a header back + ✕ and one
 full-width primary, Done. Contract:
 
@@ -51,9 +51,8 @@ from tests.e2e.settings._web_push import walk_urgent_switches
 pytestmark = pytest.mark.smoke
 
 _GROUPS = [
-    "Data structure", "Appearance", "Agents", "Sessions", "Photo compression",
-    "Board", "Performance", "Notifications", "Connections", "Security", "This PC",
-    "Updates",
+    "Display", "Notifications", "Agents", "Sessions", "Photo compression", "Board",
+    "Performance", "Connections", "This PC", "Security", "Data structure", "Updates", "Diagnostics",
 ]
 _SHEETS = [
     "copilotSheet", "chiefSheet", "gitlabSheet", "performanceSheet", "servingSheet", "speechSheet", "hubSheet", "emailSheet", "tokensSheet",

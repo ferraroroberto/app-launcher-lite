@@ -33,7 +33,6 @@ function paint(next) {
   if (!row || !btn) return;
   const visible = !!lid && lid.state !== 'unsupported';
   row.hidden = !visible;
-  if (els.lidKeepAwakeHelp) els.lidKeepAwakeHelp.hidden = !visible;
   if (!visible) {
     showStatus('');
     return;

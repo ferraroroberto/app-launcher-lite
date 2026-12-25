@@ -15,7 +15,6 @@ import { fetchSystemLoad, wireSystemLoad } from './shell/system-load.js';
 import { fetchAgents } from './apps/apps-reads.js';
 import { adoptApps, adoptBoard, fetchApps, fetchBoard, fetchJobs, fetchListeners, fetchRunningApps, fetchSkills, markMirrorWindowEarly, openBoardCard, openScreenWindow, openTerminal, prefetchViews, refreshGitStatus, renderBoard, startSessionViews, wireViewOpeners } from './shell/lazy-views.js';
 import { fetchWebauthnStatus, wireWebauthn, writeTerminalToken } from './shell/webauthn.js';
-import { renderSettingsHead } from './shell/home-head.js';
 import { isWideLayout } from './shell/layout.js';
 import { openDesktopColumns } from './board/board-columns.js';
 import { icon } from './_vendored/shell/icons/icons.js';
@@ -117,9 +116,6 @@ async function fetchVersion() {
       ]);
       const sha = body.git_sha || 'unknown';
       els.buildReadout.textContent = foot.buildReadoutText(sha, body.built_at || '');
-      // The Settings header carries the sha too, without the time.
-      state.buildSha = sha;
-      renderSettingsHead();
       return;
     } catch (exc) {
       els.buildReadout.textContent = '';

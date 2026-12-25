@@ -4,7 +4,7 @@ When App Launcher Lite misbehaves on a computer you cannot sit at, its logs are 
 
 ## Saving a file
 
-- **From the phone or the PC:** Settings > This PC > **Diagnostics**. Pick the window (last 15 minutes, last hour, last 3 hours) and tap **Save diagnostics**. The sheet shows how many log records were saved, the size and the path on the PC; **Download the file** then hands it to the browser. Both steps go through the passkey unlock, because the file carries session lifecycle and chief mailbox traffic.
+- **From the phone or the PC:** Settings > Diagnostics > **Diagnostics**. Pick the window (last 15 minutes, last hour, last 3 hours) and tap **Save diagnostics**. The sheet shows how many log records were saved, the size and the path on the PC; **Download the file** then hands it to the browser. Both steps go through the passkey unlock, because the file carries session lifecycle and chief mailbox traffic.
 - **From the command line**, on the PC itself, which also works when the webapp is down:
 
   ```
