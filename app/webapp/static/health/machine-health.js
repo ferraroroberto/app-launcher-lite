@@ -2,8 +2,8 @@
  * one tap from the header's CPU reading.
  *
  * The hub's verdict (GET /api/system/health, read by system-load.js on the
- * page's one poll) reaches the header as a dot and the sheet's Health row
- * there. This module adds what the hub measured under that row: the ports and
+ * page's one poll) colours the header's CPU number and fills the sheet's
+ * Health row. This module adds what the hub measured under that row: the ports and
  * commit percents, the top memory users, the load on each physical disk, the
  * top port holders, the last exhaustion event (appendMachineRows). The hub
  * does the judging and the measuring; Lite only draws what it was told: a

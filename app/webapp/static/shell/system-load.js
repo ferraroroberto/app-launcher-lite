@@ -2,24 +2,23 @@
  * on every tab, and "by what?" one tap away.
  *
  * Every pane's home-head carries a .cpu-reading button left of the theme
- * toggle. It is a quiet muted number at rest; colour only rings an
- * exception — attention once CPU stays at or above 70% for ~30 s, danger at
- * or above 90% — and a reading the server could not take shows "–", never
- * "0%". The level is the server's (src/system_load.py), so the rule lives in
- * one place.
+ * toggle. The number is the usage; its colour is the computer's health: muted
+ * at rest, attention or danger when the CPU has averaged high for minutes
+ * (the server's rule, src/system_load.py) or the hub's verdict on the machine
+ * is "watch" or "act" (cpu-level.js takes the worse of the two). A short spike
+ * never colours it. A reading the server could not take shows "–", never "0%".
  *
  * One small poll for the whole page, never one per tab: the server answers
  * from its shared sampler's cached sample, and the poll skips while the
  * page is hidden. Coming back to the foreground reads once at once. While
  * the sampler is still taking its first sample, one short retry follows.
  *
- * Every header's reading also carries a dot (data-pc-health) for the local
- * hub's verdict on the machine, drawn only for "watch" or "act". The verdict is
- * the server's cached answer (GET /api/system/health: its sampler reads the hub,
- * a request never does), asked for on every third load poll while the page is
- * visible. One that could not be read is "Not confirmed" in the sheet with the
- * reason, never "OK". The same verdict feeds the ports, commit, memory-user and
- * disk rows (health/machine-health.js) and the alerts, each with its Clear
+ * The verdict is the server's cached answer (GET /api/system/health: its
+ * sampler reads the hub, a request never does), asked for on every third load
+ * poll while the page is visible. One that could not be read is "Not confirmed"
+ * in the sheet with the reason, never "OK", and colours nothing. The same
+ * verdict feeds the ports, commit, memory-user and disk rows
+ * (health/machine-health.js) and the alerts, each with its Clear
  * (health/pc-alerts.js); a cleared one is out of the verdict until it recurs.
  *
  * The sheet also shows the PC's private IP with a Copy action. The address
@@ -35,6 +34,7 @@ import { copyText, jsonApi, logPollFailure } from '../api.js';
 import { el, sheetRow } from '../widgets/dom-utils.js';
 import { pctText } from '../shared/format.js';
 import { launcherAnswered, launcherFailed, wireLauncherLight } from '../health/launcher-light.js';
+import { HEALTH_TONES, headerLevel } from './cpu-level.js';
 
 // A webapp that hangs never fails a read by itself, and the poll waits for each
 // one to settle. Under the poll's 10 s, so a hang shows within one interval.
@@ -76,17 +76,22 @@ function coresText(n) {
   return v + (v === 1 ? ' core' : ' cores');
 }
 
+// What the CPU's own level adds to the label: how long the average has held.
+const CPU_WORDS = { attention: ', high for 2 minutes', danger: ', very high for 5 minutes' };
+
 function renderReadings() {
   const known = readingKnown(reading);
-  const level = known ? reading.level : 'unknown';
+  const h = healthView();
+  const level = headerLevel(known ? reading.level : 'unknown', h.verdict);
   const text = known ? pctText(reading.cpu_percent) : '–';
-  const label = known
-    ? 'CPU ' + text + (level === 'attention' ? ', high for 30 seconds' : '')
-      + (level === 'danger' ? ', very high' : '') + '. Show the busiest processes'
-    : 'CPU load unknown. Show details';
+  const verdict = HEALTH_TONES[h.verdict] ? HEALTH_WORDS[h.verdict].toLowerCase() : '';
+  let label = known ? 'CPU ' + text + (CPU_WORDS[reading.level] || '') : 'CPU load unknown';
+  if (verdict) label += '. PC health: ' + verdict + (h.reason ? ', ' + h.reason : '');
+  label += known && !verdict ? '. Show the busiest processes' : '. Show details';
   document.querySelectorAll('.cpu-reading').forEach(function (btn) {
     btn.textContent = text;
     btn.dataset.level = level;
+    btn.title = verdict ? 'CPU load. PC health: ' + verdict : 'CPU load';
     btn.setAttribute('aria-label', label);
   });
 }
@@ -94,7 +99,6 @@ function renderReadings() {
 // What the hub's verdict reads as here. Anything Lite could not read (no answer
 // yet is `pending`) is its own state and never reads "OK".
 const HEALTH_WORDS = { ok: 'OK', watch: 'Watch', act: 'Needs action', unknown: 'Not confirmed' };
-const HEALTH_TONES = { watch: 'attention', act: 'danger' };
 
 function healthView() {
   if (health === undefined) return { verdict: 'pending' };
@@ -115,22 +119,7 @@ function unknownHealthText(h) {
   return "Couldn't reach the launcher";
 }
 
-// The verdict as a dot on the header's reading, drawn only for watch or act;
-// the label says it in words.
-function renderHealthMark() {
-  const h = healthView();
-  const tone = HEALTH_TONES[h.verdict] || '';
-  document.querySelectorAll('.cpu-reading').forEach(function (btn) {
-    btn.dataset.pcHealth = tone;
-    btn.title = tone ? 'CPU load. PC health: ' + HEALTH_WORDS[h.verdict].toLowerCase() : 'CPU load';
-    if (!tone) return;
-    btn.setAttribute('aria-label', btn.getAttribute('aria-label').replace(/\. Show .*$/, '')
-      + '. PC health: ' + HEALTH_WORDS[h.verdict].toLowerCase()
-      + (h.reason ? ', ' + h.reason : '') + '. Show details');
-  });
-}
-
-// The verdict first: the dot on the header's reading points here. Then what is
+// The verdict first: a coloured header reading points here. Then what is
 // flagged: a Clear per alert, or the hub's one line when it lists none. A cleared
 // condition still over its limit is said in words, so it never reads "OK".
 function appendHealthRows(body, h, alerts) {
@@ -265,7 +254,6 @@ function sheet() {
 
 function render() {
   renderReadings();
-  renderHealthMark();
   const dialog = sheet();
   if (dialog && dialog.open) renderSheet();
 }
@@ -352,7 +340,6 @@ function closeSheet() {
 // other poll, and it owns the read on return to the foreground; this wires the taps.
 export function wireSystemLoad() {
   renderReadings();
-  renderHealthMark();
   wireLauncherLight();
   document.querySelectorAll('.cpu-reading').forEach(function (btn) {
     btn.addEventListener('click', openSheet);

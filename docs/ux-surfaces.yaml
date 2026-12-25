@@ -96,8 +96,7 @@ surfaces:
       - the tab's icon and title
       - one status line that names only exceptions, worst first, and falls back to a plain count
       - the launcher health light left of the CPU reading, a green dot, amber triangle, red square or hollow ring for good, needs a look, not answering and not known
-      - the CPU reading button, a muted percentage that takes a tone at 70 and 90 percent and shows a dash when the server could not read it
-      - a small dot on the CPU reading's corner while the hub reports the machine as watch or needing action
+      - the CPU reading button, a muted percentage whose colour is the PC's health (amber after 2 minutes averaging 80% or more or when the hub says watch, red after 5 minutes at 95% or more or when the hub says act), or a dash when the server could not read it
       - the theme toggle
       - the Settings gear
     does:
@@ -165,7 +164,7 @@ surfaces:
       - Done
     does:
       - Copy on the IP row puts the address on the clipboard
-      - Clear takes that alert out of the sheet and the header's dot until a new event, or the next crossing of its limit; the hub is not changed
+      - Clear takes that alert out of the sheet and the header number's colour until a new event, or the next crossing of its limit; the hub is not changed
       - View live opens the Screen view
     states:
       - Unknown instead of an address, with Copy disabled, when the PC's address could not be read
