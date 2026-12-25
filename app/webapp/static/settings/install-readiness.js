@@ -1,4 +1,4 @@
-/* Settings > Appearance > Install as app.
+/* Settings > Display > Install as app.
  *
  * Says whether this browser can install Lite as an app and, when it cannot,
  * why, so the answer is never a silent no. A page cannot read whether its

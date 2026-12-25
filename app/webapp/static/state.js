@@ -126,8 +126,6 @@ export const state = {
   // read-only content browser's current skill + loaded files.
   teamOsSkills: [],
   teamOsGroups: [],   // /api/team-os/skills' groups, one per skill source, each skill tagged with its source
-  // The short git sha /api/version reports, for the Settings header.
-  buildSha: null,
   teamOsRecap: null,   // /api/team-os/recap-status, once the tab has read it
   // How many API tokens exist (Settings › API tokens' value); null
   // until Settings first loads the list.
@@ -159,7 +157,6 @@ export const els = {
   jobsHeadStatus: document.getElementById('jobsHeadStatus'),
   teamHeadStatus: document.getElementById('teamHeadStatus'),
   boardHeadStatus: document.getElementById('boardHeadStatus'),
-  settingsHeadStatus: document.getElementById('settingsHeadStatus'),
   tabApps: document.getElementById('tabApps'),
   tabJobs: document.getElementById('tabJobs'),
   tabTeamOS: document.getElementById('tabTeamOS'),
@@ -486,7 +483,6 @@ export const els = {
   installReadinessStatus: document.getElementById('installReadinessStatus'),
   lidKeepAwakeRow: document.getElementById('lidKeepAwakeRow'),
   lidKeepAwakeToggle: document.getElementById('lidKeepAwakeToggle'),
-  lidKeepAwakeHelp: document.getElementById('lidKeepAwakeHelp'),
   lidKeepAwakeStatus: document.getElementById('lidKeepAwakeStatus'),
   preventLockToggle: document.getElementById('preventLockToggle'),
   diagnosticsWindow: document.getElementById('diagnosticsWindow'),

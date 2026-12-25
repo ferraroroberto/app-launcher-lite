@@ -198,17 +198,9 @@ function renderTeamHead() {
   );
 }
 
-// Settings: the build this page runs ("Build a1b2c3d"), so a stale PWA
-// shows from the header. Blank until /api/version answers.
-export function renderSettingsHead() {
-  renderFittedHeadStatus(els.settingsHeadStatus, [],
-    state.buildSha ? 'Build ' + state.buildSha : '');
-}
-
 function renderOtherHeads() {
   renderAppsHead();
   renderJobsHead();
   renderTeamHead();
   // The Board's line is live: board.js writes it on every render.
-  renderSettingsHead();
 }

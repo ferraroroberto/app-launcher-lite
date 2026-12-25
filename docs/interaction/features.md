@@ -41,12 +41,14 @@ A kanban over four computed columns: **Backlog** (open GitLab issues across `git
 
 ## Settings
 
+The page is inset groups in a fixed order: Display, Notifications, the app's own groups, Documents, Security, Data structure, Updates and Diagnostics. A switch row says what it does in one line under its label. The header is the title and Close; the running build is at the foot of every tab.
+
 - **Folders** — projects dir and ignore globs, apps scan root, mini-apps root, team-os dir, Copilot dir (`fleet_config_dir`), documents the reading sheet may show.
 - **Board / GitLab** — group and host.
 - **Copilot** — the model list, the saved model, effort, context, autopilot and skip-permissions.
 - **Sessions** — open sessions in Chat, open in a new PC window, mirror window, terminal scrollback lines.
 - **Security** — set the sign-in password (the row reads Set or Not set), the passkey device list (enrolment starts from the PC tray menu, not the phone), job-scoped API tokens (safe to bake into a Stream Deck URL; the raw token shows once).
-- **Appearance and startup** — a Small / Default / Large text size, a **Full screen on Edge** switch (Edge only) for a phone browser that will not install Lite (see [android.md](../machine/android.md#a-managed-phone-full-screen-without-installing)), an **Install as app** row that says whether the browser can and why not, the light/dark toggle in the header, and **Start App Launcher Lite at log on** (a Startup-folder wrapper, no admin).
+- **Display and startup** — a Small / Default / Large text size, a **Full screen on Edge** switch (Edge only) for a phone browser that will not install Lite (see [android.md](../machine/android.md#a-managed-phone-full-screen-without-installing)), an **Install as app** row that says whether the browser can and why not, the light/dark toggle in the header, and **Start App Launcher Lite at log on** (a Startup-folder wrapper, no admin).
 - **Notifications** — a This device switch subscribes the phone to web push; one switch per kind and quiet hours ([Notifications](web-push.md)).
 - **Documents** — the reading sheet renders listed Markdown files with Mermaid diagrams ([Documents](documents.md)).
 - **Data structure** — one row each for the jobs index and the usage log: their tables as a list or a diagram of links, and **Copy Mermaid**. Read live and read-only when Settings opens, structure only and never a row of data; the list is `data_structure` in the [config](../setup/config.md). Copilot CLI's own session store is not shown.

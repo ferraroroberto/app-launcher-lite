@@ -130,20 +130,14 @@ def _assert_five_tabs_with_labels_at_320px(page: Page) -> None:
         expect(label).to_be_visible()
 
 
-def _assert_settings_header_names_the_build(page: Page) -> None:
-    """The Settings header line holds the build ("Build <short sha>"): the
-    pane shows no problem of its own in this fork. The bottom readout keeps
-    the timestamp the header omits."""
+def _assert_settings_header_is_the_title_alone(page: Page) -> None:
+    """The Settings header holds no status line: the pane shows no problem of
+    its own in this fork, and the build is the bottom readout's alone."""
     page.locator("#paneClaude > .home-head .settings-open-btn").click()
-    status = page.locator("#settingsHeadStatus")
-    readout = page.locator("#buildReadout")
-    expect(readout).to_have_text("Build: a1b2c3d · 2026-01-02 03:04",
-                                 timeout=BUILD_READOUT_MS)
-    expect(status).to_have_text("Build a1b2c3d")
-    expect(status.locator(".head-exception")).to_have_count(0)
+    expect(page.locator("#buildReadout")).to_have_text("Build: a1b2c3d · 2026-01-02 03:04",
+                                                       timeout=BUILD_READOUT_MS)
     expect(page.locator("#paneSettings .settings-page-title")).to_have_text("Settings")
-    spill = stable_read(lambda: status.evaluate("(el) => el.scrollWidth - el.clientWidth"))
-    assert spill <= 0, f"the Settings header line is cut off by {spill}px"
+    expect(page.locator("#paneSettings")).not_to_contain_text("a1b2c3d")
 
 
 def test_every_pane_opens_with_its_header_and_a_settings_gear(
@@ -157,7 +151,7 @@ def test_every_pane_opens_with_its_header_and_a_settings_gear(
     # The Coding tab is the default: pin its #496 anatomy before any tab moves.
     _assert_home_head_is_first_card_with_stats_and_toggle(page)
     _assert_options_card_is_gone_and_toggles_live_on_projects_card(page)
-    _assert_settings_header_names_the_build(page)
+    _assert_settings_header_is_the_title_alone(page)
     close_settings(page)
 
     for tab, (pane, title) in _TABS.items():
