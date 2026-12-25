@@ -34,7 +34,7 @@ The client in `src/clients/gitlab.py` ran against gitlab.com with `glab` 1.131 (
 | Owner-check labels, plain (`needs-owner`, `needs-validation`) | verified (2026-11-22) on a test project: created, applied, listed, then cleared through the Board's answer path; see [Owner checks](#owner-checks) |
 | Owner-check labels, scoped (`label_scope = "owner"`) | written and read back (2026-11-22), but on the free tier both scoped labels sat on one issue together, so GitLab's one-of-a-kind rule (a paid feature) is not enforced; plain labels stay the default |
 | The two-remote mirror and `scripts/sync_gitlab_mirror.py` | verified (push, level re-run); see below |
-| An Android Git client | `unknown` |
+| An Android Git client (MGit): clone, push and PC-side fetch | passed on a device (owner check, 2026-12-25); Android version not recorded |
 | `glab mr create` consults the git remotes of its working directory even with `--repo`, and reads a bare `host/group/project` with an unknown host as a gitlab.com group | verified (glab 1.131), so every webapp call runs in an empty folder and a publish names the project by its full URL |
 | Team Mirror's `glab mr create` then `mr merge --squash` from a GitHub-only checkout | verified on a throwaway gitlab.com project with glab's own sign-in: opened and read back `merged` |
 | Team Mirror's read-back of a request that auto-merge left open behind a running pipeline | `unknown` live: unit-tested with a fake glab, following `glab mr merge --help` (glab 1.131) |
@@ -145,4 +145,4 @@ Nothing in the launcher assumes every push comes from the PC: the Board reads Gi
 3. Branch, edit, commit and push to that branch from the client. Do not force-push.
 4. On the PC, `git fetch` and pull the branch (or the merged `main`) before the next session works on it, so the local checkout the Board's ▶/⚡ buttons launch in matches GitLab.
 
-The flow is not yet verified on a handset; the client's exact menus are its own.
+Clone, push and the PC-side fetch with MGit passed on a device (owner check, 2026-12-25); the Android and MGit versions are not recorded. The client's exact menus are its own.
