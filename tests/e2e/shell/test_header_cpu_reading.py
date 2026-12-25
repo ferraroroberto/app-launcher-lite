@@ -1,7 +1,7 @@
 """Regression pin for #1522: the page header's CPU reading.
 
 Every tab's header carries a small CPU reading left of the theme toggle: a
-muted number at rest, attention after a sustained high, danger when pegged,
+muted number at rest, attention or danger when the server or the hub says so,
 "–" when the server could not read it (never "0%"). One tap opens a sheet
 with total CPU, memory and the busiest three processes. The poll is one per
 page, never per tab, and stops while the page is hidden.
@@ -10,7 +10,7 @@ The level is the server's (tests/unit/usage/test_system_load.py pins the rules);
 pins what the header draws for each, the sheet, and the hidden-page gate.
 ``/api/system/load`` is route-mocked with invented data before ``goto()``
 and the poll is jumped on the fake clock (#1376), never waited out. The hub's
-machine health beside it (``/api/system/health``) is mocked the same way: the dot
+machine health beside it (``/api/system/health``) is mocked the same way: the colour
 for watch or act, the Health and machine rows, a verdict that could not be read as
 "Not confirmed" with its reason, and the 30 s ask on the load poll. The launcher's
 health light rides the same poll, so its states and sheet are pinned here too.
@@ -187,15 +187,16 @@ def test_every_header_shows_the_reading_and_its_four_states(
     reading = page.locator("#paneBoard > .home-head .cpu-reading")
     muted = reading.evaluate("el => getComputedStyle(el).color")
 
-    # Attention: the server says the high has held for ~30 s.
+    # Attention: the server says the high has held for minutes.
     current["body"] = _reading("attention", 76.0)
     _poll(page)
     expect(reading).to_have_text("76%")
     expect(reading).to_have_attribute("data-level", "attention")
+    expect(reading).to_have_attribute("aria-label", re.compile(r"^CPU 76%, high for 2 minutes\."))
     attention = reading.evaluate("el => getComputedStyle(el).color")
     assert attention != muted, "attention must ring in its tone, not stay muted"
 
-    # Danger: pegged.
+    # Danger.
     current["body"] = _reading("danger", 97.0)
     _poll(page)
     expect(reading).to_have_text("97%")
@@ -493,21 +494,21 @@ _ACT_HEALTH = {
 _OK_HEALTH = {"verdict": "ok", "why": None, "reason": None, "fix": None}
 
 
-def _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(
+def _assert_an_act_verdict_colours_the_number_and_draws_the_machine_rows(
     page: Page, health: dict, health_calls: list
 ) -> None:
-    """The hub's verdict beside the reading: a dot in the danger tone, then the
+    """The hub's verdict on the reading: the number in the danger tone, then the
     sheet's Health row under the address, the hub's reason and fix, and the ports,
     commit, memory-user, disk and holder rows ahead of the CPU. A watch verdict
-    wears the attention dot and says when the hub sent no memory list, and an OK
-    one draws none."""
+    colours it attention and says when the hub sent no memory list, and an OK
+    one colours nothing."""
     reading = page.locator("#paneClaude > .home-head .cpu-reading")
     health["body"] = _ACT_HEALTH
     _poll_until_the_verdict_is_asked(page, health_calls)
-    expect(reading).to_have_attribute("data-pc-health", "danger")
+    expect(reading).to_have_attribute("data-level", "danger")
     expect(reading).to_have_attribute("aria-label", re.compile(r"PC health: needs action"))
-    dot = reading.evaluate("el => getComputedStyle(el, '::after').backgroundColor")
-    assert dot not in ("rgba(0, 0, 0, 0)", "transparent"), "the dot must be painted"
+    # The number's own colour, no dot on it: the one dot is the health light's.
+    assert reading.evaluate("el => getComputedStyle(el, '::after').content") == "none"
 
     reading.click()
     body = page.locator("#cpuSheetBody")
@@ -533,7 +534,7 @@ def _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(
     health["body"] = {**_ACT_HEALTH, "verdict": "watch",
                       "machine": {**_ACT_HEALTH["machine"], "memory_holders": None}}
     _poll_until_the_verdict_is_asked(page, health_calls)
-    expect(reading).to_have_attribute("data-pc-health", "attention")
+    expect(reading).to_have_attribute("data-level", "attention")
     reading.click()
     expect(body.locator("[data-row='memory-user-none']")).to_contain_text("Not available")
     expect(body.locator("[data-row^='memory-user-']")).to_have_count(1)
@@ -541,7 +542,7 @@ def _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(
 
     health["body"] = _OK_HEALTH
     _poll_until_the_verdict_is_asked(page, health_calls)
-    expect(reading).to_have_attribute("data-pc-health", "")
+    expect(reading).to_have_attribute("data-level", "normal")
     reading.click()
     expect(page.locator("#cpuSheetBody [data-row='health']")).to_contain_text("OK")
     expect(page.locator("#cpuSheetBody [data-row='ports']")).to_have_count(0)
@@ -551,7 +552,7 @@ def _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(
 def _assert_a_clear_takes_one_alert_out_and_names_what_is_still_over(
     page: Page, health: dict, health_calls: list
 ) -> None:
-    """Each alert has its Clear; the answer to it redraws the sheet and the dot at
+    """Each alert has its Clear; the answer to it redraws the sheet and the colour at
     once. A poll between press and release must not swallow the tap, a refused
     clear says so and keeps the alert, and a cleared condition still over its
     limit reads Cleared, never OK."""
@@ -592,13 +593,13 @@ def _assert_a_clear_takes_one_alert_out_and_names_what_is_still_over(
     clear.click()
     expect(body.locator("[data-row^='alert-']")).to_have_count(1)
     expect(body.locator("[data-row='health']")).to_contain_text("Watch")
-    expect(reading).to_have_attribute("data-pc-health", "attention")
+    expect(reading).to_have_attribute("data-level", "attention")
 
     body.get_by_role("button", name="Clear alert: Memory commit").click()
     expect(body.locator("[data-row^='alert-']")).to_have_count(0)
     expect(body.locator("[data-row='health'] strong")).to_have_text("Cleared")
     expect(body).to_contain_text("still over the limit: Memory commit 88%")
-    expect(reading).to_have_attribute("data-pc-health", "")
+    expect(reading).to_have_attribute("data-level", "normal")
     assert asked == [port["id"], port["id"], commit["id"]]
     page.locator("#cpuSheetDone").click()
 
@@ -617,7 +618,7 @@ _UNREAD_HEALTH = [
 def _assert_a_verdict_that_could_not_be_read_is_not_confirmed_with_its_reason(
     page: Page, health: dict, health_calls: list
 ) -> None:
-    """Never OK, never a dot, no machine rows, and each cause in its own words;
+    """Never OK, never a colour, no machine rows, and each cause in its own words;
     a failed ask of the launcher itself reads the same way."""
     reading = page.locator("#paneClaude > .home-head .cpu-reading")
     body = page.locator("#cpuSheetBody")
@@ -626,7 +627,7 @@ def _assert_a_verdict_that_could_not_be_read_is_not_confirmed_with_its_reason(
     for payload, words in cases:
         health["body"] = payload
         _poll_until_the_verdict_is_asked(page, health_calls)
-        expect(reading).to_have_attribute("data-pc-health", "")
+        expect(reading).to_have_attribute("data-level", "normal")
         reading.click()
         expect(body.locator("[data-row='health']")).to_contain_text("Not confirmed")
         expect(body).to_contain_text(words)
@@ -786,7 +787,7 @@ def test_the_tap_sheet_lists_cpu_memory_and_the_top_three(
     _assert_the_sheet_groups_a_burn_and_shows_what_the_rows_leave_out(page, current)
     _assert_an_unreadable_sample_says_why_in_the_sheet(page, current)
     current["body"] = _reading("normal", 20.0)
-    _assert_an_act_verdict_draws_the_dot_and_the_machine_rows(page, health, health_calls)
+    _assert_an_act_verdict_colours_the_number_and_draws_the_machine_rows(page, health, health_calls)
     _assert_a_clear_takes_one_alert_out_and_names_what_is_still_over(page, health, health_calls)
     _assert_a_verdict_that_could_not_be_read_is_not_confirmed_with_its_reason(page, health, health_calls)
     _assert_the_verdict_is_asked_for_every_thirty_seconds_not_every_poll(page, health_calls)
