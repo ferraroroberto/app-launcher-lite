@@ -284,17 +284,17 @@ export function renderSkills() {
   const host = els.teamOsList;
   if (!host) return;
   renderHomeHead();
-  host.innerHTML = '';
+  const rows = document.createDocumentFragment();
   const running = runningSessions();
   const groups = state.teamOsGroups || [];
   // One source reads as the plain list it always was; two or more each get a fold.
   const folded = groups.length > 1;
   groups.forEach(function (group) {
     const skills = group.skills.slice().sort(bySkillOrder);
-    let into = host;
+    let into = rows;
     if (folded) {
       const section = sourceFold(group);
-      host.appendChild(section.fold);
+      rows.appendChild(section.fold);
       into = section.list;
       if (!skills.length) {
         const none = document.createElement('li');
@@ -307,6 +307,7 @@ export function renderSkills() {
     }
     skills.forEach(function (s) { into.appendChild(skillRow(s, group, running)); });
   });
+  host.replaceChildren(rows);
   // "No skills found" only after a good read: before one, an empty list is
   // teamOsState's loading or error, not an empty folder.
   els.teamOsEmpty.hidden = state.teamOsSkills.length !== 0 || !skillsReadAt;

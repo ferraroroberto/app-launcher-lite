@@ -58,12 +58,17 @@ const projectsFilter = listFilter({
 // rename/remove controls.
 export function renderCodingList(host, items) {
   // Rows go into the section of their origin's forge. Only the rows are
-  // rebuilt: the sections stay, so a poll never resets a fold.
+  // rebuilt: the sections stay, so a poll never resets a fold. Each section's
+  // rows are swapped in at once, so no list is ever seen empty.
   const lists = {};
+  const rows = {};
   host.querySelectorAll('.list-fold').forEach(function (fold) {
     lists[fold.dataset.fold] = fold.querySelector('ul');
-    lists[fold.dataset.fold].replaceChildren();
+    rows[fold.dataset.fold] = document.createDocumentFragment();
   });
+  function swapRows() {
+    Object.keys(lists).forEach(function (key) { lists[key].replaceChildren(rows[key]); });
+  }
   const oldNote = host.querySelector('.coding-fav-empty');
   if (oldNote) oldNote.remove();
   // Favorites pinned to the top of each section. `items` arrives alphabetical
@@ -80,6 +85,7 @@ export function renderCodingList(host, items) {
     const note = document.createElement('p');
     note.className = 'coding-fav-empty muted small';
     note.innerHTML = 'No favorites yet — tap a project’s ' + icon('star') + ' to star it.';
+    swapRows();
     host.appendChild(note);
     projectMenu.close();
     projectsFilter.apply();
@@ -118,8 +124,9 @@ export function renderCodingList(host, items) {
 
     const menuEl = projectMenu.attach(a.id, row.kebab, projectMenuItems(a, gs));
     if (menuEl) menuEl.dataset.surface = 'code.project-menu';
-    (lists[a.forge] || lists.other).appendChild(row.li);
+    (rows[a.forge] || rows.other).appendChild(row.li);
   });
+  swapRows();
   // An open menu whose row is gone drops its state; a reopened one keeps it.
   projectMenu.endRender();
   projectsFilter.apply();

@@ -911,7 +911,9 @@ time_budget_s         = 1200
 # header's tappable parts against the health light and the CPU reading at 390px on the Code, Jobs
 # and Board headers; one walks every part to where it lands in the phone viewport. Each
 # leg needs sessions, jobs and Board mocks together, which no one-tab test serves.
-test_budget = 309
+# 311: the scroll position held across a poll (#1483): one test for both polled lists and both
+# layouts, and one for the chief drawer's exchange box.
+test_budget = 311
 
 # --- static assets under the webapp's static dir -> Chromium smoke ----------
 [[e2e.rule]]

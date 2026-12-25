@@ -338,6 +338,14 @@ async function loadExchange(card, el) {
       import('../widgets/markdown.js'),
     ]);
     const renderMarkdown = md.renderMarkdown;
+    // The chief's drawer re-reads on a poll: an unchanged exchange is left
+    // as it is, and a new one only follows a reader who was at its end.
+    const shown = JSON.stringify(body);
+    if (el.dataset.shown === shown) return;
+    const follow = !el.dataset.shown ||
+      el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+    const top = el.scrollTop;
+    el.dataset.shown = shown;
     el.replaceChildren();
     el.dataset.state = exchangeState(body);
     if (!body.available) {
@@ -366,8 +374,9 @@ async function loadExchange(card, el) {
       a.innerHTML = renderMarkdown(body.assistant.text);
       el.appendChild(a);
     }
-    el.scrollTop = el.scrollHeight;
+    el.scrollTop = follow ? el.scrollHeight : top;
   } catch (exc) {
+    delete el.dataset.shown;
     el.dataset.state = exchangeState(null, true);
     el.textContent = 'Conversation preview unavailable — try again.';
   }

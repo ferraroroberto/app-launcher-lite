@@ -8,10 +8,12 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e import _fake_clock
 from tests.e2e._surface import surface
 from tests.e2e.board._chief_support import (
     _board_payload,
     _mock_board,
+    _open_board,
 )
 from tests.e2e.fixtures.ui import open_settings_sheet
 from tests.e2e.fixtures.waits import flush_requests, wait_until
@@ -174,3 +176,36 @@ def test_chief_worker_cap_scope_switch(authed_page: Page, base_url: str) -> None
                "the worker cap scope PUT (chief)")
     expect(scope).to_have_attribute("aria-checked", "true")
 
+
+
+@pytest.mark.iphone
+def test_chief_exchange_poll_leaves_the_reader_where_they_are(
+    authed_page: Page, base_url: str
+) -> None:
+    """The open chief drawer re-reads its exchange on a poll: a reader partway
+    up a long reply stays there."""
+    reply = "\n\n".join("Fictional paragraph %02d." % i for i in range(60))
+    _fake_clock.install(authed_page)
+    # The chief has a card on the Board only while its mail is unread.
+    payload = _board_payload(with_chief=True)
+    payload["columns"]["claude_turn"][0]["mailbox_unread_seconds"] = 900
+    _mock_board(authed_page, payload)
+    authed_page.route(
+        re.compile(r".*/api/board/sessions/s-chief/exchange.*"),
+        lambda route: route.fulfill(json={
+            "available": True, "source": "native", "reason": None,
+            "user": {"text": "status?", "timestamp": None},
+            "assistant": {"text": reply, "timestamp": None}}),
+    )
+    _open_board(authed_page, base_url)
+    authed_page.locator("li.board-item-chief button.board-card").click()
+    box = authed_page.locator(".board-drawer .board-exchange")
+    expect(box).to_contain_text("Fictional paragraph 59.")
+    box.evaluate("el => { el.scrollTop = 40; }")
+
+    for _ in range(2):
+        with authed_page.expect_response(lambda r: r.url.endswith("/s-chief/exchange")):
+            _fake_clock.jump_interval(authed_page, 5_000, "loadExchange")
+    authed_page.evaluate(
+        "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert box.evaluate("el => Math.round(el.scrollTop)") == 40
