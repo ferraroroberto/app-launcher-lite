@@ -11,7 +11,7 @@ from pathlib import Path
 from src.subprocess_flags import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-# The release asset's digest (`gh release view helpers-v1.0.1 --json assets`), not one taken from this file.
+# The release asset's digest (`gh release view helpers-v1.2.0 --json assets`), not one taken from this file.
 RELEASE_SHA256 = "bb1e2b4c8a647068a3934de9fb1f6a7badf0e1846c7eed8a242eb77fd35684ed"
 
 
