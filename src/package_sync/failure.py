@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, List, Mapping, Optional
+from typing import Any, List, Mapping, Optional, Tuple
 
 #: Lines kept per failed repo; the rest is counted.
 MAX_CHECKS = 40
@@ -32,10 +32,16 @@ _MEMBER = re.compile(r"^ {6}- \S.*")
 _ABSOLUTE = re.compile(r"(?:\b[A-Za-z]:[\\/]|/(?:Users|home)/)[^\s'\"`:;,)\]]*")
 
 
+def _root_forms(root: Path) -> Tuple[str, str]:
+    """``root`` in both separator spellings: a tool's output need not use the host's."""
+    forward = str(root).replace("\\", "/")
+    return forward, forward.replace("/", "\\")
+
+
 def redact(line: str, root: Optional[Path] = None) -> str:
     """``line`` with the repo's own folder made relative, any other local path removed, and bounded."""
     if root is not None:
-        for form in (str(root), str(root).replace("\\", "/")):
+        for form in _root_forms(root):
             line = re.sub(re.escape(form) + r"[\\/]?", "", line, flags=re.IGNORECASE)
     return _ABSOLUTE.sub("<path>", line).strip()[:_LINE_CHARS]
 
@@ -48,8 +54,8 @@ def _block_checks(block: str, root: Optional[Path]) -> List[str]:
     for raw in block.splitlines():
         line = raw.rstrip()
         if root is not None:
-            for form in (str(root) + "\\", str(root).replace("\\", "/") + "/"):
-                line = line.replace(form, "")
+            forward, backward = _root_forms(root)
+            line = line.replace(forward + "/", "").replace(backward + "\\", "")
         header = _RATCHET.match(line)
         if header:
             failing = not _QUIET.search(header["rest"])
