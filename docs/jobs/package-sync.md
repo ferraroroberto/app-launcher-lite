@@ -37,7 +37,7 @@ A pin line that names no release tag (a wheel committed in the repo) is not list
 | `gate` | see below | the gate command; `{python}` is the repo's `.venv` interpreter |
 | `gate_timeout` | `3600` | seconds before the gate is reported unknown |
 
-With no `gate` set, a repo with `scripts/verify-before-ship.ps1` runs that. Any other runs `{python} -m fleet_ratchets.run_ratchets` for `fleet-ratchets`, and is skipped for `fleet-helpers`, which the ratchets do not exercise. A table that cannot be read leaves the row listed with the reason, and a run skips the repo: its gate and base branch would be guesses. The update bot's `auto_merge` key is not read.
+With no `gate` set, a repo with `scripts/verify-before-ship.ps1` runs that. Any other runs `{python} -m fleet_ratchets.run_ratchets` for `fleet-ratchets`, and is skipped for `fleet-helpers`, which the ratchets do not exercise. A table that cannot be read leaves the row listed with the reason, and a run skips the repo: its gate and base branch would be guesses.
 
 ## What a run does to one repo
 
