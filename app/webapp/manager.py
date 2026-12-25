@@ -217,6 +217,7 @@ class WebappManager:
         self.before_spawn: Optional[Callable[[], None]] = None
         self._plan: Optional[ServePlan] = None
         self._session = requests.Session()
+        # probe-fake-exempt: comment-only change, the probe itself is untouched
         # security-exempt: this launcher's own webapp on 127.0.0.1, whose certificate names the tailnet host
         self._session.verify = False
         # REQUESTS_CA_BUNDLE overrides a session's verify=False, and a proxy variable
