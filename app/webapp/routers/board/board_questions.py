@@ -21,6 +21,7 @@ from app.webapp.route_pools import BOARD_FILES, run_on
 from app.webapp.routers._helpers import maybe_json
 from src.chief.planning import answers as chief_answers
 from src.chief.planning import plan_dismiss
+from src.safe_files.safe_redact import redact
 from src.webapp_config import WebappConfig
 
 router = APIRouter()
@@ -59,7 +60,7 @@ async def post_question_dismiss(item_id: str, request: Request) -> Dict[str, Any
         await run_on(BOARD_FILES, plan_dismiss.dismiss,
                      cfg.fleet_config_dir, cfg.chief_plan_file, item_id, updated_at)
     except plan_dismiss.PlanDismissUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=redact(exc))
     except plan_dismiss.PlanDismissStale:
         raise HTTPException(status_code=409, detail="The chief changed the plan; the question was not removed")
     except plan_dismiss.PlanDismissMissing:
@@ -81,7 +82,7 @@ async def post_question_restore(item_id: str, request: Request) -> Dict[str, Any
     try:
         row = await run_on(BOARD_FILES, plan_dismiss.restore, cfg.fleet_config_dir, cfg.chief_plan_file, item_id)
     except plan_dismiss.PlanDismissUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=redact(exc))
     except plan_dismiss.PlanDismissMissing:
         raise HTTPException(status_code=404, detail="Nothing to undo")
     except plan_dismiss.PlanDismissRefused as exc:

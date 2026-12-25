@@ -24,6 +24,7 @@ import { setSwitch, switchEl } from '../_vendored/controls/switch/switch.js';
 import { originWords, rowState, sinceWords } from './team-mirror-state.js';
 import { planRows } from './team-mirror-plan.js';
 import { publishAllProgress, wirePublishAll } from './team-mirror-publish-all.js';
+import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 const LIST_PATH = '/api/team-mirror';
 // The list read fetches nothing, so a short spacing only keeps the ages current
@@ -630,7 +631,7 @@ function showResult(o) {
   if (o.url) {
     const a = document.createElement('a');
     a.className = 'reference-pill';
-    a.href = o.url;
+    a.href = safeUrl(o.url);
     a.target = '_blank';
     a.rel = 'noopener';
     a.textContent = 'Open the PR';

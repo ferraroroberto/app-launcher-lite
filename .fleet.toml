@@ -149,10 +149,10 @@ shared = ["app-launcher-lite"]
 extra_junctions = ["webapp/certificates"]
 
 [vendored]
-security_ratchet_doc = { src = "docs/ratchets/safety/security-ratchet.md", sha = "8720322", dest = "docs/ratchets/safety/security-ratchet.md" }
+security_ratchet_doc = { src = "docs/ratchets/safety/security-ratchet.md", sha = "895aa122f45cb7655427b0e9890beee7d8db6140", dest = "docs/ratchets/safety/security-ratchet.md" }
 design_lint_ratchet_doc = { src = "docs/ratchets/web/design-lint-ratchet.md", sha = "8720322", dest = "docs/ratchets/web/design-lint-ratchet.md" }
 installer = { src = "src/installer.py", sha = "1dfb7afd31a2e7e536c91729c559438037b99ef0", dest = "src/installer.py" }
-installer_migrate = { src = "src/installer_migrate.py", sha = "37d9deb1fc986c12a5a0b2ed0454b486aa6f5230", dest = "src/installer_migrate.py" }
+installer_migrate = { src = "src/installer_migrate.py", sha = "895aa122f45cb7655427b0e9890beee7d8db6140", dest = "src/installer_migrate.py" }
 installer_declaration = { src = "src/installer_declaration.py", sha = "48169b83d116d89d467338b6a70e048f0fe01ea9", dest = "src/installer_declaration.py" }
 installer_inplace = { src = "src/installer_inplace.py", sha = "37d9deb1fc986c12a5a0b2ed0454b486aa6f5230", dest = "src/installer_inplace.py" }
 ports_scan = { src = "src/ports_scan.py", sha = "3edf826135cbc9e5fbf37ca25dc97fe06ed704aa", dest = "src/ports_scan.py" }
@@ -186,6 +186,7 @@ classify_e2e = { src = "scripts/classify_e2e.py", sha = "f911e1c5adc679fee1522e7
 icon-button = { src = "app/webapp/static/_vendored/controls/icon-button", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/controls/icon-button" }
 data-structure = { src = "app/webapp/static/_vendored/data/data-structure", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/data/data-structure" }
 usage-log = { src = "app/webapp/static/_vendored/data/usage-log", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/data/usage-log" }
+safe-link = { src = "app/webapp/static/_vendored/data/safe-link", sha = "895aa122f45cb7655427b0e9890beee7d8db6140", dest = "app/webapp/static/_vendored/data/safe-link" }
 # Runtime copies for the Publish privacy scan, at the fleet-ratchets release requirements-gate.txt
 # pins: an update does not install the gate's package, so a runtime import of it can fail.
 personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", sha = "0ca3ee603c625903d64e48e546453a17ca699893", dest = "src/team_mirror/_vendored/personal_data_ratchet.py" }
@@ -1579,11 +1580,11 @@ enabled = true
 
 # ---------------------------------------------------------------------------
 # Security ratchet. fleet_ratchets.security_ratchet runs maintained scanners (ruff's
-# bandit codes, Semgrep with the registry packs and the package's security_rules.yaml,
-# pip-audit), keys their findings into one list and fails on a new High finding
+# bandit codes, Semgrep with the registry packs and the package's security_rules/,
+# pip-audit and gitleaks), keys their findings into one list and fails on a new High finding
 # or a new finding in a file the change touches, beyond .ratchets/security.json.
-# A listed tool that is not installed is exit 3 (not run), never a pass. semgrep
-# and pip-audit are isolated tools on PATH, not packages of this venv.
+# A listed tool that is not installed is exit 3 (not run), never a pass. semgrep,
+# pip-audit and gitleaks are isolated tools on PATH, not packages of this venv.
 # Mechanism + limits: docs/ratchets/safety/security-ratchet.md.
 # Accepted in the baseline by the owner: CVE-2026-137940 (Pillow, no fixed
 # release). ImageMath, the affected module, is not used here. Remove the
@@ -1591,7 +1592,9 @@ enabled = true
 [security_ratchet]
 enabled  = true
 baseline = ".ratchets/security.json"
-tools    = ["ruff", "semgrep", "pip-audit"]
+tools    = ["ruff", "semgrep", "pip-audit", "gitleaks"]
+# Third-party minified files, byte for byte as released: no marker can sit in them, and a secret or link hit there is their own code.
+exclude  = ["app/webapp/static/vendor/xterm.js", "app/webapp/static/vendor/addon-webgl.js"]
 require_contract = true
 
 [upstream]

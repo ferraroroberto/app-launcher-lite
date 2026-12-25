@@ -10,6 +10,7 @@
 
 import { chip } from '../widgets/glance.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
+import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 // The closed status set's chip tones: only a status a person must look at is
 // louder than neutral, and a stall or failed turn is a fault.
@@ -75,7 +76,7 @@ export function mergeRequestLink(card) {
   const link = document.createElement('a');
   link.dataset.track = 'board.card-mr';
   link.className = 'icon-button action-row-verb board-card-mr';
-  link.href = mr.url;
+  link.href = safeUrl(mr.url);
   link.target = '_blank';
   link.rel = 'noopener';
   link.innerHTML = icon('git-pull-request');

@@ -52,10 +52,15 @@ from src.chief.planning import answers as chief_answers
 from src.clients import session as session_client
 from src.launching import launcher
 from src.middleware import ws_terminal_gate
+from src.safe_files.safe_body import limited_upload
+from src.safe_files.safe_redact import redact
 from src.session_host_paths import sha_contains_commit
 from src.session_model import attach_models
 from src.session_view.conversation import copilot_name
 from src.webapp_config import WebappConfig
+
+#: The session-host's own limit for one attached file.
+MAX_IMAGE_BYTES = 12 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -176,7 +181,7 @@ async def claude_roster(request: Request) -> Dict[str, Any]:
         sessions = await session_client.list_sessions_bounded(cfg.session_host_port)
     except session_client.SessionHostError as exc:
         logger.info(f"ℹ️ roster: session-host list failed ({exc})")
-        raise HTTPException(status_code=503, detail=f"session-host roster not confirmed: {exc}") from exc
+        raise HTTPException(status_code=503, detail=f"session-host roster not confirmed: {redact(exc)}") from exc
     return {"source": "session-host", "sessions": roster.roster_rows(sessions)}
 
 
@@ -372,7 +377,7 @@ async def session_image(
     cfg: WebappConfig = request.app.state.webapp_config
     inline = request.query_params.get("inline") in ("1", "true")
     started = time.perf_counter()
-    content = await file.read()
+    content = await limited_upload(file, MAX_IMAGE_BYTES)
     received = time.perf_counter()
     try:
         result = await run_on(SESSION_HOST,
@@ -724,6 +729,7 @@ async def proxy_session_ws(websocket: WebSocket, sid: str) -> None:
     # Accept first, *then* gate — so the browser receives the close
     # code + reason and can show a clear message instead of a bare
     # "Disconnected" (closing before accept just fails the handshake).
+    # security-exempt: ws_terminal_gate below refuses another site's page before the first send
     await websocket.accept()
 
     refusal = ws_terminal_gate(websocket, label="terminal")

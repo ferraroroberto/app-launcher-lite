@@ -17,6 +17,7 @@ import {
   CUT_NOTE, askStatus, conversationSpan, probeSelector, splitSelectors,
   terminalBlocks, themeSelector,
 } from './snapshot-model.js';
+import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
 
@@ -122,7 +123,7 @@ function fmtDateTime(ms) {
 
 function headerLink(href, text) {
   const a = el('a', '', text);
-  a.href = href;
+  a.href = safeUrl(href);
   a.rel = 'noopener noreferrer';
   return a;
 }
