@@ -538,6 +538,7 @@ async def _lifespan(app: FastAPI):
     # The loop's own default executor, swapped for one that reports queue and
     # worker time to the request that submitted the work (src/request_timing.py).
     asyncio.get_running_loop().set_default_executor(request_timing.default_executor())
+    config.probe_local_hub()  # so the first page read need not wait for it
     await _reconcile_orphan_mirror_windows(app)
     # Launched apps outlive a launcher restart; take the previous launcher's
     # records back now so the line naming any that died lands at boot.

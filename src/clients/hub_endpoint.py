@@ -21,6 +21,8 @@ breadcrumbs = logging.getLogger("launcher.slowreq")
 
 NAME = resolver.LOCAL_LLM_HUB_LITE
 HubEndpoint = resolver.HubEndpoint
+# The answer before the first probe has ended: unknown, never "no hub".
+PENDING = HubEndpoint("", resolver.SOURCE_UNKNOWN, "still looking for a hub on this PC")
 
 
 def _fetch(url: str, timeout: float) -> tuple[int, object]:

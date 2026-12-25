@@ -8,8 +8,9 @@ live terminal won't work on the current connection.
 from __future__ import annotations
 
 import logging
+from concurrent.futures import Future
 from dataclasses import asdict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -143,23 +144,41 @@ def _chief_config_payload(cfg: WebappConfig) -> Dict[str, Any]:
     }
 
 
-async def _local_hub() -> hub_endpoint.HubEndpoint:
-    """The hub detected on this PC without making a page wait: only the first
-    read probes in line, a stale result is served while a fresh probe runs."""
+_hub_probe: Optional[Future] = None
+
+
+def probe_local_hub() -> None:
+    """Start looking for the hub on this PC, unless a look is already running:
+    at app start, and again when the last answer is old."""
+    global _hub_probe
+    if _hub_probe is None or _hub_probe.done():
+        _hub_probe = OUTBOUND.submit(hub_endpoint.DETECTOR.detect)
+
+
+def _hub_readout(cfg: WebappConfig) -> Tuple[Dict[str, Any], hub_endpoint.HubEndpoint]:
+    """Settings > Local hub's keys, and where audio goes. Never waits for a
+    probe: a stale result is served while a fresh one runs."""
     found, fresh = hub_endpoint.DETECTOR.cached()
-    if found is None:
-        return await run_on(OUTBOUND, hub_endpoint.DETECTOR.detect)
     if not fresh:
-        OUTBOUND.submit(hub_endpoint.DETECTOR.detect)
-    return found
+        probe_local_hub()
+    local = found or hub_endpoint.PENDING
+    keys = {
+        # The saved address (empty = look it up), the one in use with where it
+        # came from, and the one detected on this PC, which the "Use the local
+        # hub" button saves.
+        "llm_hub_url": cfg.llm_hub_url,
+        "llm_hub": asdict(hub_endpoint.resolve(cfg.llm_hub_url, detector_fn=lambda: local)),
+        "llm_hub_local": asdict(local),
+        # True until the first look ends: the page asks once more shortly.
+        "llm_hub_pending": found is None,
+    }
+    return keys, hub_endpoint.speech(cfg.speech_base_url, cfg.llm_hub_url, detector_fn=lambda: local)
 
 
 @router.get("/api/config")
 async def get_config(request: Request) -> Dict[str, Any]:
     cfg: WebappConfig = request.app.state.webapp_config
-    local_hub = await _local_hub()
-    hub = hub_endpoint.resolve(cfg.llm_hub_url, detector_fn=lambda: local_hub)
-    speech_to = hub_endpoint.speech(cfg.speech_base_url, cfg.llm_hub_url, detector_fn=lambda: local_hub)
+    hub_keys, speech_to = _hub_readout(cfg)
     return {
         "host": cfg.host,
         "port": cfg.port,
@@ -206,12 +225,8 @@ async def get_config(request: Request) -> Dict[str, Any]:
         "gitlab_token_location": cfg.gitlab_token_location,
         # Settings > Folders: where the Team Mirror privacy scan reads its term list.
         "mirror_term_list_path": cfg.mirror_term_list_path,
-        # Settings > Local hub: the saved address (empty = look it up), the one
-        # in use with where it came from, and the one detected on this PC, which
-        # the "Use the local hub" button saves.
-        "llm_hub_url": cfg.llm_hub_url,
-        "llm_hub": asdict(hub),
-        "llm_hub_local": asdict(local_hub),
+        # Settings > Local hub.
+        **hub_keys,
         # Speech to text. The key is write-only: only whether one is set goes out.
         "speech": {
             "enabled": cfg.speech_enabled,
