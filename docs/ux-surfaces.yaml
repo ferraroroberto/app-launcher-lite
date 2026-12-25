@@ -1872,6 +1872,9 @@ surfaces:
       - Retry on a failed sent answer resends that answer alone
       - Dismiss on a not confirmed or failed sent answer drops its row and sends nothing
       - on a touch screen, swiping an unanswered question row either way removes the question with no chief turn, with Undo in the toast
+      - Clear merged (N), shown while the plan holds merged rows, removes them all
+    states:
+      - "while merged items are being cleared, a Clearing merged items toast, and the button busy and off until the count or the error replaces it"
     links:
       - to: board.plan-note-sheet
         via: a row's note
