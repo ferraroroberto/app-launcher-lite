@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import threading
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional
 
 IDLE = "idle"
 RUNNING = "running"
@@ -46,11 +46,15 @@ class RunProgress:
         self._seq = 0
         self._state: Optional[Dict[str, Any]] = None
 
-    def begin(self, total: Optional[int] = None) -> None:
-        """Start a run, replacing the last one; ``total`` is None until it is counted."""
+    def begin(self, total: Optional[int] = None, *, results: Iterable[Dict[str, Any]] = ()) -> None:
+        """Start a run, replacing the last one; ``total`` is None until it is counted.
+
+        ``results`` are an earlier run's, kept in this one's report and not counted in ``done``.
+        """
         with self._lock:
             self._seq += 1
             self._state = _record(self._seq, RUNNING, total, _now())
+            self._state["results"] = [dict(r) for r in results]
 
     def counted(self, total: int) -> None:
         """The run's items are now known, for a run begun before they were."""
@@ -58,11 +62,17 @@ class RunProgress:
             if self._state is not None:
                 self._state["total"] = total
 
-    def started(self, name: str) -> None:
-        """A worker picked ``name`` up: it is the item shown while it runs."""
+    def started(self, name: str, step: str = "") -> None:
+        """A worker picked ``name`` up: it is the item shown while it runs.
+
+        ``step`` says what it waits for or repeats; the snapshot has a ``step`` only while there is one.
+        """
         with self._lock:
             if self._state is not None:
                 self._state["current"] = name
+                self._state.pop("step", None)
+                if step:
+                    self._state["step"] = step
 
     def record(self, result: Dict[str, Any]) -> None:
         """An item finished, with its outcome."""
@@ -76,6 +86,7 @@ class RunProgress:
         with self._lock:
             if self._state is not None:
                 self._state.update(state=DONE, current=None, error=error, finished_at=_now())
+                self._state.pop("step", None)
 
     def snapshot(self) -> Optional[Dict[str, Any]]:
         """The running or last run, or None before the first one."""

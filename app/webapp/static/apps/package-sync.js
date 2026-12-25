@@ -1,8 +1,9 @@
 /* The Packages card on the Code tab and its Update sheet.
  *
  * The server owns every rule (src/package_sync/): which repos pin a package,
- * the latest release, and each repo's move (preflight, branch, pin, install,
- * gate, merge) and offers a restart. This module lists, asks and counts. The card's body and
+ * the latest release, the update bot's open merge request, and each repo's move
+ * (preflight, branch, pin, install, gate, merge) and offers a restart. This module
+ * lists, asks and counts; what the server could not establish shows as unknown. The card's body and
  * the sheet are built here on the card's first open, so the first load carries
  * only the card's heading. A run goes on on the server with the sheet closed;
  * the card's count follows it and a toast brings the totals.
@@ -17,17 +18,22 @@ import { icon } from '../_vendored/shell/icons/icons.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 import { openRestartSheet } from '../_vendored/shell/page-foot/restart-sheet.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
+import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 const LIST_PATH = '/api/package-sync';
 // A run's count moves once a repo's gate ends, minutes apart; a second keeps the step current.
 const POLL_MS = 1000;
+const SEP = '\u00a0· ';
 const OUTCOME = {
   merged: ['updated', 'accent'], open: ['not merged', 'attention'], failed: ['failed', 'danger'],
   skipped: ['skipped', 'attention'], unknown: ['unknown', 'attention'], current: ['up to date', 'neutral'],
   waiting: ['waiting', 'neutral'], running: ['running', 'accent'],
 };
+// The report's order: what needs a person first, then what needs nothing.
+const RANK = ['failed', 'unknown', 'open', 'skipped', 'merged', 'current'];
+const SETTLED = ['merged', 'current'];
 
-const view = { repos: [], run: null, listed: false, planned: false,
+const view = { repos: [], packages: [], mrsReadAt: null, run: null, listed: false, planned: false,
   // Kept across the sheet's re-renders, by run, repo and package: open check lists and filed issues.
   openChecks: new Set(), filed: {} };
 let card = null;
@@ -38,37 +44,15 @@ function el(id) {
   return document.getElementById(id);
 }
 
-function parts(v) {
-  return String(v).split('.').map(Number);
-}
-
-// 'major', 'minor' or 'patch' behind; 'unknown' without a latest, or with a pin newer than
-// every release; '' when the row is current.
-function stateOf(row) {
-  if (!row.latest) return 'unknown';
-  const a = parts(row.pinned);
-  const b = parts(row.latest);
-  const at = a.findIndex(function (n, i) { return n !== b[i]; });
-  if (at < 0) return '';
-  return a[at] > b[at] ? 'unknown' : ['major', 'minor', 'patch'][at];
-}
-
-// How far behind the row is, or '' when there is no move to make.
-function kindOf(row) {
-  const state = stateOf(row);
-  return state === 'unknown' ? '' : state;
-}
-
 function behind(row) {
-  return !!kindOf(row);
+  return row.state === 'behind';
 }
 
 // The row's state in one phrase, from what is pinned and what is released.
 function stateWords(row) {
-  const state = stateOf(row);
-  if (!state) return 'up to date';
+  if (row.state === 'current') return 'up to date';
   if (behind(row)) return 'behind: ' + row.pinned + ' to ' + row.latest;
-  return row.latest ? 'version unknown' : 'latest unknown';
+  return 'version unknown';
 }
 
 // What the last run did to this row, while that still describes it; else null. A merged move
@@ -77,7 +61,7 @@ function lastResult(row) {
   const results = (view.run && view.run.results) || [];
   const x = results.find(function (r) { return r.id === row.id && r.package === row.package; });
   if (!x || x.outcome === 'current') return null;
-  if (x.outcome === 'merged') return !stateOf(row) && row.pinned === x.to ? x : null;
+  if (x.outcome === 'merged') return row.state === 'current' && row.pinned === x.to ? x : null;
   return row.pinned === x.from && (!x.to || x.to === row.latest) ? x : null;
 }
 
@@ -85,13 +69,21 @@ function outcomeWord(x) {
   return x.gate_failed ? 'gate failed' : (OUTCOME[x.outcome] || OUTCOME.unknown)[0];
 }
 
-// What a run will do with the row, in the plan's words.
+// Both versions, held on one line, or the one version where nothing moves.
+function versions(from, to) {
+  return to && to !== from ? from + '\u00a0\u2192\u00a0' + to : from;
+}
+
+// Every line of the sheet names a move the same way: repo, package, versions.
+function moveName(name, pkg, from, to) {
+  return [name, pkg, versions(from, to)].join(SEP);
+}
+
+// What a run will do with the row, in the plan's words; a move's versions are in its name.
 function planWords(row) {
   if (row.settings_error) return 'will be skipped: ' + row.settings_error;
-  if (!row.latest) return 'latest unknown: ' + (row.source_error || 'the package source did not answer');
-  if (stateOf(row) === 'unknown') return 'version unknown: it is newer than every release';
-  // An up-to-date row's chip already says it.
-  return behind(row) ? stateWords(row) : '';
+  if (row.state === 'unknown') return 'version unknown: ' + (row.source_error || 'it is newer than every release');
+  return '';
 }
 
 function running() {
@@ -115,32 +107,76 @@ function revertButton(row) {
 function stateChip(row, x) {
   if (x && x.outcome === 'merged') return chip('updated', 'accent');
   if (x && x.gate_failed) return chip('gate failed', 'danger');
-  return chip(stateWords(row), stateOf(row) ? 'attention' : 'neutral');
+  return chip(stateWords(row), row.state === 'current' ? 'neutral' : 'attention');
+}
+
+// The update bot's open merge request; nothing to say when there is none.
+function mrWords(mr) {
+  if (mr.state === 'open') return 'automatic merge request to ' + mr.to + ' open';
+  if (mr.state !== 'unknown') return ''; // none, or not a project of the GitLab group
+  return 'merge request unknown: ' + mr.why;
+}
+
+function mrLink(mr) {
+  const a = document.createElement('a');
+  a.className = 'icon-button action-row-verb';
+  a.dataset.track = 'package-sync.mr';
+  a.href = safeUrl(mr.url);
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.innerHTML = icon('external-link');
+  a.title = 'Open merge request !' + mr.number;
+  a.setAttribute('aria-label', a.title);
+  return a;
+}
+
+// The row's verbs: the bot's merge request link, the revert, both, or none.
+function verbs(row) {
+  const list = [];
+  if (row.mr.state === 'open' && row.mr.url) list.push(mrLink(row.mr));
+  if (row.revert_to) list.push(revertButton(row));
+  if (list.length < 2) return list[0] || null;
+  const span = document.createElement('span');
+  span.className = 'git-toolbar-actions';
+  span.append(...list);
+  return span;
 }
 
 function rowItem(row) {
   const x = lastResult(row);
+  const chips = [stateChip(row, x)];
+  if (row.mr.state === 'open') chips.push(chip('!' + row.mr.number, 'accent'));
   // A merged row's chip says it all, a failed gate's chip names itself; any other outcome
   // carries its word with its reason.
-  const said = !x || x.outcome === 'merged' ? '' : x.gate_failed ? x.reason : outcomeWord(x) + ': ' + x.reason;
+  const why = !x || x.outcome === 'merged' ? '' : x.gate_failed ? x.reason : outcomeWord(x) + ': ' + x.reason;
+  const said = x && x.next_step ? why + '. Next: ' + x.next_step : why;
   const made = actionRow({
     id: row.id + ':' + row.package,
     title: row.name,
     userTitle: true,
-    meta: [said, row.pinned, row.package, row.settings_error].filter(Boolean).join('\u00a0· '),
-    chips: [stateChip(row, x)],
+    meta: [said, row.pinned, row.package, row.state === 'current' ? '' : mrWords(row.mr),
+      row.settings_error].filter(Boolean).join(SEP),
+    chips: chips,
     inert: true,
-    trailing: row.revert_to ? revertButton(row) : null,
+    trailing: verbs(row),
   });
   if (x && x.fix_prompt) {
     // Inside the row's text column, so they line up with its words.
-    const key = checksKey(x);
     const fix = document.createElement('div');
     fix.className = 'team-mirror-access';
-    fix.append(failingChecks(x, key), ...fixButtons(x, key));
+    fix.append(...handOff(x));
     made.main.append(fix);
   }
   return made.li;
+}
+
+// One line per package: its latest release, or why it could not be read, or that nothing here uses it.
+function sourceLine(pkg) {
+  const p = document.createElement('p');
+  p.className = 'group-footer';
+  p.textContent = pkg.name + ': ' + (pkg.repos === 0 ? 'no project here uses it'
+    : pkg.error || 'latest ' + pkg.latest);
+  return p;
 }
 
 // The card's count: how far a run is, else how many repos are behind.
@@ -158,15 +194,25 @@ function renderMeta() {
 }
 
 function renderList() {
+  el('packageSyncSources').replaceChildren(...view.packages.map(sourceLine));
   el('packageSyncList').replaceChildren(...view.repos.map(rowItem));
+  // Said only where a row can have one: on GitLab, in the group the Board reads.
+  const footer = el('packageSyncFooter');
+  footer.hidden = !view.repos.some(function (r) { return r.mr.state !== 'elsewhere'; });
+  footer.textContent = view.mrsReadAt
+    ? 'Merge requests as GitLab was read at ' +
+      new Date(view.mrsReadAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.'
+    : 'Merge requests are not read yet.';
 }
 
 async function load(refresh) {
   const state = el('packageSyncState');
   if (!view.listed) setAsyncState(state, 'loading', { message: 'Reading the pinned packages…' });
   try {
-    const body = await jsonApi(LIST_PATH + (refresh ? '?refresh=1' : ''));
+    const body = await jsonApi(LIST_PATH + (refresh ? '?refresh=1' : ''), { headers: { 'X-Board-View': '1' } });
     view.repos = body.repos || [];
+    view.packages = body.packages || [];
+    view.mrsReadAt = body.mrs_read_at;
     // The list's copy of the run never replaces a newer one this page already follows.
     if (!view.run || !body.run || body.run.run >= view.run.run) view.run = body.run;
     view.listed = true;
@@ -204,7 +250,9 @@ function buildSheet() {
   d.querySelector('.detail-close').addEventListener('click', function () { d.close(); });
   d.querySelector('#packageSyncConfirm').addEventListener('click', function () {
     if (view.planned) start();
-    else if (!running()) d.close();
+    else if (running()) return;
+    else if (skipped().length) begin('/api/package-sync/retry-skipped');
+    else d.close();
   });
   d.addEventListener('close', function () { view.planned = false; });
   return d;
@@ -216,12 +264,18 @@ function stepLine(name, key, why, word) {
   const label = document.createElement('span');
   label.className = 'git-sync-name';
   label.textContent = name;
+  // Repo, package and versions together wrap, never cut short; set here, so the first load carries no rule for it.
+  label.style.whiteSpace = 'normal';
   const c = OUTCOME[key] || OUTCOME.unknown;
-  const reason = document.createElement('span');
-  reason.className = 'git-sync-reasons';
-  reason.textContent = why || '';
-  li.append(label, chip(word || c[0], c[1]), reason);
+  li.append(label, chip(word || c[0], c[1]), reasonLine(why));
   return li;
+}
+
+function reasonLine(text) {
+  const line = document.createElement('div');
+  line.className = 'git-sync-reasons';
+  line.textContent = text || '';
+  return line;
 }
 
 // This app restarts through its own sheet (the app, or the app and the session
@@ -327,18 +381,17 @@ function fixButtons(x, key) {
   return [copy, send];
 }
 
-// The run is part of the key, so a later run's failure is its own.
-function checksKey(x) {
-  return [view.run.started_at, x.id, x.package].join(':');
+// What a kept branch offers: its failing checks when its gate or install said no, and the prompt.
+// The result's own run is part of the key, so a later run's failure is its own.
+function handOff(x) {
+  const key = [x.run, x.id, x.package].join(':');
+  return x.outcome === 'failed' ? [failingChecks(x, key), ...fixButtons(x, key)] : [...fixButtons(x, key)];
 }
 
 function resultLine(x) {
-  const li = stepLine(x.name, x.outcome, (x.from && x.to ? x.from + ' to ' + x.to + ': ' : '') + x.reason,
-    x.gate_failed ? 'gate failed' : '');
-  if (x.fix_prompt) {
-    const key = checksKey(x);
-    li.append(failingChecks(x, key), ...fixButtons(x, key));
-  }
+  const li = stepLine(moveName(x.name, x.package, x.from, x.to), x.outcome, x.reason, x.gate_failed ? 'gate failed' : '');
+  if (x.next_step) li.append(reasonLine('Next: ' + x.next_step));
+  if (x.fix_prompt) li.append(...handOff(x));
   if (x.restart === 'self' || x.restart === 'tray') {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -351,16 +404,45 @@ function resultLine(x) {
   return li;
 }
 
-// The totals per outcome, naming their repos.
+function skipped() {
+  return ((view.run && view.run.results) || []).filter(function (r) { return r.outcome === 'skipped'; });
+}
+
+function byNeed(results) {
+  return results.slice().sort(function (a, b) { return RANK.indexOf(a.outcome) - RANK.indexOf(b.outcome); });
+}
+
+// The totals per outcome, one line per repo and package; an outcome that needs nothing is folded.
 function renderSummary(results) {
   const list = el('packageSyncSummary');
-  const by = {};
-  results.forEach(function (r) { (by[r.outcome] = by[r.outcome] || []).push(r.name); });
-  list.replaceChildren(...Object.keys(by).sort().map(function (k) {
-    const word = (OUTCOME[k] || [k])[0];
-    return stepLine(word.charAt(0).toUpperCase() + word.slice(1) + ' (' + by[k].length + ')', k, by[k].join(', '));
-  }));
+  list.replaceChildren(...RANK.map(function (k) {
+    const rows = results.filter(function (r) { return r.outcome === k; });
+    if (!rows.length) return null;
+    const word = OUTCOME[k][0];
+    const li = stepLine(word.charAt(0).toUpperCase() + word.slice(1) + ' (' + rows.length + ')', k, '');
+    const lines = rows.map(function (r) {
+      return reasonLine(r.name + ' (' + r.package + ' ' + versions(r.from, r.to) + ')');
+    });
+    li.lastElementChild.remove();
+    if (SETTLED.includes(k)) li.append(foldedLines(lines));
+    else li.append(...lines);
+    return li;
+  }).filter(Boolean));
   list.hidden = !results.length;
+}
+
+function foldedLines(lines) {
+  const d = document.createElement('details');
+  d.className = 'git-sync-reasons sync-checks';
+  const summary = document.createElement('summary');
+  summary.dataset.track = 'package-sync.summary-lines';
+  summary.textContent = 'Show them';
+  d.append(summary, ...lines);
+  return d;
+}
+
+function countWords(n, one) {
+  return n + ' ' + one + (n === 1 ? '' : 's');
 }
 
 function renderSheet() {
@@ -374,28 +456,31 @@ function renderSheet() {
     intro.textContent = 'Each project is updated on a side branch and tested, one at a time. ' +
       'A pass goes into main; a failure changes nothing on main.';
     lines = view.repos.map(function (row) {
-      const state = stateOf(row);
-      const key = row.settings_error ? 'skipped' : !state ? 'current' : behind(row) ? 'waiting' : 'unknown';
-      return stepLine(row.name, key, planWords(row));
+      const key = row.settings_error ? 'skipped' : row.state === 'current' ? 'current' : row.state === 'behind' ? 'waiting' : 'unknown';
+      return stepLine(moveName(row.name, row.package, row.pinned, row.latest), key, planWords(row));
     });
     el('packageSyncSummary').hidden = true;
   } else {
     const results = (r && r.results) || [];
-    lines = results.map(resultLine);
+    lines = (running() ? results : byNeed(results)).map(resultLine);
     if (running()) {
       intro.textContent = 'Updating ' + Math.min(r.done + 1, r.total || 0) + ' of ' + (r.total || '…') +
         '. You can close this sheet; the run goes on.';
-      if (r.current) lines.push(stepLine(r.current, 'running', ''));
+      if (r.current) lines.push(stepLine(r.current, 'running', r.step));
       el('packageSyncSummary').hidden = true;
     } else {
-      intro.textContent = r && r.error ? 'Stopped early: ' + r.error : 'Done: ' + results.length + (results.length === 1 ? ' repo.' : ' repos.');
+      intro.textContent = r && r.error ? 'Stopped early: ' + r.error : 'Done: ' +
+        countWords(results.length, 'package') + ' in ' +
+        countWords(new Set(results.map(function (x) { return x.id; })).size, 'repo') + '.';
       renderSummary(results);
     }
   }
   el('packageSyncSteps').replaceChildren(...lines);
+  const again = !view.planned && !running() && skipped().length;
   if (view.planned) btn.dataset.track = 'package-sync.confirm';
+  else if (again) btn.dataset.track = 'package-sync.retry-skipped';
   else btn.dataset.track = 'package-sync.done';
-  btn.textContent = view.planned ? 'Update' : running() ? 'Updating…' : 'Close';
+  btn.textContent = view.planned ? 'Update' : running() ? 'Updating…' : again ? 'Retry skipped (' + again + ')' : 'Close';
   btn.disabled = running() && !view.planned;
 }
 
@@ -486,7 +571,9 @@ export function wirePackageSync(host) {
     '<button id="packageSyncRefresh" data-track="package-sync.refresh" type="button" class="button-surface git-refresh-btn" ' +
     'title="Check for new versions" aria-label="Refresh: check for new versions">' + icon('refresh-cw') + ' Refresh</button></div>' +
     '<div id="packageSyncState" class="empty-state" role="status" aria-live="polite" hidden></div>' +
-    '<ul id="packageSyncList" class="card-list action-rows" aria-label="Repos that pin a package"></ul>';
+    '<div id="packageSyncSources"></div>' +
+    '<ul id="packageSyncList" class="card-list action-rows" aria-label="Repos that pin a package"></ul>' +
+    '<p id="packageSyncFooter" class="group-footer" hidden></p>';
   el('packageSyncGo').addEventListener('click', onTap);
   el('packageSyncRefresh').addEventListener('click', function () { load(true); });
   let poll = null;

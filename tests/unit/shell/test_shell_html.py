@@ -77,15 +77,18 @@ def test_trim_shell_drops_comments_but_keeps_raw_blocks() -> None:
         "<pre>\n\n<!-- shown --></pre>\n<script>\n\n// <!-- code\n</script>\n"
     )
     assert trim_shell(shell) == (
-        "<div>\n  <p>x</p>\n<pre>\n\n<!-- shown --></pre>\n<script>\n\n// <!-- code\n</script>\n"
+        "<div>\n<p>x</p>\n<pre>\n\n<!-- shown --></pre>\n<script>\n\n// <!-- code\n</script>\n"
     )
 
 
 def test_the_served_shell_keeps_every_element() -> None:
-    """Only comments go: every tag and id of the assembled page survives the trim."""
+    """Only comments and indentation go: every tag and id of the assembled page survives the trim."""
     shell = assemble_shell(_INDEX)
     trimmed = trim_shell(shell)
     uncommented = re.sub(r"<!--.*?-->", "", shell, flags=re.S)
-    tags = re.compile(r"<[a-zA-Z][^>]*>")
-    assert tags.findall(trimmed) == tags.findall(uncommented)
+
+    def tags(page: str) -> list:
+        return [re.sub(r"\s+", " ", tag) for tag in re.findall(r"<[a-zA-Z][^>]*>", page)]
+
+    assert tags(trimmed) == tags(uncommented)
     assert "<!--" not in trimmed

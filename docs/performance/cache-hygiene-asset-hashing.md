@@ -33,7 +33,7 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   every shipped module through `node --check`.
 - The page and its stylesheet bundle go out without their comments too,
   because both block the first paint: `trim_shell` (`app/webapp/shell_html.py`)
-  drops HTML comments outside `script`, `style`, `pre` and `textarea`, and
+  drops HTML comments and indentation outside `script`, `style`, `pre` and `textarea`, and
   `trim_css` (`src/stylesheet_bundle.py`) drops CSS comments outside strings,
   keeping `/*! */` banners. Comments are about two thirds of the bundle's
   gzipped bytes and a quarter of the page's; `squeeze_css` then drops the

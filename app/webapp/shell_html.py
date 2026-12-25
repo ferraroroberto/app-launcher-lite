@@ -59,11 +59,12 @@ _RAW_BLOCK_RE = re.compile(
     r"(<(script|style|pre|textarea)\b.*?</\2\s*>)", re.DOTALL | re.IGNORECASE
 )
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-_BLANK_LINES_RE = re.compile(r"\n[ \t]*(?=\n)")
+# Blank lines and the next line's indentation; the newline itself stays, so words never join.
+_INDENT_RE = re.compile(r"\n\s+")
 
 
 def trim_shell(shell: str) -> str:
-    """``shell`` without its HTML comments and the lines they leave blank.
+    """``shell`` without its HTML comments, blank lines and indentation.
 
     The markup's comments explain the page to its editors and were a quarter
     of the first response's gzipped bytes; the browser never reads them.
@@ -74,7 +75,7 @@ def trim_shell(shell: str) -> str:
     # split() with two groups yields text, block, tag name, text, block, ...
     for index, part in enumerate(parts):
         if index % 3 == 0:
-            out.append(_BLANK_LINES_RE.sub("", _COMMENT_RE.sub("", part)))
+            out.append(_INDENT_RE.sub("\n", _COMMENT_RE.sub("", part)))
         elif index % 3 == 1:
             out.append(part)
     return "".join(out)

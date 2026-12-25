@@ -47,17 +47,14 @@ class PinnedRepo:
     def source(self) -> str:
         return self.settings.source or self.package.source
 
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "id": self.id, "name": self.name, "package": self.package.name, "pinned": self.pinned,
-            "settings_error": self.settings.error or None,
-        }
-
 
 def _str(table: Dict[str, Any], name: str, key: str, default: str) -> str:
     value = table.get(key, default)
     if not isinstance(value, str):
         raise ValueError(f"[{name}] {key} must be a string")
+    # ``source`` and ``base`` reach git as arguments, where a leading dash is an option.
+    if value.startswith("-"):
+        raise ValueError(f"[{name}] {key} must not start with a dash")
     return value
 
 

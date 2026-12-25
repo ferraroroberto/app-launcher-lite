@@ -1,6 +1,6 @@
 # Package sync
 
-Package sync moves every repo that pins a versioned fleet package to a new release from one place, the **Packages** card on the Code tab. Each repo's own gate decides. Nothing restarts without your tap, and nothing needs GitHub: a merge goes through GitLab (`glab`) or happens locally. The table in `src/package_sync/pins.py` lists the packages:
+Package sync moves every repo that pins a versioned fleet package to a new release from one place, the **Packages** card on the Code tab. Each repo's own gate decides. Nothing restarts without your tap, and a merge goes through GitLab (`glab`), as a push to the repo's own `origin`, or happens locally. `gh` is asked only to close superseded pull requests of a repo that lives on GitHub. The table in `src/package_sync/pins.py` lists the packages:
 
 | Package | Read by | Settings table | Running app |
 |---|---|---|---|
@@ -9,15 +9,17 @@ Package sync moves every repo that pins a versioned fleet package to a new relea
 
 ## The card
 
-The **Packages** card, after Team mirrors and closed by default, reads only while it is open; **Refresh** (check for new versions) reads the release sources again. Each row is one project folder and one package it uses: the version it is on and one chip (**up to date**, **behind: 1.0.1 to 1.1.0**, **latest unknown** or **version unknown**). A release source that does not answer shows **latest unknown**, never up to date, and a pin newer than every release shows **version unknown**. After a run the row also says how it ended while that still describes it: **updated**, **gate failed** (with the failing checks and the fix hand-off below), **skipped:** and why, or not merged, failed or unknown and why. A row whose last merged move ended at the version it is on offers **Revert to** the version it came from.
+The **Packages** card, after Team mirrors and closed by default, reads only while it is open; **Refresh** (check for new versions) reads the release sources again. Each package has one line with its latest release, or why it could not be read. A package that no project on this computer pins keeps its line and says so: the rows come from this computer's own checkouts, so a computer with older checkouts can show fewer of them. Each row is one project folder and one package it uses: the version it is on and one chip (**up to date**, **behind: 1.0.1 to 1.1.0** or **version unknown**), and the update bot's open merge request with a link. A release source that does not answer, or a pin newer than every release, shows **version unknown**, never up to date. After a run the row also says how it ended while that still describes it: **updated**, **gate failed** (with the failing checks and the fix hand-off below), **skipped:** and why, or not merged, failed or unknown and why. A row whose last merged move ended at the version it is on offers **Revert to** the version it came from.
 
-**Update** (with the number of repos behind) opens the plan, every row with what a run will do. Every passing move merges, majors included; a failing one stays on its branch and changes nothing on the base.
+The merge requests come from the Board's GitLab cache, for projects of the GitLab group Settings names. One to a version the repo already pins, or is past, is superseded and not shown. When that cache is old, incomplete or unread, the row says why its merge request is unknown.
 
-One confirm starts the run on the server. The sheet then shows each finished repo with its result and reason and the repo in progress; it can be closed, and the run goes on. While a run is out the card's heading counts it (**Updating 2 of 5**) and its button reopens the sheet. When it ends with the sheet closed, a toast gives the totals with **Report** to reopen it. A finished sheet keeps a summary naming the repos per result. Starting a run is passkey-gated, as a Team Mirror publish is: a run commits, installs, runs gates and pushes with this computer's git sign-in.
+**Update** (with the number of repos behind) opens the plan, every row with what a run will do. The plan, the run and the report name each move the same way: repo, package, versions. Every passing move merges, majors included; a failing one stays on its branch and changes nothing on the base.
+
+One confirm starts the run on the server. The sheet then shows each finished repo with its result and reason and the repo in progress; it can be closed, and the run goes on. While a run is out the card's heading counts it (**Updating 2 of 5**) and its button reopens the sheet. When it ends with the sheet closed, a toast gives the totals with **Report** to reopen it. The report puts what needs you first: failed, unknown, not merged, skipped, then updated and up to date, whose totals are folded. An unknown result also has a **Next:** line with the one thing to do about it. Starting a run is passkey-gated, as a Team Mirror publish is: a run commits, installs, runs gates and pushes with this computer's git sign-in.
 
 ## Which repos
 
-Every git folder under the projects folder whose requirements file holds a pin line such as:
+Every git checkout under the projects folder (linked worktrees are left out) whose requirements file holds a pin line such as:
 
 ```
 fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v1.0.0/fleet_ratchets-1.0.0-py3-none-any.whl
@@ -42,14 +44,24 @@ With no `gate` set, a repo with `scripts/verify-before-ship.ps1` runs that. Any 
 The repos run one at a time, in the repo's own checkout:
 
 1. **Preflight.** The checkout is clean (untracked files count), on its base branch, and every live session in it (the session host's list) is idle: its turn ended with nothing running and no question, permission or plan waiting, as the Board reads it. A session mid-turn skips the repo as busy; try again. A check that cannot be made (no session list, an unknown turn state, no process table for a runtime package) skips it too, never passes it. A served app does not skip the repo.
-2. **Settings and earlier branches.** A repo whose settings table cannot be read is skipped. A `package-sync/<package>-v<version>` branch from an earlier run is cut again when it holds only that run's pin commit, here and on its `origin`; a branch with anything else on it is skipped, never overwritten.
+2. **Settings and earlier branches.** A repo whose settings table cannot be read is skipped. A `package-sync/<package>-v<version>` branch from an earlier run is cut again when it holds only that run's pin commit, here and, on GitLab, at its `origin`; a branch with anything else on it is skipped, never overwritten.
 3. **Pin.** The branch is cut off the base, the one pin line moves (the version in the tag and in the wheel name) and is committed. A commit that is refused (a hook, no git identity) leaves nothing behind: the requirements file is put back and the empty branch is removed.
 4. **Install.** The pin is installed into the repo's own `.venv`.
-5. **Gate.** Exit 0 passes; exit 3 or a timeout is unknown, never a pass; anything else fails, and the result names the first line of the gate's output that reports a failure (`FAIL` or `CONFIG ERROR`) and lists its failing checks (below). The full output is kept in the runtime data root under `package-sync-logs/`.
+5. **Gate.** Exit 0 passes; exit 3 or a timeout is unknown, never a pass, and runs once more (below); anything else fails, and the result names the first line of the gate's output that reports a failure (`FAIL` or `CONFIG ERROR`) and lists its failing checks (below). The full output is kept in the runtime data root under `package-sync-logs/`.
 6. **Merge.** Every pass merges, majors included. A repo whose `origin` is on GitLab (gitlab.com or the host Settings > GitLab names) pushes the branch and merges through a merge request, read back the way [Team Mirror](../setup/team-mirror.md#where-it-publishes) does; a merge request an earlier run left waiting for the same version is closed and its branch deleted first, never pushed over. Any other repo pushes the branch onto its base at `origin` (never forced) when it has one, then fast-forwards its local base. A checkout that someone moved while the gate ran (another branch or commit) is not merged, and a session mid-turn at merge time leaves the passing branch in place.
-7. **Superseded merge requests.** Whatever the move's result, the update bot's open merge requests to a version at or below the pin on GitLab's base branch are closed, read back and given a "superseded by vX.Y.Z" comment, and their branches deleted (never by force-push). Only the bot's own branch names (`ratchets-bump/v<X.Y.Z>`, `helpers-bump/v<X.Y.Z>`), in the project itself and aimed at its base, in projects of the GitLab group Settings names. A close that could not be confirmed is reported unknown on the repo's result, never as closed. A revert closes none, and a repo on another forge is not looked at.
+7. **Superseded merge requests.** Whatever the move's result, the update bot's open merge requests (pull requests where `origin` is on GitHub, through `gh`) to a version at or below the pin on that forge's base branch are closed, read back and given a "superseded by vX.Y.Z" comment, and their branches deleted (never by force-push). Only the bot's own branch names (`ratchets-bump/v<X.Y.Z>`, `helpers-bump/v<X.Y.Z>`), in the project itself and aimed at its base; on GitLab, in projects of the group Settings names. A close that could not be confirmed is reported unknown on the repo's result, never as closed. A revert closes none, and a repo on another forge is not looked at.
 
 Whatever the result, the checkout ends on its base branch (unless someone switched it to a third branch, which is left alone), and a `.venv` left on the new version by a move that did not merge is put back to the base's pin. Production is main: there is no deploy, and a running service is never stopped by a run; team members get the change by pulling through Lite.
+
+### An unknown gate
+
+A gate that exits 3 or times out runs once more on the same branch, and a pass then merges as normal. The second run waits up to 10 minutes for the computer's CPU level (the page header's) to be normal, and does not happen when that level stays high or cannot be read, when the checkout changed, or when a session in it is mid-turn. A failed gate is an answer and is never run again. The second run's output is kept beside the first, with `-retry` in its name.
+
+A result still unknown names its cause (the time limit and the stage it was in, or the gate's own last line that says what could not be established), whether the gate ran twice, and the next step.
+
+### Retry skipped
+
+When a run skipped anything, the report's button is **Retry skipped (N)**. It runs only those repo and package pairs and keeps the other results in the report. A repo whose session is mid-turn is taken once that turn ends; after 10 minutes with none becoming free, the rest are skipped again. It never moves a repo under a working session. It is passkey-gated.
 
 ## Restart
 
@@ -61,9 +73,11 @@ A merged move of a runtime package, where a Python process started from the chec
 
 Restarting is passkey-gated. The offer lasts as long as the last run's report.
 
-## A failed move
+## A move to hand off
 
 A failed row that kept its branch lists **Failing checks**, folded: the gate's own summary lines (check, rule, file and line, count, or a failing test's name), or the install's error. A finding's message is left out, since it can quote the file, and local paths are removed. A failure whose lines could not be read says **failure detail unknown**.
+
+An unknown row that kept its branch offers the same two buttons; its prompt names the cause and the next step in place of the failing checks.
 
 - **Copy fix prompt** puts a self-contained prompt on the clipboard: the repo, the kept branch, the version bump, the failing checks, and the ask to fix the code on that branch until the gate passes, never by growing a baseline, then merge.
 - **Send to chief** files that prompt as a `bug` issue on the repo's GitLab project, one per bump (an open issue with the same title is used again), and publishes a `fix-filed` event to the chief mailbox so the chief queues it. It needs an `origin` under the GitLab group Settings names; otherwise it says so and files nothing. It is passkey-gated, and only the canonical webapp writes the mailbox; otherwise the toast says the chief was not told.
@@ -77,12 +91,11 @@ Both last as long as the last run's report.
 | already on the target | current | none |
 | dirty checkout, another branch, a session mid-turn, settings that cannot be read, a branch holding other work, or a check that could not be made | skipped, with the reason | none |
 | `fleet-helpers` with no gate to exercise it | skipped | none |
-| the checkout changed while the gate ran | unknown, not merged | kept |
 | target version not among the source's releases | failed | none |
 | the pin could not be committed | failed, nothing changed | none |
 | install failed | failed | kept |
 | gate failed | failed, naming the failing line | kept |
-| gate exit 3 or timed out | unknown | kept |
+| gate exit 3 or timed out (twice, where a second run was safe), or the checkout changed while it ran | unknown, with the cause and the next step | kept |
 | pin newer than every release | unknown, not moved | none |
 | passed, but a session went mid-turn | not merged, with the reason | kept |
 | any other passing move, majors included | updated (merged) | removed |

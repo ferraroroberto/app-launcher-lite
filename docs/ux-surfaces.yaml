@@ -627,8 +627,9 @@ surfaces:
     holds:
       - the heading's count - the repos behind, or Syncing N of M while a run is out
       - an Update button with the behind count, and Refresh (check for new versions)
-      - 'one row per project folder and package it pins - the version it is on, one chip (up to date, behind with both versions, version or latest unknown, updated or gate failed) and the last run''s reason where it did not update'
-      - on a row whose gate failed, its failing checks folded, Copy fix prompt and Send to chief
+      - 'one line per known package - its latest release, why it could not be read, or that no project here uses it'
+      - 'one row per project folder and package it pins - the version it is on, one chip (up to date, behind with both versions, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
+      - on a row whose move kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
     does:
       - reads only while open; Refresh checks for new versions
@@ -645,14 +646,16 @@ surfaces:
     reach:
       - Update in Packages, or Report on the totals toast
     holds:
-      - before a run, every row with what the run will do - up to date, behind with both versions, skipped and why, or unknown and why
-      - while running, each finished repo's result chip (updated, not merged, gate failed, failed, skipped, unknown or up to date) with from, to and the reason, naming the update bot's superseded merge requests it closed or could not confirm closed, and the repo in progress
+      - every planned, running and finished move named by repo, package and versions
+      - before a run, every row with what the run will do - up to date, waiting, skipped and why, or unknown and why
+      - while running, each finished repo's result chip (updated, not merged, gate failed, failed, skipped, unknown or up to date) with the reason, the next step of an unknown one, the update bot's superseded merge or pull requests it closed or could not confirm closed, and the move in progress with what it waits for
       - on a merged fleet-helpers move whose app is running, Restart - this app opens its restart sheet (app, or app and session host), another app restarts through its own tray.bat after one confirm, Cancel leaves it running
-      - at the end, the totals per result naming their repos, or that the run stopped early and why
-      - on a failed repo that kept its branch, its failing checks folded, Copy fix prompt and Send to chief
-      - one full-width button - Update, Updating while the run is out, Close once it ends
+      - at the end, the totals per result with one line per repo and package, updated and up to date folded, or that the run stopped early and why
+      - on a failed or unknown move that kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
+      - one full-width button - Update, Updating while the run is out, then Retry skipped with their number, or Close when nothing was skipped
     does:
       - one confirm starts the run on the server, one repo at a time; closing the sheet leaves it going, with the card's count and a toast of the totals when it ends
+      - Retry skipped runs only the skipped repo and package pairs, each once its sessions are idle, and keeps the other results
       - Copy fix prompt copies the request to repair the move; Send to chief files it as an issue and queues it
     states:
       - "failure detail unknown: a failed repo whose gate lines could not be read"

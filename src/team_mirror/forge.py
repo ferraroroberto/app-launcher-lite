@@ -29,14 +29,12 @@ from __future__ import annotations
 import json
 import logging
 import re
-import subprocess
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import urlparse
 
-from src.clients import glab_cli, glab_signin
-from src.subprocess_flags import NO_WINDOW
+from src.clients import gh_cli, glab_cli, glab_signin
 
 logger = logging.getLogger(__name__)
 
@@ -157,16 +155,9 @@ def _run(argv: Sequence[str], *, host: str = "") -> str:
         except glab_cli.GlabError as exc:
             raise ForgeError(str(exc)) from exc
     try:
-        proc = subprocess.run(
-            list(argv), capture_output=True, text=True, encoding="utf-8", errors="replace",
-            stdin=subprocess.DEVNULL, timeout=_CLI_TIMEOUT, creationflags=NO_WINDOW,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ForgeError(f"{argv[0]} could not run: {type(exc).__name__}") from exc
-    if proc.returncode != 0:
-        lines = [l.strip() for l in (proc.stderr or proc.stdout or "").splitlines() if l.strip()]
-        raise ForgeError(f"{argv[0]} {argv[1]} {argv[2]}: {lines[-1] if lines else 'exit ' + str(proc.returncode)}")
-    return proc.stdout
+        return gh_cli.run(list(argv[1:]), timeout=_CLI_TIMEOUT)
+    except gh_cli.GhError as exc:
+        raise ForgeError(str(exc)) from exc
 
 
 def _pr_url(out: str) -> str:
