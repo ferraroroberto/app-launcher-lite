@@ -31,8 +31,12 @@ from app.webapp.routers._helpers import audit_off_loop, client_ip
 from src import audit, recordings
 from src.clients import hub_endpoint
 from src.clients import speech as speech_client
+from src.safe_files.safe_body import limited_body, limited_upload
 from src.speech import stream as speech_stream
 from src.webapp_config import WebappConfig
+
+#: The largest recording a page sends: hours of compressed speech.
+MAX_AUDIO_BYTES = 200 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -70,7 +74,7 @@ async def _target(cfg: WebappConfig, *, status: int = 503) -> _Target:
 async def transcribe(request: Request, file: UploadFile = File(...)) -> Dict[str, Any]:
     """Transcribe one dictation take; the transcript lands in the composer for review."""
     cfg = _enabled(request)
-    content = await file.read()
+    content = await limited_upload(file, MAX_AUDIO_BYTES)
     if not content:
         raise HTTPException(status_code=400, detail="empty recording")
     target = await _target(cfg)
@@ -150,7 +154,7 @@ async def stream_chunk(request: Request, take_id: str, seq: int) -> Dict[str, An
     """Append chunk ``seq`` of the take's PCM; a partial follows when due."""
     _enabled(request)
     take = _take(request, take_id)
-    data = await request.body()
+    data = await limited_body(request, MAX_AUDIO_BYTES)
     try:
         result = _takes(request).append(take, seq, data)
     except speech_stream.StreamError as exc:
@@ -329,7 +333,7 @@ async def recording_transcribe(
     a body-less call sends the stored recording, which the server converts.
     """
     target = await _target(_enabled(request))
-    converted = await file.read() if file else None
+    converted = await limited_upload(file, MAX_AUDIO_BYTES) if file else None
     result, size = await run_in_threadpool(_transcribe_kept, target, take_id, converted)
     await audit_off_loop(
         audit.audit_event, "transcribe", bytes=size, silent=bool(result.get("silent")),

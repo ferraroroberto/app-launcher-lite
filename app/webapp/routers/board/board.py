@@ -115,6 +115,7 @@ from src.launching.flags import (
     unknown_model_detail,
 )
 from src.launching.launcher import open_local_terminal_window, spawn_claude_session
+from src.safe_files.safe_redact import redact
 from src.session_view.files.outbox import HTML_CSP, HTML_MEDIA
 from src.webapp_config import WebappConfig
 
@@ -225,7 +226,7 @@ async def get_board_done(request: Request, days_back: int = 1) -> Dict[str, Any]
             OUTBOUND, forge.search_done_on, cfg.gitlab_group, day, host=cfg.gitlab_host)
     except forge.GlabError as exc:
         logger.warning(f"⚠️ glab done read for {day.isoformat()} failed: {exc}")
-        raise HTTPException(status_code=502, detail=f"glab could not read that day: {exc}")
+        raise HTTPException(status_code=502, detail=f"glab could not read that day: {redact(exc)}")
     items = await run_on(BOARD_FILES, proof_judge.annotate, items, cfg.projects_dir)
     proof_judge.start(cfg, items)
     return {"days_back": days_back, "day": day.isoformat(), "items": items}
@@ -477,7 +478,7 @@ async def post_chief_plan_prune(request: Request) -> Dict[str, Any]:
             plan_prune.prune_merged, cfg.fleet_config_dir, cfg.chief_plan_file
         )
     except plan_prune.PlanPruneUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=redact(exc))
     except plan_prune.PlanPruneRefused as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     return {"pruned": pruned}
@@ -570,7 +571,7 @@ async def file_issue(request: Request) -> Dict[str, Any]:
         )
     except forge.GlabError as exc:
         logger.warning(f"⚠️ filing an issue on {entry.name} failed: {exc}")
-        raise HTTPException(status_code=502, detail=f"glab could not file the issue: {exc}")
+        raise HTTPException(status_code=502, detail=f"glab could not file the issue: {redact(exc)}")
     logger.info(f"✅ issue filed on {entry.name}: {url}")
     if not proof:
         return {"repo": entry.name, "url": url}

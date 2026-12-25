@@ -35,6 +35,7 @@ from fastapi.responses import JSONResponse
 
 from app.webapp.route_pools import MIRROR_CHECKS, OUTBOUND, run_on
 from app.webapp.routers._helpers import maybe_json
+from src.safe_files.safe_redact import redact
 from src.scanner import origin_url, scan_project_dirs
 from src.team_mirror import forge, links, publish, scan, snapshot
 from src.webapp_config import WebappConfig, update_webapp_config
@@ -158,7 +159,7 @@ async def preview(project: str, request: Request) -> Dict[str, Any]:
     try:
         return await run_on(OUTBOUND, publish.preview, ctx)
     except snapshot.SnapshotError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail=redact(exc)) from exc
 
 
 @router.get("/api/team-mirror/{project}/preview-step")
@@ -198,4 +199,4 @@ async def publish_project(project: str, request: Request) -> Any:
         # ``transport`` tells Publish all which failures to try once more. A forge
         # step is never one: a request it timed out on may exist already.
         return JSONResponse(status_code=502, content={
-            "detail": str(exc), "transport": getattr(exc, "transport", False)})
+            "detail": redact(exc), "transport": getattr(exc, "transport", False)})

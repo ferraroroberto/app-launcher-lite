@@ -47,6 +47,7 @@ from src.middleware import (
     private_network_switch_gate,
     terminal_reachability,
 )
+from src.safe_files.safe_redact import redact
 from src.session_view.files import outbox as session_outbox
 from src.team_os.root import RootRefusal, checked_team_os_root
 from src.team_os.sources import (
@@ -681,7 +682,7 @@ async def create_certificate(request: Request) -> Dict[str, Any]:
         raise HTTPException(status_code=409, detail="a certificate already exists; nothing was changed") from exc
     except OSError as exc:
         logger.error(f"❌ certificate not created: {exc}")
-        raise HTTPException(status_code=500, detail=f"certificate not created: {exc.strerror or exc}") from exc
+        raise HTTPException(status_code=500, detail=f"certificate not created: {exc.strerror or redact(exc)}") from exc
     return {"ok": True, "serving": _serving_payload(request.app.state.webapp_config)}
 
 

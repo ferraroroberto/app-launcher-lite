@@ -12,6 +12,7 @@ import { ownerGroup } from './owner-needs.js';
 import { details, groupLabel, links } from './owner-checks.js';
 import { attachedLines, emptyFiles } from './answer-files.js';
 import { optionList, otherRow, paintOptions } from './answer-item.js';
+import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 export const VALIDATE_AFTER = 'validate-after';
 export const BEFORE_START = 'before-start';
@@ -135,7 +136,7 @@ export function ownerSheetBlock(item, draft, onChange, mic, files) {
   head.appendChild(el('span', 'tr-ask-header', groupLabel(ownerGroup(item))));
   head.appendChild(el('span', 'tr-ask-header chief-answer-repo', item.repo));
   const ref = el('a', 'chief-answer-ref', item.ref);
-  ref.href = item.url;
+  ref.href = safeUrl(item.url);
   ref.target = '_blank';
   ref.rel = 'noopener';
   head.appendChild(ref);
