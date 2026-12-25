@@ -93,7 +93,18 @@ export async function fetchConfig(shouldApply) {
   renderPerformance(body);
   renderClaudeOptions();
   renderSettingsValues();
+  followPendingHub(body);
   return true;
+}
+
+// The first read after a restart can beat the server's look for the hub.
+let hubRetry = 0;
+function followPendingHub(body) {
+  if (!body.llm_hub_pending || hubRetry) return;
+  hubRetry = setTimeout(function () {
+    hubRetry = 0;
+    fetchConfig().catch(function (exc) { console.warn('config: hub re-read failed', exc); });
+  }, 3000);
 }
 
 // Settings fields save as they change, and every save re-reads the

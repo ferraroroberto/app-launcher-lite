@@ -47,7 +47,7 @@ export function renderHub(cfg, overFocus) {
   renderFound(cfg);
   if (url) return place(url, 'This PC');
   const hub = cfg && cfg.llm_hub;
-  if (!hub || !hub.url) return 'Not found';
+  if (!hub || !hub.url) return cfg && cfg.llm_hub_pending ? 'Looking…' : 'Not found';
   return ROW_SOURCES[hub.source] + ' ' + place(hub.url);
 }
 

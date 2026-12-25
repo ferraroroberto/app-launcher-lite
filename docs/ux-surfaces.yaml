@@ -2420,7 +2420,7 @@ surfaces:
       - Local hub in Connections
     holds:
       - the hub address, blank meaning it is looked up (the FLEET_LOCAL_LLM_HUB_LITE_URL variable, then ~/.fleet/endpoints.toml, then detection on this PC)
-      - a line naming the address in use and its source (saved, variable, machine file or detected), or why none is known
+      - a line naming the address in use and its source (saved, variable, machine file or detected), or why none is known; just after a start it reads still looking, and updates by itself
       - Use the local hub, which saves the address detected on this PC and saves nothing when none is
       - Done, and a result line
     does:
@@ -2429,7 +2429,7 @@ surfaces:
       - saving a blank address goes back to the lookup; either change takes effect without a restart
       - the PC load sheet's Health row reads Not confirmed, with the reason, while no hub is saved or found or the hub does not answer
     states:
-      - the Settings row reads This PC for a saved loopback address or the saved host and port; unsaved, Variable, Machine file or Detected with the port or host; else Not found
+      - the Settings row reads This PC for a saved loopback address or the saved host and port; unsaved, Variable, Machine file or Detected with the port or host; else Not found, or Looking… while the first look after a start runs
 
   - id: settings.email
     area: settings
@@ -2465,11 +2465,11 @@ surfaces:
     does:
       - every field saves as it changes
       - Test connection sends a short test recording with the saved settings and reports Transcribes, Refuses audio, Reachable (transcription not confirmed), Refused or Unknown, with a reason
-      - with Dictation off, or no speech server found, every mic in a message box or answer field is greyed; a tap on it says why and reads the settings again
+      - with Dictation off, no speech server found, or the server still being looked for just after a start, every mic in a message box or answer field is greyed; a tap on it says why and reads the settings again
       - with a local hub as the Base URL a take's text appears in the box while it is recorded; any other endpoint gets the text once the take stops
       - the recordings list loads each time the sheet opens; Play fetches the kept audio, Transcribe converts it to 16 kHz mono WAV in the browser and sends that to the saved endpoint (the stored recording goes as it is only where the browser cannot convert, and the server then needs ffmpeg)
     states:
-      - the Settings row reads Off, On or No URL
+      - the Settings row reads Off, On or No URL, or Looking… while the first look after a start runs
       - a take reads Recording, Transcribed, Failed (with the reason, and why its browser could not convert it when that was recorded), Not transcribed or Incomplete (its page closed mid-take)
       - with nothing kept the list reads No recordings kept; a list that could not be read says so
 

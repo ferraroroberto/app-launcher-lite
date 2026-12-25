@@ -28,7 +28,11 @@ export function dictationOffReason() {
   const s = state.config && state.config.speech;
   if (!s) return 'Dictation is unknown: the settings have not loaded';
   if (!s.enabled) return 'Dictation is off: turn it on in Settings > Speech to text';
-  if (!s.endpoint || !s.endpoint.url) return 'No speech server found: check Settings > Speech to text';
+  if (!s.endpoint || !s.endpoint.url) {
+    return state.config.llm_hub_pending
+      ? 'Dictation is unknown: still looking for a speech server'
+      : 'No speech server found: check Settings > Speech to text';
+  }
   return '';
 }
 
@@ -66,7 +70,7 @@ export function refuseTake(button) {
 
 async function readSpeech() {
   const body = await jsonApi('/api/config');
-  state.config = Object.assign({}, state.config, { speech: body.speech });
+  state.config = Object.assign({}, state.config, { speech: body.speech, llm_hub_pending: body.llm_hub_pending });
   state.configAt = Date.now();
   paintMics();
 }

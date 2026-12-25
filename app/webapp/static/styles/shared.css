@@ -32,6 +32,8 @@
   color: var(--muted);
   line-height: 1.45;
 }
+/* The address placeholder is one token: it moves to the next line whole. */
+#speechBaseUrlHelp code { white-space: nowrap; }
 /* The issue-skills status names folder paths, which have no break points of their own. */
 #skillsDirStatus { overflow-wrap: anywhere; }
 /* Launch presets (launch-presets-settings.js): flat hairline rows, the name
