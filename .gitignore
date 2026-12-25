@@ -69,6 +69,10 @@ webapp/health/
 # durable chief-conversation pointer (issue #675) — machine-written state
 webapp/chief-pointer.json
 webapp/restart-baseline.json
+# The tray's forced-restart incidents (src/monitoring/heal_incidents.py), and the
+# temp file of its atomic write — machine-written state
+webapp/heal-incidents.json
+webapp/heal-incidents.json.tmp
 # the Board's answered marks on the chief's plan (issue #1487) — machine-written state
 webapp/chief-answered.json
 webapp/chief-journal-look.json
