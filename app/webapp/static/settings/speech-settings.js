@@ -76,9 +76,10 @@ export function renderSpeech(cfg) {
 }
 
 // What the Settings row shows: the state of dictation at a glance.
-export function speechValue(s) {
+export function speechValue(s, pending) {
   if (!s || !s.enabled) return 'Off';
-  return s.endpoint && s.endpoint.url ? 'On' : 'No URL';
+  if (s.endpoint && s.endpoint.url) return 'On';
+  return pending ? 'Looking…' : 'No URL';
 }
 
 function showResult(state, detail) {

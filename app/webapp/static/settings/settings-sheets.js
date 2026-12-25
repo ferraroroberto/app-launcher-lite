@@ -158,7 +158,7 @@ export function renderSettingsValues() {
   setValue('passkeys', passkeysValue());
   if (!cfg) return;
   setValue('copilot', copilotValue(cfg.copilot));
-  setValue('speech', speechValue(cfg.speech));
+  setValue('speech', speechValue(cfg.speech, cfg.llm_hub_pending));
   setValue('hub', renderHub(cfg));
   renderEmail(cfg);
   setValue('email', emailValue(cfg.email));
