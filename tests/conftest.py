@@ -703,7 +703,15 @@ async def _cancel_leftover_tasks(keep: set) -> None:
 
 
 @pytest.fixture
-def webapp_client(_client_loop, tmp_path: Path, monkeypatch) -> Iterator[tuple]:
+def _client_portal(_client_loop) -> Iterator:
+    """The shared loop for one test, cleared of its leftover tasks afterwards."""
+    portal, loop_tasks = _client_loop
+    yield portal
+    portal.call(_cancel_leftover_tasks, loop_tasks)
+
+
+@pytest.fixture
+def webapp_client(tmp_path: Path, monkeypatch, _client_portal) -> Iterator[tuple]:
     """Build a fresh launcher webapp wired to temp dirs + mocked deps.
 
     Yields ``(client, app, overrides)``:
@@ -790,11 +798,8 @@ def webapp_client(_client_loop, tmp_path: Path, monkeypatch) -> Iterator[tuple]:
         "tmp_jobs_path": paths["jobs_cfg"],
         "tmp_jobs_runs_dir": paths["jobs_runs"],
     }
-    # Set, not entered: entering the client would run the app's lifespan.
-    portal, loop_tasks = _client_loop
-    client.portal = portal
+    client.portal = _client_portal  # set, not entered: no app lifespan
     yield client, app, overrides
-    portal.call(_cancel_leftover_tasks, loop_tasks)
 
 
 def _make_team_os(root: Path) -> Path:
