@@ -311,7 +311,7 @@ def test_board_drawer_rename_is_clickable_at_narrow_widths_and_patches_the_card(
     authed_page: Page, base_url: str
 ) -> None:
     # Regression for #473: below ~1150px the desktop board grid
-    # (styles/board.css `@media (min-width: 700px) and (pointer: fine)`) let the
+    # (styles/board/board.css `@media (min-width: 700px) and (pointer: fine)`) let the
     # drawer-actions row overflow past its own column — the empty "Your
     # turn" column (stretched tall by CSS Grid's default row `align-items:
     # stretch` once the drawer expands its sibling) then won by paint order

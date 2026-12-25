@@ -25,7 +25,7 @@ module's docstring, so the issue each one pins stays readable here:
 The probes that needed only a pure helper (``routeFrame``, the repaint-batch
 reset, the reconnect closing its old socket, and the value tables of
 ``keyboardOverlayHeight`` / ``terminalPanY``) moved to
-``tests/js/terminal_module_helpers.test.mjs``, which runs under plain Node;
+``tests/unit/static_ui/terminal_module_helpers.test.mjs``, which runs under plain Node;
 the probes left here read layout, computed style or a real xterm.
 
 Order matters only at the edges: the read-only DOM check runs first, then
@@ -163,7 +163,7 @@ def _probe_keyboard_overlay_height(page: Page) -> None:
 
     The pure helper's values (equal heights, a chrome-sized shrink, a keyboard
     shrink, invalid input, rounding) are pinned without a browser in
-    ``tests/js/terminal_module_helpers.test.mjs``. What stays here needs real
+    ``tests/unit/static_ui/terminal_module_helpers.test.mjs``. What stays here needs real
     layout: the CSS over-constraint contract the pin depends on (the keyboard
     can't be raised in a headless browser, but the box can be sized):
 

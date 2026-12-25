@@ -2,7 +2,7 @@
 
 ``src/board/cards/attention_state.py`` declares the set; ``static/board/attention-state.js``
 is the browser's copy. The UI test shells out to plain Node to import the real
-ES module (``tests/js/board_attention_state.test.mjs``) and checks its values
+ES module (``tests/unit/board/board_attention_state.test.mjs``) and checks its values
 and groupings are exactly the server's. Machines without Node skip that test.
 """
 
@@ -25,7 +25,7 @@ from src.jobs.run.outcome import OUTCOME_DEFERRED, OUTCOME_UNCONFIRMED
 from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "board_attention_state.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "board" / "board_attention_state.test.mjs"
 
 
 def test_a_live_problem_is_never_dismissible_and_outside_values_are_refused() -> None:

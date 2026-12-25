@@ -6,7 +6,7 @@
  * waiting-on-task),
  * Your turn (stalled/awaiting-decision/awaiting-input sessions — a split
  * of the old undifferentiated needs-you, sharpened by a
- * tool-pending carve-out — then the owner checks, board/owner-checks.js),
+ * tool-pending carve-out — then the owner checks, board/owner/owner-checks.js),
  * MRs and jobs (open MRs + failed/unconfirmed/stuck
  * jobs), Done today (closed issues today). Each lane
  * is a collapsible section card like every other tab's — stacked on
@@ -36,8 +36,8 @@
  * `jobs.js` and `terminal.js` already were: the lane toolbar's project
  * filter and the Backlog's "Start with" model combo live in
  * `board-dispatch.js`; the fleet chief's lifecycle in
- * `board/chief-actions.js`; the drill-down drawer in
- * `board/drawer.js`; the Chief's plan card in `board/chief-plan.js`. This
+ * `board/chief/chief-actions.js`; the drill-down drawer in
+ * `board/drawer.js`; the Chief's plan card in `board/chief/chief-plan.js`. This
  * module keeps card rendering, one-tap issue-start, the lanes and the poll,
  * and calls into those for the rest. The Board has no chief card:
  * the chief lives in its row under Code › Sessions, and shows here only in
@@ -76,8 +76,8 @@ import {
   wireDispatch,
 } from './board-dispatch.js';
 import { renderBoardHead } from './board-head.js';
-import { openOwnerAnswersAt, renderChiefPlan } from './chief-plan.js';
-import { ownerNeedsCount, renderOwnerChecks } from './owner-checks.js';
+import { openOwnerAnswersAt, renderChiefPlan } from './chief/chief-plan.js';
+import { ownerNeedsCount, renderOwnerChecks } from './owner/owner-checks.js';
 import { doneEarlierLoaded, renderDoneEarlier } from './done-earlier.js';
 import { doneActions, proofGapChips } from './proof-chip.js';
 import { withVerdict } from './proof-verdict.js';

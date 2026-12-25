@@ -42,7 +42,7 @@ def test_the_served_page_loads_no_xterm_asset_at_boot() -> None:
 
 def test_every_marker_resolves_and_none_survives_assembly() -> None:
     shell = _INDEX.read_text(encoding="utf-8")
-    fragments = {p.name for p in (_STATIC / "views").glob("*.html")}
+    fragments = {p.relative_to(_STATIC / "views").as_posix() for p in (_STATIC / "views").rglob("*.html")}
     marked = {m.split("views/")[1].split(" ")[0] for m in shell.split("@include ")[1:]}
     assert marked == fragments, "every fragment is included exactly where index.html says"
     assert "@include" not in assemble_shell(_INDEX)

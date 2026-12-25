@@ -1,7 +1,7 @@
 """Unit pin for the shared clipboard write's http fallback.
 
 ``api.js``'s ``writeClipboard`` is the one copy every button uses. Pinned without
-a browser by shelling out to plain Node (``tests/js/shared/write_clipboard.test.mjs``,
+a browser by shelling out to plain Node (``tests/unit/static_ui/write_clipboard.test.mjs``,
 same pattern as ``test_ago_format``): ``writeText`` first, the selected-textarea
 ``execCommand`` copy when the page has no clipboard API, a rejection when both
 fail. Machines without Node skip cleanly.
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "shared" / "write_clipboard.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "static_ui" / "write_clipboard.test.mjs"
 
 
 def test_write_clipboard():

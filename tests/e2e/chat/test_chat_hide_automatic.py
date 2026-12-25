@@ -6,7 +6,7 @@ divider row. Pinned here: off for an ordinary session and on for the chief,
 the ⋮ menu's toggle and its remembered choice, a divider that expands and folds
 again, a run holding a file sent to the owner staying visible, and the
 divider's touch target. The grouping rules themselves are
-``tests/js/automatic_fold.test.mjs``; the server's marking is
+``tests/unit/static_ui/automatic_fold.test.mjs``; the server's marking is
 ``tests/unit/transcript/test_automatic_turns.py``.
 """
 

@@ -118,7 +118,7 @@ def pin_launch_target(cfg: dict, target: Path) -> dict:
     100% CPU for the whole browser phase until unrelated page loads timed out.
     A test that needs other project rows mocks ``/api/apps`` or git-status.
 
-    Mutates and returns ``cfg``. Pinned by ``tests/unit/repo/test_e2e_launch_target.py``.
+    Mutates and returns ``cfg``. Pinned by ``tests/unit/repo/e2e_harness/test_e2e_launch_target.py``.
     """
     cfg["projects_dir"] = str(target.parent)
     kept = [
@@ -156,7 +156,7 @@ def pin_ui_prefs(cfg: dict) -> dict:
 
     Mutates and returns the disposable config only; the checkout's real
     ``config/webapp_config.json`` is never written. Pinned by
-    ``tests/unit/repo/test_e2e_launch_target.py``.
+    ``tests/unit/repo/e2e_harness/test_e2e_launch_target.py``.
     """
     cfg.update(E2E_PINNED_UI_PREFS)
     return cfg

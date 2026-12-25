@@ -1,7 +1,7 @@
 /* The History sheet's reading of GET /api/progress, with no DOM.
  *
  * Everything the sheet shows is worked out here from the response, so
- * tests/js/progress_model.test.mjs pins it under plain Node: the totals, the
+ * tests/unit/progress/progress_model.test.mjs pins it under plain Node: the totals, the
  * series each chart draws, the per-project rows, and the words a source or a
  * cell carries when it was not measured.
  *

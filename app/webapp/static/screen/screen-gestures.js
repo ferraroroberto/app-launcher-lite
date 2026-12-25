@@ -1,7 +1,7 @@
 /* Screen control's gesture maths, as plain functions of numbers.
  *
  * screen-view.js owns the pointers and the socket; the decisions live here so
- * plain Node can pin them (tests/js/screen_gestures.test.mjs): Playwright's
+ * plain Node can pin them (tests/unit/desktop/screen_gestures.test.mjs): Playwright's
  * touch emulation taps, but it cannot judge a long-press, a two-finger
  * scroll or the letterbox around a zoomed frame.
  *

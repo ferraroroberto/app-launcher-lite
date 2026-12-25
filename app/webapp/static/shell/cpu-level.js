@@ -1,6 +1,6 @@
 /* The header CPU number's colour: the worse of the server's sustained CPU
  * level (src/system_load.py) and the hub's verdict on the machine. A pure
- * function, pinned by tests/js/cpu_level.test.mjs. An unread CPU stays gray
+ * function, pinned by tests/unit/static_ui/cpu_level.test.mjs. An unread CPU stays gray
  * whatever the verdict says, and an unread verdict never colours.
  */
 

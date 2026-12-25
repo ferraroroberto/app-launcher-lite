@@ -618,7 +618,7 @@ def _assert_blockquote_copies_clean_text(page: Page) -> None:
     and copied with its `>`s. It now renders as an indented quote with a
     left rule, keeps its line breaks, and its own copy button puts the plain
     text on the clipboard without opening or closing the card. The parser's
-    edge cases are pinned in ``tests/js/markdown.test.mjs``."""
+    edge cases are pinned in ``tests/unit/static_ui/markdown.test.mjs``."""
     turn = page.locator("#transcriptList .tr-assistant").first
     quote = turn.locator("blockquote.md-quote")
     expect(quote).to_be_visible()

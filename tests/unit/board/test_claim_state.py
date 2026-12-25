@@ -1,7 +1,7 @@
 """A Backlog card's claim owner liveness, declared in ``static/board/claim-state.js``.
 
 The test shells out to plain Node to import the real ES module
-(``tests/js/board/claim_state.test.mjs``) and checks the browser's set is
+(``tests/unit/board/claim_state.test.mjs``) and checks the browser's set is
 exactly the verdicts ``src/board/active_issue_claims`` sends. Machines without
 Node skip it.
 """
@@ -19,7 +19,7 @@ from src.board.live import active_issue_claims
 from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "board" / "claim_state.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "board" / "claim_state.test.mjs"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")

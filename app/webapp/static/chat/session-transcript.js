@@ -86,12 +86,12 @@ import { detachedSendRefused } from '../sessions/sessions.js';
 import { mountComposer } from '../composer/composer.js';
 import { recheckDictation } from '../shared/voice-gate.js';
 import { mountScrollerPill, scrollerIsAway } from '../composer/latest-pill.js';
-import { disposeQuestionInputs, syncDecisionCards } from './transcript-decisions.js';
+import { disposeQuestionInputs, syncDecisionCards } from './transcript/transcript-decisions.js';
 import {
   appendEntries, isAgentTurn, isTurn, openLinksOnThePc, syncTurnHead,
-} from './transcript-render.js';
-import { tagKey } from './transcript-steps.js';
-import { resetBlobs } from './transcript-media.js';
+} from './transcript/transcript-render.js';
+import { tagKey } from './transcript/transcript-steps.js';
+import { resetBlobs } from './transcript/transcript-media.js';
 import { checkSendWatch, liveTerminalFor, pinChatToKeyboard, sendFromChat, uploadFromChat } from './chat-send.js';
 import { liveStep, renderStripLine, syncLiveStep } from './chat-activity.js';
 import { mergeFiles, oldestTime, releaseHeld, takeOutbox } from './chat-outbox.js';
@@ -101,7 +101,7 @@ import { restamp } from '../shared/time-stamp.js';
 import { automaticDefault, rememberAutomatic, syncAutomatic } from './automatic-fold.js';
 import { isChiefSession } from '../shared/session-kinds.js';
 import { pauseWhenHidden, perfValue } from '../shared/perf-config.js';
-import { reasonCopy } from './transcript-reasons.js';
+import { reasonCopy } from './transcript/transcript-reasons.js';
 
 
 // Conversation turns (user + assistant entries) per page — ~20 exchanges.

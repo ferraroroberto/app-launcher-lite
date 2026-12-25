@@ -13,7 +13,7 @@
  * File view's line numbers stay true. Stripping the tags and unescaping a
  * line gives the source line back exactly.
  *
- * DOM-free on purpose, like file-view.js: `tests/js/syntax_tint.test.mjs`
+ * DOM-free on purpose, like file-view.js: `tests/unit/static_ui/syntax_tint.test.mjs`
  * pins it under plain Node.
  */
 

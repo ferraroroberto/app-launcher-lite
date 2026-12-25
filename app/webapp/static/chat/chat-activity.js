@@ -4,7 +4,7 @@
 
 import { els } from '../state.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
-import { fmtElapsed, syncRunSummary } from './transcript-steps.js';
+import { fmtElapsed, syncRunSummary } from './transcript/transcript-steps.js';
 import { ACTIVITY_TICK_MS, liveAllowed, view } from './session-transcript.js';
 
 // --- the strip's live line -----------------------------------------

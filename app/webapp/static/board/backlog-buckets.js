@@ -12,7 +12,7 @@
  */
 
 import { chip } from '../widgets/glance.js';
-import { foldGroup } from './chief-plan.js';
+import { foldGroup } from './chief/chief-plan.js';
 import { BUCKETS, bucketCounts } from './plan-buckets.js';
 
 // The buckets drawn open, top to bottom, with their chip tone.

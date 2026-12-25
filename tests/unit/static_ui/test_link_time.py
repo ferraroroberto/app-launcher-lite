@@ -16,7 +16,7 @@ import pytest
 from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "link_time.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "static_ui" / "link_time.test.mjs"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")

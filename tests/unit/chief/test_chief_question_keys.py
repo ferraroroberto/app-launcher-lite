@@ -23,7 +23,7 @@ from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _FIXTURE = _REPO_ROOT / "tests" / "fixtures" / "chief_question_keys.json"
-_JS_TEST = _REPO_ROOT / "tests" / "js" / "chief_keys.test.mjs"
+_JS_TEST = _REPO_ROOT / "tests" / "unit" / "chief" / "chief_keys.test.mjs"
 
 
 def _cases():

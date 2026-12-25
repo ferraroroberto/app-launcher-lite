@@ -1,7 +1,7 @@
 /* Screen view: when to reconnect, and which monitor to reopen.
  *
  * The decisions as plain functions, so the backoff steps and the monitor
- * choice are pinned under plain Node (tests/js/screen_reconnect.test.mjs)
+ * choice are pinned under plain Node (tests/unit/desktop/screen_reconnect.test.mjs)
  * without a browser or a clock. screen-view.js owns the timers and the socket.
  */
 

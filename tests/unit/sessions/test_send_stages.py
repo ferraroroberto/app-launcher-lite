@@ -30,7 +30,7 @@ from src.subprocess_flags import NO_WINDOW
 from tests._pc_trust import treat_testclient_as_pc
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_TOKEN_SCRIPT = _REPO_ROOT / "tests" / "js" / "send_token_timing.test.mjs"
+_TOKEN_SCRIPT = _REPO_ROOT / "tests" / "unit" / "sessions" / "send_token_timing.test.mjs"
 _HANG_S = 6.0
 _SEND_BOUND_S = 1.0
 _DEFAULT_WORKERS = 2

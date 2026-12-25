@@ -4,7 +4,7 @@
 chart series, the per-project rows and the words a figure carries
 when it was not measured (unknown, never zero). Pinned without a browser:
 this module shells out to plain Node to import the real ES module, in
-``tests/js/progress_model.test.mjs``. Machines without Node skip cleanly.
+``tests/unit/progress/progress_model.test.mjs``. Machines without Node skip cleanly.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from src.subprocess_flags import NO_WINDOW
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "progress_model.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "progress" / "progress_model.test.mjs"
 
 
 def test_progress_model() -> None:

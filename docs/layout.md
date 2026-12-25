@@ -102,13 +102,13 @@ app-launcher-lite/
 │   ├── hooks/                  # session-state, chief-inbox and chief-guard hooks and their templates
 │   ├── skills/                 # issue-*, e2e, quick and the shared skills/_lib/ (chief_ops.py and friends)
 │   ├── .github/skills/chief/   # the chief skill
-│   └── tests/                  # its stdlib unittest suite, run by tests/unit/copilot/
+│   └── tests/                  # its stdlib unittest suite, run by tests/unit/copilot/; grouped tests in *_tests/ folders, named so they shadow no package
 │
 ├── tests/                      # pytest suite; shared helpers and the root conftest sit here, every test module in a folder below
 │   ├── unit/                   # unit tests by domain (board, chief, clients, core, desktop, jobs, launching, pty, session_host, ...)
 │   ├── api/                    # API tests by router (board, chief, config, documents, jobs, screen, webapp, nonblocking)
 │   ├── e2e/                    # Playwright browser suite: one folder per tab, fixtures/ for the conftest's parts, shots/ for the baseline
-│   ├── js/                     # plain-Node tests for browser-side logic a desktop engine cannot judge
+│   ├── js/                     # plain-Node tests not yet placed in a unit domain; a new one goes beside its pytest wrapper
 │   └── fixtures/               # recorded transcripts and sample files the tests read
 │
 ├── docs/                       # durable reference, one topic per file; architecture.mmd is the structural diagram
@@ -139,7 +139,7 @@ app-launcher-lite/
 `app/webapp/static/index.html` is the shell: the head, the icon sprite, the bottom-tab nav, the toast and login mount points and the scripts. Everything a view draws lives in `app/webapp/static/views/<name>.html`, named for its view (`board-pane.html`, `jobs-dialogs.html`, `overlays.html`), and `index.html` pulls each in with a marker line on its own:
 
 ```html
-<!-- @include views/board-pane.html -->
+<!-- @include views/board/board-pane.html -->
 ```
 
 - **The server splices, the browser sees one page.** `app/webapp/shell_html.py` replaces each marker with its fragment's text, so `GET /` returns the same bytes a single-file `index.html` would, with no client-side render and no first-paint gap. A module's import-time `getElementById` therefore still finds its element.
@@ -153,10 +153,10 @@ app-launcher-lite/
 `fleet_ratchets.structure_ratchet` (the pinned `fleet-ratchets` package, one line in `requirements-gate.txt`) runs in the pre-ship gate. It fails a new file over 1,000 lines, a new function over 100 lines, a directory past 40 modules, a `src` file that imports `app`, and a root folder the declared shape does not list. A finding already in `.structure-ratchet-baseline.json` may not grow past its recorded size. Shrinking one means lowering the baseline with `--update-baseline`; raising or adding an entry needs `--allow-additions`, which shows in review.
 
 - **Shared helpers are not in the tree:** the ones every fleet app uses (build identity, sign-in, restart and Pull, usage log and the rest) come from the pinned `fleet-helpers` package, which `src/__init__.py` puts on `src`, so `from src.build_info import ...` works as for a local file. A local file of the same name wins. The package's release wheel is committed in `assets/wheels/` and installed from there.
-- **Where new code goes:** a view's browser code in `app/webapp/static/`, its API in `app/webapp/routers/`, logic with no UI import in `src/`, tests under `tests/unit/<domain>/` (logic), `tests/api/<router>/` (routers) or `tests/e2e/<tab>/` (browser), never loose in `tests/` or `tests/e2e/`, which hold only shared helpers and the conftests. A new module in a full directory goes in a subpackage (`src/notify/`, `src/jobs_kinds/` and `src/transcript_flavors/` are the pattern), never loose in the directory.
+- **Where new code goes:** a view's browser code in `app/webapp/static/`, its API in `app/webapp/routers/`, logic with no UI import in `src/`, tests under `tests/unit/<domain>/` (logic), `tests/api/<router>/` (routers) or `tests/e2e/<tab>/` (browser), a Node test of a browser module beside the pytest wrapper that runs it, never loose in `tests/` or `tests/e2e/`, which hold only shared helpers and the conftests. A new module in a full directory goes in a subpackage (`src/notify/`, `src/jobs_kinds/` and `src/transcript_flavors/` are the pattern), never loose in the directory.
 - **Second HTTP surface:** the session-host is `app/webapp/session_host/`, the shape's home for a separately bound listener: it has its own `server.py` and entry point (`scripts/launcher.py session-host`), and the webapp only reaches it over loopback HTTP through `src/clients/session.py`.
 - **Declared shape:** `webapp-tray`, with `webapp/` and `copilot/` as extra roots. `webapp/` is the tray's runtime-state folder, and almost all of it is gitignored. The preset itself lists `assets/` and `config/`.
 - **`copilot/` is the agent side, not the app.** It holds what the Copilot CLI runs (hooks, skills, the chief's helpers), so one clone carries both the launcher and its chief. It is Lite's own code, edited here like the rest of the repo. It came from fleet-config-lite and keeps that repo's layout, so every relative path and `parents[N]` lookup in it works unchanged. `copilot/install.py` (with `install.ps1` a thin wrapper that forwards to it) installs and removes the hooks and skills under `~/.copilot` and migrates a machine off the old install. `tests/unit/copilot/test_copilot_tree.py` runs its suite in a child interpreter. The launcher reaches it only by path (`fleet_config_dir`, default `copilot/`): the chief runs there, and the Board loads its helpers from there. Nothing in `src/` or `app/` imports from it. The ratchets scan it like any other code, so its existing findings are baselined until a change fixes them.
-- **Flat directories:** `src/` is under the limit because its domains sit in subpackages; a new module goes in its domain's package, not loose in `src/`. `app/webapp/static/` is under the limit because its views' modules sit in the subfolders above; a new module goes in its view's folder, not loose beside `main.js`.
+- **Flat directories:** `src/` is under the limit because its domains sit in subpackages; a new module goes in its domain's package, not loose in `src/`. `app/webapp/static/` is under the limit because its views' modules, stylesheets and markup fragments sit in subfolders (`board/chief/`, `board/owner/`, `chat/transcript/`, `chat/snapshot/`, `styles/board/`, `views/board/`, `views/jobs/`); a new module goes in its view's folder, not loose beside `main.js`.
 - **The e2e conftest is a registrar.** `tests/e2e/conftest.py` holds the pytest hooks, the `_autoboot_server` session fixture and the fixtures it re-exports; the code behind them is in `tests/e2e/fixtures/`: `env.py` (paths, env-var names, run state), `waits.py` (waiting helpers and timeout budgets), `ui.py` (page-driving helpers), `processes.py` (spawning and leak scans), `autoboot.py` (the disposable servers' boot and isolation checks), `launch_target.py`, `sessions.py` and `pages.py`.
 - **Oversized files and functions:** every one over the limits is in the baseline at its current size. Splitting them is separate work, and a split lowers its entry.

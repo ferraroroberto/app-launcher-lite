@@ -4,7 +4,7 @@
 Changed files panel's File view: a regex tokenizer per language family, escape
 first, one balanced HTML string per source line. It is pinned without a
 browser: this module shells out to plain Node to import the real ES module, in
-``tests/js/syntax_tint.test.mjs`` (same pattern as ``test_file_view``): token
+``tests/unit/static_ui/syntax_tint.test.mjs`` (same pattern as ``test_file_view``): token
 fixtures per language, the strip-and-unescape round trip, multi-line tokens, an
 inert ``<script>`` in every family, the size cut-off and a linear-time check.
 Machines without Node skip cleanly.
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "syntax_tint.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "static_ui" / "syntax_tint.test.mjs"
 
 
 def test_file_view():

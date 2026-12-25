@@ -1,7 +1,7 @@
 /* What Publish all would do, and what each app's run ended in.
  *
  * Kept free of the DOM so a plain-Node test walks it
- * (tests/js/team_mirror_state.test.mjs). Publish all takes every linked app its
+ * (tests/unit/team_mirror/team_mirror_state.test.mjs). Publish all takes every linked app its
  * last read found behind, team changes or not: the run checks each one again
  * first, so the plan is what the list knew when the sheet opened.
  */

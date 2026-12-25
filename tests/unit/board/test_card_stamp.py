@@ -3,7 +3,7 @@
 ``format.js``'s ``fmtCardStamp`` gives the date on a Board card's second
 line: a clock time for today, a short date for any other day, in the viewer's
 local time. Pinned without a browser by shelling out to plain Node
-(``tests/js/card_stamp.test.mjs``, same pattern as ``test_duration_days``).
+(``tests/unit/board/card_stamp.test.mjs``, same pattern as ``test_duration_days``).
 Machines without Node skip cleanly.
 """
 
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "card_stamp.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "board" / "card_stamp.test.mjs"
 
 
 def test_card_stamp():

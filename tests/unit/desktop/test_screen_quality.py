@@ -4,7 +4,7 @@
 choice and the readout's arithmetic (fps, kB/s, average frame size, ack to the
 next frame) as pure functions and one small class. Like
 ``test_screen_reconnect``, this shells out to plain Node to import the real ES
-module and assert against it, in ``tests/js/screen_quality.test.mjs``;
+module and assert against it, in ``tests/unit/desktop/screen_quality.test.mjs``;
 machines without Node skip cleanly.
 """
 
@@ -19,7 +19,7 @@ import pytest
 from src.subprocess_flags import NO_WINDOW
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "screen_quality.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "desktop" / "screen_quality.test.mjs"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required")

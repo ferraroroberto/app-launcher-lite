@@ -4,7 +4,7 @@ The hidden input only ever saw ``beforeinput``, so a hardware keyboard's
 arrows, Esc, Tab, F-keys and Ctrl shortcuts never left the page. A ``keydown``
 handler on the view now maps them to the existing ``key`` message
 (``hardwareKey`` in ``screen-gestures.js``, pinned in plain Node by
-``tests/js/screen_gestures.test.mjs``): each reaches the PC once, a plain
+``tests/unit/desktop/screen_gestures.test.mjs``): each reaches the PC once, a plain
 printable character stays with ``beforeinput`` so typed text is not doubled,
 Cmd goes out as Ctrl, and nothing is sent in View, while the picture is not
 live, or during an IME composition. The desktop pop-out window is the same

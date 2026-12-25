@@ -13,7 +13,7 @@
  * 24px is left to the system back gesture.
  *
  * The decisions are plain functions of numbers (`lockAxis`, `release`,
- * `isArmed`, `clampOffset`), exported for tests/js/swipe_row.test.mjs;
+ * `isArmed`, `clampOffset`), exported for tests/unit/static_ui/swipe_row.test.mjs;
  * nothing touches the DOM at import time.
  */
 

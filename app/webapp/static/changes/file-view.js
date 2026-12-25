@@ -9,7 +9,7 @@
  * exactly that text and never runs.
  *
  * DOM-free on purpose, like markdown.js: it builds HTML strings and imports
- * nothing bound to the page, so `tests/js/file_view.test.mjs` pins it under
+ * nothing bound to the page, so `tests/unit/transcript/file_view.test.mjs` pins it under
  * plain Node.
  */
 

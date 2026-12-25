@@ -56,7 +56,7 @@ import { el } from '../widgets/dom-utils.js';
 import { recheckDictation } from '../shared/voice-gate.js';
 import { growTextarea, mountComposer } from '../composer/composer.js';
 import { uploadSessionFile } from '../terminal/terminal-compose.js';
-import { linkify } from '../chat/transcript-text.js';
+import { linkify } from '../chat/transcript/transcript-text.js';
 import { chiefSessionId } from './board-dispatch.js';
 import { markLooked } from './journal-look.js';
 import { markDigestRead } from './morning-digest.js';
@@ -65,11 +65,11 @@ import {
   attachedLines, disposeAnswerFiles, emptyFiles, filesUploading, mountAnswerFiles, syncAnswerFiles,
 } from './answer-files.js';
 import { renderBoard } from './board.js';
-import { itemKey, markSent, planPosition } from './chief-keys.js';
-import { groupLabel, shownOwnerItems } from './owner-checks.js';
+import { itemKey, markSent, planPosition } from './chief/chief-keys.js';
+import { groupLabel, shownOwnerItems } from './owner/owner-checks.js';
 import {
   emptyOwnerDraft, ownerAnswerOf, ownerMessageLine, ownerNeedsChief, ownerSheetBlock, ownerSheetKey,
-} from './owner-answer.js';
+} from './owner/owner-answer.js';
 import { allJobs, answeringRefs, jobList, newAnswerKey, rememberJobs, shownJobs } from './answer-jobs.js';
 import { canDismiss, dismissQuestion } from './question-dismiss.js';
 import { icon } from '../_vendored/shell/icons/icons.js';

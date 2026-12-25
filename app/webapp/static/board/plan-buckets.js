@@ -6,7 +6,7 @@
  * has one name and one count everywhere. Nothing here re-derives a bucket
  * from the plan or the labels.
  *
- * Pure, with no imports, so plain Node can pin it (tests/js/plan_buckets.test.mjs).
+ * Pure, with no imports, so plain Node can pin it (tests/unit/static_ui/plan_buckets.test.mjs).
  */
 
 // Every bucket's name, in the order the Backlog draws them. `folded` buckets

@@ -34,10 +34,10 @@ import { isFinishedCard, renderBoard } from './board.js';
 import { AttentionState } from './attention-state.js';
 import { allJobs, answeringRefs } from './answer-jobs.js';
 import { boardRepoFilter, clearBoardRepoFilter, matchesRepoFilter } from './board-dispatch.js';
-import { answeredKeys, itemKey } from './chief-keys.js';
-import { chevron, chiefRunState, openOwnerAnswersAt } from './chief-plan.js';
-import { waitingOwnerItems } from './owner-checks.js';
-import { ownerGroup, ownerSection } from './owner-needs.js';
+import { answeredKeys, itemKey } from './chief/chief-keys.js';
+import { chevron, chiefRunState, openOwnerAnswersAt } from './chief/chief-plan.js';
+import { waitingOwnerItems } from './owner/owner-checks.js';
+import { ownerGroup, ownerSection } from './owner/owner-needs.js';
 
 const NAMED_REPOS = 2;
 // The counts whose list is an overnight group of their own, and its heading.

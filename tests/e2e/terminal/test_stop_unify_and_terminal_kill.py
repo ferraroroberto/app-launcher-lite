@@ -79,7 +79,7 @@ def _assert_inpage_open_is_not_the_mirror(page: Page, sid: str) -> None:
     in the PC mirror window) and the unique mirror ``document.title`` is never
     set. It is the mirror image of
     ``test_compose_bar.py::test_compose_button_hidden_in_mirror`` and
-    complements ``tests/js/terminal_module_helpers.test.mjs``'s routeFrame
+    complements ``tests/unit/static_ui/terminal_module_helpers.test.mjs``'s routeFrame
     probe (``routeFrame(_, isMirror=false)`` → ``swallow``, never
     ``close-mirror``).
     """

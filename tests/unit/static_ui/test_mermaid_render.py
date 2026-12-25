@@ -3,7 +3,7 @@
 ``app/webapp/static/shared/mermaid-render.js`` imports no DOM at load, so the
 block finder, the token-to-theme mapping and the width floor are pinned
 without a browser: this module shells out to plain Node, which imports the
-real ES module in ``tests/js/mermaid_render.test.mjs`` (same pattern as
+real ES module in ``tests/unit/static_ui/mermaid_render.test.mjs`` (same pattern as
 ``test_markdown_tables``). The drawing itself is covered in the browser suite.
 Machines without Node skip cleanly.
 """
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_TEST_SCRIPT = _REPO_ROOT / "tests" / "js" / "mermaid_render.test.mjs"
+_TEST_SCRIPT = _REPO_ROOT / "tests" / "unit" / "static_ui" / "mermaid_render.test.mjs"
 
 
 def test_mermaid_render_pure_parts():

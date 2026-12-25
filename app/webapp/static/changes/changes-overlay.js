@@ -41,7 +41,7 @@ import { fileBadge, fileCounts, fileKey, fileName } from '../chat/edited-card.js
 import { previewKind, renderFileView, windowsPath } from './file-view.js';
 import { openTextPreview } from '../widgets/lightbox.js';
 import { mergeOlder, olderLine, sessionTail } from './changes-merge.js';
-import { onThePc } from '../chat/transcript-render.js';
+import { onThePc } from '../chat/transcript/transcript-render.js';
 import { saveAs } from '../shared/save-as.js';
 import { clearDiscardTarget, discardAllItems, discardRowKebab, setDiscardTarget } from './changes-discard.js';
 import { fileFilter, forgetList, narrow, registerList, setSummary, sumCounts, typeItems } from './changes-narrow.js';

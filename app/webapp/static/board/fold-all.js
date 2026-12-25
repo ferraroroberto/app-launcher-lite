@@ -4,7 +4,7 @@
 // remembered choice setAllFolds() resets, so a later single tap still works
 // and a rebuild after the poll keeps what the toggle set.
 
-import { setAllFolds } from './chief-plan.js';
+import { setAllFolds } from './chief/chief-plan.js';
 
 const COLLAPSE = { fold: 'collapse', glyph: 'chevrons-down-up', label: 'Collapse all cards' };
 const EXPAND = { fold: 'expand', glyph: 'chevrons-up-down', label: 'Expand all cards' };

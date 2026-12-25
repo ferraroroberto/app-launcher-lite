@@ -1,6 +1,6 @@
 /* When a link was last mentioned, as a row's time label.
  *
- * A plain function of the timestamp and "now" so tests/js/link_time.test.mjs
+ * A plain function of the timestamp and "now" so tests/unit/static_ui/link_time.test.mjs
  * pins it under Node: "just now", "12 min ago" and "3 h ago" for the first day,
  * then the day and time, which stay true as the sheet ages. '' for a stamp the
  * transcript did not carry.
