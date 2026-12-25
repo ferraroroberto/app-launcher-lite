@@ -19,12 +19,17 @@ _IDLE = {"run": 0, "state": "idle", "done": 0, "total": None, "current": None, "
          "started_at": None, "finished_at": None}
 _ROWS = [
     {"id": "alpha-site", "name": "alpha-site", "package": "fleet-ratchets", "pinned": "1.0.0", "latest": "1.1.0",
-     "settings_error": None, "source_error": None, "revert_to": None},
+     "state": "behind", "part": "minor", "settings_error": None, "source_error": None,
+     "revert_to": None, "mr": {"state": "none"}},
     {"id": "beta-tools", "name": "beta-tools", "package": "fleet-ratchets", "pinned": "0.9.0", "latest": "1.1.0",
-     "settings_error": None, "source_error": None, "revert_to": "0.8.0"},
+     "state": "behind", "part": "major", "settings_error": None, "source_error": None,
+     "revert_to": "0.8.0", "mr": {"state": "none"}},
     {"id": "gamma-lab", "name": "gamma-lab", "package": "fleet-ratchets", "pinned": "1.1.0", "latest": "1.1.0",
-     "settings_error": None, "source_error": None, "revert_to": None},
+     "state": "current", "part": "", "settings_error": None, "source_error": None,
+     "revert_to": None, "mr": {"state": "none"}},
 ]
+_PACKAGES = [{"name": "fleet-helpers", "latest": None, "error": None, "repos": 0},
+             {"name": "fleet-ratchets", "latest": "1.1.0", "error": None, "repos": 3}]
 _RESULTS = [
     {"id": "alpha-site", "name": "alpha-site", "from": "1.0.0", "to": "1.1.0", "outcome": "merged",
      "reason": "merged and pushed to its origin; it is running (python) on the old version",
@@ -35,19 +40,50 @@ _RESULTS = [
      "fix_prompt": "Fix the gate on a package bump in beta-tools."},
     {"id": "gamma-lab", "name": "gamma-lab", "from": "1.1.0", "to": "1.1.0", "outcome": "current",
      "reason": "already on 1.1.0", "package": "fleet-ratchets"},
+    {"id": "alpha-site", "name": "alpha-site", "from": "1.0.0", "to": "1.1.0", "outcome": "unknown",
+     "reason": "the ratchets gave no result: timed out after 60 min (run twice)", "package": "fleet-ratchets", "checks": [],
+     "next_step": "press Update again when the computer is quiet", "fix_prompt": "Settle it."},
+    {"id": "epsilon-box", "name": "epsilon-box", "from": "1.0.0", "to": "1.1.0", "outcome": "skipped",
+     "reason": "busy: a session in it is mid-turn", "package": "fleet-ratchets"},
     {"id": "delta-kit", "name": "delta-kit", "from": "1.0.0", "to": "1.1.0", "outcome": "failed",
      "reason": "the gate failed (exit 1)", "package": "fleet-ratchets", "checks": [], "fix_prompt": "Fix it."},
 ]
 
 
+def _check_report(sheet) -> None:
+    # One repo with both packages reads apart in the totals and in the rows.
+    expect(sheet.locator('#packageSyncSummary li[data-step="unknown"]')).to_contain_text("alpha-site (fleet-ratchets 1.0.0 → 1.1.0)")
+    expect(sheet.locator('#packageSyncSummary li[data-step="merged"]')).to_contain_text("alpha-site (fleet-helpers 1.0.0 → 1.1.0)")
+    expect(sheet.locator("#packageSyncIntro")).to_have_text("Done: 6 packages in 5 repos.")
+    unknown = sheet.locator('#packageSyncSteps li[data-step="unknown"]')
+    expect(unknown).to_contain_text("timed out after 60 min")
+    expect(unknown).to_contain_text("Next: press Update again")
+    expect(unknown.get_by_role("button", name="Copy fix prompt")).to_be_visible()
+    expect(unknown.get_by_role("button", name="Send to chief")).to_be_enabled()
+
+
+def _check_retry_skipped(page: Page, sheet, progress, running, answer) -> None:
+    # The skipped pair is offered again; once nothing is skipped the same button closes the sheet.
+    retried = []
+    settled = {**progress["now"], "results": [r for r in _RESULTS if r["outcome"] != "skipped"]}
+    page.route("**/api/package-sync/retry-skipped", lambda route: retried.append(1) or answer(running)(route))
+    progress["now"] = settled
+    sheet.get_by_role("button", name="Retry skipped (1)").click()
+    expect(sheet.locator("#packageSyncConfirm")).to_have_text("Updating…")
+    _fake_clock.jump_interval(page, 1000, "package-sync-progress")
+    assert retried == [1]
+    sheet.get_by_role("button", name="Close", exact=True).last.click()
+    expect(sheet).not_to_be_visible()
+
+
 def check_package_sync(page: Page) -> None:
-    running = {**_IDLE, "run": 1, "state": "running", "total": 2, "current": "alpha-site", "started_at": "s"}
+    running = {**_IDLE, "run": 1, "state": "running", "total": 2, "current": "alpha-site · fleet-ratchets · 1.0.0 → 1.1.0", "started_at": "s"}
     progress = {"now": running}
 
     def answer(body):
         return lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
-    page.route(re.compile(r".*/api/package-sync(\?.*)?$"), answer({"packages": [], "repos": _ROWS, "run": _IDLE}))
+    page.route(re.compile(r".*/api/package-sync(\?.*)?$"), answer({"packages": _PACKAGES, "repos": _ROWS, "run": _IDLE}))
     posted = []
     page.route("**/api/package-sync/run",
                lambda route: posted.append(route.request.post_data_json) or answer(running)(route))
@@ -58,6 +94,7 @@ def check_package_sync(page: Page) -> None:
     card.locator("summary").click()
     expect(card.locator(".action-row-meta").first).to_have_text("1.0.0 · fleet-ratchetsbehind: 1.0.0 to 1.1.0")
     expect(card.locator(".action-row-meta").nth(2)).to_have_text("1.1.0 · fleet-ratchetsup to date")
+    expect(card.locator("#packageSyncSources")).to_have_text("fleet-helpers: no project here uses itfleet-ratchets: latest 1.1.0")
     expect(card.locator("#packageSyncGo")).to_have_text("Update 2")
     expect(card.locator(".card-toolbar button")).to_have_count(2)
     expect(card.locator("#packageSyncMeta")).to_have_text("2")
@@ -67,9 +104,10 @@ def check_package_sync(page: Page) -> None:
     sheet = page.locator("#packageSyncSheet")
     expect(page.locator('[data-surface="code.package-sync-run"]')).to_be_visible()
     surface(page, "code.package-sync-run")
-    expect(sheet.locator("#packageSyncSteps li").nth(1)).to_contain_text("behind: 0.9.0 to 1.1.0")
+    expect(sheet.locator("#packageSyncSteps li").nth(1)).to_contain_text("beta-tools · fleet-ratchets · 0.9.0 → 1.1.0")
     sheet.locator("#packageSyncConfirm").click()
     expect(sheet.locator("#packageSyncIntro")).to_contain_text("Updating 1 of 2")
+    expect(sheet.locator("#packageSyncSteps li").last).to_contain_text("alpha-site · fleet-ratchets · 1.0.0 → 1.1.0")
     expect(sheet.locator("#packageSyncConfirm")).to_be_disabled()
 
     # Closed, the run goes on and the card's heading counts it.
@@ -81,9 +119,10 @@ def check_package_sync(page: Page) -> None:
     # The end: a totals toast, and Report reopens the summary.
     progress["now"] = {**running, "state": "done", "done": 2, "current": None, "results": _RESULTS, "finished_at": "f"}
     _fake_clock.jump_interval(page, 1000, "package-sync-progress")
-    expect(page.locator("#toast")).to_contain_text("Update: failed 1 · gate failed 1 · up to date 1 · updated 1")
+    expect(page.locator("#toast")).to_contain_text("Update: failed 1 · gate failed 1 · skipped 1 · unknown 1 · up to date 1 · updated 1")
     page.locator("#toast .toast-action").click()
-    expect(sheet.locator('#packageSyncSummary li[data-step="failed"]')).to_contain_text("beta-tools")
+    expect(sheet.locator('#packageSyncSummary li[data-step="failed"]')).to_contain_text("beta-tools (fleet-ratchets 0.9.0 → 1.1.0)")
+    _check_report(sheet)
     expect(sheet.locator('#packageSyncSteps li[data-step="failed"]').first).to_contain_text("security ratchet: FAIL")
     # A failed row folds its checks and hands the fix off; it stays sent once sent.
     failed = sheet.locator('#packageSyncSteps li[data-step="failed"]').filter(has_text="beta-tools")
@@ -109,8 +148,7 @@ def check_package_sync(page: Page) -> None:
     expect(sheet.get_by_role("button", name="Restarted")).to_be_disabled()
     assert len(restarts) == 1
 
-    sheet.locator("#packageSyncConfirm").click()
-    expect(sheet).not_to_be_visible()
+    _check_retry_skipped(page, sheet, progress, running, answer)
 
     assert posted == [{}]
     # The card's own row carries the failed gate, its checks and the hand-off.

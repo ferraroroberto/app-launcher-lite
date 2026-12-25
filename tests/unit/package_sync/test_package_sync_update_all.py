@@ -14,7 +14,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from src.clients import glab_cli
+from src.clients import gh_cli, glab_cli
 from src.package_sync import move as move_mod
 from src.package_sync import pins
 from src.package_sync.move import Context, move
@@ -92,7 +92,7 @@ def _own_git(tmp_path, monkeypatch):
     isolate_git(tmp_path, monkeypatch)
     origins = str(tmp_path / "origins").replace("\\", "/")
     with (tmp_path / "gitconfig").open("a", encoding="utf-8") as fh:
-        fh.write(f'[url "{origins}/"]\n\tinsteadOf = https://gitlab.com/grp/\n')
+        fh.write(f'[url "{origins}/"]\n\tinsteadOf = https://gitlab.com/grp/\n\tinsteadOf = https://github.com/grp/\n')
     monkeypatch.setattr(move_mod, "_install", lambda row, spec, ctx: "")
 
 
@@ -242,8 +242,63 @@ def test_a_project_outside_the_group_or_not_on_gitlab_is_never_asked(tmp_path, m
     monkeypatch.setattr(glab_cli, "run", refuse)
     repo = _repo(tmp_path, make_source(tmp_path))
     assert close_superseded(row_of(repo), "other") == [] and close_superseded(row_of(repo), "") == []
-    git(repo, "remote", "set-url", "origin", "https://github.com/grp/sample-app.git")
+    git(repo, "remote", "set-url", "origin", "https://git.example.invalid/grp/sample-app.git")
     assert close_superseded(row_of(repo), "grp") == []
+
+
+def _as_gh(lab: FakeGitLab):
+    """The same project behind ``gh``: its commands in the shape ``gh`` takes them, answered from ``lab``."""
+    def run(args, *, timeout):
+        if args[:2] == ["pr", "list"]:
+            name, rest = "list", ""
+        elif args[0] == "api":
+            path = args[-1].removeprefix("repos/grp/sample-app/")
+            name = "delete" if "DELETE" in args else "file"
+            rest = path.replace("git/refs/heads/", "branches/") if name == "delete" else path
+        else:
+            name, rest = args[1], args[2]
+        if name in lab.fails:
+            raise gh_cli.GhError(f"gh {name}: refused")
+        if name == "list":
+            return json.dumps([{"number": m["iid"], "headRefName": m["source_branch"], "baseRefName": m["target_branch"],
+                                "isCrossRepository": m["source_project_id"] != 1}
+                               for m in lab.mrs.values() if m["state"] == "opened"])
+        if name == "file":
+            path, ref = re.fullmatch(r"contents/(.+)\?ref=(.+)", rest).groups()
+            return git(lab.origins / "sample-app.git", "show", f"{ref}:{path}")
+        if name == "delete":
+            lab.deleted.append(rest.removeprefix("branches/"))
+        elif name == "comment":
+            lab.comments.append(args[-1])
+        elif name == "close" and not lab.close_is_ignored:
+            lab.mrs[int(rest)]["state"] = "closed"
+        return json.dumps({"state": "CLOSED" if name == "view" and lab.mrs[int(rest)]["state"] == "closed" else "OPEN"})
+    return run
+
+
+@pytest.mark.parametrize("host", ["gitlab.com", "github.com"])
+def test_the_same_move_ends_the_same_on_either_host(tmp_path, lab, monkeypatch, host):
+    """One run, one outcome: merged and pushed, the bot's superseded request closed and its branch deleted."""
+    monkeypatch.setattr(gh_cli, "run", _as_gh(lab))
+    monkeypatch.setattr(move_mod, "_on_gitlab", lambda row, ctx: False)  # the merge request leg has its own tests
+    repo = _repo(tmp_path, make_source(tmp_path))
+    git(repo, "remote", "set-url", "origin", f"https://{host}/grp/sample-app.git")
+    lab.add(1, "ratchets-bump/v1.1.0")
+    lab.add(2, "ratchets-bump/v1.1.0", fork=True)
+    res = _run(tmp_path, [repo])[0]
+    assert res["outcome"] == "merged" and _pin_on(tmp_path / "origins" / "sample-app.git", "main") == "2.0.0"
+    assert [(m["number"], m["state"]) for m in res["mrs"]] == [(1, "closed")] and lab.mrs[2]["state"] == "opened"
+    assert lab.comments == ["superseded by v2.0.0"] and lab.deleted == ["ratchets-bump/v1.1.0"]
+
+
+@pytest.mark.parametrize("fails, ignored", [({"list"}, False), ({"file"}, False), ({"close"}, False), (set(), True)])
+def test_a_github_close_that_is_not_confirmed_is_unknown(tmp_path, lab, monkeypatch, fails, ignored):
+    monkeypatch.setattr(gh_cli, "run", _as_gh(lab))
+    repo = _repo(tmp_path, make_source(tmp_path), pinned="2.0.0")
+    git(repo, "remote", "set-url", "origin", "https://github.com/grp/sample-app.git")
+    lab.add(1, "ratchets-bump/v1.1.0")
+    lab.fails, lab.close_is_ignored = fails, ignored
+    assert [m["state"] for m in close_superseded(row_of(repo), "")] == ["unknown"] and lab.deleted == []
 
 
 def test_a_pin_that_was_never_pushed_closes_nothing(tmp_path, lab):

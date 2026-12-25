@@ -32,6 +32,11 @@ def open_mrs(project: str, host: str) -> List[Dict[str, Any]]:
     return data
 
 
+def same_project(mr: Dict[str, Any]) -> bool:
+    """Whether the project itself sent the merge request; a fork's branch is someone else's."""
+    return mr.get("source_project_id") is not None and mr.get("source_project_id") == mr.get("target_project_id")
+
+
 def file_text(project: str, path: str, ref: str, host: str) -> str:
     """One file's text on ``ref`` as GitLab holds it now."""
     where = f"{_at(project)}/repository/files/{quote(path, safe='')}/raw?ref={quote(ref, safe='')}"
