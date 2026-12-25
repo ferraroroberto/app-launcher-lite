@@ -174,13 +174,19 @@ def test_row_carries_three_controls_and_the_menu_holds_the_rest(
     authed_page.locator("#paneClaude .home-title").click()
     expect(_menu(authed_page)).to_be_hidden()
 
-    # Survives the list rebuild the apps poll does every few seconds: the
+    # Survives the list rebuild the apps poll does when its answer changes: the
     # open row's key is remembered and the menu reopens on the rebuilt row.
     anchor.click()
     expect(_menu(authed_page)).to_be_visible()
     # Jump the 4 s apps poll (TUNNEL_POLL_MS) and prove it rebuilt the row: a
     # marker on the row's node is gone once the poll has replaced it, so the
     # survival checks below can't pass against a list that never re-rendered.
+    # An unchanged answer redraws nothing, so this one differs.
+    changed = dict(_app("alpha"), added_at="2026-01-01T00:00:00Z")
+    authed_page.route(
+        "**/api/apps",
+        lambda route: route.fulfill(json={"scan_root": "E:/stubfolder", "apps": [changed, _app("plain")]}),
+    )
     authed_page.evaluate(
         "() => { document.querySelector('.coding-item[data-id=\"alpha\"]').__beforePoll = true; }"
     )

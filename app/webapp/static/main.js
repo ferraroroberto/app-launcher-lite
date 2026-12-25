@@ -19,6 +19,7 @@ import { isWideLayout } from './shell/layout.js';
 import { openDesktopColumns } from './board/board-columns.js';
 import { icon } from './_vendored/shell/icons/icons.js';
 import { startPoll } from './shared/poll.js';
+import { startPoll as startViewPoll, viewChanged } from './_vendored/data/poll/poll.js';
 import { pauseWhenHidden, pollMs } from './shared/perf-config.js';
 
 // --------------------------------------------------------- settings panel
@@ -342,7 +343,10 @@ function armPolls(first) {
   if (pollsArmed) return;
   pollsArmed = true;
   first.lists.then(function () {
-    startPoll(function () { return fetchApps(); }, TUNNEL_POLL_MS, HIDDEN_POLICY);
+    // Only Code and Apps draw the app list, so it is read rarely elsewhere.
+    startViewPoll(function () { return fetchApps(); }, TUNNEL_POLL_MS,
+      { inView: function () { return state.tab === 'claude' || state.tab === 'apps'; } });
+    document.addEventListener('launcher:tab', viewChanged);
     startPoll(function () {
       // Pause the session poll while the session overlay is open (either
       // mode) — it would re-render the list under the overlay for no

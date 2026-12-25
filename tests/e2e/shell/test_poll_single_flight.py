@@ -36,6 +36,7 @@ _COUNT_FETCHES = """(() => {
     const path = new URL(url, location.href).pathname;
     if (path === '/api/claude-code/sessions') return 'sessions';
     if (path === '/api/board') return 'board';
+    if (path === '/api/apps') return 'apps';
     if (/\\/transcript$/.test(path)) return 'transcript';
     return path.startsWith('/api/') ? 'other' : null;
   };
@@ -86,10 +87,33 @@ def _set_hidden(page: Page, hidden: bool) -> None:
     )
 
 
+_APPS = {"apps": [{"id": "demo-web", "name": "Demo web", "kind": "webapp", "bat_path": "C:/demo/run.bat"}]}
+
+
+def _app_list_is_slow_off_view(page: Page) -> None:
+    """From the Board: no app-list read short of 30 s, one on the way to Apps,
+    and an unchanged answer keeps the rows already drawn."""
+    before = _seen(page).get("apps", 0)
+    for _ in range(5):
+        _fake_clock.advance(page, 4_000)
+    assert _seen(page).get("apps", 0) == before, "the app list was read on the Board"
+    page.locator("#tabApps").click()
+    row = page.locator('#appsList li[data-id="demo-web"]')
+    expect(row).to_be_visible()
+    page.wait_for_function("() => !window.__flight.apps")
+    assert _seen(page)["apps"] == before + 1, "coming into view did not read once"
+    row.evaluate("el => { el.dataset.kept = '1'; }")
+    _fake_clock.jump_interval(page, 4_000, "fetchApps")
+    page.wait_for_function("() => !window.__flight.apps")
+    assert _seen(page)["apps"] > before + 1
+    expect(row).to_have_attribute("data-kept", "1")
+
+
 def _boot(page: Page, base_url: str) -> _Transcript:
     page.set_viewport_size({"width": 390, "height": 844})
     _mock_sessions_list(page)
     _mock_board(page)
+    page.route(re.compile(r".*/api/apps$"), lambda route: route.fulfill(json=_APPS))
     tr = _Transcript(page)
     tr.append(_turn("user", "check the poll", 100), _turn("assistant", "looking", 200))
     _fake_clock.install(page)
@@ -169,6 +193,7 @@ def test_one_request_per_shape_in_flight_and_none_while_hidden(authed_page: Page
     board.release()
     flush_requests(page)
     _hidden_then_back(page, 5_000, ("sessions", "board"))
+    _app_list_is_slow_off_view(page)
 
     # The open Chat transcript.
     page.locator("#tabClaude").click()
