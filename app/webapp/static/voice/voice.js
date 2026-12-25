@@ -666,7 +666,7 @@ async function finishStreaming(d, keep, pcm) {
     } else if (body && typeof body.transcript === 'string') {
       renderDictation(d, body.transcript);
       if (body.transcript) dictationLanded(d);
-      toast('Transcribed — review, then tap Send.', 'good', { icon: 'mic' });
+      toast('Transcribed', 'good', { icon: 'mic' });
     }
     if (!gone()) d.getTextarea().focus();
   } catch (exc) {
@@ -727,7 +727,7 @@ async function sendBufferedRecording(d, blob, keep, pcm) {
     d.onRender();
     dictationLanded(d);
     ta.focus();
-    toast('Transcribed — review, then tap Send.', 'good', { icon: 'mic' });
+    toast('Transcribed', 'good', { icon: 'mic' });
   } catch (exc) {
     if (!gone()) {
       outcome = 'failed';
