@@ -7,6 +7,7 @@ The listeners here are real processes bound the way the server binds.
 
 from __future__ import annotations
 
+import os
 import socket
 import subprocess
 import sys
@@ -62,9 +63,12 @@ def listener(tmp_path: Path) -> Iterator:
 
 
 def _guard(port: int) -> "subprocess.CompletedProcess[str]":
+    # Both ends name the encoding: the message starts with an emoji, and an inherited
+    # PYTHONIOENCODING would otherwise make the child write what the parent cannot decode.
     return subprocess.run(
         [sys.executable, "-m", "src.launching.port_guard", "--port", str(port)],
-        cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=TIMEOUT_S, creationflags=NO_WINDOW,
+        cwd=str(REPO_ROOT), capture_output=True, text=True, encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=TIMEOUT_S, creationflags=NO_WINDOW,
     )
 
 
