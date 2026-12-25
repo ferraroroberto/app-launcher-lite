@@ -46,7 +46,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 import time
@@ -68,7 +67,11 @@ from src.safe_files.safe_paths import extract_archive
 from src.subprocess_flags import NO_WINDOW  # noqa: E402
 from tests._credential_hygiene import HOST_STATE_KEYS  # noqa: E402
 from tests.e2e._autoboot_env import runtime_data_env  # noqa: E402
-from tests.e2e.stub_session import STUB_AGENT, STUB_FLAG, write_claude_shim  # noqa: E402
+from tests.e2e.stub_session import (  # noqa: E402
+    STUB_AGENT,
+    STUB_FLAG,
+    write_claude_shim,
+)
 from tests.host._synthetic_host import synthetic_host_env  # noqa: E402
 
 logger = logging.getLogger("design_review_synthetic")
@@ -121,8 +124,7 @@ def export_head(dest: Path) -> Path:
     if run_git(REPO_ROOT, ["archive", "--format=tar", "-o", str(tar), "HEAD"],
                timeout=ARCHIVE_TIMEOUT_S, warn_on_failure=True) is None:
         raise RuntimeError("git archive HEAD failed")
-    with tarfile.open(tar) as archive:
-        extract_archive(tar, dest)
+    extract_archive(tar, dest)
     tar.unlink()
     return dest
 
