@@ -16,7 +16,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from anyio.from_thread import start_blocking_portal
 
 from app.webapp.routers.board import board_owner
 from src.board.owner import owner_checks
@@ -237,19 +236,9 @@ def _key(n):
 
 @pytest.fixture
 def board_client(webapp_client):
-    """``webapp_client``'s client on one event loop for the whole test.
-
-    A bare test client gives each request a loop of its own and cancels the
-    route's background task when the request ends, which can leave a job
-    claimed and ``running`` for good. The server's loop outlives its requests.
-    """
-    client = webapp_client[0]
-    with start_blocking_portal(**client.async_backend) as portal:
-        client.portal = portal
-        try:
-            yield client
-        finally:
-            client.portal = None
+    """``webapp_client``'s client. Its loop outlives each request, as the
+    server's does, so a route's background task is not cancelled under it."""
+    return webapp_client[0]
 
 
 async def _join_answer_tasks():
