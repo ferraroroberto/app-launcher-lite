@@ -55,7 +55,10 @@ except ImportError:  # pragma: no cover -- psutil is in requirements.txt
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-LOG_DIR = PROJECT_ROOT / "webapp"
+# ``LAUNCHER_LOG_DIR`` moves every log the webapp and the Job executor write, so a
+# test run and the servers it spawns stay off the live ones.
+LOG_DIR_ENV = "LAUNCHER_LOG_DIR"
+LOG_DIR = Path(os.environ.get(LOG_DIR_ENV, "").strip() or PROJECT_ROOT / "webapp")
 OUTPUT_DIR = LOG_DIR / "diagnostics"
 DECISIONS_LOG_NAME = "chief-decisions.log"
 

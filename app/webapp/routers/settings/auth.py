@@ -16,10 +16,11 @@ from typing import Any, Callable, Dict, Optional
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 
 from app.webapp.observability import ensure_file_log_handler
-from app.webapp.routers._helpers import PROJECT_ROOT, maybe_json
+from app.webapp.routers._helpers import maybe_json
 from src import password
 from src.auth.url_tickets import TICKET_TTL_SECONDS, normalize_path, store_for
 from src.auth.webauthn_gate import WebAuthnGate
+from src.diagnostics_bundle import LOG_DIR
 from src.local_caller import is_loopback
 from src.login_alert import build_login_alert
 from src.login_lockout import LoginLockout, retry_after_header
@@ -31,7 +32,7 @@ from src.webapp_config import WebappConfig, load_webapp_config, save_webapp_conf
 
 logger = logging.getLogger(__name__)
 auth_logger = logging.getLogger("launcher.auth")
-_AUTH_LOG_PATH = PROJECT_ROOT / "webapp" / "auth.log"
+_AUTH_LOG_PATH = LOG_DIR / "auth.log"
 
 
 def ensure_log_handler() -> None:
