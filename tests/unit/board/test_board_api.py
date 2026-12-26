@@ -410,7 +410,9 @@ def test_api_board_survives_session_host_down(webapp_client, caplog):
     assert body["columns"]["your_turn"] == []
     assert body["live_sessions"]["available"] is False
     assert "down" in body["live_sessions"]["error"]
-    warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    # Only the Board's own: a slow poll also warns from the timing middleware.
+    warnings = [r for r in caplog.records
+                if r.name == "app.webapp.routers.board.board_spawn" and r.levelno >= logging.WARNING]
     assert len(warnings) == 1
     assert "live sessions unknown" in warnings[0].getMessage()
 
