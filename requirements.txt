@@ -79,7 +79,7 @@ ruff>=0.15.21
 # The shared src/ helpers (project-scaffolding docs/helpers-package.md); src/__init__.py puts them on `src`.
 # The wheel is committed, so installing needs no route to github.com. pip reads this path from the folder it
 # runs in: install from the repo root.
-fleet-helpers @ file:./assets/wheels/fleet_helpers-1.2.0-py3-none-any.whl
+fleet-helpers @ file:./assets/wheels/fleet_helpers-1.4.0-py3-none-any.whl
 
 # End-to-end browser smoke tests (tests/e2e). After install:
 #   .venv\Scripts\python.exe -m playwright install chromium webkit
