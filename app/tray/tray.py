@@ -335,8 +335,10 @@ class TrayApp:
         # reporting `git_sha: "unknown"` with the reason unrecoverable.
         # Appended, so a restart keeps the prior boot's context.
         try:
-            runtime_files.make_dirs(SESSION_HOST_LOG.parent)
-            log_handle = runtime_files.open_for_write(SESSION_HOST_LOG, "a", encoding="utf-8", errors="replace")
+            # runtime-write-exempt: LOG_DIR is webapp/ or LAUNCHER_LOG_DIR, neither a code folder
+            SESSION_HOST_LOG.parent.mkdir(parents=True, exist_ok=True)
+            # runtime-write-exempt: LOG_DIR is webapp/ or LAUNCHER_LOG_DIR, neither a code folder
+            log_handle = open(SESSION_HOST_LOG, "a", encoding="utf-8", errors="replace")
         except OSError as exc:
             # Never let a log target block the session-host from starting — the
             # PTY host matters more than its diagnostics.
