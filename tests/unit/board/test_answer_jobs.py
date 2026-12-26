@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -155,18 +156,26 @@ def test_a_chief_message_with_nothing_left_to_say_sends_nothing(chief):
 def test_the_chief_waits_for_owner_checks_another_request_is_still_applying(chief, monkeypatch):
     app, _state, sent = chief
 
+    chief_is_waiting = threading.Event()
+
     def slow_apply(_cfg, ans):
-        import time
-        time.sleep(0.2)
+        # Applies only once the chief is parked on this key, not after a guessed delay.
+        assert chief_is_waiting.wait(10)
         return {"ok": True}
 
     monkeypatch.setattr(board_owner, "_apply", slow_apply)
     answer_jobs.accept([_job("own-slow-1", payload={"answer": {"ref": "demo#7", "answer": "done"}}),
                         _chief_job("chief-0004", ["own-slow-1"], head="")])
 
+    async def release_when_chief_waits():
+        while "own-slow-1" not in board_owner._SETTLED:
+            await asyncio.sleep(0)
+        chief_is_waiting.set()
+
     async def both():
         # The chief's task starts first, as a later request's would while an earlier one still applies.
-        await asyncio.gather(board_owner._run_jobs(app, ["chief-0004"]), board_owner._run_jobs(app, ["own-slow-1"]))
+        await asyncio.gather(board_owner._run_jobs(app, ["chief-0004"]), board_owner._run_jobs(app, ["own-slow-1"]),
+                             release_when_chief_waits())
 
     asyncio.run(both())
     assert [text for _sid, text, _submit in sent] == [
