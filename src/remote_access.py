@@ -192,9 +192,9 @@ def configured_hostnames(tailnet_host: str, rp_id: str, own_name: str) -> List[T
     ``own_name`` counts only with a domain: a phone cannot look up a bare one.
     """
     listed = (
-        (tailnet_host, "tailnet_host in config.json"),
-        (rp_id, "passkey hostname"),
-        (own_name if "." in own_name else "", "this PC's name"),
+        (tailnet_host, "Set as tailnet_host"),
+        (rp_id, "Passkey hostname"),
+        (own_name if "." in own_name else "", "This PC's name"),
     )
     found: Dict[str, Tuple[str, str]] = {}
     for name, source in listed:

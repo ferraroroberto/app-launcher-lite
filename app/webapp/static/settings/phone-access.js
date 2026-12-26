@@ -70,16 +70,17 @@ function hostnameBlock(host) {
   const [word, tone] = VERDICTS[host.verdict] || VERDICTS.unknown;
   const chip = el('span', 'chip', word);
   if (tone) chip.dataset.tone = tone;
-  const box = el('div', 'phone-host');
-  box.appendChild(line('', host.name, chip));
+  let copy = null;
+  if (host.url) {
+    copy = copyButton(host.url, host.url);
+    copy.dataset.track = 'phone.copy-hostname';
+  }
   const at = host.resolved.length ? 'Resolves to ' + host.resolved.join(', ') : 'The lookup gave no address';
   const foot = el('div', 'phone-row');
+  foot.appendChild(chip);
   foot.appendChild(note(host.source + '. ' + at + '.'));
-  if (host.url) {
-    const copy = copyButton(host.url, host.url);
-    copy.dataset.track = 'phone.copy-hostname';
-    foot.appendChild(copy);
-  }
+  const box = el('div', 'phone-host');
+  box.appendChild(line('', host.name, copy));
   box.appendChild(foot);
   return box;
 }

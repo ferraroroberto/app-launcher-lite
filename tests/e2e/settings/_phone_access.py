@@ -16,9 +16,9 @@ _FOUND = {
     "other_addresses": ["100.64.0.9"], "adapters_read": True, "this_pc_only": False,
     "token_set": True, "password_set": True, "terminal_closed": True,
     "hostnames": [
-        {"name": "pc.corp.example", "source": "tailnet_host in config.json", "verdict": "stale",
+        {"name": "pc.corp.example", "source": "Set as tailnet_host", "verdict": "stale",
          "resolved": ["10.9.0.200"], "url": "https://pc.corp.example:8465/"},
-        {"name": "other.corp.example", "source": "this PC's name", "verdict": "unknown",
+        {"name": "other.corp.example", "source": "This PC's name", "verdict": "unknown",
          "resolved": [], "url": "https://other.corp.example:8465/"},
     ],
 }
