@@ -6,8 +6,13 @@ import json
 import tomllib
 from pathlib import Path
 
+import pytest
+
+from app.webapp.routers import misc
 from scripts import design_review_synthetic as synthetic
+from src import system_load
 from src.agents import agent_of
+from tests.e2e import _invented_machine
 from tests.host._synthetic_host import SYNTHETIC_ACCOUNT
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -43,3 +48,10 @@ def test_env_redirects_the_home_and_the_forge_and_the_board_row_names_the_sessio
     assert json.loads(env["LAUNCHER_GLAB_CMD"])[-1].endswith("_synthetic_glab.py")
     row = synthetic.state_rows(paths, "sid-1")[synthetic.STATE_KEY]
     assert row["launcher_session_id"] == "sid-1" and agent_of(row) == "copilot"
+
+
+def test_the_instance_reads_an_invented_pc(monkeypatch: pytest.MonkeyPatch) -> None:
+    _invented_machine.install(monkeypatch.setattr)
+    assert [(o.port, o.pid) for o in misc.list_app_listeners()] == [(8601, 4101), (8602, 4102)]
+    assert system_load.read() == system_load.read()
+    assert system_load.read()["cpu_percent"] == 12.0
