@@ -11,10 +11,11 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List
 
 from app.webapp.routers import misc
-from src import performance_health, system_load
+from src import performance_health, private_network, system_load
 from src.clients import hub_health
 from src.desktop import capture, session_kind
 from src.diagnostics import PortOwner
+from src.monitoring.listeners_sampler import ListenersSampler, Reading
 
 _GB = 2**30
 
@@ -39,10 +40,27 @@ def load_reading(now: object = None) -> Dict[str, Any]:
     }
 
 
+class _AtOnce(ListenersSampler):
+    """A port list that is there on the first read: a warming one is captured by timing."""
+
+    def read(self) -> Reading:
+        return Reading(self.scan(), None, "", 1.0)
+
+
+def _listeners_sampler(app: Any) -> ListenersSampler:
+    sampler = getattr(app.state, "listeners_sampler", None) or _AtOnce(lambda: misc._listener_rows(app))
+    app.state.listeners_sampler = sampler
+    return sampler
+
+
 def install(patch: Callable[[Any, str, Any], None] = setattr) -> None:
     """Replace the readers. ``patch`` is ``monkeypatch.setattr`` in a test, so they come back."""
     patch(misc, "list_app_listeners", listeners)
     patch(misc, "listener_scheme", lambda pid, port: "http")
+    patch(misc, "listeners_sampler", _listeners_sampler)
+    # A documentation address (RFC 5737) for the PC load sheet's IP row.
+    patch(private_network, "current", lambda: "192.0.2.10")
+    patch(private_network, "refresh", lambda: True)
     patch(system_load, "read", load_reading)
     patch(performance_health, "agent_processes", lambda now=None: 1)
     patch(hub_health._Reader, "scan",
