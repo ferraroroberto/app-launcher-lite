@@ -8,12 +8,12 @@
  * external session, the chief) draws none of this.
  */
 
-import { chip, stateWord } from '../widgets/glance.js';
+import { chip } from '../widgets/glance.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
 // The statuses a person must look at, which are chips; a stall or failed turn
-// is a fault. Any other status is normal and a plain word.
+// is a fault. Any other status is normal and stays a plain word in the meta.
 const STATE_TONE = {
   stalled: 'danger',
   'turn-failed': 'danger',
@@ -27,17 +27,15 @@ export function summaryTitle(card, fallback) {
   return sum && sum.ref ? sum.ref : fallback;
 }
 
-// The row's state. A summarised row says it here, as a chip only when it needs a
-// person; a remembered
-// Pause's chip says the lane's state instead, and any other row keeps the word in
-// its meta and chips only a stall.
+// The row's state chip, null when the word stays in the row's meta: a summarised
+// row chips only a state that needs a person, any other row only a stall. A
+// remembered Pause's chip says the lane's state instead.
 export function statusChip(card, text, paused) {
   if (paused) return null;
   const stalled = card.status === 'stalled';
   if (!card.summary) return stalled ? chip('stalled', 'danger', 'board-stalled-chip') : null;
-  if (!text) return null;
   const tone = STATE_TONE[card.status];
-  if (!tone) return stateWord(text, 'board-state-word');
+  if (!text || !tone) return null;
   const el = chip(text, tone, 'board-state-chip');
   if (stalled) el.classList.add('board-stalled-chip');
   return el;

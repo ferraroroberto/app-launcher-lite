@@ -38,7 +38,8 @@ def check_summaries(page: Page) -> None:
     could not be read says so."""
     working = page.locator(WORKING).first
     expect(working.locator(".board-card-title")).to_have_text("repo-f#66")
-    expect(working.locator(".board-state-word")).to_have_text("working")
+    expect(working.locator(".board-state-chip")).to_have_count(0)
+    expect(working.locator(".action-row-meta-text")).to_have_text("repo-f · working")
     expect(working.locator(".board-card-line")).to_have_text("Drafting the report, 3 of 5 sections.")
     expect(working.locator(".board-card-mr")).to_have_count(0)
     expect(page.locator(WORKING).nth(1).locator(".board-card-line")).to_have_text("no summary")
