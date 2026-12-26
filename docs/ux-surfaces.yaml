@@ -632,7 +632,7 @@ surfaces:
       - on a row whose move kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
     does:
-      - reads only while open; Refresh checks for new versions
+      - reads only while open; Refresh checks for new versions, and a toast says it is refreshing, then what it found or that it failed
       - Update opens the run sheet for a run that merges every pass, majors included
       - Revert asks first, then runs the same steps for that repo alone
     links:
