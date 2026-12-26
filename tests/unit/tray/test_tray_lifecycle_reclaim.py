@@ -241,24 +241,23 @@ def _spawn_listener(
 ) -> Tuple["subprocess.Popen[str]", int, int]:
     """A throwaway ``<script_dir>/launcher.py <role>`` that listens on a free port of ``host``."""
     script_dir.mkdir(parents=True)
-    with socket.socket() as probe:
-        probe.bind((host, 0))
-        port = probe.getsockname()[1]
+    # The child binds port 0 and reports it: a port picked here could be taken before it binds.
     (script_dir / "launcher.py").write_text(
-        "import os, socket, sys, time\n"
+        "import os, socket, time\n"
         "s = socket.socket()\n"
-        f"s.bind(({host!r}, int(sys.argv[3])))\n"
+        f"s.bind(({host!r}, 0))\n"
         "s.listen(1)\n"
-        "print(os.getpid(), flush=True)\n"
+        "print(os.getpid(), s.getsockname()[1], flush=True)\n"
         "time.sleep(120)\n",
         encoding="ascii",
     )
     proc = subprocess.Popen(
-        [sys.executable, str(script_dir / "launcher.py"), role, "--port", str(port)],
+        [sys.executable, str(script_dir / "launcher.py"), role],
         stdout=subprocess.PIPE, text=True, creationflags=NO_WINDOW,
     )
     assert proc.stdout is not None
-    return proc, port, int(proc.stdout.readline())
+    pid, port = map(int, proc.stdout.readline().split())
+    return proc, port, pid
 
 
 def _alive(pid: int) -> bool:
