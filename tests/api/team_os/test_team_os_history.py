@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import json
 import uuid
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from app.webapp.routers.settings import team_os as team_os_router
 from src.clients import session as session_client
 from src.team_os import history
 from src.team_os.live_state import state_of
+from src.webapp_config import load_webapp_config, update_webapp_config
 from tests._pc_trust import treat_testclient_as_pc
 
 SID = "11111111-2222-4333-8444-555555555555"
@@ -267,11 +266,9 @@ class TestLiveMark:
 
 class TestPins:
     @pytest.fixture(autouse=True)
-    def _config_in_memory(self, team_os_client, monkeypatch):
-        """A save keeps this test's Team OS folder: the real one reloads the file, which never held it."""
-        app = team_os_client[1]
-        monkeypatch.setattr(team_os_router, "update_webapp_config",
-                            lambda **fields: replace(app.state.webapp_config, **fields))
+    def _folder_on_disk(self, team_os_client):
+        """A save reloads the config file, so this test's Team OS folder has to be in it."""
+        update_webapp_config(team_os_dir=str(team_os_client[2]["team_os_dir"]))
 
     def test_a_pin_persists_and_follows_a_rename_until_unpinned(self, team_os_client):
         client = team_os_client[0]
@@ -280,6 +277,7 @@ class TestPins:
         assert _row(client)["pinned"] is False
         assert client.post(PIN_URL, json={"file": PLAN, "pinned": True}).status_code == 200
         assert _row(client)["pinned"] is True
+        assert load_webapp_config().team_os_conversation_pins == [f"journal-daily/{PLAN}"]
         path = _row(client)["path"]
         renamed = client.post("/api/team-os/file/rename", json={"path": path, "slug": "week"}).json()["name"]
         assert _row(client, renamed)["pinned"] is True
