@@ -54,7 +54,7 @@ export function launcherAnswered(facts) {
   view.down = false;
   view.answeredAt = Date.now();
   render();
-  loadSheet().catch(function () {});
+  loadSheet().then(render).catch(function () {});
 }
 
 export function launcherFailed(exc) {

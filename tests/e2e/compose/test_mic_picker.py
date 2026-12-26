@@ -108,6 +108,8 @@ def test_holding_the_mic_picks_the_microphone_for_that_take_only(authed_page: Pa
     expect(menu).to_be_visible()
     items = menu.locator(".row-menu-item")
     assert items.all_inner_texts() == ["Headset (default)", "Built-in microphone"]
+    # The last take's toast fades on its own clock: the capture must not race it.
+    page.evaluate("() => document.getElementById('toast')?.remove()")
     surface(page, "terminal.mic-menu")
     page.mouse.up()  # the click that ends a hold is not a tap
     expect(menu).to_be_visible()

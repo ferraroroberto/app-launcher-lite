@@ -145,6 +145,10 @@ def _leg_list_row_copies_the_same_link(page: Page, base_url: str, sid: str, row:
     provider link, then the launcher link once the poll carries none."""
     item = page.locator(f'.session-item[data-session-id="{sid}"]')
 
+    # The usage card re-reads between the two theme shots and changes height, which moves
+    # the build line across the bottom edge. Held, it stays one height.
+    page.route("**/api/copilot-usage*", lambda _route: None)
+
     def copy_from_row(expected: str, toast: str, arrives: str = "") -> None:
         # A fresh load, so the row is drawn from the list this leg expects.
         page.goto(base_url, wait_until="domcontentloaded")
@@ -152,6 +156,8 @@ def _leg_list_row_copies_the_same_link(page: Page, base_url: str, sid: str, row:
         item.locator(".session-kebab").click()
         entry = open_row_menu(page).locator("[data-item=session-copy-link-btn]")
         expect(entry).to_be_visible()
+        # The page's build line lands on its own fetch: in, before the capture.
+        expect(page.locator("#buildReadout")).to_contain_text("Build:")
         surface(page, "code.session-menu")
         if arrives:
             row.update(web_url=arrives)

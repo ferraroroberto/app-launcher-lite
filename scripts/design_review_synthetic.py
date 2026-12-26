@@ -20,6 +20,8 @@ What makes it throwaway, and synthetic only:
   ``USERPROFILE``/``HOME`` point at a synthetic home, so no home-relative reader
   (``~/.copilot``) sees real content; runtime data (the usage log) goes to a temp
   folder.
+* **So is the PC.** The webapp is the gate's disposable one
+  (``tests/e2e/_disposable_serve.py``), whose ports, CPU load and IP address are invented.
 * **GitLab is synthetic too.** ``LAUNCHER_GLAB_CMD`` points the Board's refresh
   at the e2e suite's stand-in ``glab``, which answers every read with an empty
   page and never reaches the network.
@@ -78,7 +80,7 @@ logger = logging.getLogger("design_review_synthetic")
 
 LOOPBACK = "127.0.0.1"  # port-host-exempt: the disposable instance binds loopback only
 STARTUP_TIMEOUT_S = 60.0
-HEARTBEAT_S = 60.0  # keeps the synthetic Board row fresh while the walk runs
+HEARTBEAT_S = 20.0  # keeps the Board row's age reading "now" (under a minute) while the walk runs
 STOP_GRACE_S = 10.0
 # taskkill walks a process tree and returns in well under a second; 30 s is room
 # for a loaded box without letting a wedged call stall the harness teardown.
@@ -308,7 +310,7 @@ def run() -> int:
         _json(state_file, state_rows(p, sid))
         logger.info("ℹ️ stub session %s on the session-host at :%s", sid, session_host_port)
 
-        webapp = _spawn([sys.executable, "-m", "app.webapp.serve", "--host", LOOPBACK,
+        webapp = _spawn([sys.executable, "-m", "tests.e2e._disposable_serve", "--host", LOOPBACK,
                          "--port", str(webapp_port), "--log-level", "warning", "--loop", LOOP_FACTORY],
                         app, env, p.logs / "webapp.log")
         procs.append((webapp, "webapp"))

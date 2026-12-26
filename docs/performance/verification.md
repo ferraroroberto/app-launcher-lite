@@ -61,6 +61,7 @@ A test that fails only off Windows because it pins a Windows path by accident is
 
 - **Code:** a `git archive` copy of `HEAD` on free ports, so the checkout is never written.
 - **Data:** synthetic only: a demo project, one stub PTY session with a Board row and no transcript (what Copilot writes to one is probed, not assumed), one job, one app and an empty GitLab (the e2e suite's stand-in `glab`). Config paths, the hook-state files and the user profile point at the temp tree.
+- **The PC is invented too:** this instance and the e2e gate's webapp start through `tests/e2e/_disposable_serve.py`, which installs `tests/e2e/_invented_machine.py`: fixed listening ports, CPU and memory load, private IP address, one agent process, no git state, no Copilot plan cache, no restart or doorbell history, no hub, a local desktop and no monitors. A new reader of the machine that a page renders is added there, or two captures of one commit differ.
 - **Lifecycle:** it prints `URL=` once ready and, when its stdin closes, stops its servers and deletes the temp tree. The live tray and the `:8466` session-host are never touched.
 
 ## Pre-ship gate
