@@ -12,9 +12,7 @@
  *   attention  needs you soon or ahead of plan (needs you, due, uncommitted)
  *   danger     broken or failed (failed, down, stalled)
  * A normal state gets no chip at all. Success is never a chip: green is only
- * the avatar's alive badge (and history marks such as run outcomes). The one
- * exception is a Team mirrors row, whose every linked state is a chip (a blue
- * "Up to date" included) so the list says at a glance which apps are current.
+ * the avatar's alive badge (and history marks such as run outcomes).
  *
  * Imports nothing that touches the DOM at load time, so the usage meter
  * (which builds on this) stays importable under plain Node for its tests.
@@ -33,6 +31,15 @@ export function chip(text, tone, extraClass) {
   const el = document.createElement('span');
   el.className = 'chip' + (extraClass ? ' ' + extraClass : '');
   el.dataset.tone = CHIP_TONES.indexOf(tone) >= 0 ? tone : 'neutral';
+  el.textContent = text;
+  return el;
+}
+
+// A normal state, said as a plain word at the end of an action-row's meta line:
+// a chip marks an exception, so a row where nothing is wrong wears none.
+export function stateWord(text, extraClass) {
+  const el = document.createElement('span');
+  el.className = 'action-row-meta-tail' + (extraClass ? ' ' + extraClass : '');
   el.textContent = text;
   return el;
 }

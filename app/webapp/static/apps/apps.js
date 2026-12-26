@@ -535,7 +535,16 @@ export function renderRunningApps() {
   });
   host.replaceChildren(rows);
   runningMenu.endRender();
+  // Only a list that was read can be empty. The header says so on the wide
+  // layout alone (wide.css): below it the Other ports row already fills the card.
+  setAsyncState(els.runningAppsState, state.runningApps.length ? 'ready' : 'empty');
 }
+
+// An idle wide card is its header alone, so a click or key on it must not
+// fold the card unseen: the next app to start would then arrive hidden.
+els.runningIdle.closest('summary').addEventListener('click', function (e) {
+  if (els.runningIdle.offsetParent) e.preventDefault();
+});
 
 async function stopAppInstance(r) {
   const ok = await confirmDialog({

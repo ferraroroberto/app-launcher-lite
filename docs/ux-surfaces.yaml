@@ -572,7 +572,7 @@ surfaces:
       - Publish all, counting the linked apps found behind (Publishing N of M while a run is out), and Refresh
       - one row per git project folder, an unlinked one saying Not linked
       - "two foldable sections, Linked (open) and Not linked (folded), each heading with its row count; inside, the rows go by the forge of the project's own origin (GitLab, GitHub, Other) and then A to Z, under a heading per forge; a section with no rows has no heading"
-      - "on each linked row, exactly one state chip: blue Up to date, or yellow Team changed, N to publish or Never published, only for a state just read"
+      - "on each linked row, exactly one state: Up to date in plain words, or a yellow chip Team changed, N to publish or Never published, only for a state just read"
       - on each linked row, how long ago it was checked and its own refresh button
       - a footer saying a row is checked again after 30 minutes
     does:
@@ -628,7 +628,7 @@ surfaces:
       - the heading's count - the repos behind, or Syncing N of M while a run is out
       - an Update button with the behind count, and Refresh (check for new versions)
       - 'one line per known package - its latest release, why it could not be read, or that no project here uses it'
-      - 'one row per project folder and package it pins - the version it is on, one chip (up to date, behind with both versions, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
+      - 'one row per project folder and package it pins - the version it is on, up to date in plain words, or one chip (behind with both versions, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
       - on a row whose move kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
     does:
@@ -1264,7 +1264,7 @@ surfaces:
       - one row per app launched from here, with a kebab
       - an Other ports row that opens the sheet
     states:
-      - empty - the header and the Other ports row only
+      - empty - on the phone the header and the Other ports row only; on the wide layout the header alone, saying No app is running where the arrow was
       - an error line in a status strip
       - on another device, a row for an app listening on this PC alone says this PC only, greyed out with no Copy URL
     links:
@@ -1901,7 +1901,7 @@ surfaces:
       - the lane under Chief's plan
     holds:
       - live sessions that are working or about to be, one row each, counted in the lane's summary
-      - on a Copilot worker's row, its issue as the title, its state as a chip, one line on what it is doing and a merge request link when the lane has one
+      - on a Copilot worker's row, its issue as the title, its state in plain words, or as a chip when it needs a look, one line on what it is doing and a merge request link when the lane has one
     does:
       - a row opens the drawer
       - the merge request link opens the merge request in a new tab
@@ -1945,6 +1945,21 @@ surfaces:
       - to: board.playbook-menu
         via: the kebab on a playbook
 
+  - id: board.worktree-menu
+    area: board
+    title: Leftover worktree menu
+    root: data-surface
+    reach:
+      - the kebab on a leftover worktree row
+    holds:
+      - a line saying why the worktree is still there
+      - See changes
+      - Keep
+      - Remove
+    links:
+      - to: chrome.confirm-dialog
+        via: Remove
+
   - id: board.playbook-menu
     area: board
     title: Playbook row menu
@@ -1978,11 +1993,11 @@ surfaces:
     reach:
       - the card under Bot's turn, on the installed launcher's Board; a worktree or gate instance never sweeps and has none
     holds:
-      - a count, and a line saying finished ones are removed automatically when a lane closes
-      - each leftover with its repo and issue, what it holds and why it is still there, an Unknown chip when the sweep could not judge it
-      - See changes, Keep and Remove on each row
+      - a count
+      - each leftover with its repo and issue and what it holds, an Unknown chip when the sweep could not judge it
+      - a kebab on each row
     does:
-      - See changes opens its changed files, read-only
+      - a row opens its changed files, read-only
       - Keep hides the row until the worktree changes
       - Remove asks again, naming what is lost, then removes it through the Copilot folder's safe helper, as a job that goes on if the page is left; one runs at a time
       - the row reads Removing, then removed, kept or failed with the reason in plain words, and a summary line says the same
@@ -1990,12 +2005,12 @@ surfaces:
       - not checked yet, unavailable and unknown show a dash and say why, never zero
       - a tree that changed, is in use or that the helper refuses is not removed, and its row says why
       - a re-read in progress says it is checking
-      - See changes, Keep and Remove show a pending label and cannot be tapped twice
+      - while one is pending the row says Opening, Keeping or Removing and its actions are locked
     links:
       - to: code.changes-overlay
-        via: See changes
-      - to: chrome.confirm-dialog
-        via: Remove
+        via: tap a row
+      - to: board.worktree-menu
+        via: the kebab on a row
 
   - id: board.your-turn
     area: board
@@ -2005,7 +2020,7 @@ surfaces:
       - the lane under Bot's turn
     holds:
       - live sessions waiting on the owner, a Copilot lane held open by a question or a permission prompt among them
-      - on a Copilot worker's row, its issue as the title, its state as a chip, one line on why it stopped, a Needs you line when something is asked of the owner, wrapped in full, and a merge request link when the lane has one
+      - on a Copilot worker's row, its issue as the title, its state as a chip when it needs a look, one line on why it stopped, a Needs you line when something is asked of the owner, wrapped in full, and a merge request link when the lane has one
       - a needs folder trust chip on a session sitting on Copilot's trust prompt
       - "under a Copilot lane stopped on its plan, a Plan ready for review block: the plan's summary, with Approve, Refine and Open session on one line"
       - "under a Copilot lane held at a tool-permission prompt, a Waiting for permission block: what the call asks to do, with Allow, Deny and Open session on one line"

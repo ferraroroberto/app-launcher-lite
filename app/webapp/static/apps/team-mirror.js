@@ -14,7 +14,7 @@
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import { actionRow } from '../widgets/action-rows.js';
 import { syncFolds } from '../widgets/list-filter.js';
-import { chip } from '../widgets/glance.js';
+import { chip, stateWord } from '../widgets/glance.js';
 import { setAsyncState } from '../widgets/async-state.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { plural, agoText } from '../shared/format.js';
@@ -54,15 +54,15 @@ function linkPath(name) {
   return '/api/team-mirror/links/' + encodeURIComponent(name);
 }
 
-// The row's context line, its one state chip (team-mirror-state.js) and age, so
-// the list says at a glance which apps are current.
+// The row's context line, its one state (team-mirror-state.js) and age. An app
+// that is current says so in plain words; any other state is a chip.
 function describe(row) {
   if (!row.link) return { meta: 'Not linked · tap to link a team repo', chips: [] };
   const s = row.status || {};
   const checking = checks.has(row.project);
   const r = rowState(s, checking, failed.has(row.project));
   const tail = r.aged ? (checking ? 'checking…' : agoText(s.checked_at)) : undefined;
-  return { meta: r.meta, chips: [chip(r.pill.words, r.pill.tone)], tail: tail };
+  return { meta: r.meta, chips: [r.pill.tone === 'accent' ? stateWord(r.pill.words) : chip(r.pill.words, r.pill.tone)], tail: tail };
 }
 
 function refreshVerb(row) {

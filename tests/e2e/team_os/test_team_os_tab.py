@@ -140,7 +140,7 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     expect(rows.first).to_contain_text("Draft the daily standup.")
     running = _expect_pins_and_running(page, rows)
     surface(page, "team.running")
-    expect(page.locator("#teamHeadStatus")).to_have_text("recap due")
+    expect(page.locator("#teamHeadStatus")).to_have_text("Recap due")
 
     # The model combo: Default (Copilot picks) plus the config's models.
     page.locator("#teamOsModelBtn").click()

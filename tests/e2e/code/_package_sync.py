@@ -93,7 +93,7 @@ def check_package_sync(page: Page) -> None:
     card = page.locator("#packageSyncCard")
     card.locator("summary").click()
     expect(card.locator(".action-row-meta").first).to_have_text("1.0.0 · fleet-ratchetsbehind: 1.0.0 to 1.1.0")
-    expect(card.locator(".action-row-meta").nth(2)).to_have_text("1.1.0 · fleet-ratchetsup to date")
+    expect(card.locator(".action-row-meta").nth(2)).to_have_text("up to date · 1.1.0 · fleet-ratchets")
     expect(card.locator("#packageSyncSources")).to_have_text("fleet-helpers: no project here uses itfleet-ratchets: latest 1.1.0")
     expect(card.locator("#packageSyncGo")).to_have_text("Update 2")
     expect(card.locator(".card-toolbar button")).to_have_count(2)

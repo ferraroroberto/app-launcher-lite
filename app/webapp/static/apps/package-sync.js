@@ -104,10 +104,11 @@ function revertButton(row) {
 }
 
 // One chip: how the last run ended where it still says something, else where the row stands.
+// None for a row that is up to date: its meta line says so.
 function stateChip(row, x) {
   if (x && x.outcome === 'merged') return chip('updated', 'accent');
   if (x && x.gate_failed) return chip('gate failed', 'danger');
-  return chip(stateWords(row), row.state === 'current' ? 'neutral' : 'attention');
+  return row.state === 'current' ? null : chip(stateWords(row), 'attention');
 }
 
 // The update bot's open merge request; nothing to say when there is none.
@@ -144,7 +145,8 @@ function verbs(row) {
 
 function rowItem(row) {
   const x = lastResult(row);
-  const chips = [stateChip(row, x)];
+  const state = stateChip(row, x);
+  const chips = state ? [state] : [];
   if (row.mr.state === 'open') chips.push(chip('!' + row.mr.number, 'accent'));
   // A merged row's chip says it all, a failed gate's chip names itself; any other outcome
   // carries its word with its reason.
@@ -154,7 +156,8 @@ function rowItem(row) {
     id: row.id + ':' + row.package,
     title: row.name,
     userTitle: true,
-    meta: [said, row.pinned, row.package, row.state === 'current' ? '' : mrWords(row.mr),
+    // A no-break space before each dot, so a wrapped line never starts with one.
+    meta: [said, state ? '' : stateWords(row), row.pinned, row.package, row.state === 'current' ? '' : mrWords(row.mr),
       row.settings_error].filter(Boolean).join(SEP),
     chips: chips,
     inert: true,
@@ -216,7 +219,9 @@ async function load(refresh) {
     // The list's copy of the run never replaces a newer one this page already follows.
     if (!view.run || !body.run || body.run.run >= view.run.run) view.run = body.run;
     view.listed = true;
-    if (!view.repos.length) setAsyncState(state, 'empty', { message: 'No repo in the projects folder pins a package.' });
+    if (!view.repos.length) setAsyncState(state, 'empty', {
+      message: 'No repo in the projects folder pins a package.', action: 'Check again', onAction: function () { load(true); },
+    });
     else setAsyncState(state, 'ready');
     renderList();
     renderMeta();

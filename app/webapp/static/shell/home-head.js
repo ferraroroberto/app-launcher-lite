@@ -184,7 +184,7 @@ function renderJobsHead() {
   renderFittedHeadStatus(els.jobsHeadStatus, exceptions, plural(state.jobs.length, 'job', 'jobs'));
 }
 
-// Team: "recap overdue" / "recap due" while the weekly recap wants a
+// Team: "Recap overdue" / "Recap due" while the weekly recap wants a
 // review, else "N skills". Only a recap Team OS can actually read counts.
 function renderTeamHead() {
   const r = state.teamOsRecap;
@@ -192,7 +192,7 @@ function renderTeamHead() {
   renderFittedHeadStatus(
     els.teamHeadStatus,
     status === 'due' || status === 'overdue'
-      ? [{ text: 'recap ' + status, tone: 'attention',
+      ? [{ text: 'Recap ' + status, tone: 'attention',
         target: openRecap, track: 'team.head-recap', label: 'Open recap ' + status }] : [],
     plural(state.teamOsSkills.length, 'skill', 'skills')
   );

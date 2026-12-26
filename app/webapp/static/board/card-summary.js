@@ -1,5 +1,5 @@
-/* What a worker's Board row says about itself: the issue it works, its state
- * as a chip, one line on what it is doing or why it stopped, what it needs
+/* What a worker's Board row says about itself: the issue it works, its
+ * state, one line on what it is doing or why it stopped, what it needs
  * from the owner, and a link to its merge request.
  *
  * The server builds `card.summary` (src/board/card_summary.py) from facts it
@@ -8,16 +8,13 @@
  * external session, the chief) draws none of this.
  */
 
-import { chip } from '../widgets/glance.js';
+import { chip, stateWord } from '../widgets/glance.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
 
-// The closed status set's chip tones: only a status a person must look at is
-// louder than neutral, and a stall or failed turn is a fault.
+// The statuses a person must look at, which are chips; a stall or failed turn
+// is a fault. Any other status is normal and a plain word.
 const STATE_TONE = {
-  working: 'accent',
-  'tool-pending': 'accent',
-  'waiting-on-task': 'accent',
   stalled: 'danger',
   'turn-failed': 'danger',
   'awaiting-decision': 'attention',
@@ -30,7 +27,8 @@ export function summaryTitle(card, fallback) {
   return sum && sum.ref ? sum.ref : fallback;
 }
 
-// The row's state chip. A summarised row names its state as a chip; a remembered
+// The row's state. A summarised row says it here, as a chip only when it needs a
+// person; a remembered
 // Pause's chip says the lane's state instead, and any other row keeps the word in
 // its meta and chips only a stall.
 export function statusChip(card, text, paused) {
@@ -38,7 +36,9 @@ export function statusChip(card, text, paused) {
   const stalled = card.status === 'stalled';
   if (!card.summary) return stalled ? chip('stalled', 'danger', 'board-stalled-chip') : null;
   if (!text) return null;
-  const el = chip(text, STATE_TONE[card.status] || 'neutral', 'board-state-chip');
+  const tone = STATE_TONE[card.status];
+  if (!tone) return stateWord(text, 'board-state-word');
+  const el = chip(text, tone, 'board-state-chip');
   if (stalled) el.classList.add('board-stalled-chip');
   return el;
 }

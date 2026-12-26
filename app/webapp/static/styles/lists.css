@@ -118,7 +118,7 @@
 .srow-title code,
 .usage-sheet-value code {
   background: var(--neutral-soft);
-  border-radius: 6px;
+  border-radius: var(--radius-code);
   padding: 1px 6px;
   color: var(--fg);
   font-family: var(--font-mono);
@@ -180,7 +180,7 @@
   color: var(--muted);
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   padding: 8px 10px;
   margin: 4px 0 0;
   white-space: pre-wrap;
@@ -230,7 +230,7 @@
    terminal-bar.js) tints on press. */
 .session-menu .row-menu-item[data-item="action-stop-close"]:active,
 .terminal-menu .row-menu-item[data-item="action-stop-close"]:active {
-  background: rgb(from var(--danger) r g b / 0.2);
+  background: var(--danger-soft);
   color: var(--danger-text);
 }
 /* ---------- Jobs tab rows ---------- */
@@ -283,7 +283,7 @@
 .job-spark-dot.unknown {
   color: var(--muted);
   height: 2px;
-  border-radius: 1px;
+  border-radius: 0;
 }
 /* The avatar's glyph in the accent, like the drill rows': it is a job, not
    a brand mark. */
@@ -376,10 +376,10 @@
 .action-row[data-swipe="leading"] .swipe-pane--leading,
 .action-row[data-swipe="trailing"] .swipe-pane--trailing { visibility: visible; }
 .swipe-pane[data-tone="accent"] { background: var(--accent-fill); color: var(--accent-fg); }
-/* Mixed onto the card, not the translucent neutral-soft, which all but
-   vanishes against a dark row. */
+/* The segmented control's raised grey, not the translucent neutral-soft, which
+   all but vanishes against a dark row. */
 .swipe-pane[data-tone="neutral"] {
-  background: color-mix(in srgb, var(--muted) 32%, var(--card));
+  background: color-mix(in srgb, var(--muted) 30%, var(--card));
   color: var(--fg);
 }
 /* The fill a step darker than --danger, so white text holds AA in both themes. */
