@@ -1598,18 +1598,17 @@ surfaces:
     reach:
       - the Skills card
     holds:
-      - a model picker for the launched skill
-      - the launch toolbar
-      - a filter box
+      - one line of controls, a filter box and the model pill (which names Detached or Resume while on)
       - one row per skill found under the Team OS folder, pinned skills first and then the most recently launched, each with a pin star, a last-launched line (which also says when the last conversation is gone from this PC), a green badge and a running count while it has a live session, and a kebab
     states:
+      - toolbar - the filter box and the model pill on one line, on phone and desktop
       - two-sources - with two or more skill sources, one fold per source named for it with its skill count, each holding that source's rows; a source with no skills says so in its fold
       - empty - No team-os skills found (names .github/skills), with an Open Settings action that opens the Folders sheet
       - filtered to nothing - No skills match the filter, with Clear filter
       - an error line in a status strip
     links:
       - to: team.model-menu
-        via: model picker
+        via: model pill
       - to: team.skill-menu
         via: row kebab
       - to: settings.folders
@@ -1620,9 +1619,10 @@ surfaces:
     title: Skill model menu
     root: data-surface
     reach:
-      - the model picker above the skills
+      - the model pill beside the skill filter
     holds:
       - Default and every model Settings offers
+      - the Detached and Resume switches
 
   - id: team.skill-menu
     area: team
@@ -1661,9 +1661,13 @@ surfaces:
       - History in the skill menu
     holds:
       - a search box over the skill's captured conversations (title, summary, file name and text)
-      - one row per conversation, newest first - its title, date, archived or read only, and a summary line when the capture pipeline wrote one
+      - one row per conversation, newest first - its title, one meta line (date, archived or read only, then the start of the summary), a status mark for its live session and a kebab; the last one read or resumed is filled
+      - on a touch screen, a swipe right resumes the row and a swipe left pins or unpins it
       - Done
     states:
+      - default - rows with no pin
+      - status - a spinner while its session works, a dot while it waits for you, nothing without a session, and a muted question mark when that could not be checked
+      - pinned - a Pinned group on top, the rest under Recent, kept in a search too
       - loading - Reading conversations
       - no conversations folder - the skill keeps none, so there is nothing to show
       - empty - nothing captured yet, or nothing matches the search
@@ -1682,7 +1686,7 @@ surfaces:
     reach:
       - a conversation row's kebab
     holds:
-      - Resume (greyed with the reason when the capture is not Copilot's or its session is no longer on this PC), Read, Rename
+      - Resume (greyed with the reason when the capture is not Copilot's or its session is no longer on this PC; a conversation already open goes to that session), Pin to top or Unpin, Read, Rename
     links:
       - to: team.doc-sheet
         via: Read

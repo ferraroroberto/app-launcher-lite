@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from app.webapp.routers.settings import team_os as team_os_router
+from src.clients import session as session_client
+from src.team_os import history
+from src.team_os.live_state import state_of
 from tests._pc_trust import treat_testclient_as_pc
 
 SID = "11111111-2222-4333-8444-555555555555"
@@ -16,8 +21,22 @@ LIST_URL = "/api/team-os/sources/team-os/skills/journal-daily/conversations"
 RESUME_URL = LIST_URL + "/resume"
 
 
+@pytest.fixture
+def live_sessions(monkeypatch):
+    """What the session host lists: nothing, until a test adds a session or breaks the host."""
+    host = {"sessions": [], "down": False}
+
+    def _list(_port):
+        if host["down"]:
+            raise session_client.SessionHostError("down")
+        return host["sessions"]
+
+    monkeypatch.setattr(session_client, "list_sessions", _list)
+    return host
+
+
 @pytest.fixture(autouse=True)
-def _private_routes_reachable(monkeypatch, tmp_path):
+def _private_routes_reachable(monkeypatch, tmp_path, live_sessions):
     """Passkey routes: the TestClient host counts as the PC. Copilot's home is a scratch folder."""
 
     treat_testclient_as_pc(monkeypatch)
@@ -195,3 +214,89 @@ def test_both_routes_are_passkey_gated():
 
     assert terminal_guard_level(LIST_URL) == "passkey"
     assert terminal_guard_level(RESUME_URL) == "passkey"
+
+
+PLAN = "2026-12-01-0900-plan.md"
+PIN_URL = LIST_URL + "/pin"
+
+
+def _session(sid: str) -> dict:
+    return {"session_id": "live-1", "alive": True, "kind": "pty", "name": "journal-daily",
+            "flags": f"--resume {sid} --model model-alpha"}
+
+
+def _row(client, file_name: str = PLAN) -> dict:
+    return next(r for r in client.get(LIST_URL).json()["conversations"] if r["file"] == file_name)
+
+
+class TestLiveMark:
+    @pytest.mark.parametrize("statuses, mark", [
+        ([], "none"), (["working"], "running"), (["tool-pending"], "running"),
+        (["idle-finished"], "waiting"), (["awaiting-decision"], "waiting"),
+        (["unknown"], "unknown"), ([None], "unknown"), (["idle", "working"], "running"),
+    ])
+    def test_the_mark_of_a_conversations_sessions(self, statuses, mark):
+        assert state_of(statuses).value == mark
+
+    def test_unknown_is_never_sent_as_none_and_the_session_id_never_leaves(
+        self, team_os_client, live_sessions
+    ):
+        client = team_os_client[0]
+        _capture(_conversations(team_os_client), PLAN, SID, "plan")
+        row = _row(client)
+        assert row["live"] == "none" and "sid" not in row
+        live_sessions["sessions"] = [_session(SID)]
+        # No hook state for the session: what it is doing cannot be told.
+        assert _row(client)["live"] == "unknown"
+        live_sessions["down"] = True
+        assert _row(client)["live"] == "unknown"
+
+    def test_resume_opens_the_session_that_holds_it_and_refuses_when_it_cannot_tell(
+        self, team_os_client, tmp_path, captured, live_sessions
+    ):
+        client = team_os_client[0]
+        _capture(_conversations(team_os_client), PLAN, SID, "plan")
+        _session_folder(tmp_path, SID)
+        live_sessions["sessions"] = [_session(SID)]
+        body = client.post(RESUME_URL, json={"file": PLAN}).json()
+        assert body["already_open"] is True and body["session"]["session_id"] == "live-1"
+        live_sessions["down"] = True
+        assert client.post(RESUME_URL, json={"file": PLAN}).status_code == 409
+        assert captured == {}
+
+
+class TestPins:
+    @pytest.fixture(autouse=True)
+    def _config_in_memory(self, team_os_client, monkeypatch):
+        """A save keeps this test's Team OS folder: the real one reloads the file, which never held it."""
+        app = team_os_client[1]
+        monkeypatch.setattr(team_os_router, "update_webapp_config",
+                            lambda **fields: replace(app.state.webapp_config, **fields))
+
+    def test_a_pin_persists_and_follows_a_rename_until_unpinned(self, team_os_client):
+        client = team_os_client[0]
+        folder = _conversations(team_os_client)
+        _capture(folder, PLAN, SID, "plan")
+        assert _row(client)["pinned"] is False
+        assert client.post(PIN_URL, json={"file": PLAN, "pinned": True}).status_code == 200
+        assert _row(client)["pinned"] is True
+        path = _row(client)["path"]
+        renamed = client.post("/api/team-os/file/rename", json={"path": path, "slug": "week"}).json()["name"]
+        assert _row(client, renamed)["pinned"] is True
+        client.post(PIN_URL, json={"file": renamed, "pinned": False})
+        assert _row(client, renamed)["pinned"] is False
+
+    def test_a_pinned_capture_older_than_the_cap_stays_listed(self, team_os_client, monkeypatch):
+        client = team_os_client[0]
+        folder = _conversations(team_os_client)
+        for name in (PLAN, "2026-12-02-0900-newer.md"):
+            _capture(folder, name, SID, "x")
+        monkeypatch.setattr(history, "MAX_CONVERSATIONS", 1)
+        client.post(PIN_URL, json={"file": PLAN, "pinned": True})
+        assert _row(client)["pinned"] is True
+
+    @pytest.mark.parametrize("body", [
+        {"file": "../x.md", "pinned": True}, {"file": "x.txt", "pinned": True}, {"file": PLAN},
+    ])
+    def test_a_bad_pin_is_a_400(self, team_os_client, body):
+        assert team_os_client[0].post(PIN_URL, json=body).status_code == 400

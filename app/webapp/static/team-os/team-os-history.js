@@ -1,8 +1,11 @@
 /* Team OS conversation history: one skill's captured conversations in a sheet,
- * searched by a text box, each row readable, renamable and (when Copilot still
- * keeps its session) resumable. The list is the server's reading of the skill's
- * conversations/ folder (app/webapp/routers/team_os_history.py); this file only
- * draws it and asks for the next read.
+ * searched by a text box. A row is a title over one meta line, a status mark
+ * for its live session and a kebab; the pinned ones are grouped on top and the
+ * last one read or resumed is filled. On a touch screen a row swipes right to
+ * Resume and left to Pin; both are also the kebab's first two items. The list
+ * is the server's reading of the skill's conversations/ folder
+ * (app/webapp/routers/settings/team_os.py); this file only draws it and asks
+ * for the next read.
  *
  * Read opens the document sheet (team-os-content.js), which also owns the
  * log's Delete. Resume is handed to the tab's own launch (team-os.js) so it
@@ -10,14 +13,22 @@
  */
 
 import { els } from '../state.js';
-import { jsonApi, logPollFailure } from '../api.js';
+import { apiFailToast, jsonApi, logPollFailure, toast } from '../api.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
+import { usage } from '../shell/usage.js';
 import { openFile, renameLogFile } from './team-os-content.js';
 
 // A search that waits for the typing to pause: one read per pause, not per key.
 const SEARCH_PAUSE_MS = 300;
+
+// A state with no glyph is drawn by its CSS.
+const LIVE_MARK = {
+  running: { label: 'Running' },
+  waiting: { label: 'Waiting for you' },
+  unknown: { label: 'Couldn’t check for a running session', glyph: 'circle-help' },
+};
 
 const historyMenu = createRowMenu({ className: 'project-menu', placement: ACTION_ROW_MENU });
 
@@ -42,6 +53,25 @@ let onResume = null;
 let searchTimer = 0;
 // The newest read asked for; an answer to an older one is dropped.
 let readSeq = 0;
+// The conversation last read or resumed; its row keeps the fill until another is.
+let selectedId = '';
+
+function conversationId(c) {
+  return (shown ? shown.key || shown.id : '') + '/' + c.file;
+}
+
+function paintSelected(li) {
+  const on = li.dataset.id === selectedId;
+  li.classList.toggle('is-selected', on);
+  const main = li.querySelector('.action-row-main');
+  if (on) main.setAttribute('aria-current', 'true');
+  else main.removeAttribute('aria-current');
+}
+
+function select(c) {
+  selectedId = conversationId(c);
+  if (sheet) sheet.list.querySelectorAll('.teamos-history-item').forEach(paintSelected);
+}
 
 function listUrl(skill, query) {
   const base = '/api/team-os/sources/' + encodeURIComponent(skill.source) + '/skills/'
@@ -61,32 +91,91 @@ function setNotes(texts) {
   sheet.list.replaceChildren.apply(sheet.list, texts.map(note));
 }
 
-// "2026-12-01 · archived · read only"
+// "2026-12-01 · archived · read only · The start of the summary"
 function metaText(c) {
-  return [c.date, c.archived ? 'archived' : '', c.resumable ? '' : 'read only'].filter(Boolean).join(' · ');
+  return [c.date, c.archived ? 'archived' : '', c.resumable ? '' : 'read only', c.summary]
+    .filter(Boolean).join(' · ');
+}
+
+// The row's live state. Anything the server did not say in its own words is
+// not known, and never reads as "no session".
+export function liveState(c) {
+  return c.live === 'none' || LIVE_MARK[c.live] ? c.live : 'unknown';
+}
+
+// The status mark, or null when no session is attached.
+function liveMark(c) {
+  const state = liveState(c);
+  if (state === 'none') return null;
+  const spec = LIVE_MARK[state];
+  const mark = document.createElement('span');
+  mark.className = 'teamos-live';
+  mark.dataset.live = state;
+  mark.setAttribute('role', 'img');
+  mark.setAttribute('aria-label', spec.label);
+  mark.title = spec.label;
+  if (spec.glyph) mark.innerHTML = icon(spec.glyph);
+  return mark;
+}
+
+function captureFile(c) {
+  return { path: c.path, name: c.file, category: 'conversations' };
+}
+
+function readConversation(c) {
+  if (!c.path) return;
+  select(c);
+  openFile(captureFile(c), shown.source);
+}
+
+function resumeRow(c) {
+  select(c);
+  onResume(shown, c);
+}
+
+async function togglePin(c) {
+  const pinned = !c.pinned;
+  try {
+    await jsonApi('/api/team-os/sources/' + encodeURIComponent(shown.source) + '/skills/'
+      + encodeURIComponent(shown.id) + '/conversations/pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: c.file, pinned: pinned }),
+    });
+  } catch (exc) {
+    apiFailToast(pinned ? 'Could not pin' : 'Could not unpin', exc);
+    return;
+  }
+  if (pinned) usage.track('team-os-convo.pin');
+  toast(pinned ? 'Pinned to top' : 'Unpinned', 'good', { icon: 'pin' });
+  await readList();
 }
 
 function rowMenuItems(c) {
-  const file = { path: c.path, name: c.file, category: 'conversations' };
-  const skill = shown;
   return [
     {
       dataset: { item: 'teamos-history-resume-btn' }, glyph: 'rotate-ccw',
       label: 'Resume', ariaLabel: 'Resume ' + c.title,
       disabled: !c.resumable, hint: c.resumable ? '' : c.reason,
-      onTap: function () { onResume(skill, c); },
+      onTap: function () { resumeRow(c); },
+    },
+    {
+      dataset: { item: 'teamos-history-pin-btn' }, glyph: 'pin',
+      label: c.pinned ? 'Unpin' : 'Pin to top',
+      ariaLabel: (c.pinned ? 'Unpin ' : 'Pin to the top: ') + c.title,
+      onTap: function () { togglePin(c); },
     },
     {
       dataset: { item: 'teamos-history-read-btn' }, glyph: 'book-open',
       label: 'Read', ariaLabel: 'Read ' + c.title,
       disabled: !c.path, hint: c.path ? '' : c.reason,
-      onTap: function () { openFile(file, skill.source); },
+      onTap: function () { readConversation(c); },
     },
     {
       dataset: { item: 'teamos-history-rename-btn' }, glyph: 'pencil',
       label: 'Rename', ariaLabel: 'Rename ' + c.title,
       disabled: !c.path,
-      onTap: function () { renameRow(file); },
+      onTap: function () { renameRow(captureFile(c)); },
     },
   ];
 }
@@ -96,28 +185,56 @@ async function renameRow(file) {
 }
 
 function conversationRow(c) {
+  const read = function () { readConversation(c); };
+  const mark = liveMark(c);
+  // The mark sits between the two buttons: a tap on it is a tap on the row.
+  if (mark) mark.addEventListener('click', read);
   const row = actionRow({
-    id: c.file,
+    id: conversationId(c),
     className: 'teamos-history-item',
     title: c.title,
     meta: metaText(c),
+    metaSplit: true,
     label: 'Read ' + c.title,
-    // A tap reads; resuming spawns a session, so it is a menu choice, never a stray tap.
-    onMain: function () {
-      if (c.path) openFile({ path: c.path, name: c.file, category: 'conversations' }, shown.source);
-    },
+    // A tap reads; resuming spawns a session, so it is a menu or swipe choice, never a stray tap.
+    onMain: read,
+    trailing: mark,
     kebabClass: 'teamos-menu-anchor',
     kebabLabel: 'Conversation actions',
+    swipe: {
+      leading: {
+        label: 'Resume', glyph: 'rotate-ccw', tone: 'accent',
+        disabled: !c.resumable, reason: c.reason,
+        onCommit: function () { resumeRow(c); },
+      },
+      trailing: {
+        label: c.pinned ? 'Unpin' : 'Pin', glyph: 'pin', tone: 'neutral',
+        onCommit: function () { togglePin(c); },
+      },
+    },
   });
-  if (c.summary) {
-    const line = document.createElement('span');
-    line.className = 'action-row-meta teamos-history-summary';
-    line.textContent = c.summary;
-    row.title.parentNode.appendChild(line);
-  }
-  const menuEl = historyMenu.attach(c.file, row.kebab, rowMenuItems(c));
+  const menuEl = historyMenu.attach(conversationId(c), row.kebab, rowMenuItems(c));
   if (menuEl) menuEl.dataset.surface = 'team.history-menu';
+  paintSelected(row.li);
   return row.li;
+}
+
+function groupHead(text, glyph) {
+  const li = document.createElement('li');
+  li.className = 'teamos-history-subhead';
+  if (glyph) li.innerHTML = icon(glyph);
+  li.append(text);
+  return li;
+}
+
+// The rows in the server's order, the pinned ones grouped above the rest.
+function listItems(rows) {
+  const pinned = rows.filter(function (c) { return c.pinned; });
+  if (!pinned.length) return rows.map(conversationRow);
+  const rest = rows.filter(function (c) { return !c.pinned; });
+  return [groupHead('Pinned', 'pin')].concat(
+    pinned.map(conversationRow),
+    rest.length ? [groupHead('Recent')] : [], rest.map(conversationRow));
 }
 
 function drawList(body, query) {
@@ -132,12 +249,12 @@ function drawList(body, query) {
       : 'No conversations are captured for this skill yet. Copilot sessions appear here once the capture pipeline has recorded them.']);
     return;
   }
-  const items = rows.map(conversationRow);
+  const items = listItems(rows);
   if (body.truncated) {
-    items.push(note('Showing the newest ' + (body.conversations || []).length + ' of ' + body.total + ' conversations; search narrows the rest.'));
+    items.push(note('Showing ' + rows.length + ' of ' + body.total + ' conversations; search narrows the rest.'));
   }
-  historyMenu.endRender();
   sheet.list.replaceChildren.apply(sheet.list, items);
+  historyMenu.endRender();
 }
 
 async function readList() {

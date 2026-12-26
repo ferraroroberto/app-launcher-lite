@@ -18,6 +18,8 @@ without a saved list, the engine checkout at ``team_os_dir``):
                                               → captured conversations (private network + passkey)
     POST /api/team-os/sources/{src}/skills/{id}/conversations/resume
                                               → resume one on its session id (private network + passkey)
+    POST /api/team-os/sources/{src}/skills/{id}/conversations/pin
+                                              → pin / unpin one (private network + passkey)
 
 Launch reuses the Coding tab's session-host / ConPTY machinery wholesale
 (:func:`src.launching.launcher.spawn_claude_session`, agent ``copilot`` — Copilot
@@ -43,12 +45,12 @@ for an endpoint that reads arbitrary files under a root).
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.webapp.route_pools import MISC_FILES, run_on
+from app.webapp.route_pools import MISC_FILES, SESSION_HOST, run_on
 from app.webapp.routers._helpers import (
     audit_off_loop,
     audit_session_start_and_maybe_mirror,
@@ -59,6 +61,7 @@ from app.webapp.routers._helpers import (
     spawn_session_or_400,
 )
 from src import audit
+from src.clients import session as session_client
 from src.launching.flags import (
     build_copilot_flags,
     build_resume_flags,
@@ -76,7 +79,7 @@ from src.skill_repo.files import (
 from src.skill_repo.recap import recap_status as skill_repo_recap_status
 from src.skill_repo.skills import Skill, scan_skills
 from src.team_os import last_session as last_session_mod
-from src.team_os import ledger
+from src.team_os import ledger, live_state
 from src.team_os.history import list_conversations, resumable_session
 from src.team_os.linked_repo import LinkedSkillRepo
 from src.team_os.sources import (
@@ -649,11 +652,43 @@ async def rename_file(request: Request) -> Dict[str, Any]:
         resolved.rename(target)
     except OSError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    _move_conversation_pin(request, str(body.get("source") or "") or request.query_params.get("source"), rel,
+                           target.name)
     await audit_off_loop(
         audit.audit_event,
         "teamos_rename", path=rel, to=new_rel, client=client_ip(request)
     )
     return {"renamed": rel, "to": new_rel, "name": target.name}
+
+
+def _conversation_pin(cfg: WebappConfig, source: SkillSource, skill_id: str, file_name: str) -> str:
+    """A conversation's pin entry, ``<skill key>/<capture file>``."""
+    return f"{skill_key(source, resolve_sources(cfg)[0], skill_id)}/{file_name}"
+
+
+def _move_conversation_pin(request: Request, source_id: Optional[str], rel: str, new_name: str) -> None:
+    """A renamed capture keeps its pin: the entry follows the file's new name."""
+    cfg: WebappConfig = request.app.state.webapp_config
+    parts = rel.replace("\\", "/").split("/")
+    if "conversations" not in parts[1:]:
+        return
+    skill_id = parts[parts.index("conversations", 1) - 1]
+    source = _source(cfg, source_id)
+    old = _conversation_pin(cfg, source, skill_id, parts[-1])
+    if old not in cfg.team_os_conversation_pins:
+        return
+    new = _conversation_pin(cfg, source, skill_id, new_name)
+    pins = [new if pin == old else pin for pin in cfg.team_os_conversation_pins]
+    request.app.state.webapp_config = update_webapp_config(team_os_conversation_pins=pins)
+
+
+async def _live_sessions(cfg: WebappConfig) -> Optional[List[Dict[str, Any]]]:
+    """The session host's sessions, or ``None`` when it cannot be asked: unknown, never none."""
+    try:
+        return await run_on(SESSION_HOST, session_client.list_sessions, cfg.session_host_port)
+    except session_client.SessionHostError as exc:
+        logger.info("ℹ️ team os history read without live sessions: %s", exc.__class__.__name__)
+        return None
 
 
 # ----------------------------------------------------------- conversation history
@@ -671,12 +706,20 @@ async def list_skill_conversations(source_id: str, skill_id: str, request: Reque
     empty list with ``available`` true means it has one and nothing is in it (or
     nothing matches). ``indexed`` says whether the capture pipeline's digest was
     there to title the rows, ``truncated`` that older captures were left out.
+    Each row carries ``pinned`` and ``live`` (``src.team_os.live_state``), from
+    one session-host read.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     source = _source(cfg, source_id)
     skill = _resolve_skill(source, skill_id)
     query = request.query_params.get("q", "")
-    result = await run_on(MISC_FILES, list_conversations, skill.skill_dir.resolve(), source.repo.rel, query)
+    prefix = _conversation_pin(cfg, source, skill.id, "")
+    pinned = frozenset(p[len(prefix):] for p in cfg.team_os_conversation_pins if p.startswith(prefix))
+    result = await run_on(
+        MISC_FILES, list_conversations, skill.skill_dir.resolve(), source.repo.rel, query, None, pinned,
+    )
+    sessions = await _live_sessions(cfg)
+    await run_on(MISC_FILES, live_state.mark_live, cfg, result["conversations"], sessions)
     # The query is the owner's own words about private work: audited as a fact, never as text.
     await audit_off_loop(
         audit.audit_event, "teamos_history", skill=skill.id, searched=bool(query.strip()),
@@ -691,7 +734,9 @@ async def resume_skill_conversation(source_id: str, skill_id: str, request: Requ
 
     Body: ``{"file": <capture file name>, "mode": "pty"|"remote", "model": str}``.
     A capture whose identity the library cannot prove, or whose Copilot session is
-    gone from this PC, is a 409 with the reason and nothing is spawned.
+    gone from this PC, is a 409 with the reason and nothing is spawned. One a live
+    session already holds is answered with that session (``already_open``), and
+    when the session host cannot say, nothing is spawned either.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     source = _source(cfg, source_id)
@@ -704,6 +749,16 @@ async def resume_skill_conversation(source_id: str, skill_id: str, request: Requ
     if "sid" not in found:
         logger.info("ℹ️ team os history resume refused: skill=%s", skill.id)
         raise HTTPException(status_code=409, detail=found["error"])
+    sessions = await _live_sessions(cfg)
+    if sessions is None:
+        raise HTTPException(status_code=409, detail="Could not check whether this conversation is already open.")
+    attached, _ = await run_on(MISC_FILES, live_state.attached_sessions, cfg, sessions)
+    owners = attached.get(found["sid"].lower())
+    if owners:
+        return {
+            "launched": skill.id, "source": source.id, "conversation": file_name,
+            "already_open": True, "session": owners[-1][0],
+        }
     kind = "remote" if str(body.get("mode") or "pty").strip().lower() == "remote" else "pty"
     result = await _spawn_skill_session(
         cfg, request, cwd,
@@ -712,3 +767,28 @@ async def resume_skill_conversation(source_id: str, skill_id: str, request: Requ
     )
     logger.info("ℹ️ team os history resume: source=%s skill=%s", source.id, skill.id)
     return {"launched": skill.id, "source": source.id, "conversation": file_name, **result}
+
+
+@router.post("/api/team-os/sources/{source_id}/skills/{skill_id}/conversations/pin")
+async def pin_skill_conversation(source_id: str, skill_id: str, request: Request) -> Dict[str, Any]:
+    """Pin or unpin one capture: ``{"file": "<capture>.md", "pinned": true|false}``.
+
+    The skill pins' contract: idempotent, and a stale name matches nothing.
+    ``file`` must be a bare capture name, so an entry always names one skill's file.
+    """
+    cfg: WebappConfig = request.app.state.webapp_config
+    source = _source(cfg, source_id)
+    skill = _resolve_skill(source, skill_id)
+    body = await maybe_json(request)
+    file_name = str(body.get("file") or "")
+    # A Windows path splits on both slashes, so this refuses either kind.
+    if not file_name.lower().endswith(".md") or PureWindowsPath(file_name).name != file_name:
+        raise HTTPException(status_code=400, detail="file is not a conversation capture name")
+    if not isinstance(body.get("pinned"), bool):
+        raise HTTPException(status_code=400, detail='send {"file": "...", "pinned": true or false}')
+    entry = _conversation_pin(cfg, source, skill.id, file_name)
+    pins = [pin for pin in cfg.team_os_conversation_pins if pin != entry]
+    if body["pinned"]:
+        pins.append(entry)
+    request.app.state.webapp_config = update_webapp_config(team_os_conversation_pins=pins)
+    return {"ok": True, "file": file_name, "pinned": body["pinned"]}

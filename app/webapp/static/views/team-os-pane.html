@@ -39,26 +39,28 @@
           <span class="collapse-chevron" aria-hidden="true">›</span>
         </summary>
         <div class="collapse-body">
-        <!-- The launch model (Default = Copilot picks, then the config's
-             Copilot models; team-os.js fills the menu), then the shared
-             launch toolbar's Detached and Resume switches (launch-toolbar.js),
-             the same ones Code › Projects mounts. -->
-        <div class="card-toolbar teamos-toolbar">
+        <!-- The card's controls on one line: the skill filter and the model pill.
+             The pill's menu holds Default (Copilot picks) and the config's
+             Copilot models (team-os.js fills it), then the shared Detached and
+             Resume switches (launch-toolbar.js). -->
+        <div class="teamos-controls">
+          <label class="action-row-filter list-filter">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg>
+            <input id="teamOsFilterInput" type="search" autocomplete="off" autocapitalize="none" spellcheck="false"
+                   placeholder="Filter skills" aria-label="Filter skills">
+          </label>
           <span class="model-combo" id="teamOsModelCombo" data-value="">
             <button type="button" id="teamOsModelBtn" class="model-combo-trigger"
-                    aria-haspopup="listbox" aria-expanded="false" aria-controls="teamOsModelMenu"
-                    title="Model for the launched team-os skill" data-track="team-os.model">Default</button>
-            <span id="teamOsModelMenu" data-surface="team.model-menu" class="model-combo-menu" role="listbox" aria-label="Skill launch model" hidden>
-              <button type="button" role="option" data-track="team-os.model-option" data-value="" aria-selected="true">Default</button>
+                    aria-haspopup="dialog" aria-expanded="false" aria-controls="teamOsModelMenu"
+                    title="Model and launch options for team-os skills" data-track="team-os.model">Default</button>
+            <span id="teamOsModelMenu" data-surface="team.model-menu" class="model-combo-menu teamos-launch-menu" role="dialog" aria-label="Skill launch model and options" hidden>
+              <span class="model-combo-list" role="listbox" aria-label="Skill launch model">
+                <button type="button" role="option" data-track="team-os.model-option" data-value="" aria-selected="true">Default</button>
+              </span>
+              <span id="teamOsLaunchToolbar" class="teamos-launch-options"></span>
             </span>
           </span>
-          <div id="teamOsLaunchToolbar" class="launch-toolbar-slot"></div>
         </div>
-        <label class="action-row-filter list-filter">
-          <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg>
-          <input id="teamOsFilterInput" type="search" autocomplete="off" autocapitalize="none" spellcheck="false"
-                 placeholder="Filter skills" aria-label="Filter skills">
-        </label>
         <div id="teamOsState" class="empty-state" role="status" hidden></div>
         <ul id="teamOsList" class="card-list action-rows" aria-label="Team OS skills"></ul>
         <div id="teamOsFilterEmpty" class="empty-state" hidden>

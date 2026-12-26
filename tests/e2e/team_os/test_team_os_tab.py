@@ -113,6 +113,15 @@ def _expect_resume_last(page: Page, rows, launches: list, model: str) -> None:
     page.keyboard.press("Escape")
 
 
+def _switch_detached_on(page: Page) -> None:
+    """The switch sits in the model menu, and the closed pill then names it."""
+    page.locator("#teamOsModelBtn").click()
+    page.locator("#teamOsDetached").click()
+    expect(page.locator("#teamOsDetached")).to_have_attribute("aria-checked", "true")
+    expect(page.locator("#teamOsModelBtn")).to_have_attribute("data-note", "Detached")
+    page.keyboard.press("Escape")
+
+
 def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     authed_page: Page, base_url: str, auth_token: str, tmp_path: Path
 ) -> None:
@@ -151,8 +160,7 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     expect(page.locator("#teamOsModelBtn")).to_have_text(models[0])
 
     # Detached on, so the answer opens no terminal; a row's tap launches.
-    page.locator("#teamOsDetached").click()
-    expect(page.locator("#teamOsDetached")).to_have_attribute("aria-checked", "true")
+    _switch_detached_on(page)
     rows.first.locator(".action-row-main").click()
     expect(page.locator("#toast")).to_contain_text(f"Launched standup ({models[0]}) (detached)")
     url, body = launches[-1]

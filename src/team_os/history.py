@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Collection, Dict, List, Optional
 
 from src._json_io import read_json_or
 from src.chief.copilot_state import copilot_home
@@ -94,6 +94,7 @@ def _matches(query: str, haystacks: List[str]) -> bool:
 
 def list_conversations(
     skill_dir: Path, repo_rel: Any, query: str = "", state_dir: Optional[Path] = None,
+    pinned: Collection[str] = (),
 ) -> Dict[str, Any]:
     """The skill's conversations, newest first, each with what a resume needs.
 
@@ -109,7 +110,8 @@ def list_conversations(
     digests = _digest_rows(skill_dir)
     query = " ".join(query.split())[:MAX_QUERY_CHARS].lower()
     source = open_source("copilot", state_dir=state_dir if state_dir is not None else session_state_dir())
-    shown = files[:MAX_CONVERSATIONS]
+    # A pinned capture stays listed however old it is.
+    shown = files[:MAX_CONVERSATIONS] + [p for p in files[MAX_CONVERSATIONS:] if p.name in pinned]
     reads = source.read(list(shown)) if shown else []
     rows: List[Dict[str, Any]] = []
     for path, read in zip(shown, reads):
@@ -138,6 +140,9 @@ def list_conversations(
             "oversized": bool(read.get("oversized")),
             "resumable": native,
             "reason": "" if native else str(read.get("reason") or ""),
+            "pinned": path.name in pinned,
+            # Matches a live session, then dropped before the reply (live_state.mark_live).
+            "sid": str(read.get("sid") or ""),
         })
     return {
         "available": True,

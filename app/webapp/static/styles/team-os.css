@@ -21,7 +21,29 @@
    itself only reaches 4.2:1 (light) and 3.8:1 (dark) there, `accent-text`
    clears it in both themes. */
 .teamos-avatar .teamos-monogram { color: var(--accent-text); }
-.teamos-toolbar .launch-toolbar-slot { flex: 1; min-width: 0; }
+
+/* The Skills card's one line of controls: the filter takes what the model pill
+   leaves. Both are one control: a 44px box with the control boundary on card. */
+.teamos-controls { display: flex; align-items: center; gap: var(--space-sm); margin: 0 0 12px; }
+.teamos-controls .action-row-filter.list-filter { flex: 1; min-width: 0; margin: 0; }
+.teamos-controls > .model-combo { flex: none; max-width: 55%; min-width: 0; }
+.teamos-controls .model-combo-trigger {
+  display: block;
+  width: 100%;
+  height: var(--hit-min);
+  min-height: var(--hit-min);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--card);
+  font-size: var(--font-label);
+}
+/* The closed pill names any switch that is on, after the model's name. */
+.model-combo-trigger[data-note]::after { content: "· " attr(data-note); margin-left: 0.3em; }
+/* The model menu also holds the two switches, under a hairline. */
+.teamos-launch-menu .model-combo-list { display: flex; flex-direction: column; }
+.teamos-launch-options { display: block; border-top: 1px solid var(--line); padding: 4px 14px; }
+.teamos-launch-options .launch-toolbar-switches { flex-direction: column; align-items: stretch; gap: 0; }
+.teamos-launch-options .launch-switch { justify-content: space-between; gap: 24px; min-height: var(--hit-min); }
 
 /* ---------- Team OS sheets ---------- */
 /* Browse's two sheets are the vendored modal. The title is one line, the
@@ -76,6 +98,61 @@
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
+/* The status mark between a conversation row's text and its kebab. */
+.teamos-live { flex: none; display: inline-grid; place-items: center; width: var(--icon-inline); height: var(--icon-inline); }
+.teamos-live[data-live="running"]::before {
+  content: "";
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--control-border);
+  border-top-color: var(--fg);
+  border-radius: 50%;
+  animation: button-busy-spin 0.8s linear infinite;
+}
+.teamos-live[data-live="waiting"]::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.teamos-live[data-live="unknown"] { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .teamos-live[data-live="running"]::before { animation: none; }
+}
+/* The last-read row: a rounded fill inset from the list's edge, its text
+   staying on the other rows' line. The meta takes the full text colour, since
+   muted falls under 4.5:1 on this fill. */
+.teamos-history-item.is-selected .swipe-track { margin-inline: 6px; border-radius: var(--radius-md); }
+.teamos-history-item.is-selected .swipe-surface { padding: 0; background: var(--line-muted); }
+.teamos-history-item.is-selected .action-row-main { padding-inline-start: 8px; }
+.teamos-history-item.is-selected .action-row-meta { color: var(--fg); }
+.teamos-history-item.is-selected,
+.teamos-history-item.is-selected + .action-row { border-top-color: transparent; }
+/* Why Resume can't run is a sentence: it takes the glyph's room in the pane. */
+.teamos-history-item .swipe-pane.is-disabled .icon { display: none; }
+.teamos-history-item .swipe-pane.is-disabled .swipe-pane-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  line-height: 1.1;
+}
+/* "Pinned" and "Recent" over the two halves of the list. */
+.teamos-history-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-sm) 4px 2px;
+  font-size: var(--font-body-sm);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.teamos-history-subhead .icon { width: var(--icon-inline); height: var(--icon-inline); }
+
 .teamos-file-cat {
   font-size: var(--font-caption);
   font-weight: 700;

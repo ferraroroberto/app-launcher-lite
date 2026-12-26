@@ -6,10 +6,11 @@
  * tap launches a GitHub Copilot CLI session in the engine folder that
  * auto-invokes the bare /<skill> slash-command; pinned skills lead, then the
  * most recently launched, and a skill with a live session shows a green
- * badge; the Running card lists those sessions for a one-tap reopen. The model, Detached and
- * Resume controls are the shared launch toolbar Code › Projects mounts
- * (launch-toolbar.js), at the top of the Skills card. The model combo lists
- * Default ("" — Copilot picks) plus the config's Copilot models.
+ * badge; the Running card lists those sessions for a one-tap reopen. The skill
+ * filter and the model pill share one line at the top of the Skills card. The
+ * pill's menu lists Default ("" — Copilot picks) plus the config's Copilot
+ * models, then the Detached and Resume switches Code › Projects also mounts
+ * (launch-toolbar.js).
  */
 
 import { els, state } from '../state.js';
@@ -47,6 +48,17 @@ const teamLaunch = mountLaunchToolbar(document.getElementById('teamOsLaunchToolb
 
 function launchDetached() { return !!(teamLaunch && teamLaunch.isDetached()); }
 function launchResume() { return !!(teamLaunch && teamLaunch.isResume()); }
+
+// The switches sit in the model menu, so the closed pill names any that is on
+// (team-os.css draws `data-note` after the model's name).
+function nameSwitches() {
+  const names = [];
+  if (launchDetached()) names.push('Detached');
+  if (launchResume()) names.push('Resume');
+  const trigger = document.getElementById('teamOsModelBtn');
+  if (names.length) trigger.dataset.note = names.join(' · ');
+  else delete trigger.dataset.note;
+}
 
 // The Skills list's name filter (the Apps filter's twin), re-applied
 // after every render.
@@ -441,7 +453,11 @@ async function launch(spec) {
     pending: spec.pending,
     icon: spec.icon,
     run: function () { return terminalJsonApi(spec.path, { method: 'POST', body: payload }); },
-    done: function () {
+    done: function (result) {
+      // A resume of a conversation a live session holds opens that session instead.
+      if (result && result.already_open) {
+        return result.session.kind === 'remote' ? 'Already running in a detached console' : 'Opened the running session';
+      }
       return spec.done + (spec.picker ? '' : modelTag(payload.model)) + (mode === 'remote' ? ' (detached)' : '');
     },
     failPrefix: spec.failPrefix,
@@ -571,6 +587,9 @@ export function wireTeamOs() {
     });
   }
   wireContentBrowser();
+  const host = document.getElementById('teamOsLaunchToolbar');
+  // Before wireModelCombo: its menu handler stops a click from going further.
+  host.addEventListener('click', nameSwitches);
   teamOsModelCombo = wireModelCombo(document.getElementById('teamOsModelCombo'));
   setTeamOsModelOptions();
   // Refresh skills + recap staleness the moment the tab opens (cheap: a live
