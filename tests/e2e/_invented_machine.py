@@ -8,18 +8,23 @@ page renders. Each value is fixed, so a repeat capture reads the same.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Tuple
 
 from app.webapp.routers import misc
+from app.webapp.routers.machine import copilot_usage
 from app.webapp.routers.sessions import claude_code
 from src import performance_health, private_network, system_load
 from src.clients import hub_health
 from src.desktop import capture, session_kind
 from src.diagnostics import PortOwner
+from src.monitoring import heal_incidents, launcher_health
 from src.monitoring.listeners_sampler import ListenersSampler, Reading
 from src.scanner import GitStatus
 
 _GB = 2**30
+# A file that is never there: the Usage card reads "no plan cache", not this PC's.
+_NO_PLAN_CACHE = Path("C:/invented/copilot-user-cache.json")
 
 # (pid, port, folder) of each invented app server; the folder names its row.
 _APPS = ((4101, 8601, "demo-dashboard"), (4102, 8602, "demo-reports"))
@@ -60,6 +65,13 @@ def git_row(project_dir: object, app_dirs: object) -> Tuple[Dict[str, Any], floa
     return GitStatus(is_git=False, branch=None, default_branch=None, dirty=False).to_dict(), 0.0
 
 
+def _usage_snapshot(app: Any) -> copilot_usage.UsageSnapshot:
+    snapshot = getattr(app.state, "copilot_usage", None) or copilot_usage.UsageSnapshot(
+        plan_path=lambda: _NO_PLAN_CACHE)
+    app.state.copilot_usage = snapshot
+    return snapshot
+
+
 def install(patch: Callable[[Any, str, Any], None] = setattr) -> None:
     """Replace the readers. ``patch`` is ``monkeypatch.setattr`` in a test, so they come back."""
     patch(misc, "list_app_listeners", listeners)
@@ -73,5 +85,9 @@ def install(patch: Callable[[Any, str, Any], None] = setattr) -> None:
     patch(performance_health, "agent_processes", lambda now=None: 1)
     patch(hub_health._Reader, "scan",
           lambda self: hub_health.unavailable("not_found", "a test instance has no hub"))
+    patch(copilot_usage, "usage_snapshot", _usage_snapshot)
+    # The checkout's own logs: this PC's forced restarts and doorbell rings.
+    patch(heal_incidents, "read_known", lambda: [])
+    patch(launcher_health, "doorbell_fact", lambda log, on, now: {"state": "ok", "failed": 0, "rings": 0})
     patch(session_kind, "read", lambda: "local")
     patch(capture, "list_monitors", lambda: [])

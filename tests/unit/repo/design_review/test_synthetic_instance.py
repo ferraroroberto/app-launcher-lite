@@ -11,6 +11,7 @@ import pytest
 from app.webapp.routers import misc
 from scripts import design_review_synthetic as synthetic
 from src import system_load
+from src.monitoring import launcher_health
 from src.agents import agent_of
 from tests.e2e import _invented_machine
 from tests.host._synthetic_host import SYNTHETIC_ACCOUNT
@@ -55,3 +56,4 @@ def test_the_instance_reads_an_invented_pc(monkeypatch: pytest.MonkeyPatch) -> N
     assert [(o.port, o.pid) for o in misc.list_app_listeners()] == [(8601, 4101), (8602, 4102)]
     assert system_load.read() == system_load.read()
     assert system_load.read()["cpu_percent"] == 12.0
+    assert launcher_health.restart_fact(None) == {"state": "none"}  # type: ignore[arg-type]
