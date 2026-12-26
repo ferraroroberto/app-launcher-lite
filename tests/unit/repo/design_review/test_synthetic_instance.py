@@ -11,8 +11,8 @@ import pytest
 from app.webapp.routers import misc
 from scripts import design_review_synthetic as synthetic
 from src import system_load
-from src.monitoring import launcher_health
 from src.agents import agent_of
+from src.monitoring import launcher_health
 from tests.e2e import _invented_machine
 from tests.host._synthetic_host import SYNTHETIC_ACCOUNT
 
