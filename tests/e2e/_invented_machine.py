@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Tuple
 from app.webapp.routers import misc
 from app.webapp.routers.machine import copilot_usage
 from app.webapp.routers.sessions import claude_code
-from src import performance_health, private_network, system_load
+from src import performance_health, private_network, remote_access, system_load
 from src.clients import hub_health
 from src.desktop import capture, session_kind
 from src.diagnostics import PortOwner
@@ -81,6 +81,8 @@ def install(patch: Callable[[Any, str, Any], None] = setattr) -> None:
     # A documentation address (RFC 5737) for the PC load sheet's IP row.
     patch(private_network, "current", lambda: "192.0.2.10")
     patch(private_network, "refresh", lambda: True)
+    patch(remote_access, "interface_addresses", lambda: ("192.0.2.10",))
+    patch(remote_access, "resolve", lambda name: None)
     patch(system_load, "read", load_reading)
     patch(performance_health, "agent_processes", lambda now=None: 1)
     patch(hub_health._Reader, "scan",
