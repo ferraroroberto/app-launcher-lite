@@ -26,6 +26,8 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+/* One answer leads, as a tint: several lanes can wait at once, so a filled
+   button here would put several on one view. */
 .board-plan-actions {
   display: flex;
   flex-wrap: wrap;
@@ -34,10 +36,10 @@
 .board-plan-actions .board-plan-btn {
   flex: 1 1 auto;
   width: auto;
-  min-height: var(--row-sm);
+  min-height: 48px;
   height: auto;
   padding: 0 12px;
-  font-size: var(--font-body-sm);
+  font-size: var(--font-label);
 }
 /* Open session is one line at any width: it never wraps into the button's second row. */
 .board-plan-actions .board-plan-open { white-space: nowrap; }

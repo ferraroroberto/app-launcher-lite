@@ -57,11 +57,11 @@ export function permissionBlock(card) {
   block.appendChild(head);
   block.appendChild(el('div', 'board-plan-text', ask.what));
   const actions = el('div', 'board-plan-actions');
-  const yes = permissionButton('Allow', 'button-primary', function (btn) {
+  const yes = permissionButton('Allow', 'button-tint', function (btn) {
     answer(card, 'allow', 'Allowed once.', btn);
   });
   yes.dataset.track = 'board.permission-allow';
-  const no = permissionButton('Deny', 'button-tint', function (btn) {
+  const no = permissionButton('Deny', 'button-ghost', function (btn) {
     answer(card, 'deny', 'Denied.', btn);
   });
   no.dataset.track = 'board.permission-deny';

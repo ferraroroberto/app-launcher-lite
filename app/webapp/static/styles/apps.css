@@ -50,8 +50,9 @@
 .card.action-list > .collapse-body > .drill-row { margin-inline: 0; }
 /* With no row above it there is no hairline to draw. */
 .running-apps-card #runningAppsList:empty + .drill-row { border-top: 0; }
+.running-apps-card #runningAppsState[data-state="empty"],
+.running-idle { display: none; }
 /* Footnotes under a card's rows (iOS inset-group footers, .group-footer). */
-.trays-footer { margin-top: 4px; }
 .listeners-footer { margin: 12px 0; }
 
 /* A list's stale line (async-state.js): the last good data stays
@@ -205,7 +206,7 @@
 .team-mirror-file { margin: 0; font-weight: 600; }
 .team-mirror-finding { margin-top: 4px; color: var(--muted); }
 .team-mirror-finding code { display: block; color: var(--ink); font-family: var(--font-mono); white-space: pre-wrap; }
-.team-mirror-finding mark { background: color-mix(in srgb, var(--attention) 16%, transparent); color: var(--attention-text); }
+.team-mirror-finding mark { background: var(--attention-soft); color: var(--attention-text); }
 .team-mirror-term-list { margin: 0 0 4px; font-size: var(--font-label); overflow-wrap: anywhere; }
 .team-mirror-term-list a { color: var(--accent); }
 .team-mirror-why { margin: 0; font-size: var(--font-label); color: var(--muted); text-align: center; }

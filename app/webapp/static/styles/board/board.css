@@ -61,6 +61,7 @@
   box-shadow: var(--shadow);
 }
 .board-repo-list li {
+  color: var(--fg);
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   font-size: var(--font-body-sm);
@@ -84,7 +85,7 @@
   margin: 0 0 var(--gap);
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  background: rgb(from var(--attention) r g b / 0.16);
+  background: var(--attention-soft);
   color: var(--attention-text);
   font-size: var(--font-body-sm);
 }
@@ -204,12 +205,13 @@ details:not([open]) > .collapse-summary:has(.board-lane-exception:not([hidden]))
 }
 .model-combo-menu[hidden] { display: none; }
 .model-combo-menu button:not(.toggle) {
+  min-height: var(--hit-min);
   padding: 8px 14px;
   text-align: left;
   background: none;
   border: none;
   color: var(--fg);
-  font-size: var(--font-caption);
+  font-size: var(--font-label);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -502,7 +504,7 @@ a.chief-answer-ref::before {
   border-radius: var(--radius) var(--radius) 0 0;
 }
 .chief-answers-defaults { margin: 0 0 4px; }
-.chief-answers-picks { margin-bottom: var(--space-sm); }
+.chief-answers-picks { margin-bottom: var(--space-sm); font-size: var(--font-label); }
 /* The sent answers (answer-jobs.js): one flat row each, a status glyph, the
    item and its state in words, Retry and Dismiss where they apply. */
 .chief-answers-jobs[hidden] { display: none; }
@@ -614,7 +616,7 @@ a.chief-answer-ref::before {
 }
 .board-day-head[hidden] { display: none; }
 .board-day-none { margin: 0; padding: 4px var(--board-card-inset, 14px); }
-.board-done-more { margin-top: 12px; }
+.board-done-more { width: 100%; min-height: var(--row-sm); margin-top: 12px; font-size: var(--font-label); }
 .board-done-more[hidden] { display: none; }
 
 /* A Done row's trailing actions (PR, Proof): each chip is the look, the

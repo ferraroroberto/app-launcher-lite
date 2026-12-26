@@ -6,6 +6,9 @@
    for the tabs would show as a bare strip beside it, so it is released while open. */
 html:has(#paneSettings[open]) { scrollbar-gutter: auto; }
 
+/* The page ground is canvas-subtle in light: muted footnotes hold 4.93:1 on it,
+   and fall under AA on the component's own darker mix. */
+:root:not([data-theme="dark"]) .settings-page { --settings-canvas: var(--card-off); }
 /* The first group starts just under the header: the hidden error box before it
    keeps it from being a first child. */
 #settingsConfigError[hidden] + .settings-group-label { margin-top: var(--space-md); }
@@ -220,7 +223,7 @@ html:has(#paneSettings[open]) { scrollbar-gutter: auto; }
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--card);
 }
 .speech-recording-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
