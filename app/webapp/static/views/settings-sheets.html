@@ -252,6 +252,23 @@
       </div>
     </dialog>
 
+    <!-- Phone access: phone-access.js draws the body each time it opens. -->
+    <dialog id="phoneSheet" data-surface="settings.phone-access" class="detail-dialog settings-sheet" data-track-view="sheet.phone" aria-labelledby="phoneSheetTitle">
+      <div class="detail-card">
+        <div class="detail-header settings-sheet-head">
+          <button data-track="phone.back" type="button" class="icon-button settings-sheet-back" data-sheet-back aria-label="Back to Settings" title="Back to Settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chevron-left"></use></svg></button>
+          <h2 id="phoneSheetTitle" tabindex="-1" autofocus>Phone access</h2>
+          <button data-track="phone.close" type="button" class="icon-button detail-close" data-sheet-close aria-label="Close">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg>
+          </button>
+        </div>
+        <div class="settings-sheet-body" id="phoneBody" role="status" aria-live="polite"></div>
+        <div class="detail-actions">
+          <button data-track="phone.done" type="button" class="button-primary detail-save-btn" data-sheet-close>Done</button>
+        </div>
+      </div>
+    </dialog>
+
     <!-- Serve over: how the phone reaches this app, applied at the next
          restart; serving.js saves the choice and creates a certificate. -->
     <dialog id="servingSheet" data-surface="settings.serving" class="detail-dialog settings-sheet" data-track-view="sheet.serving" aria-labelledby="servingSheetTitle">

@@ -2244,6 +2244,8 @@ surfaces:
         via: GitLab
       - to: settings.performance
         via: Speed limits
+      - to: settings.phone-access
+        via: Phone access
       - to: settings.serving
         via: Serve over
       - to: settings.speech
@@ -2493,6 +2495,26 @@ surfaces:
       - the Settings row reads Off, On or No URL, or Looking… while the first look after a start runs
       - a take reads Recording, Transcribed, Failed (with the reason, and why its browser could not convert it when that was recorded), Not transcribed or Incomplete (its page closed mid-take)
       - with nothing kept the list reads No recordings kept; a list that could not be read says so
+
+  - id: settings.phone-access
+    area: settings
+    title: Phone access sheet
+    root: data-surface
+    reach:
+      - Phone access in Connections
+    holds:
+      - a QR code and the address it holds, with Copy, for this PC's active private or VPN address
+      - this PC's active addresses, the one in use first
+      - each hostname with Points here, Points elsewhere or Not checked, where it was set, what it resolves to and Copy
+      - Done
+    does:
+      - the address and hostnames are read again each time the sheet opens
+      - the code and the copied addresses hold no password or token
+    states:
+      - reading - Checking the address…
+      - no active address, or the app listening on this PC only, says so in place of the code
+      - a line each when other devices are refused (no token), no password is set, or terminals stay closed on the address
+      - a read that failed reads Not confirmed
 
   - id: settings.serving
     area: settings

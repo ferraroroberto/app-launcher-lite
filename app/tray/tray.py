@@ -7,6 +7,7 @@ Windows login without keeping a console window open.
 Menu:
     Open launcher              — open the local URL in the default browser
     Copy local URL             — clipboard the local URL
+    Copy network URL           — clipboard the live private/VPN address URL, hostnames checked
     Copy Tailscale URL         — clipboard https://<tailscale-host>:8465?token=…
     Copy Cloudflare URL        — clipboard the public URL with ?token=…
     Restart webapp             — stop + start so a new pull is picked up
@@ -61,7 +62,7 @@ from app.webapp.manager import (
     load_config,
     probe_host,
 )
-from src import AppConfig, diagnostics_bundle, runtime_files, web_push
+from src import AppConfig, diagnostics_bundle, remote_access, runtime_files, web_push
 from src._tunnel_config import read_tunnel_hostname
 from src.app_config import resolve_webapp_port
 from src.launching import requirements_sync
@@ -226,6 +227,14 @@ def _alert(key: str, title: str, message: str) -> None:
     """A toast here and a push to each phone that has failures on; ``key`` names the event."""
     _notify(title, message)
     web_push.notify(web_push.KIND_FAILED, f"webapp:{key}", title, message)
+
+
+# What a notification says about a hostname's verdict.
+_HOSTNAME_WORDS = {
+    remote_access.HERE: "points at this PC",
+    remote_access.STALE: "points somewhere else",
+    remote_access.UNKNOWN: "could not be checked",
+}
 
 
 class TrayApp:
@@ -703,6 +712,21 @@ class TrayApp:
         else:
             _notify("Tailscale URL", url)
 
+    def copy_network(self, icon, item) -> None:  # noqa: ARG002
+        """Copy the live-address URL, and say what each hostname points at."""
+        def _do_copy():
+            cfg = load_webapp_config()
+            found = remote_access.refresh(self.app_config.tailnet_host, cfg.webauthn_rp_id)
+            if not found.address:
+                _notify("No network address", "This PC has no active private or VPN address.")
+                return
+            url = f"{self.manager.scheme}://{found.address}:{self.manager.config.port}"
+            copied = _clipboard_copy(append_auth_token(url, cfg.auth_token))
+            names = "".join(f"\n{h.name}: {_HOSTNAME_WORDS[h.verdict]}" for h in found.hostnames)
+            _notify("Copied network URL" if copied else "Network URL", url + names)
+
+        threading.Thread(target=_do_copy, daemon=True).start()
+
     def copy_tunnel(self, icon, item) -> None:  # noqa: ARG002
         if not TUNNEL_URL_FILE.exists():
             _notify(
@@ -815,6 +839,7 @@ class TrayApp:
         menu = Menu(
             MenuItem("🚀 Open launcher", self.on_left_click, default=True),
             MenuItem("📋 Copy local URL", self.copy_local),
+            MenuItem("📋 Copy network URL", self.copy_network),
             MenuItem("📋 Copy Tailscale URL", self.copy_tailscale),
             MenuItem("📋 Copy Cloudflare URL", self.copy_tunnel),
             Menu.SEPARATOR,

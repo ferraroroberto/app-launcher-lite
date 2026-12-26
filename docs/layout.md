@@ -42,6 +42,7 @@ app-launcher-lite/
 │   ├── webapp_settings/        # webapp_config's parts: values.py holds the defaults and value sets every field validates against, performance.py is the speed-limit table and presets, config_file.py reads the file and refuses to save over an unreadable one, loaders.py reads each field, migrations.py carries legacy keys over
 │   ├── agents.py               # coding-agent registry (Copilot CLI only) + PATH detection
 │   ├── app_links.py            # the address and scheme of every app link: Open, Copy URL, Other ports
+│   ├── remote_access.py        # the live private/VPN address and each hostname's verdict (here, stale, unknown): Phone access, the tray, app links
 │   ├── registry.py             # apps registry (load / save / scan)
 │   ├── scanner.py              # bat classifier + project-dir + team-os skill discovery
 │   ├── session_host.py         # PtySession + SessionManager (ConPTY via pywinpty)

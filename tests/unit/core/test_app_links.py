@@ -21,7 +21,7 @@ from starlette.requests import Request
 
 from app.webapp.routers import misc
 from app.webapp.routers.machine import apps as apps_router
-from src import app_links, diagnostics, private_network
+from src import app_links, diagnostics, private_network, remote_access
 from src.diagnostics import PortOwner
 from src.ports_scan import Listener
 from tests._auth import AUTH_HEADER
@@ -36,6 +36,7 @@ ECONNREFUSED = {"win32": 10061, "darwin": 61, "linux": 111}
 def _fresh(monkeypatch):
     app_links.reset()
     monkeypatch.setattr(private_network, "current", lambda: PRIVATE)
+    monkeypatch.setattr(remote_access, "is_stale", lambda name: False)
     yield
     app_links.reset()
 

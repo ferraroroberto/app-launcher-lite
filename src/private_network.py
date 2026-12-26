@@ -28,7 +28,7 @@ from typing import List, Optional
 
 _log = logging.getLogger("launcher.private_network")
 
-_PRIVATE_RANGES = tuple(
+PRIVATE_RANGES = tuple(
     ipaddress.ip_network(net)
     for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 )
@@ -48,7 +48,7 @@ def _usable(address: str) -> bool:
         parsed = ipaddress.ip_address(address)
     except ValueError:
         return False
-    return parsed.version == 4 and any(parsed in net for net in _PRIVATE_RANGES)
+    return parsed.version == 4 and any(parsed in net for net in PRIVATE_RANGES)
 
 
 def _route_address() -> Optional[str]:
