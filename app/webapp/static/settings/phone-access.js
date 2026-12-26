@@ -15,10 +15,9 @@ const VERDICTS = {
   unknown: ['Not checked', ''],
 };
 
-function copyButton(url, what, track) {
+function copyButton(url, what) {
   const btn = el('button', 'button-ghost', 'Copy');
   btn.type = 'button';
-  btn.dataset.track = track;
   btn.setAttribute('aria-label', 'Copy ' + what);
   btn.addEventListener('click', function () {
     copyText(url, 'Address', { host: document.getElementById('phoneSheet') });
@@ -55,7 +54,9 @@ function codeBlock(data) {
   const img = el('img', 'phone-qr');
   img.alt = 'QR code for ' + data.url;
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.qr_svg);
-  const out = [img, line('', data.url, copyButton(data.url, data.url, 'phone.copy-url')),
+  const copy = copyButton(data.url, data.url);
+  copy.dataset.track = 'phone.copy-url';
+  const out = [img, line('', data.url, copy),
     note('Scan with the phone camera. The code holds no password or token.')];
   if (!data.token_set) out.push(note('Other devices are refused until this app has a sign-in token.'));
   else if (!data.password_set) out.push(note('Set a password in Security so the phone can sign in.'));
@@ -74,7 +75,11 @@ function hostnameBlock(host) {
   const at = host.resolved.length ? 'Resolves to ' + host.resolved.join(', ') : 'The lookup gave no address';
   const foot = el('div', 'phone-row');
   foot.appendChild(note(host.source + '. ' + at + '.'));
-  if (host.url) foot.appendChild(copyButton(host.url, host.url, 'phone.copy-hostname'));
+  if (host.url) {
+    const copy = copyButton(host.url, host.url);
+    copy.dataset.track = 'phone.copy-hostname';
+    foot.appendChild(copy);
+  }
   box.appendChild(foot);
   return box;
 }
