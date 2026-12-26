@@ -8,14 +8,16 @@ page renders. Each value is fixed, so a repeat capture reads the same.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 from app.webapp.routers import misc
+from app.webapp.routers.sessions import claude_code
 from src import performance_health, private_network, system_load
 from src.clients import hub_health
 from src.desktop import capture, session_kind
 from src.diagnostics import PortOwner
 from src.monitoring.listeners_sampler import ListenersSampler, Reading
+from src.scanner import GitStatus
 
 _GB = 2**30
 
@@ -53,9 +55,15 @@ def _listeners_sampler(app: Any) -> ListenersSampler:
     return sampler
 
 
+def git_row(project_dir: object, app_dirs: object) -> Tuple[Dict[str, Any], float]:
+    """No project is a repo, so no card counts the real folders' uncommitted work."""
+    return GitStatus(is_git=False, branch=None, default_branch=None, dirty=False).to_dict(), 0.0
+
+
 def install(patch: Callable[[Any, str, Any], None] = setattr) -> None:
     """Replace the readers. ``patch`` is ``monkeypatch.setattr`` in a test, so they come back."""
     patch(misc, "list_app_listeners", listeners)
+    patch(claude_code, "_timed_git_status", git_row)
     patch(misc, "listener_scheme", lambda pid, port: "http")
     patch(misc, "listeners_sampler", _listeners_sampler)
     # A documentation address (RFC 5737) for the PC load sheet's IP row.
