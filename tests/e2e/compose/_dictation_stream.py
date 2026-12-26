@@ -51,6 +51,7 @@ def check_streamed_dictation(page: Page, base_url: str, auth_token: str, console
         assert finished.value.ok, f"the streamed finish answered HTTP {finished.value.status}"
         page.wait_for_function("() => !window.__dictation.isBusy()")
         expect(page.locator(FIELD)).to_have_value(fake_speech_backend.TRANSCRIPT)
+        expect(page.locator("#toast")).to_have_text("Transcribed")
         assert not posts, "a streamed take also sent a single-shot upload"
         # At least one partial and the finish, each the take so far as the portable WAV.
         assert len(uploads) >= 2, f"{len(uploads)} transcription(s) for a streamed take"
