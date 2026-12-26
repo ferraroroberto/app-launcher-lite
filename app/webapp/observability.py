@@ -180,9 +180,10 @@ def ensure_warning_log_handler() -> None:
     ):
         return
     try:
-        _WARNINGS_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        runtime_files.make_dirs(_WARNINGS_LOG_PATH.parent)
+        # runtime-write-exempt: LOG_DIR is webapp/ or LAUNCHER_LOG_DIR; checked() raises under a code folder
         fh = logging.handlers.RotatingFileHandler(
-            _WARNINGS_LOG_PATH,
+            runtime_files.checked(_WARNINGS_LOG_PATH),
             maxBytes=_WARNINGS_LOG_MAX_BYTES,
             backupCount=_WARNINGS_LOG_BACKUPS,
             encoding="utf-8",
