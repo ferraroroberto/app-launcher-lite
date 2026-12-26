@@ -82,6 +82,7 @@ from app.webapp.routers.settings import (
     data_structure,
     documents,
     email_status,
+    phone_access,
     speech,
     team_os,
     tokens,
@@ -93,8 +94,8 @@ from app.webapp.usage_mount import build_usage_router
 from src import (
     app_runtime,
     instance_role,
-    private_network,
     recordings,
+    remote_access,
     request_timing,
     system_load,
 )
@@ -684,6 +685,7 @@ def _mount_routers(app: FastAPI) -> None:
     app.include_router(team_os.router)
     app.include_router(speech.router)
     app.include_router(email_status.router)
+    app.include_router(phone_access.router)
     app.include_router(webauthn.router)
     app.include_router(web_push.router)
     app.include_router(build_restart_router(app))
@@ -733,10 +735,12 @@ def create_app() -> FastAPI:
     app.state.webauthn_gate = WebAuthnGate()
     app.state.webhook_replay = WebhookReplayGuards()
     app.state.login_lockout = auth.build_login_lockout(lambda: app.state.webapp_config)
-    # The PC load sheet's IP row. A daemon thread, so the lookup neither
-    # blocks nor fails startup; opening the sheet re-reads it.
+    # The PC load sheet's IP row, and the hostname verdicts app links read. A
+    # daemon thread, so the lookups neither block nor fail startup.
     threading.Thread(
-        target=private_network.refresh, name="private-ip-discovery", daemon=True
+        target=remote_access.refresh,
+        args=(app_config.tailnet_host, webapp_cfg.webauthn_rp_id),
+        name="remote-access-discovery", daemon=True,
     ).start()
 
     asset_hashes = compute_asset_hashes(STATIC_DIR)

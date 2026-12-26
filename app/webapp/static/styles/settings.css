@@ -260,3 +260,13 @@ html:has(#paneSettings[open]) { scrollbar-gutter: auto; }
   font-size: var(--font-body-sm);
   line-height: 1.45;
 }
+
+/* Settings › Phone access */
+.phone-qr { display: block; width: min(220px, 100%); height: auto; margin: 0 auto var(--space-md); }
+.phone-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.phone-row code { overflow-wrap: anywhere; min-width: 0; }
+.phone-row button { flex: none; }
+#phoneBody .field-help { margin: var(--space-xs) 0; }
+#phoneBody .chip + .field-help { flex: 1; }
+#phoneBody .chip { align-self: flex-start; margin-top: var(--space-xs); }
+.phone-host { margin-bottom: var(--space-md); }

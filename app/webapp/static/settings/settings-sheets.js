@@ -31,6 +31,7 @@ import { plural } from '../shared/format.js';
 import { ACTION_ROW_MENU } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
+import { wirePhoneAccess } from './phone-access.js';
 import { servingValue, wireServing } from './serving.js';
 import { speechValue, wireSpeech } from './speech-settings.js';
 import { wireGitlabTest } from './gitlab-settings.js';
@@ -660,6 +661,7 @@ export function wireSettingsSheets() {
   wireHub();
   wireEmail();
   wireServing();
+  wirePhoneAccess();
   wireChief();
   wireMirrorBrowser();
   wirePhotoCompression();

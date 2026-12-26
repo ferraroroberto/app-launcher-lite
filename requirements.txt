@@ -41,6 +41,9 @@ pywinpty>=2.0; sys_platform == "win32"
 # platform-gated.
 pyte>=0.8.2
 
+# The QR code in Settings > Phone access (app/webapp/routers/settings/phone_access.py).
+segno>=1.6
+
 # Win32 window handle lookup + WM_CLOSE for the PC mirror window
 # (issue #20 — Stop & Close on the phone dismisses the Edge --app window
 # without a fresh --user-data-dir profile).
