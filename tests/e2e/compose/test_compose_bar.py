@@ -267,7 +267,25 @@ def test_compose_send_forwards_text_to_pty(
 
     _assert_mirror_keeps_phone_size(authed_page, mirror_grid)
 
+    _assert_transcribed_toast_clears_send(authed_page)
+
     _assert_mic_follows_the_speech_setting(authed_page, base_url, auth_token, sid)
+
+
+def _assert_transcribed_toast_clears_send(page: Page) -> None:
+    """#1514: at phone width the dictation toast is centred and clear of Send's column."""
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.evaluate("""() => {
+      const stamp = new URL(document.querySelector('script[type=module]').src).search;
+      return import('/static/api.js' + stamp).then(m => m.toast('Transcribed', 'good', { icon: 'mic' }));
+    }""")
+    toast = page.locator("#toast")
+    expect(toast).to_have_text("Transcribed")
+    pill = stable_read(toast.bounding_box)
+    send = stable_read(page.locator(SEND).bounding_box)
+    # 8 px: a desktop scrollbar gutter moves the centre by half its 15 px.
+    assert abs(pill["x"] + pill["width"] / 2 - 195) <= 8, pill
+    assert pill["x"] + pill["width"] <= send["x"], (pill, send)
 
 
 def _assert_mic_follows_the_speech_setting(page: Page, base_url: str, auth_token: str, sid: str) -> None:

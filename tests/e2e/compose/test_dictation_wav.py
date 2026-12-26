@@ -133,6 +133,7 @@ def test_dictation_uploads_wav_a_strict_backend_transcribes(
         sent = _take(page)
         assert b'filename="recording.wav"' in sent, "the browser did not convert the take to WAV"
         expect(page.locator(FIELD)).to_have_value(fake_speech_backend.TRANSCRIPT)
+        expect(page.locator("#toast")).to_have_text("Transcribed")
         assert fake_speech_backend.is_strict_wav(uploads[-1]), "the backend did not get the portable WAV"
         # The WAV came from PCM captured off the microphone stream, not a decode,
         # and holds the fake microphone's tone for about the length of the take.
