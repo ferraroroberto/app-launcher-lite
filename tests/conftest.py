@@ -61,6 +61,12 @@ os.environ.setdefault(
     str(Path(tempfile.gettempdir()) / "app-launcher-test-sessions"),
 )
 
+# And the logs: `create_app()` and the Job executor attach file handlers to
+# process-wide loggers, so every later test's fake events would land in the
+# checkout's live `webapp/*.log`. Resolved at import, hence set here; the
+# servers the e2e autoboot spawns inherit it. Assigned, not defaulted.
+os.environ["LAUNCHER_LOG_DIR"] = str(Path(tempfile.gettempdir()) / "app-launcher-lite-test-logs")
+
 # The login password hash (`src/password.py`) is read on every login, so a run
 # must never see the live `config/app_password.json`: point it at a file that
 # does not exist. Assigned, not defaulted, so no outer value can reach the live

@@ -34,35 +34,17 @@ from pathlib import Path
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 from src import request_timing, runtime_files
+from src.diagnostics_bundle import LOG_DIR
 
 logger = logging.getLogger(__name__)
 slow_logger = logging.getLogger("launcher.slowreq")
 
-_SLOW_LOG_PATH = (
-    Path(__file__).resolve().parent.parent.parent / "webapp" / "slow-requests.log"
-)
-
-_AUTOSTART_LOG_PATH = (
-    Path(__file__).resolve().parent.parent.parent
-    / "webapp"
-    / "channel-autostart.log"
-)
-
-_DOORBELL_LOG_PATH = (
-    Path(__file__).resolve().parent.parent.parent / "webapp" / "chief-doorbell.log"
-)
-
-_CHIEF_EVENTS_LOG_PATH = (
-    Path(__file__).resolve().parent.parent.parent / "webapp" / "chief-events.log"
-)
-
-_SCHEDULER_LOG_PATH = (
-    Path(__file__).resolve().parent.parent.parent / "webapp" / "jobs-scheduler.log"
-)
-
-_WARNINGS_LOG_PATH = (
-    Path(__file__).resolve().parent.parent.parent / "webapp" / "webapp-warnings.log"
-)
+_SLOW_LOG_PATH = LOG_DIR / "slow-requests.log"
+_AUTOSTART_LOG_PATH = LOG_DIR / "channel-autostart.log"
+_DOORBELL_LOG_PATH = LOG_DIR / "chief-doorbell.log"
+_CHIEF_EVENTS_LOG_PATH = LOG_DIR / "chief-events.log"
+_SCHEDULER_LOG_PATH = LOG_DIR / "jobs-scheduler.log"
+_WARNINGS_LOG_PATH = LOG_DIR / "webapp-warnings.log"
 # A WARNING flood (a wedge logs one per stalled request) must not fill the
 # disk: 2 MB x 3 backups keeps days of normal history.
 _WARNINGS_LOG_MAX_BYTES = 2 * 1024 * 1024
@@ -138,9 +120,7 @@ def ensure_autostart_log_handler(*targets: logging.Logger) -> None:
     )
 
 
-_WORKTREE_SWEEP_LOG_PATH = (
-    Path(__file__).resolve().parent.parent.parent / "webapp" / "worktree-sweep.log"
-)
+_WORKTREE_SWEEP_LOG_PATH = LOG_DIR / "worktree-sweep.log"
 
 
 def ensure_worktree_sweep_log_handler(*targets: logging.Logger) -> None:
