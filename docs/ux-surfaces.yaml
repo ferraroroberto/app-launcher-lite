@@ -625,9 +625,10 @@ surfaces:
     reach:
       - the card after Team mirrors on the Code tab, closed by default
     holds:
-      - the heading's count - the repos behind, or Syncing N of M while a run is out
-      - an Update button with the behind count, and Refresh (check for new versions)
-      - 'one line per known package - its latest release, why it could not be read, or that no project here uses it'
+      - the heading's count of repos behind, or how far an update run is, in package moves
+      - an Update button with the count of package moves it would make, and Refresh (check for new versions)
+      - "a Package sources section: one line per known package with its latest release, why it could not be read, or that no project here uses it"
+      - "the repo rows split into In this update (the moves planned, running or last made) and Not in this update (up to date, skipped or unknown, each saying why), each heading with its count"
       - 'one row per project folder and package it pins - the version it is on, up to date in plain words, or one chip (behind with both versions, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
       - on a row whose move kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
@@ -646,11 +647,11 @@ surfaces:
     reach:
       - Update in Packages, or Report on the totals toast
     holds:
-      - every planned, running and finished move named by repo, package and versions
-      - before a run, every row with what the run will do - up to date, waiting, skipped and why, or unknown and why
-      - while running, each finished repo's result chip (updated, not merged, gate failed, failed, skipped, unknown or up to date) with the reason, the next step of an unknown one, the update bot's superseded merge or pull requests it closed or could not confirm closed, and the move in progress with what it waits for
+      - "three labelled sections: Package sources, In this update and Not in this update, the last two with their row counts"
+      - the plan, one line per package move with its versions, and every other pin with why it will not move
+      - during a run, how far it is in package moves and what that counts (one per repo and package), the finished, running and waiting moves in run order with what the running one waits for, the next step of an unknown one, and the update bot's superseded merge requests it closed or could not confirm closed
       - on a merged fleet-helpers move whose app is running, Restart - this app opens its restart sheet (app, or app and session host), another app restarts through its own tray.bat after one confirm, Cancel leaves it running
-      - at the end, the totals per result with one line per repo and package, updated and up to date folded, or that the run stopped early and why
+      - after it, In this update opens with the totals per result naming each repo, package and versions (updated folded), or that the run stopped early and why, then one line per move, those that need a person first; Not in this update gives the rest with their reasons
       - on a failed or unknown move that kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - one full-width button - Update, Updating while the run is out, then Retry skipped with their number, or Close when nothing was skipped
     does:

@@ -46,15 +46,19 @@ class RunProgress:
         self._seq = 0
         self._state: Optional[Dict[str, Any]] = None
 
-    def begin(self, total: Optional[int] = None, *, results: Iterable[Dict[str, Any]] = ()) -> None:
+    def begin(self, total: Optional[int] = None, *, results: Iterable[Dict[str, Any]] = (),
+              items: Optional[Iterable[Dict[str, Any]]] = None) -> None:
         """Start a run, replacing the last one; ``total`` is None until it is counted.
 
         ``results`` are an earlier run's, kept in this one's report and not counted in ``done``.
+        ``items``, when given, names what the run walks; the snapshot has the key only then.
         """
         with self._lock:
             self._seq += 1
             self._state = _record(self._seq, RUNNING, total, _now())
             self._state["results"] = [dict(r) for r in results]
+            if items is not None:
+                self._state["items"] = [dict(i) for i in items]
 
     def counted(self, total: int) -> None:
         """The run's items are now known, for a run begun before they were."""
