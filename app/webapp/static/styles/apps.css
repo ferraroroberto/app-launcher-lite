@@ -205,7 +205,9 @@
 .package-sync-app-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 /* The packages wrap among themselves, beside the name, never under it. */
 .package-sync-states { display: flex; flex: 1; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); }
-#packageSyncFooter { margin-inline: 14px; }
+/* The last source line and the footer keep clear of the group heading's hairline under them. */
+#packageSyncSources { padding-bottom: var(--space-sm); }
+#packageSyncFooter { margin-inline: 14px; padding-bottom: var(--space-sm); }
 .package-sync-state { display: inline-flex; align-items: center; gap: var(--space-xs); color: var(--muted); font-size: var(--font-label); }
 .git-sync-reasons { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: var(--font-caption); }
 .sync-checks summary { line-height: var(--hit-min); }
