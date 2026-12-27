@@ -18,6 +18,7 @@ notes: >
   Every sheet is a native dialog with a header close and one full-width primary action. The coding agent is GitHub Copilot CLI and the forge is GitLab, so the Board lists GitLab issues and merge requests and the Code tab launches Copilot.
   Features that need a folder or a registry (Team OS skills, mini apps, the chief) show their empty state until Settings points at one.
   Ids are `<area>.<surface>`; the e2e capture hook takes the same ids.
+  Each entry's `walk` is written for the throwaway instance `scripts/design_review_synthetic.py` starts, never the live app, since some triggers act on what they are pointed at. `initial` is that instance as it opens at phone width with touch; `wide-window` is it at 1280px with a mouse. Every other state names a condition the instance does not hold, which the walk has to set up first.
 
 walk:
   date: 2026-11-18
@@ -84,6 +85,8 @@ surfaces:
         via: Apps
       - to: jobs.tab
         via: Jobs
+    walk:
+      state: initial
 
   - id: chrome.home-head
     area: chrome
@@ -123,6 +126,8 @@ surfaces:
         via: CPU reading
       - to: settings.pane
         via: gear
+    walk:
+      state: initial
 
   - id: chrome.launcher-sheet
     area: chrome
@@ -145,6 +150,8 @@ surfaces:
     links:
       - to: settings.diagnostics
         via: Diagnostics
+    walk:
+      trigger: '#paneClaude .health-light'
 
   - id: chrome.cpu-sheet
     area: chrome
@@ -173,6 +180,8 @@ surfaces:
     links:
       - to: screen.view
         via: Screen View live
+    walk:
+      trigger: '#paneClaude .cpu-reading'
 
   - id: chrome.toast
     area: chrome
@@ -184,6 +193,9 @@ surfaces:
       - one status line that dismisses itself
     states:
       - lives on the body, outside the app wrapper, so the nav cannot clip it
+    walk:
+      from: apps.app-menu
+      trigger: '.row-menu [data-item="app-copy-path-btn"]'
 
   - id: chrome.config-error
     area: chrome
@@ -197,6 +209,8 @@ surfaces:
     states:
       - hidden whenever the settings file reads with a usable retention value, or is not there yet
       - for an unreadable file only the PC itself sees it, since every other caller is refused outright
+    walk:
+      state: settings-file-unreadable
 
   - id: app.update-banner
     area: chrome
@@ -214,6 +228,8 @@ surfaces:
     states:
       - a server back on the boot build hides it
     why: the vendored build-watch component stamps this id itself, and every fleet app lists it
+    walk:
+      state: update-deployed
 
   - id: shared.login
     area: chrome
@@ -228,6 +244,8 @@ surfaces:
       - a successful sign-in stores the token and boots the page again
     states:
       - only one sheet is open however many requests fail at once
+    walk:
+      state: signed-out
 
   - id: shared.security
     area: settings
@@ -246,6 +264,9 @@ surfaces:
       - to: settings.tokens
         via: API tokens
     why: the fleet's vendored Security group
+    walk:
+      state: initial
+      from: settings.pane
 
   - id: shared.set-password
     area: settings
@@ -260,6 +281,9 @@ surfaces:
     states:
       - the two entries differ, saving, saved (Done), saved and waiting for a restart (Restart now, Later)
     why: the fleet's vendored security-settings; this app never needs the restart
+    walk:
+      from: shared.security
+      trigger: '#securityPasswordRow'
 
   - id: chrome.confirm-dialog
     area: chrome
@@ -277,6 +301,9 @@ surfaces:
     does:
       - Confirm resolves the action; the header close or Escape cancels it
     why: one themed dialog stands in for the browser's confirm so a phone shows the same sheet everywhere
+    walk:
+      from: apps.app-menu
+      trigger: '.row-menu [data-item="app-remove-btn"]'
 
   - id: chrome.detail-empty
     area: chrome
@@ -289,6 +316,9 @@ surfaces:
     states:
       - hidden below 1100px and on a coarse pointer
     desktop: the detail pane's resting state
+    walk:
+      state: wide-window
+      from: code.tab
 
   - id: chrome.build-readout
     area: chrome
@@ -301,6 +331,8 @@ surfaces:
     does:
       - a tap or Enter opens the restart sheet
     why: the vendored page-foot, so a phone shows which build it is looking at
+    walk:
+      state: initial
 
   - id: app.startup-update
     area: chrome
@@ -322,6 +354,8 @@ surfaces:
       - a refused or failed pull says so and restarts nothing
       - refused without the passkey (or the PC itself), a restart already running, failed, not confirmed, timed out
     why: the fleet's vendored page-foot startup-update toast; the server half is src/self_restart.py, started by the app's lifespan on the primary checkout only
+    walk:
+      state: checkout-behind
 
   - id: app.restart-sheet
     area: chrome
@@ -340,6 +374,8 @@ surfaces:
     states:
       - refused without the passkey (or the PC itself), a restart already running, restarted, restarted on a build that is not the checkout's, restarted with the build not confirmed, failed, not confirmed, timed out
     why: the fleet's vendored page-foot restart sheet; the app declares its two targets in app/webapp/restart_targets.py
+    walk:
+      trigger: '#buildReadout'
 
   # -------------------------------------------------------------------- code
   - id: code.tab
@@ -364,6 +400,8 @@ surfaces:
         via: Projects
       - to: chrome.home-head
         via: header
+    walk:
+      state: initial
 
   - id: code.usage
     area: code
@@ -386,6 +424,9 @@ surfaces:
       - to: code.usage-menu
         via: card tap or kebab
     why: one glance says whether the month's Copilot allowance will last
+    walk:
+      state: initial
+      from: code.tab
 
   - id: code.usage-menu
     area: code
@@ -403,6 +444,9 @@ surfaces:
         via: Usage details
       - to: code.history-sheet
         via: History
+    walk:
+      from: code.usage
+      trigger: '#codingUsageKebab'
 
   - id: code.usage-sheet
     area: code
@@ -416,6 +460,9 @@ surfaces:
       - an unreadable plan figure reads unknown with its reason and shows no used count
       - a signed-in account's plan figure below this machine's usage by its fetch time stays shown, with a "May lag" note row
       - Done or the header close closes the sheet
+    walk:
+      from: code.usage-menu
+      trigger: '.row-menu [data-item="usage-details-btn"]'
 
   - id: code.sessions
     area: code
@@ -440,6 +487,9 @@ surfaces:
         via: row kebab
       - to: code.chief-menu
         via: stopped chief kebab
+    walk:
+      state: initial
+      from: code.tab
 
   - id: code.session-menu
     area: code
@@ -471,6 +521,9 @@ surfaces:
         via: Stop and Restart
       - to: settings.chief
         via: Chief settings
+    walk:
+      from: code.sessions
+      trigger: '#sessionsList .session-item[data-session-id] .session-kebab'
 
   - id: code.chief-menu
     area: code
@@ -484,6 +537,9 @@ surfaces:
     links:
       - to: settings.chief
         via: Chief settings
+    walk:
+      from: code.sessions
+      trigger: '#sessionsList .session-item-chief .session-kebab'
 
   - id: code.projects
     area: code
@@ -520,6 +576,9 @@ surfaces:
         via: Open Settings
       - to: terminal.overlay
         via: row tap
+    walk:
+      from: code.tab
+      trigger: '.projects-card > summary'
 
   - id: code.preset-menu
     area: code
@@ -532,6 +591,10 @@ surfaces:
     does:
       - picking a row sets the model, effort and context the next launch sends, and is remembered on this device
       - Default sends nothing extra, so the saved Copilot settings apply
+    walk:
+      state: saved-preset
+      from: code.projects
+      trigger: '#codingPresetBtn'
 
   - id: code.project-menu
     area: code
@@ -547,6 +610,9 @@ surfaces:
     links:
       - to: code.changes-overlay
         via: Show diff
+    walk:
+      from: code.projects
+      trigger: ['.projects-card details:not([open]) > summary', '.coding-item .project-menu-anchor']
 
   - id: code.git-sync-sheet
     area: code
@@ -561,6 +627,9 @@ surfaces:
       - Done
     does:
       - Done closes the sheet; closed mid-run, the same count stays in a toast and the totals replace it when the run ends, with Report to reopen the sheet
+    walk:
+      from: code.projects
+      trigger: '#gitSyncAllBtn'
 
   - id: code.team-mirror
     area: code
@@ -598,6 +667,9 @@ surfaces:
         via: a linked row
       - to: code.team-mirror-publish-all
         via: Publish all
+    walk:
+      from: code.tab
+      trigger: '#teamMirrorCard > summary'
 
   - id: code.team-mirror-publish-all
     area: code
@@ -617,6 +689,10 @@ surfaces:
       - a failure in one app does not stop the rest
       - a transport error is tried once more after the rest, and the row then says it was retried and published, or failed twice with both reasons
       - closing mid-run leaves the run going, with a toast of the totals and Report when it ends; closing a finished run reads the list again
+    walk:
+      state: team-mirror-behind
+      from: code.team-mirror
+      trigger: '#teamMirrorPublishAll'
 
   - id: code.package-sync
     area: code
@@ -642,6 +718,9 @@ surfaces:
         via: Update, Revert, a row's update, or the Report on the totals toast
       - to: chrome.confirm-dialog
         via: Revert, or a row's update
+    walk:
+      from: code.tab
+      trigger: '#packageSyncCard > summary'
 
   - id: code.package-sync-run
     area: code
@@ -663,6 +742,10 @@ surfaces:
       - Copy fix prompt copies the request to repair the move; Send to chief files it as an issue and queues it
     states:
       - "failure detail unknown: a failed repo whose gate lines could not be read"
+    walk:
+      state: package-behind
+      from: code.package-sync
+      trigger: '#packageSyncGo'
 
   - id: code.team-mirror-link
     area: code
@@ -678,6 +761,10 @@ surfaces:
       - Test access reads the team repo without writing and names a wrong URL, a refused sign-in, an unreachable host or a missing branch
       - Save link keeps the link on this computer only, never in either repo
       - Remove link drops it
+    walk:
+      state: team-mirror-unlinked
+      from: code.team-mirror
+      trigger: ['#teamMirrorList [data-fold="unlinked"] > summary', '#teamMirrorList [data-fold="unlinked"] .action-row-main']
 
   - id: code.team-mirror-preview
     area: code
@@ -711,6 +798,10 @@ surfaces:
       - unknown - the scan could not run; publishing stays off, with no override
       - team changed - publishing stays off until the replace switch is on
       - identity unread - the git identity could not be read; the reason is shown and publishing stays off until a new preview reads it
+    walk:
+      state: team-mirror-linked
+      from: code.team-mirror
+      trigger: '#teamMirrorList [data-fold="linked"] .action-row-main'
 
   - id: code.history-sheet
     area: code
@@ -737,6 +828,9 @@ surfaces:
       - a source that was never read shows unknown, one whose last read failed shows stale, a project with no GitLab remote shows skipped; none of them is drawn as zero
       - a GitLab read that filled a page of 100 says older days may be incomplete
       - the By project card keeps its title on one line with the project count as a subtitle below it, down to a 360 px screen
+    walk:
+      from: code.usage-menu
+      trigger: '.row-menu [data-item="usage-history-btn"]'
 
   - id: code.changes-overlay
     area: code
@@ -772,6 +866,10 @@ surfaces:
         via: bar kebab
       - to: code.changes-empty
         via: nothing changed
+    walk:
+      state: dirty-project
+      from: code.project-menu
+      trigger: '.row-menu [data-item="project-changes-btn"]'
 
   - id: code.changes-empty
     area: code
@@ -781,6 +879,10 @@ surfaces:
       - the changes overlay on a clean project, or on a session that changed no file
     holds:
       - an icon and one line, Working tree clean or No files changed in this session
+    walk:
+      state: clean-project
+      from: code.project-menu
+      trigger: '.row-menu [data-item="project-changes-btn"]'
 
   - id: code.changes-file-menu
     area: code
@@ -790,6 +892,9 @@ surfaces:
       - a file row's kebab in the changes overlay
     holds:
       - Copy content, Copy diff, Copy path, Open on PC
+    walk:
+      from: code.changes-overlay
+      trigger: ['[data-track="changes.file-fold"]', '[data-track="changes.file-menu"]']
 
   - id: code.changes-row-menu
     area: code
@@ -803,6 +908,9 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: Discard changes or Delete file
+    walk:
+      from: code.changes-overlay
+      trigger: '.chg-row-kebab'
 
   - id: code.changes-bar-menu
     area: code
@@ -820,6 +928,9 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: a Discard all choice
+    walk:
+      from: code.changes-overlay
+      trigger: '#changesMore'
 
   # ---------------------------------------------------------------- terminal
   - id: terminal.overlay
@@ -857,6 +968,9 @@ surfaces:
         via: Chat mode
       - to: terminal.session-menu
         via: bar kebab
+    walk:
+      from: code.session-menu
+      trigger: '.row-menu [data-item="session-terminal-btn"]'
 
   - id: terminal.host
     area: terminal
@@ -879,6 +993,9 @@ surfaces:
         via: keys button
       - to: terminal.attach-menu
         via: attach button
+    walk:
+      from: terminal.overlay
+      trigger: '#sessionModeTerminal'
 
   - id: terminal.session-menu
     area: terminal
@@ -912,6 +1029,9 @@ surfaces:
         via: Changed files, Show repo diff
       - to: chrome.confirm-dialog
         via: Stop and kill
+    walk:
+      from: terminal.overlay
+      trigger: '#terminalMenu'
 
   - id: terminal.context-sheet
     area: terminal
@@ -925,6 +1045,9 @@ surfaces:
       - the AI credits used this session, only when a Copilot footer or event log shows them
     does:
       - Done closes
+    walk:
+      from: terminal.overlay
+      trigger: '#contextRing'
 
   - id: terminal.model-sheet
     area: terminal
@@ -942,6 +1065,10 @@ surfaces:
       - a switch under way, the same after a reload, and never shown as done before Copilot's event log reported the model
       - a switch the server could not confirm leaves the old model showing and says why
       - a busy Copilot, unsent prompt text or an open menu refuses the switch before anything is typed
+    walk:
+      state: switchable-model
+      from: terminal.overlay
+      trigger: '#terminalModel'
 
   - id: terminal.rename-dialog
     area: terminal
@@ -952,6 +1079,9 @@ surfaces:
     holds:
       - a field whose blank value means the automatic title
       - Save
+    walk:
+      from: terminal.session-menu
+      trigger: '.row-menu [data-track="terminal.rename"]'
 
   - id: terminal.links-sheet
     area: terminal
@@ -967,6 +1097,9 @@ surfaces:
     does:
       - a row opens the link in a new tab and its copy button copies the URL
       - credential-looking query strings were already removed by the server
+    walk:
+      from: terminal.session-menu
+      trigger: '.row-menu [data-item="overlay-links-btn"]'
 
   - id: terminal.keys-popover
     area: terminal
@@ -981,6 +1114,9 @@ surfaces:
       - each key writes its escape sequence down the PTY input channel
       - the popover stays open across arrow and Tab taps
     why: phone keyboards that lack these keys still need an agent's prompts to be navigable
+    walk:
+      from: terminal.overlay
+      trigger: '#terminalComposeBar .composer-keys'
 
   - id: terminal.mic-menu
     area: terminal
@@ -998,6 +1134,8 @@ surfaces:
     states:
       - the first hold on a page asks for the microphone permission, because names are unreadable until it is granted
     why: a Bluetooth headset is the default, but in a busy room the built-in microphone is the better pick for one take
+    walk:
+      none: "it opens on a half-second hold of a mic button, and a walk only clicks"
 
   - id: terminal.attach-menu
     area: terminal
@@ -1012,6 +1150,9 @@ surfaces:
       - several picks queue behind each other and show N of M
       - an attach that works adds its path to the message and shows no toast; a failed or cancelled one says so in a toast
     why: the composer is shared by the terminal, Chat, the Board drawer and the answer sheet
+    walk:
+      from: terminal.overlay
+      trigger: '#terminalComposeBar .composer-image'
 
   # -------------------------------------------------------------------- chat
   - id: chat.overlay
@@ -1048,6 +1189,9 @@ surfaces:
         via: a finished turn
       - to: chat.question-card
         via: an agent question
+    walk:
+      from: code.session-menu
+      trigger: '.row-menu [data-item="session-chat-btn"]'
 
   - id: chat.question-card
     area: chat
@@ -1068,6 +1212,9 @@ surfaces:
     states:
       - answered, declined and cancelled questions are plain history with nothing to tap
       - a question the card cannot represent, or one in a detached session, says where to answer it
+    walk:
+      state: agent-question
+      from: chat.overlay
 
   - id: chat.turn-cards
     area: chat
@@ -1089,6 +1236,9 @@ surfaces:
         via: file row
       - to: chat.file-menu
         via: tap a file chip
+    walk:
+      state: finished-turn
+      from: chat.overlay
 
   - id: chat.file-menu
     area: chat
@@ -1114,6 +1264,10 @@ surfaces:
         via: Open a text, Markdown or HTML file
       - to: code.changes-overlay
         via: Show changes
+    walk:
+      state: reply-names-files
+      from: chat.overlay
+      trigger: '#chatPane .tr-file-chip[aria-haspopup="menu"]'
 
   - id: chat.folder-view
     area: chat
@@ -1139,6 +1293,10 @@ surfaces:
     links:
       - to: chat.html-viewer
         via: Open a file or image
+    walk:
+      state: reply-names-folder
+      from: chat.overlay
+      trigger: '#chatPane .tr-file-chip[aria-haspopup="dialog"]'
 
   - id: chat.queued-sheet
     area: chat
@@ -1152,6 +1310,10 @@ surfaces:
       - Done
     states:
       - empty - The agent has taken everything
+    walk:
+      state: queued-message
+      from: chat.overlay
+      trigger: '#chatQueuedChip'
 
   - id: chat.lightbox
     area: chat
@@ -1163,6 +1325,10 @@ surfaces:
       - the full-size image and a close button
     does:
       - a tap anywhere dismisses it
+    walk:
+      state: reply-with-image
+      from: chat.overlay
+      trigger: '#chatPane .tr-file-image'
 
   - id: chat.html-viewer
     area: chat
@@ -1178,6 +1344,9 @@ surfaces:
       - the document shows without scripts, in a frame with an empty sandbox
       - a copy puts the file's source (or the rendered Markdown, as rich text where the clipboard allows) on the clipboard and says Copied, or says why it could not
     why: an HTML document never renders same-origin or scriptable
+    walk:
+      from: chat.file-menu
+      trigger: '.row-menu [data-item="chat-file-open"]'
 
   # ------------------------------------------------------------------ screen
   - id: screen.view
@@ -1205,6 +1374,10 @@ surfaces:
         via: Paste to PC
       - to: screen.readout
         via: readout switch
+    walk:
+      state: screen-stub
+      from: chrome.cpu-sheet
+      trigger: '#cpuSheetScreen'
 
   - id: screen.paste-sheet
     area: screen
@@ -1214,6 +1387,10 @@ surfaces:
       - Paste to PC when the phone does not let the page read its clipboard
     holds:
       - a text box and Send to PC
+    walk:
+      state: clipboard-refused
+      from: screen.view
+      trigger: '#screenKeys [data-clip="set"]'
 
   - id: screen.quality-sheet
     area: screen
@@ -1225,6 +1402,9 @@ surfaces:
       - the quality choices
       - the Readout switch
       - Done
+    walk:
+      from: screen.view
+      trigger: '#screenQuality'
 
   - id: screen.readout
     area: screen
@@ -1235,6 +1415,9 @@ surfaces:
       - the Readout switch in the quality sheet
     holds:
       - frames a second, data a second, the average frame size and the time from confirming to the picture
+    walk:
+      from: screen.quality-sheet
+      trigger: ['#screenReadoutToggle', '#screenQualityDone']
 
   # -------------------------------------------------------------------- apps
   - id: apps.tab
@@ -1257,6 +1440,8 @@ surfaces:
         via: Trays
       - to: apps.mini-apps
         via: Mini apps
+    walk:
+      trigger: '#tabApps'
 
   - id: apps.running
     area: apps
@@ -1276,6 +1461,9 @@ surfaces:
         via: row kebab
       - to: apps.other-ports-sheet
         via: Other ports
+    walk:
+      state: initial
+      from: apps.tab
 
   - id: apps.running-menu
     area: apps
@@ -1289,6 +1477,10 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: Stop
+    walk:
+      state: app-running
+      from: apps.running
+      trigger: '.running-apps-card .running-app-menu-anchor'
 
   - id: apps.other-ports-card
     area: apps
@@ -1303,6 +1495,9 @@ surfaces:
     links:
       - to: apps.listener-menu
         via: row kebab
+    walk:
+      state: wide-window
+      from: apps.tab
 
   - id: apps.other-ports-sheet
     area: apps
@@ -1320,6 +1515,9 @@ surfaces:
     links:
       - to: apps.listener-menu
         via: row kebab
+    walk:
+      from: apps.running
+      trigger: '#otherPortsRow'
 
   - id: apps.listener-menu
     area: apps
@@ -1332,6 +1530,9 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: Stop process
+    walk:
+      from: apps.other-ports-sheet
+      trigger: '.listener-row .listener-menu-anchor'
 
   - id: apps.apps
     area: apps
@@ -1352,6 +1553,9 @@ surfaces:
         via: row kebab
       - to: apps.scan-sheet
         via: Scan for new apps
+    walk:
+      state: initial
+      from: apps.tab
 
   - id: apps.app-menu
     area: apps
@@ -1364,6 +1568,9 @@ surfaces:
     links:
       - to: apps.rename-dialog
         via: Rename
+    walk:
+      from: apps.apps
+      trigger: '.apps-list-card .app-menu-anchor'
 
   - id: apps.rename-dialog
     area: apps
@@ -1374,6 +1581,9 @@ surfaces:
     holds:
       - a field and Save
     why: one dialog serves every rename on the Apps tab
+    walk:
+      from: apps.app-menu
+      trigger: '.row-menu [data-item="app-rename-btn"]'
 
   - id: apps.scan-sheet
     area: apps
@@ -1386,6 +1596,9 @@ surfaces:
       - Add selected
     does:
       - Add selected writes the chosen rows to the registry
+    walk:
+      from: apps.apps
+      trigger: '#appsScanRow'
 
   - id: apps.trays
     area: apps
@@ -1398,6 +1611,9 @@ surfaces:
       - the note that switched trays start with App Launcher Lite
     states:
       - empty - No sister trays found yet, with Scan for trays
+    walk:
+      from: apps.tab
+      trigger: '.registered-trays-card > summary'
 
   - id: apps.mini-apps
     area: apps
@@ -1410,6 +1626,9 @@ surfaces:
     states:
       - hidden until the server reports a mini-apps folder
       - empty - No mini apps found yet, with Scan for mini apps
+    walk:
+      state: mini-app-found
+      from: apps.tab
 
   # -------------------------------------------------------------------- jobs
   - id: jobs.tab
@@ -1430,6 +1649,8 @@ surfaces:
         via: Jobs
       - to: jobs.week
         via: wide layout
+    walk:
+      trigger: '#tabJobs'
 
   - id: jobs.next-up
     area: jobs
@@ -1445,6 +1666,9 @@ surfaces:
     links:
       - to: jobs.agenda-sheet
         via: Next up title
+    walk:
+      state: initial
+      from: jobs.tab
 
   - id: jobs.agenda-sheet
     area: jobs
@@ -1455,6 +1679,9 @@ surfaces:
     holds:
       - the schedule over the coming days
       - Done
+    walk:
+      from: jobs.next-up
+      trigger: '#jobsAgendaOpen'
 
   - id: jobs.week
     area: jobs
@@ -1464,6 +1691,9 @@ surfaces:
       - the Jobs tab in the wide layout with no job open
     holds:
       - the week's runs
+    walk:
+      state: wide-window
+      from: jobs.tab
 
   - id: jobs.list
     area: jobs
@@ -1488,6 +1718,9 @@ surfaces:
         via: row tap
       - to: jobs.job-menu
         via: row kebab
+    walk:
+      state: initial
+      from: jobs.tab
 
   - id: jobs.sort-sheet
     area: jobs
@@ -1498,6 +1731,9 @@ surfaces:
     holds:
       - Sort by Next run or A to Z
       - Clear and Done
+    walk:
+      from: jobs.list
+      trigger: '#jobsFilters'
 
   - id: jobs.job-menu
     area: jobs
@@ -1514,6 +1750,9 @@ surfaces:
         via: Edit
       - to: chrome.confirm-dialog
         via: Remove
+    walk:
+      from: jobs.list
+      trigger: '.job-row .job-menu-anchor'
 
   - id: jobs.job-sheet
     area: jobs
@@ -1528,6 +1767,9 @@ surfaces:
     links:
       - to: jobs.run-dialog
         via: Run now
+    walk:
+      from: jobs.list
+      trigger: '.job-row .action-row-main'
 
   - id: jobs.run-dialog
     area: jobs
@@ -1541,6 +1783,10 @@ surfaces:
       - Run
     does:
       - a dry run asks scripts that support it to skip their side effects
+    walk:
+      state: job-with-parameters
+      from: jobs.job-menu
+      trigger: '.row-menu [data-item="job-run-item"]'
 
   - id: jobs.job-dialog
     area: jobs
@@ -1559,6 +1805,9 @@ surfaces:
       - Add and verify checks the script before saving; Save anyway skips that check
     states:
       - a verification failure keeps the dialog open with the reason
+    walk:
+      from: jobs.list
+      trigger: '#jobsAddBtn'
 
   # -------------------------------------------------------------------- team
   - id: team.tab
@@ -1579,6 +1828,8 @@ surfaces:
         via: Skills
       - to: team.recap
         via: Weekly recap
+    walk:
+      trigger: '#tabTeamOS'
 
   - id: team.running
     area: team
@@ -1594,6 +1845,9 @@ surfaces:
     links:
       - to: terminal.overlay
         via: a session row
+    walk:
+      state: skill-session-running
+      from: team.tab
 
   - id: team.skills
     area: team
@@ -1617,6 +1871,9 @@ surfaces:
         via: row kebab
       - to: settings.folders
         via: Open Settings
+    walk:
+      state: initial
+      from: team.tab
 
   - id: team.model-menu
     area: team
@@ -1627,6 +1884,9 @@ surfaces:
     holds:
       - Default and every model Settings offers
       - the Detached and Resume switches
+    walk:
+      from: team.skills
+      trigger: '#teamOsModelBtn'
 
   - id: team.skill-menu
     area: team
@@ -1643,6 +1903,10 @@ surfaces:
         via: Read
       - to: chrome.confirm-dialog
         via: Start with arguments, a one-line field sent after the skill's command and refused when it holds a line break, more than 300 characters or a shell symbol
+    walk:
+      state: team-skill
+      from: team.skills
+      trigger: '#teamOsList .row-menu-anchor'
 
   - id: team.skill-sheet
     area: team
@@ -1656,6 +1920,10 @@ surfaces:
     links:
       - to: team.doc-sheet
         via: a file
+    walk:
+      state: team-skill
+      from: team.skill-menu
+      trigger: '.row-menu [data-item="teamos-browse-btn"]'
 
   - id: team.history-sheet
     area: team
@@ -1682,6 +1950,10 @@ surfaces:
         via: a row's kebab
       - to: team.doc-sheet
         via: a row's tap, or Read
+    walk:
+      state: team-skill
+      from: team.skill-menu
+      trigger: '.row-menu [data-item="teamos-history-btn"]'
 
   - id: team.history-menu
     area: team
@@ -1696,6 +1968,10 @@ surfaces:
         via: Read
       - to: chrome.confirm-dialog
         via: Rename, a name field that keeps the date
+    walk:
+      state: team-conversation
+      from: team.history-sheet
+      trigger: '[data-surface="team.history-sheet"] .row-menu-anchor'
 
   - id: team.doc-sheet
     area: team
@@ -1711,6 +1987,10 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: Delete log
+    walk:
+      state: team-skill
+      from: team.skill-sheet
+      trigger: '#teamOsBrowser .teamos-file-btn'
 
   - id: team.recap
     area: team
@@ -1722,6 +2002,9 @@ surfaces:
       - the weekly recap rows
     states:
       - hidden until there is a recap
+    walk:
+      state: team-recap
+      from: team.tab
 
   # ------------------------------------------------------------------- board
   - id: board.tab
@@ -1765,6 +2048,8 @@ surfaces:
         via: MRs and jobs
       - to: board.done
         via: Done today
+    walk:
+      trigger: '#tabBoard'
 
   - id: board.repo-menu
     area: board
@@ -1776,6 +2061,9 @@ surfaces:
       - the repositories that match, and a clear button on the box
     states:
       - the box reads All projects when nothing is chosen
+    walk:
+      from: board.tab
+      trigger: '#boardDispatchRepoInput'
 
   - id: board.backlog
     area: board
@@ -1795,6 +2083,9 @@ surfaces:
         via: Start with
       - to: board.issue-menu
         via: row kebab
+    walk:
+      from: board.tab
+      trigger: '#boardColBacklog > summary'
 
   - id: board.model-menu
     area: board
@@ -1804,6 +2095,9 @@ surfaces:
       - the Start with picker in the Backlog
     holds:
       - Default and every model Settings offers; a pick is saved and reopens after a reload
+    walk:
+      from: board.backlog
+      trigger: '[data-track="board.start-model"]'
 
   - id: board.issue-menu
     area: board
@@ -1816,6 +2110,10 @@ surfaces:
     links:
       - to: board.playbook-start
         via: Start with playbook
+    walk:
+      state: backlog-issue
+      from: board.backlog
+      trigger: '#boardColBacklog .board-issue-kebab'
 
   - id: board.digest
     area: board
@@ -1843,6 +2141,9 @@ surfaces:
         via: pipelines red
       - to: board.bots-turn
         via: sessions running
+    walk:
+      state: overnight-activity
+      from: board.tab
 
   - id: board.journal
     area: board
@@ -1860,6 +2161,9 @@ surfaces:
       - hidden when there is no journal file
       - a journal that cannot be read is one muted line, never a toast
       - with no new entry the card shows one line and no button
+    walk:
+      state: events-since-last-look
+      from: board.tab
 
   - id: board.chief-plan
     area: board
@@ -1888,6 +2192,9 @@ surfaces:
         via: a row's note
       - to: board.answer-sheet
         via: questions
+    walk:
+      state: initial
+      from: board.tab
 
   - id: board.plan-note-sheet
     area: board
@@ -1900,6 +2207,10 @@ surfaces:
       - the note in full
       - Open on GitLab when the row links to an issue
     why: a phone has no hover, so the note is read in a sheet
+    walk:
+      state: plan-note
+      from: board.chief-plan
+      trigger: '.board-plan-row:has(.board-plan-note-glyph) .action-row-main'
 
   - id: board.bots-turn
     area: board
@@ -1921,6 +2232,9 @@ surfaces:
         via: row tap
       - to: board.finished-group
         via: Finished fold
+    walk:
+      state: initial
+      from: board.tab
 
   - id: board.finished-group
     area: board
@@ -1938,6 +2252,10 @@ surfaces:
     links:
       - to: board.drawer
         via: row tap
+    walk:
+      state: session-finished
+      from: board.bots-turn
+      trigger: '[data-surface="board.finished-group"] > summary'
 
   - id: board.playbooks
     area: board
@@ -1952,6 +2270,9 @@ surfaces:
     links:
       - to: board.playbook-menu
         via: the kebab on a playbook
+    walk:
+      state: saved-playbook
+      from: board.tab
 
   - id: board.worktree-menu
     area: board
@@ -1967,6 +2288,9 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: Remove
+    walk:
+      from: board.worktrees
+      trigger: '.board-worktree-kebab'
 
   - id: board.playbook-menu
     area: board
@@ -1980,6 +2304,9 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: Delete
+    walk:
+      from: board.playbooks
+      trigger: '.board-playbook-kebab'
 
   - id: board.playbook-start
     area: board
@@ -1993,6 +2320,10 @@ surfaces:
       - a Start button
     does:
       - Start launches the lane with the edited brief and marks the playbook as used
+    walk:
+      state: saved-playbook
+      from: board.issue-menu
+      trigger: '.row-menu [data-item="board-issue-playbook"]'
 
   - id: board.worktrees
     area: board
@@ -2019,6 +2350,10 @@ surfaces:
         via: tap a row
       - to: board.worktree-menu
         via: the kebab on a row
+    walk:
+      state: leftover-worktree
+      from: board.tab
+      trigger: '#boardWorktrees > summary'
 
   - id: board.your-turn
     area: board
@@ -2059,6 +2394,9 @@ surfaces:
         via: Answer
       - to: board.plan-refine-sheet
         via: Refine
+    walk:
+      state: initial
+      from: board.tab
 
   - id: board.drawer
     area: board
@@ -2085,6 +2423,9 @@ surfaces:
         via: Terminal
       - to: chat.overlay
         via: Chat
+    walk:
+      from: board.bots-turn
+      trigger: '.board-item[data-session-id] .board-card'
 
   - id: board.drawer-steer
     area: board
@@ -2107,6 +2448,9 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: Restart
+    walk:
+      state: initial
+      from: board.drawer
 
   - id: board.drawer-menu
     area: board
@@ -2119,6 +2463,9 @@ surfaces:
     links:
       - to: chrome.confirm-dialog
         via: Stop
+    walk:
+      from: board.drawer
+      trigger: '.board-drawer-kebab'
 
   - id: board.answer-sheet
     area: board
@@ -2151,6 +2498,10 @@ surfaces:
       - a not confirmed message to the chief says to check the chief's Chat and turns done by itself once the chief's log shows it
       - the card locks only while Send answers stores the answers
     why: one sheet answers everything that waits, instead of one dialog per question
+    walk:
+      state: plan-question
+      from: board.chief-plan
+      trigger: '[data-track="board.plan-answer"]'
 
   - id: board.mrs-jobs
     area: board
@@ -2166,6 +2517,9 @@ surfaces:
     states:
       - empty line; on the desktop grid a one-line strip whose sentence is cut when the window is narrow, whole on hover
       - a project whose pipelines could not be read, one row with a CI unknown chip
+    walk:
+      from: board.tab
+      trigger: '#boardColOther > summary'
 
   - id: board.done
     area: board
@@ -2192,6 +2546,9 @@ surfaces:
     links:
       - to: board.proof-fix-sheet
         via: File a fix
+    walk:
+      from: board.tab
+      trigger: '#boardColDone > summary'
 
   - id: board.proof-fix-sheet
     area: board
@@ -2207,6 +2564,10 @@ surfaces:
       - the body box grows to its text, as filled and as typed, so the sheet is the one thing that scrolls
       - files the issue labelled bug and assigned to the signed-in user, with a title of at most 72 characters, and tells the chief about it
       - a filing that fails leaves the doubt open and says why
+    walk:
+      state: done-row-with-doubt
+      from: board.done
+      trigger: '[data-track="board.verdict-file-fix"]'
 
   - id: board.plan-refine-sheet
     area: board
@@ -2221,6 +2582,10 @@ surfaces:
     does:
       - types the note into Copilot's Suggest changes field and submits it, so the lane keeps planning; an empty note sends nothing
       - a note typed and not sent stays while the same plan waits, through the Board's polls
+    walk:
+      state: lane-at-plan
+      from: board.your-turn
+      trigger: '[data-track="board.plan-refine"]'
 
   # ---------------------------------------------------------------- settings
   - id: settings.pane
@@ -2274,6 +2639,8 @@ surfaces:
         via: Terminal
       - to: settings.diagnostics
         via: Diagnostics
+    walk:
+      trigger: '#settingsOpen'
 
   - id: settings.groups
     area: settings
@@ -2296,6 +2663,9 @@ surfaces:
       - Full screen on Edge, on but out of full screen after a reload or the back gesture, adds a Tap anywhere to go full screen line
       - Install as app shows Installed, Ready, Blocked, Not offered or Unavailable, with a sentence under the group
       - Awake with lid closed is hidden on a machine that cannot set it, and shows its own status line
+    walk:
+      state: initial
+      from: settings.pane
 
   - id: settings.data-structure
     area: settings
@@ -2314,6 +2684,9 @@ surfaces:
     links:
       - to: settings.data-structure-sheet
         via: a database row
+    walk:
+      state: initial
+      from: settings.pane
 
   - id: settings.data-structure-sheet
     area: settings
@@ -2331,6 +2704,9 @@ surfaces:
     states:
       - a declared link is solid; one inferred from a column name is dashed and says so
       - a database that could not be read says why
+    walk:
+      from: settings.data-structure
+      trigger: '#dataStructure .data-structure-row'
 
   - id: settings.document
     area: settings
@@ -2348,6 +2724,9 @@ surfaces:
     does:
       - a link to another listed document opens it in this sheet; any other relative link shows its label as plain text
       - Back returns to the document the link was followed from, at the same place, then to where the sheet was opened
+    walk:
+      from: settings.chief
+      trigger: '#chiefSheet [data-open-document="chief-prompt"]'
 
   - id: settings.copilot
     area: settings
@@ -2375,6 +2754,9 @@ surfaces:
     links:
       - to: settings.preset-menu
         via: preset kebab
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="copilotSheet"]'
 
   - id: settings.chief
     area: settings
@@ -2417,6 +2799,9 @@ surfaces:
         via: Chief prompt
     states:
       - a Right now value whose settings file cannot be read says unknown, never a default
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="chiefSheet"]'
 
   - id: settings.chief-model-menu
     area: settings
@@ -2426,6 +2811,9 @@ surfaces:
       - the Model picker in the Chief sheet
     holds:
       - Default and every model Settings offers
+    walk:
+      from: settings.chief
+      trigger: '#chiefModelSelect .model-combo-trigger'
 
   - id: settings.gitlab
     area: settings
@@ -2442,6 +2830,9 @@ surfaces:
     does:
       - the fields save as they change (on leaving the field or Enter); only the token's path is saved
       - Test GitLab connection reports one state and the sign-in used, never the token
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="gitlabSheet"]'
 
   - id: settings.hub
     area: settings
@@ -2461,6 +2852,9 @@ surfaces:
       - the PC load sheet's Health row reads Not confirmed, with the reason, while no hub is saved or found or the hub does not answer
     states:
       - the Settings row reads This PC for a saved loopback address or the saved host and port; unsaved, Variable, Machine file or Detected with the port or host; else Not found, or Looking… while the first look after a start runs
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="hubSheet"]'
 
   - id: settings.email
     area: settings
@@ -2478,6 +2872,9 @@ surfaces:
     states:
       - the line reads Available, Folder Explorer not answering, or Email not set up there with folder-explorer's reason; a read that cannot be confirmed reads Not confirmed, never Available
       - the Settings row reads Off or On
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="emailSheet"]'
 
   - id: settings.speech
     area: settings
@@ -2503,6 +2900,9 @@ surfaces:
       - the Settings row reads Off, On or No URL, or Looking… while the first look after a start runs
       - a take reads Recording, Transcribed, Failed (with the reason, and why its browser could not convert it when that was recorded), Not transcribed or Incomplete (its page closed mid-take)
       - with nothing kept the list reads No recordings kept; a list that could not be read says so
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="speechSheet"]'
 
   - id: settings.phone-access
     area: settings
@@ -2523,6 +2923,9 @@ surfaces:
       - no active address, or the app listening on this PC only, says so in place of the code
       - a line each when other devices are refused (no token), no password is set, or terminals stay closed on the address
       - a read that failed reads Not confirmed
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="phoneSheet"]'
 
   - id: settings.serving
     area: settings
@@ -2544,6 +2947,9 @@ surfaces:
     states:
       - the Settings row reads Automatic, HTTPS, HTTP or Both, and Both adds the HTTP port
       - the certificate line reads No certificate, a self-signed certificate or a certificate, with its expiry date
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="servingSheet"]'
 
   - id: settings.preset-menu
     area: settings
@@ -2554,6 +2960,10 @@ surfaces:
     holds:
       - Edit
       - Remove
+    walk:
+      state: saved-preset
+      from: settings.copilot
+      trigger: '[data-track="launch-presets.menu"]'
 
   - id: settings.tokens
     area: settings
@@ -2567,6 +2977,9 @@ surfaces:
       - Done
     states:
       - empty - No tokens yet, with Create a token
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="tokensSheet"]'
 
   - id: settings.folders
     area: settings
@@ -2588,6 +3001,9 @@ surfaces:
         via: a source's kebab
       - to: settings.outbox-menu
         via: a folder's kebab
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="foldersSheet"]'
 
   - id: settings.skill-source-menu
     area: settings
@@ -2597,6 +3013,10 @@ surfaces:
       - a skill source's kebab in the Folders sheet
     holds:
       - Edit, which loads the source into the form, and Remove, which is off for the source made from the Team OS folder
+    walk:
+      state: skill-source
+      from: settings.folders
+      trigger: '[data-track="folders.skill-source-menu"]'
 
   - id: settings.outbox-menu
     area: settings
@@ -2606,6 +3026,9 @@ surfaces:
       - a Chat file folder's kebab
     holds:
       - Remove
+    walk:
+      from: settings.folders
+      trigger: '[data-track="folders.outbox-menu"]'
 
   - id: settings.passkeys
     area: settings
@@ -2619,6 +3042,9 @@ surfaces:
       - Done
     states:
       - enrolling is only offered while the tray's enrollment window is open
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="passkeysSheet"]'
 
   - id: settings.terminal
     area: settings
@@ -2635,6 +3061,9 @@ surfaces:
       - a switch saves through the passkey unlock and works only on the PC itself or over Tailscale
     states:
       - the screen switch is off and dimmed while the private-network switch is off, and turns off with it
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="terminalSheet"]'
 
   - id: settings.performance
     area: settings
@@ -2654,6 +3083,9 @@ surfaces:
     states:
       - Custom is dimmed until the values match neither preset; choosing it does nothing, since it names a state
       - a health figure that could not be read says unknown with the reason, never zero
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="performanceSheet"]'
 
   - id: settings.diagnostics
     area: settings
@@ -2676,6 +3108,9 @@ surfaces:
       - Save diagnostics writes one redacted text file of every Lite log in the window on the PC and shows its record count, size and path
       - Download the file appears once a file is saved and hands it to the browser
       - both go through the passkey unlock
+    walk:
+      from: settings.pane
+      trigger: '.settings-row[data-sheet="diagnosticsSheet"]'
 
   - id: settings.auto-update
     area: settings
@@ -2691,6 +3126,9 @@ surfaces:
     states:
       - hidden until the app answers the setting
       - a refused or failed save leaves the switch where it was and says why
+    walk:
+      state: initial
+      from: settings.pane
 
   - id: settings.notifications
     area: settings
@@ -2715,6 +3153,9 @@ surfaces:
       - a worktree or test copy of the launcher shows that it sends no notifications, never a switch
       - Unknown on the kind, quiet and urgent switches until the saved switches are read
       - read when Settings opens, never polled
+    walk:
+      state: push-capable-device
+      from: settings.pane
 
   # -------------------------------------------------------------------- keys
   - id: keys.swipe-row
@@ -2729,6 +3170,8 @@ surfaces:
       - a mouse never swipes, so the row's kebab is the route on a desktop
       - a drag that starts in the leftmost 24px is left to the system back gesture
     why: the kebab is the single-pointer alternative a path gesture needs
+    walk:
+      none: "a swipe, and a walk only clicks"
 
   - id: keys.long-press-hint
     area: keys
@@ -2740,6 +3183,8 @@ surfaces:
     does:
       - the toast says what the control does, since a touch screen has no hover
       - the hold never triggers the control
+    walk:
+      none: "a half-second hold, and a walk only clicks"
 
   - id: keys.screen
     area: keys
@@ -2755,6 +3200,8 @@ surfaces:
     links:
       - to: screen.view
         via: Screen view
+    walk:
+      none: "typed keys and touches on the Screen stage draw nothing of their own for a walk to open"
 
   - id: keys.composer
     area: keys
@@ -2769,3 +3216,5 @@ surfaces:
     links:
       - to: terminal.keys-popover
         via: keys button
+    walk:
+      none: "a key path draws nothing of its own for a walk to open"
