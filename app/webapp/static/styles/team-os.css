@@ -56,6 +56,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Room for descenders: the hidden overflow cuts them at the heading's tight line. */
+  line-height: 1.35;
 }
 /* The document sheet's verbs are buttons by the action-to-variant table:
    Delete a danger tint, Rename a pencil. */
