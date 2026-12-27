@@ -636,16 +636,19 @@ surfaces:
       - reads only while open; Refresh checks for new versions, and a toast says it is refreshing, then what it found or that it failed
       - Update opens the run sheet for a run that merges every pass, majors included
       - Revert asks first, then runs the same steps for that repo alone
+      - a behind row's update button asks once, then moves only that package in only that repo and opens the run sheet; during a run it says one is already running
     links:
       - to: code.package-sync-run
-        via: Update, Revert, or the Report on the totals toast
+        via: Update, Revert, a row's update, or the Report on the totals toast
+      - to: chrome.confirm-dialog
+        via: Revert, or a row's update
 
   - id: code.package-sync-run
     area: code
     title: Update packages sheet
     root: data-surface
     reach:
-      - Update in Packages, or Report on the totals toast
+      - Update in Packages, a row's update once confirmed, or Report on the totals toast
     holds:
       - "three labelled sections: Package sources, In this update and Not in this update, the last two with their row counts"
       - the plan, one line per package move with its versions, and every other pin with why it will not move

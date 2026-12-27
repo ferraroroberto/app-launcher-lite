@@ -6,8 +6,9 @@
                                               (``?refresh=1`` reads the package sources again)
 ``GET  /api/package-sync-progress``        -> the running (or last) run: ``done`` of ``total``, ``current``, ``results``,
                                               ``items`` (the pins it walks: ``{id, name, package, from, to}``)
-``POST /api/package-sync/run``             -> starts a run over every listed repo (or ``ids``) to the latest release;
-                                              every passing move merges, majors included
+``POST /api/package-sync/run``             -> starts a run over every listed repo (or ``ids``, or only the
+                                              ``pairs`` of ``{id, package}``) to the latest release; every passing
+                                              move merges, majors included
 ``POST /api/package-sync/retry-skipped``   -> starts a run over only the repo and package pairs the last run
                                               skipped, each once its sessions are idle (a bounded wait); the
                                               last run's other results stay in the report
@@ -68,6 +69,7 @@ _FLIGHT: Set["Future[Any]"] = set()
 _RESTARTING: Set[str] = set()
 # (repo id, package) with a filing in flight, so two taps cannot file two issues.
 _FILING: Set[Tuple[str, str]] = set()
+_BUSY = "an update is already running; wait for it to finish"
 
 
 def _rows(cfg: WebappConfig) -> List[PinnedRepo]:
@@ -103,7 +105,7 @@ def _start(cfg: WebappConfig, items: List[Item], *, carried: Sequence[Dict[str, 
     The run is handed to its pool here, not from a task, so it starts whatever the event loop does next.
     """
     if _running():
-        raise HTTPException(status_code=409, detail="a package sync is already running")
+        raise HTTPException(status_code=409, detail=_BUSY)
     # What the run walks, so the page can name the moves still waiting; ``to`` is None for the latest release.
     _RUN.begin(len(items), results=carried, items=[
         {"id": row.id, "name": row.name, "package": row.package.name, "from": row.pinned, "to": target}
@@ -141,14 +143,31 @@ async def package_sync_progress() -> Dict[str, Any]:
     return _snapshot()
 
 
+def _named_rows(pinned: List[PinnedRepo], pairs: Any) -> List[PinnedRepo]:
+    """The rows the ``pairs`` name, each once; anything else is refused, never widened to more rows."""
+    if not isinstance(pairs, list) or not pairs or not all(
+            isinstance(p, dict) and isinstance(p.get("id"), str) and isinstance(p.get("package"), str)
+            for p in pairs):
+        raise HTTPException(status_code=400, detail="pairs must list at least one {id, package}")
+    named: List[PinnedRepo] = []
+    for repo_id, package in dict.fromkeys((p["id"], p["package"]) for p in pairs):
+        row = find(pinned, repo_id, package)
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"{repo_id} does not pin {package}")
+        named.append(row)
+    return named
+
+
 @router.post("/api/package-sync/run")
 async def package_sync_run(request: Request) -> Dict[str, Any]:
-    """Move every listed repo (or the ``ids`` sent) to its package's latest release, one at a time."""
+    """Move every listed repo (or the ``ids`` or ``pairs`` sent) to the latest release, one at a time."""
     cfg: WebappConfig = request.app.state.webapp_config
     body = await maybe_json(request)
-    ids = body.get("ids") if isinstance(body, dict) else None
+    ids = body.get("ids")
     pinned = await run_on(OUTBOUND, _rows, cfg)
-    if isinstance(ids, list):
+    if "pairs" in body:
+        pinned = _named_rows(pinned, body["pairs"])
+    elif isinstance(ids, list):
         wanted = {str(i) for i in ids}
         pinned = [r for r in pinned if r.id in wanted]
     if not pinned:
@@ -162,7 +181,7 @@ async def package_sync_retry_skipped(request: Request) -> Dict[str, Any]:
     cfg: WebappConfig = request.app.state.webapp_config
     pinned = await run_on(OUTBOUND, _rows, cfg)
     if _running():
-        raise HTTPException(status_code=409, detail="a package sync is already running")
+        raise HTTPException(status_code=409, detail=_BUSY)
     items: List[Item] = []
     carried = []
     for result in _snapshot()["results"]:

@@ -128,11 +128,26 @@ function mrLink(mr) {
   return a;
 }
 
-// The row's verbs: the bot's merge request link, the revert, both, or none.
-function verbs(row) {
+// Moves this row's one package in this one repo; every other pin stays as it is.
+function updateButton(row) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'icon-button action-row-verb';
+  btn.dataset.track = 'package-sync.update-one';
+  btn.innerHTML = icon('arrow-up');
+  btn.title = 'Update ' + row.package + ' in ' + row.name + ' to ' + row.latest;
+  btn.setAttribute('aria-label', btn.title);
+  btn.addEventListener('click', function () { updateOne(row); });
+  return btn;
+}
+
+// The row's verbs: the bot's merge request link, the revert and the update, whichever apply.
+function verbs(row, x) {
   const list = [];
   if (row.mr.state === 'open' && row.mr.url) list.push(mrLink(row.mr));
   if (row.revert_to) list.push(revertButton(row));
+  // A merged move is done, even while the listing still reads the old pin.
+  if (movable(row) && !(x && x.outcome === 'merged')) list.push(updateButton(row));
   if (list.length < 2) return list[0] || null;
   const span = document.createElement('span');
   span.className = 'git-toolbar-actions';
@@ -158,7 +173,7 @@ function rowItem(row, note) {
       row.settings_error, note].filter(Boolean).join(SEP),
     chips: chips,
     inert: true,
-    trailing: verbs(row),
+    trailing: verbs(row, x),
   });
   if (x && x.fix_prompt) {
     // Inside the row's text column, so they line up with its words.
@@ -620,21 +635,39 @@ function followRun() {
   renderSheet();
 }
 
-async function begin(path) {
+async function begin(path, body) {
   try {
-    view.run = await terminalJsonApi(path, { method: 'POST', body: {} });
+    view.run = await terminalJsonApi(path, { method: 'POST', body: body || {} });
   } catch (exc) {
     apiFailToast('Update did not start', exc);
-    return;
+    return false;
   }
   view.planned = false;
   renderMeta();
   renderList();
   followRun();
+  return true;
 }
 
 function start() {
   begin('/api/package-sync/run');
+}
+
+// A tap during a run is refused out loud, never queued.
+async function updateOne(row) {
+  if (running()) {
+    toast('An update is already running; wait for it to finish', 'warn');
+    return;
+  }
+  const ok = await confirmDialog({
+    title: 'Update ' + row.name + '?',
+    message: 'Moves only ' + row.package + ', from ' + row.pinned + ' to ' + row.latest + '. It is tested on a side ' +
+      'branch first, and only a pass goes into main.',
+    action: 'Update',
+    tone: 'primary',
+  });
+  if (!ok) return;
+  if (await begin('/api/package-sync/run', { pairs: [{ id: row.id, package: row.package }] })) openSheet();
 }
 
 async function revert(row) {
