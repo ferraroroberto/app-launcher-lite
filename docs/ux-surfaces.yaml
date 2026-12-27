@@ -701,14 +701,17 @@ surfaces:
     reach:
       - the card after Team mirrors on the Code tab, closed by default
     holds:
-      - the heading's count of repos behind, or how far an update run is, in package moves
+      - the heading's count of GitLab package rows behind, or how far an update run is, in package moves
       - an Update button with the count of package moves it would make, and Refresh (check for new versions)
       - "a Package sources section: one line per known package with its latest release, why it could not be read, or that no project here uses it"
-      - "the repo rows split into In this update (the moves planned, running or last made) and Not in this update (up to date, skipped or unknown, each saying why), each heading with its count"
-      - 'one row per project folder and package it pins - the version it is on, up to date in plain words, or one chip (behind with both versions, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
+      - "three foldable groups by the forge of each project's origin, each heading with its project count: GitLab (open), GitHub (folded) and Other (folded); a group with no project has no heading"
+      - in GitHub and Other, one line per project with each package it pins and its state - Up to date in plain words, or a Behind or Unknown pill - and no action
+      - "in GitLab, the repo rows split into In this update (the moves planned, running or last made) and Not in this update (up to date, skipped or unknown, each saying why), each heading with its count"
+      - 'in GitLab, one row per project folder and package it pins - the version it is on, up to date in plain words, or one chip (behind with both versions, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
       - on a row whose move kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
     does:
+      - a group heading folds or unfolds it; only GitLab repos' packages are ever updated or reverted
       - reads only while open; Refresh checks for new versions, and a toast says it is refreshing, then what it found or that it failed
       - Update opens the run sheet for a run that merges every pass, majors included
       - Revert asks first, then runs the same steps for that repo alone

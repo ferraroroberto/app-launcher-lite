@@ -20,7 +20,8 @@ _IDLE = {"run": 0, "state": "idle", "done": 0, "total": None, "current": None, "
          "started_at": None, "finished_at": None}
 def _behind(repo: str, package: str) -> dict:
     return {"id": repo, "name": repo, "package": package, "pinned": "1.0.0", "latest": "1.1.0", "state": "behind",
-            "part": "minor", "settings_error": None, "source_error": None, "revert_to": None, "mr": {"state": "none"}}
+            "part": "minor", "settings_error": None, "source_error": None, "revert_to": None, "mr": {"state": "none"},
+            "forge": "gitlab"}
 
 
 # alpha-site pins both packages, gamma-lab is already current and epsilon-box is skipped by the run.
@@ -28,15 +29,21 @@ _ROWS = [
     _behind("alpha-site", "fleet-helpers"),
     {"id": "alpha-site", "name": "alpha-site", "package": "fleet-ratchets", "pinned": "1.0.0", "latest": "1.1.0",
      "state": "behind", "part": "minor", "settings_error": None, "source_error": None,
-     "revert_to": None, "mr": {"state": "none"}},
+     "revert_to": None, "mr": {"state": "none"}, "forge": "gitlab"},
     {"id": "beta-tools", "name": "beta-tools", "package": "fleet-ratchets", "pinned": "0.9.0", "latest": "1.1.0",
      "state": "behind", "part": "major", "settings_error": None, "source_error": None,
-     "revert_to": "0.8.0", "mr": {"state": "none"}},
+     "revert_to": "0.8.0", "mr": {"state": "none"}, "forge": "gitlab"},
     _behind("delta-kit", "fleet-ratchets"),
     _behind("epsilon-box", "fleet-ratchets"),
     {"id": "gamma-lab", "name": "gamma-lab", "package": "fleet-ratchets", "pinned": "1.1.0", "latest": "1.1.0",
      "state": "current", "part": "", "settings_error": None, "source_error": None,
-     "revert_to": None, "mr": {"state": "none"}},
+     "revert_to": None, "mr": {"state": "none"}, "forge": "gitlab"},
+]
+# Repos from other sources: listed as state, never counted as a move.
+_STATE_ROWS = [
+    {**_behind("hub-app", "fleet-helpers"), "forge": "github"},
+    {**_behind("hub-app", "fleet-ratchets"), "forge": "github", "pinned": "1.1.0", "state": "current"},
+    {**_behind("loose-app", "fleet-ratchets"), "forge": "unknown"},
 ]
 _ITEMS = [{"id": r["id"], "name": r["name"], "package": r["package"], "from": r["pinned"], "to": None} for r in _ROWS]
 
@@ -189,6 +196,22 @@ def _check_offers(page: Page, sheet, answer) -> None:
     assert len(restarts) == 1
 
 
+def _check_source_groups(card) -> None:
+    folds = card.locator("#packageSyncGroups > details")
+    expect(folds.locator("summary")).to_have_text(["GitLab 5", "GitHub 1", "Other 1"])
+    assert folds.evaluate_all("els => els.map(e => e.open)") == [True, False, False]
+    github = card.locator('[data-fold="packages-github"]')
+    github.locator("summary").click()
+    # One line per app, every package on it: a pill only where it is not up to date.
+    line = github.locator("li")
+    expect(line).to_have_count(1)
+    expect(line.locator(".package-sync-state")).to_have_text(["fleet-helpersBehind", "fleet-ratchetsUp to date"])
+    expect(line.locator(".chip")).to_have_text(["Behind"])
+    expect(github.locator("button")).to_have_count(0)
+    expect(card.locator('[data-fold="packages-other"] button')).to_have_count(0)
+    github.locator("summary").click()
+
+
 def check_package_sync(page: Page) -> None:
     running = {**_IDLE, "run": 1, "state": "running", "total": 6, "current": _label("alpha-site", "fleet-helpers"), "started_at": "s",
                "items": _ITEMS}
@@ -197,7 +220,7 @@ def check_package_sync(page: Page) -> None:
     def answer(body):
         return lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
-    page.route(re.compile(r".*/api/package-sync(\?.*)?$"), answer({"packages": _PACKAGES, "repos": _ROWS, "run": _IDLE}))
+    page.route(re.compile(r".*/api/package-sync(\?.*)?$"), answer({"packages": _PACKAGES, "repos": _ROWS + _STATE_ROWS, "run": _IDLE}))
     posted = []
     page.route("**/api/package-sync/run",
                lambda route: posted.append(route.request.post_data_json) or answer(running)(route))
@@ -214,6 +237,7 @@ def check_package_sync(page: Page) -> None:
     expect(card.locator(".card-toolbar button")).to_have_count(2)
     expect(card.locator("#packageSyncMeta")).to_have_text("5")
     expect(card.get_by_role("button", name="Revert to 0.8.0")).to_be_visible()
+    _check_source_groups(card)
     _check_refresh_toast(page, card, answer)
     _check_one_row(page, card)
 

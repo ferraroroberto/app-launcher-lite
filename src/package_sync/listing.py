@@ -69,6 +69,20 @@ def clear_versions() -> None:
     _versions_cache.clear()
 
 
+def forge_of(row: PinnedRepo, gitlab_host: str) -> str:
+    """The forge of the repo's own ``origin``, as the Projects card groups it."""
+    return forge.source_of(origin_url(row.path), gitlab_host)
+
+
+def managed(pinned: Sequence[PinnedRepo], gitlab_host: str) -> List[PinnedRepo]:
+    """The rows whose packages this install moves: the GitLab repos'.
+
+    A repo from any other source gets its packages by being pulled, so a move made here
+    would double that work.
+    """
+    return [row for row in pinned if forge_of(row, gitlab_host) == forge.GITLAB]
+
+
 def state_of(pinned: str, latest: Optional[str]) -> Tuple[str, str]:
     """``(state, part)``: ``behind`` with its highest differing part, ``current`` or ``unknown``.
 
@@ -129,7 +143,8 @@ def bump_mr(row: PinnedRepo, cache: Dict[str, Any], group: str, gitlab_host: str
 def listing(
     pinned: Sequence[PinnedRepo], cwd: Path, cache: Dict[str, Any], group: str, gitlab_host: str, refresh: bool,
 ) -> Dict[str, Any]:
-    """``{packages: [{name, latest, error, repos}], repos: [...], mrs_read_at}``.
+    """``{packages: [{name, latest, error, repos}], repos: [...], mrs_read_at}``; a row's ``forge`` says
+    whether it is :func:`managed`.
 
     Every known package has a line, one no project here pins included (``repos`` 0, its source
     not read): left out, a computer with older checkouts would seem not to know the package.
@@ -146,7 +161,7 @@ def listing(
         state, part = state_of(row.pinned, latest)
         repos.append({
             "id": row.id, "name": row.name, "package": row.package.name, "pinned": row.pinned,
-            "latest": latest, "state": state, "part": part,
+            "latest": latest, "state": state, "part": part, "forge": forge_of(row, gitlab_host),
             "settings_error": row.settings.error or None,
             "mr": bump_mr(row, cache, group, gitlab_host), "source_error": error or None,
             "revert_to": journal.revert_target(entries, row.id, row.package.name, row.pinned),

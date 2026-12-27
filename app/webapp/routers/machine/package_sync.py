@@ -1,14 +1,15 @@
 """Package sync: move every repo that pins a versioned fleet package to a new version.
 
 ``GET  /api/package-sync``                 -> ``{packages: [{name, latest, error, repos}], repos: [{id, name, package,
-                                              pinned, latest, state, part, settings_error, source_error,
+                                              pinned, latest, state, part, forge, settings_error, source_error,
                                               revert_to, mr: {state, number, url, to, why}}], mrs_read_at, run}``
                                               (``?refresh=1`` reads the package sources again)
 ``GET  /api/package-sync-progress``        -> the running (or last) run: ``done`` of ``total``, ``current``, ``results``,
                                               ``items`` (the pins it walks: ``{id, name, package, from, to}``)
-``POST /api/package-sync/run``             -> starts a run over every listed repo (or ``ids``, or only the
+``POST /api/package-sync/run``             -> starts a run over every GitLab repo (or ``ids``, or only the
                                               ``pairs`` of ``{id, package}``) to the latest release; every passing
-                                              move merges, majors included
+                                              move merges, majors included. No run or revert touches a repo of
+                                              another ``forge``
 ``POST /api/package-sync/retry-skipped``   -> starts a run over only the repo and package pairs the last run
                                               skipped, each once its sessions are idle (a bounded wait); the
                                               last run's other results stay in the report
@@ -47,7 +48,7 @@ from src.chief.events import fix_filed
 from src.clients import gitlab
 from src.clients import session as session_client
 from src.package_sync import failure, journal
-from src.package_sync.listing import clear_versions, listing, rows
+from src.package_sync.listing import clear_versions, listing, managed, rows
 from src.package_sync.move import SKIPPED, Context
 from src.package_sync.repos import PinnedRepo, find
 from src.package_sync.restart import RestartError, restart
@@ -70,10 +71,15 @@ _RESTARTING: Set[str] = set()
 # (repo id, package) with a filing in flight, so two taps cannot file two issues.
 _FILING: Set[Tuple[str, str]] = set()
 _BUSY = "an update is already running; wait for it to finish"
+_NOT_MANAGED = "is not a GitLab repo: its packages come with the pull from its own source"
 
 
 def _rows(cfg: WebappConfig) -> List[PinnedRepo]:
     return rows(cfg.projects_dir, cfg.projects_ignore)
+
+
+def _managed_rows(cfg: WebappConfig) -> List[PinnedRepo]:
+    return managed(_rows(cfg), cfg.gitlab_host)
 
 
 def _read(cfg: WebappConfig, refresh: bool) -> Dict[str, Any]:
@@ -160,18 +166,25 @@ def _named_rows(pinned: List[PinnedRepo], pairs: Any) -> List[PinnedRepo]:
 
 @router.post("/api/package-sync/run")
 async def package_sync_run(request: Request) -> Dict[str, Any]:
-    """Move every listed repo (or the ``ids`` or ``pairs`` sent) to the latest release, one at a time."""
+    """Move every GitLab repo (or the ``ids`` or ``pairs`` sent) to the latest release, one at a time."""
     cfg: WebappConfig = request.app.state.webapp_config
     body = await maybe_json(request)
     ids = body.get("ids")
     pinned = await run_on(OUTBOUND, _rows, cfg)
+    owned = await run_on(OUTBOUND, managed, pinned, cfg.gitlab_host)
     if "pairs" in body:
-        pinned = _named_rows(pinned, body["pairs"])
+        named = _named_rows(pinned, body["pairs"])
+        foreign = [row.name for row in named if row not in owned]
+        if foreign:
+            raise HTTPException(status_code=409, detail=f"{foreign[0]} {_NOT_MANAGED}")
+        pinned = named
     elif isinstance(ids, list):
         wanted = {str(i) for i in ids}
-        pinned = [r for r in pinned if r.id in wanted]
+        pinned = [r for r in owned if r.id in wanted]
+    else:
+        pinned = owned
     if not pinned:
-        raise HTTPException(status_code=400, detail="no repo pins a package")
+        raise HTTPException(status_code=400, detail="no GitLab repo pins a package")
     return _start(cfg, [(row, None) for row in pinned])
 
 
@@ -179,7 +192,7 @@ async def package_sync_run(request: Request) -> Dict[str, Any]:
 async def package_sync_retry_skipped(request: Request) -> Dict[str, Any]:
     """Run again only the repo and package pairs the last run skipped, waiting for their sessions."""
     cfg: WebappConfig = request.app.state.webapp_config
-    pinned = await run_on(OUTBOUND, _rows, cfg)
+    pinned = await run_on(OUTBOUND, _managed_rows, cfg)
     if _running():
         raise HTTPException(status_code=409, detail=_BUSY)
     items: List[Item] = []
@@ -202,6 +215,8 @@ async def package_sync_revert(project_id: str, request: Request, package: str = 
     row = find(await run_on(OUTBOUND, _rows, cfg), project_id, package or None)
     if row is None:
         raise HTTPException(status_code=404, detail="that repo pins no package")
+    if not await run_on(OUTBOUND, managed, [row], cfg.gitlab_host):
+        raise HTTPException(status_code=409, detail=f"{row.name} {_NOT_MANAGED}")
     entries = await run_on(OUTBOUND, journal.read)
     target = journal.revert_target(entries, row.id, row.package.name, row.pinned)
     if not target:
