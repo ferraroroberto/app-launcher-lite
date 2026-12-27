@@ -345,6 +345,8 @@ def test_path_and_rename_remove_live_in_the_menu(
     expect(row.locator(".action-row-meta")).to_have_count(0)
     # Held polls: a list re-render between the two theme shots closes the menu.
     authed_page.route(re.compile(r".*/api/(apps/running|ports/probe)$"), lambda _route: None)
+    # The footer fills from its own fetch; late, it appears between the two shots.
+    expect(authed_page.locator("#buildReadout")).not_to_be_empty()
     row.locator(".action-row-kebab").click()
     menu = open_row_menu(authed_page)
     expect(menu.locator(".row-menu-head")).to_have_text("Streamlit app")

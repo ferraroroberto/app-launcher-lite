@@ -56,10 +56,11 @@ from tests.e2e._surface import (
     pytest_collection_modifyitems as _surface_collection_filter,
 )
 from tests.e2e.fixtures.autoboot import run_autoboot
-from tests.e2e.fixtures.env import BASE_URL, LIVE_ENV, REPO_ROOT, autoboot_enabled
 
 # The fixtures below are defined in tests/e2e/fixtures/ and registered here, where
 # pytest looks for them.
+from tests.e2e.fixtures.capture import _capture_session_isolation
+from tests.e2e.fixtures.env import BASE_URL, LIVE_ENV, REPO_ROOT, autoboot_enabled
 from tests.e2e.fixtures.pages import (
     _bound_default_timeouts,
     _cached_version_route,
@@ -83,6 +84,7 @@ from tests.e2e.fixtures.waits import DEFAULT_TIMEOUT_MS
 __all__ = [
     "_bound_default_timeouts",
     "_cached_version_route",
+    "_capture_session_isolation",
     "_restore_disposable_config",
     "_shared_contexts",
     "_unbundled_page",

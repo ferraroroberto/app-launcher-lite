@@ -29,6 +29,7 @@ from tests._credential_hygiene import count_leaked_credentials, disposable_webap
 from tests.e2e._autoboot_env import runtime_data_env
 from tests.e2e._process_teardown import reap_stub_children
 from tests.e2e._process_teardown import terminate_tree as _terminate
+from tests.e2e._surface import CAPTURE_ENV
 from tests.e2e.fixtures.env import (
     AUDIT_DIR_ENV,
     AUTOBOOT_STATE,
@@ -65,6 +66,9 @@ from tests.e2e.stub_session import write_claude_shim as _write_claude_shim
 from tests.host._synthetic_host import synthetic_host_env
 
 logger = logging.getLogger(__name__)
+
+# The session-host a surface capture boots instead of the ordinary entry.
+CAPTURE_SESSION_HOST = "tests.e2e._capture_session_host"
 
 
 @dataclass
@@ -236,10 +240,13 @@ def boot_session_host(iso: Isolation, servers: Servers) -> int:
     sh_log_name = autoboot_log_name("e2e-autoboot-session-host")
     sh_log = servers.open_log(sh_log_name)
 
+    entry = [str(REPO_ROOT / "scripts" / "launcher.py"), "session-host"]
+    if os.environ.get(CAPTURE_ENV):
+        entry = ["-m", CAPTURE_SESSION_HOST]
+
     def _spawn_session_host(port: int) -> subprocess.Popen:
         return spawn(
-            [sys.executable, str(REPO_ROOT / "scripts" / "launcher.py"),
-             "session-host", "--port", str(port)],
+            [sys.executable, *entry, "--port", str(port)],
             sh_log,
             extra_env={
                 "PATH": f"{iso.shim_dir}{os.pathsep}{os.environ.get('PATH', '')}",
