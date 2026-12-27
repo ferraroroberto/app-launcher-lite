@@ -341,6 +341,8 @@ function closeSheet() {
 export function wireSystemLoad() {
   renderReadings();
   wireLauncherLight();
+  // Filled however it was opened, not only on the next poll.
+  if (sheet()) new MutationObserver(render).observe(sheet(), { attributeFilter: ['open'] });
   document.querySelectorAll('.cpu-reading').forEach(function (btn) {
     btn.addEventListener('click', openSheet);
   });

@@ -13,7 +13,7 @@ import re
 from typing import Any, Dict, List
 from urllib.parse import parse_qs, urlparse
 
-from playwright.sync_api import Page, Route, expect
+from playwright.sync_api import Locator, Page, Route, expect
 
 from tests.e2e._surface import surface
 from tests.e2e.fixtures.ui import open_row_menu
@@ -21,11 +21,13 @@ from tests.e2e.fixtures.ui import open_row_menu
 _ROWS: List[Dict[str, Any]] = [
     {"file": "2026-12-02-0900-forecast-review.md", "path": ".claude/skills/model-check/conversations/2026-12-02-0900-forecast-review.md",
      "archived": False, "title": "Forecast review", "topic": "", "summary": "The quarterly forecast and its late inputs.",
-     "date": "2026-12-02", "modified": 0, "readable": True, "oversized": False, "resumable": True, "reason": ""},
+     "date": "2026-12-02", "modified": 0, "readable": True, "oversized": False, "resumable": True, "reason": "",
+     "live": "waiting", "pinned": False},
     {"file": "2026-11-20-1000-lunch.md", "path": ".claude/skills/model-check/conversations/archive/2026-11-20-1000-lunch.md",
      "archived": True, "title": "lunch", "topic": "", "summary": "",
      "date": "2026-11-20", "modified": 0, "readable": True, "oversized": False, "resumable": False,
-     "reason": "Capture is from another harness, not Copilot; readable only."},
+     "reason": "Capture is from another harness, not Copilot; readable only.",
+     "live": "none", "pinned": False},
 ]
 
 
@@ -36,6 +38,37 @@ def _answer(route: Route, queries: List[str]) -> None:
     route.fulfill(status=200, content_type="application/json", body=json.dumps({
         "skill": "model-check", "source": "toolkit", "available": True, "conversations": rows,
         "total": len(rows), "truncated": False, "indexed": True}))
+
+
+def _walk_pins(page: Page, rows: Locator, pins: List[Any]) -> None:
+    # Pin groups the row on top, and the menu keeps Resume and Pin first.
+    rows.last.locator(".action-row-kebab").click()
+    menu = open_row_menu(page)
+    expect(menu.locator("[data-item]")).to_have_count(4)
+    assert menu.locator("[data-item]").evaluate_all("els => els.map(e => e.dataset.item.split('-')[2])") == [
+        "resume", "pin", "read", "rename"]
+    menu.locator("[data-item=teamos-history-pin-btn]").click()
+    heads = page.locator("#teamOsHistory .teamos-history-subhead")
+    expect(heads).to_have_text(["Pinned", "Recent"])
+    expect(rows.locator(".action-row-title")).to_have_text(["lunch", "Forecast review"])
+    rows.first.locator(".action-row-kebab").click()
+    open_row_menu(page).locator("[data-item=teamos-history-pin-btn]").click()
+    expect(heads).to_have_count(0)
+    assert [p["pinned"] for p in pins] == [True, False], pins
+
+
+def _walk_rename(page: Page, rows: Locator, queries: List[str], renames: List[Any]) -> None:
+    # Rename keeps the sheet and reads the list again.
+    before = len(queries)
+    rows.first.locator(".action-row-kebab").click()
+    open_row_menu(page).locator("[data-item=teamos-history-rename-btn]").click()
+    dialog = page.locator("#confirmDialog")
+    dialog.locator("#confirmDialogInput").fill("Quarter plan")
+    dialog.locator("#confirmDialogOk").click()
+    expect(page.locator("#toast")).to_contain_text("Renamed to 2026-12-02-0900-quarter-plan.md")
+    assert renames[-1]["slug"] == "quarter-plan" and renames[-1]["source"] == "toolkit", renames
+    expect(page.locator("#teamOsHistory")).to_be_visible()
+    assert len(queries) > before
 
 
 def walk_history(page: Page) -> None:
@@ -55,6 +88,14 @@ def walk_history(page: Page) -> None:
     page.route(re.compile(r".*/api/team-os/sources/toolkit/skills/model-check/conversations(\?.*)?$"),
                lambda route: _answer(route, queries))
     page.route(re.compile(r".*/api/team-os/sources/toolkit/skills/model-check/conversations/resume$"), _resume)
+    pins: List[Any] = []
+
+    def _pin(route: Route) -> None:
+        pins.append(route.request.post_data_json)
+        next(r for r in _ROWS if r["file"] == pins[-1]["file"])["pinned"] = pins[-1]["pinned"]
+        route.fulfill(json={"ok": True})
+
+    page.route(re.compile(r".*/api/team-os/sources/toolkit/skills/model-check/conversations/pin$"), _pin)
     page.route(re.compile(r".*/api/team-os/file/rename$"), _rename)
     page.route(re.compile(r".*/api/team-os/file\?.*$"), lambda route: route.fulfill(
         status=200, content_type="application/json", body=json.dumps(
@@ -70,7 +111,11 @@ def walk_history(page: Page) -> None:
     expect(rows.locator(".action-row-title")).to_have_text(["Forecast review", "lunch"])
     expect(rows.first).to_contain_text("The quarterly forecast and its late inputs.")
     expect(rows.last).to_contain_text("archived · read only")
+    expect(rows.first.locator(".teamos-live")).to_have_attribute("data-live", "waiting")
+    expect(rows.last.locator(".teamos-live")).to_have_count(0)
     surface(page, "team.history-sheet")
+
+    _walk_pins(page, rows, pins)
 
     # The search is read by the server and says so when nothing matches.
     page.locator("#teamOsHistory input[type=search]").fill("forecast")
@@ -97,17 +142,7 @@ def walk_history(page: Page) -> None:
     expect(page.locator("#teamOsFileContent h1")).to_have_text("Forecast")
     page.locator("#teamOsDocDone").click()
 
-    # Rename keeps the sheet and reads the list again.
-    before = len(queries)
-    rows.first.locator(".action-row-kebab").click()
-    open_row_menu(page).locator("[data-item=teamos-history-rename-btn]").click()
-    dialog = page.locator("#confirmDialog")
-    dialog.locator("#confirmDialogInput").fill("Quarter plan")
-    dialog.locator("#confirmDialogOk").click()
-    expect(page.locator("#toast")).to_contain_text("Renamed to 2026-12-02-0900-quarter-plan.md")
-    assert renames[-1]["slug"] == "quarter-plan" and renames[-1]["source"] == "toolkit", renames
-    expect(sheet).to_be_visible()
-    assert len(queries) > before
+    _walk_rename(page, rows, queries, renames)
 
     # Resume names the capture's file, never a session id, and the sheet closes over the session.
     rows.first.locator(".action-row-kebab").click()

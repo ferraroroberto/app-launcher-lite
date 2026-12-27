@@ -593,6 +593,17 @@ def test_check_access_names_each_problem(world):
     assert missing.startswith("no repository at that URL")
 
 
+@pytest.mark.parametrize("stderr, starts", [
+    ("fatal: '/tmp/run403/nowhere.git' does not appear to be a git repository", "no repository at that URL"),
+    ("fatal: repository 'https://host.test/team/app403.git/' not found", "no repository at that URL"),
+    ("fatal: unable to access 'https://host.test/team/app.git/': The requested URL returned error: 403",
+     "the sign-in was refused"),
+    ("error: RPC failed; HTTP 403 curl 22", "the sign-in was refused"),
+])
+def test_access_problem_reads_403_as_a_status_not_as_digits_in_the_url(stderr, starts):
+    assert snapshot.access_problem(stderr).startswith(starts)
+
+
 def test_forge_is_chosen_from_the_url_host():
     assert forge.remote_of("https://github.com/team-org/app.git") == forge.Remote(forge.GITHUB, "github.com", "team-org/app")
     assert forge.remote_of("git@gitlab.team.test:grp/sub/app.git") == forge.Remote(forge.GITLAB, "gitlab.team.test", "grp/sub/app")

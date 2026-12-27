@@ -41,7 +41,7 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
     shows nothing extra, and keeps its status chip and title. A skill-run lane
     (`skill:<name>`, no issue behind it) shows the skill's name and no link.
     #806: a row whose repo could not be checked against the GitLab group
-    carries a "group unknown" chip before its status, its reason readable;
+    carries a "group unknown" chip after its status, its reason readable;
     #839: before the first GitLab read the chip says "Checking GitLab…", and
     the next read of the plan clears it."""
     _mock_board(authed_page, _board_payload(with_chief=True))
@@ -92,7 +92,7 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
     expect(lanes.nth(2)).to_contain_text("upstream-sync skill")
     expect(lanes.nth(2)).not_to_contain_text("skill:")
     expect(lanes.nth(2)).not_to_have_class(re.compile(r"\bis-link\b"))
-    expect(lanes.nth(2).locator(".board-plan-chip")).to_have_text(["Checking GitLab…", "building"])
+    expect(lanes.nth(2).locator(".board-plan-chip")).to_have_text(["building", "Checking GitLab…"])
     expect(plan_body.locator(".board-plan-group-why")).to_have_count(0)
     expect(queue.nth(1).locator(".board-plan-model")).to_have_count(0)
     expect(queue.nth(1)).to_contain_text("photo batch")
@@ -103,8 +103,8 @@ def test_plan_rows_show_the_model_only_when_the_chief_named_one(
     # No tap: the Board's own poll renders what the server says next.
     current["plan"] = read("failed")
     _fake_clock.jump_interval(authed_page, 5_000, "fetchBoard")
-    expect(lanes.nth(2).locator(".board-plan-chip")).to_have_text(["group unknown", "building"])
-    expect(lanes.nth(2).locator(".board-plan-chip").first).to_have_attribute("title", reason)
+    expect(lanes.nth(2).locator(".board-plan-chip")).to_have_text(["building", "group unknown"])
+    expect(lanes.nth(2).locator(".board-plan-chip").last).to_have_attribute("title", reason)
     expect(plan_body.locator(".board-plan-group-why")).to_have_text(reason)
 
     current["plan"] = read(True)

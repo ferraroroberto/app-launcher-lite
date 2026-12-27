@@ -44,6 +44,7 @@ from tests.e2e.settings._email import walk_email_sheet
 from tests.e2e.settings._hub import walk_hub_sheet
 from tests.e2e.settings._launch_presets import walk_launch_presets
 from tests.e2e.settings._performance import walk_performance_sheet
+from tests.e2e.settings._phone_access import walk_phone_access_sheet
 from tests.e2e.settings._private_network import walk_private_network_switches
 from tests.e2e.settings._speech import walk_speech_sheet
 from tests.e2e.settings._web_push import walk_urgent_switches
@@ -55,14 +56,14 @@ _GROUPS = [
     "Performance", "Connections", "This PC", "Security", "Data structure", "Updates", "Diagnostics",
 ]
 _SHEETS = [
-    "copilotSheet", "chiefSheet", "gitlabSheet", "performanceSheet", "servingSheet", "speechSheet", "hubSheet", "emailSheet", "tokensSheet",
+    "copilotSheet", "chiefSheet", "gitlabSheet", "performanceSheet", "phoneSheet", "servingSheet", "speechSheet", "hubSheet", "emailSheet", "tokensSheet",
     "foldersSheet",
     "passkeysSheet", "terminalSheet", "diagnosticsSheet",
 ]
 # The design inventory's name for each sheet (surface() wants lowercase).
 _SURFACE_NAMES = {
     "copilotSheet": "copilot", "chiefSheet": "chief", "gitlabSheet": "gitlab", "performanceSheet": "performance",
-    "servingSheet": "serving", "speechSheet": "speech", "hubSheet": "hub", "emailSheet": "email", "tokensSheet": "tokens", "foldersSheet": "folders",
+    "phoneSheet": "phone-access", "servingSheet": "serving", "speechSheet": "speech", "hubSheet": "hub", "emailSheet": "email", "tokensSheet": "tokens", "foldersSheet": "folders",
     "passkeysSheet": "passkeys", "terminalSheet": "terminal", "diagnosticsSheet": "diagnostics",
 }
 # A sheet whose one primary action is its own job rather than Done.
@@ -238,6 +239,7 @@ def test_every_sheet_opens_and_closes(authed_page: Page, base_url: str, auth_tok
     walk_speech_sheet(authed_page, base_url, auth_token)
     walk_hub_sheet(authed_page, base_url, auth_token)
     walk_email_sheet(authed_page, base_url, auth_token)
+    walk_phone_access_sheet(authed_page)
     walk_forced_restarts(authed_page)
     walk_lane_trail(authed_page)
     walk_performance_sheet(authed_page, base_url, auth_token)

@@ -7,6 +7,7 @@ Windows login without keeping a console window open.
 Menu:
     Open launcher              — open the local URL in the default browser
     Copy local URL             — clipboard the local URL
+    Copy network URL           — clipboard the live private/VPN address URL, hostnames checked
     Copy Tailscale URL         — clipboard https://<tailscale-host>:8465?token=…
     Copy Cloudflare URL        — clipboard the public URL with ?token=…
     Restart webapp             — stop + start so a new pull is picked up
@@ -61,7 +62,7 @@ from app.webapp.manager import (
     load_config,
     probe_host,
 )
-from src import AppConfig, diagnostics_bundle, runtime_files, web_push
+from src import AppConfig, diagnostics_bundle, remote_access, runtime_files, web_push
 from src._tunnel_config import read_tunnel_hostname
 from src.app_config import resolve_webapp_port
 from src.launching import requirements_sync
@@ -79,14 +80,14 @@ TUNNEL_URL_FILE = PROJECT_ROOT / "webapp" / "last_tunnel_url.txt"
 TUNNEL_CONFIG_PATH = PROJECT_ROOT / "webapp" / "cloudflared.yml"
 # The tray runs windowless (pythonw) with no console to log to, so the
 # Tailscale lookup leaves a breadcrumb here when it can't resolve a host.
-TS_DEBUG_LOG = PROJECT_ROOT / "webapp" / "tailscale_debug.log"
+TS_DEBUG_LOG = diagnostics_bundle.LOG_DIR / "tailscale_debug.log"
 # Same reason: the health watchdog leaves its wedge/recovery
 # breadcrumbs here — the only durable trail of *when* :8465 stopped answering.
-WATCHDOG_LOG = PROJECT_ROOT / "webapp" / "watchdog.log"
+WATCHDOG_LOG = diagnostics_bundle.LOG_DIR / "watchdog.log"
 # Where the detached session-host's own stdout/stderr lands. It is
 # spawned re-parented out of this tray's subtree and has no console, so this
 # file is the only place its logging can go.
-SESSION_HOST_LOG = PROJECT_ROOT / "webapp" / "session-host.log"
+SESSION_HOST_LOG = diagnostics_bundle.LOG_DIR / "session-host.log"
 # Two missed 60 s probes before the session-host counts as gone: a tray
 # restart or an operator's deliberate reclaim-then-start is over well inside
 # that, so the watchdog never races a human respawning it.
@@ -228,6 +229,14 @@ def _alert(key: str, title: str, message: str) -> None:
     web_push.notify(web_push.KIND_FAILED, f"webapp:{key}", title, message)
 
 
+# What a notification says about a hostname's verdict.
+_HOSTNAME_WORDS = {
+    remote_access.HERE: "points at this PC",
+    remote_access.STALE: "points somewhere else",
+    remote_access.UNKNOWN: "could not be checked",
+}
+
+
 class TrayApp:
     """Owns the webapp + tunnel + session-host lifecycle behind the tray icon.
 
@@ -335,7 +344,9 @@ class TrayApp:
         # reporting `git_sha: "unknown"` with the reason unrecoverable.
         # Appended, so a restart keeps the prior boot's context.
         try:
+            # runtime-write-exempt: LOG_DIR is webapp/ or LAUNCHER_LOG_DIR, neither a code folder
             SESSION_HOST_LOG.parent.mkdir(parents=True, exist_ok=True)
+            # runtime-write-exempt: LOG_DIR is webapp/ or LAUNCHER_LOG_DIR, neither a code folder
             log_handle = open(SESSION_HOST_LOG, "a", encoding="utf-8", errors="replace")
         except OSError as exc:
             # Never let a log target block the session-host from starting — the
@@ -701,6 +712,21 @@ class TrayApp:
         else:
             _notify("Tailscale URL", url)
 
+    def copy_network(self, icon, item) -> None:  # noqa: ARG002
+        """Copy the live-address URL, and say what each hostname points at."""
+        def _do_copy():
+            cfg = load_webapp_config()
+            found = remote_access.refresh(self.app_config.tailnet_host, cfg.webauthn_rp_id)
+            if not found.address:
+                _notify("No network address", "This PC has no active private or VPN address.")
+                return
+            url = f"{self.manager.scheme}://{found.address}:{self.manager.config.port}"
+            copied = _clipboard_copy(append_auth_token(url, cfg.auth_token))
+            names = "".join(f"\n{h.name}: {_HOSTNAME_WORDS[h.verdict]}" for h in found.hostnames)
+            _notify("Copied network URL" if copied else "Network URL", url + names)
+
+        threading.Thread(target=_do_copy, daemon=True).start()
+
     def copy_tunnel(self, icon, item) -> None:  # noqa: ARG002
         if not TUNNEL_URL_FILE.exists():
             _notify(
@@ -813,6 +839,7 @@ class TrayApp:
         menu = Menu(
             MenuItem("🚀 Open launcher", self.on_left_click, default=True),
             MenuItem("📋 Copy local URL", self.copy_local),
+            MenuItem("📋 Copy network URL", self.copy_network),
             MenuItem("📋 Copy Tailscale URL", self.copy_tailscale),
             MenuItem("📋 Copy Cloudflare URL", self.copy_tunnel),
             Menu.SEPARATOR,

@@ -147,9 +147,9 @@ export function planBlock(card) {
   block.appendChild(head);
   block.appendChild(el('div', 'board-plan-text', plan.summary));
   const actions = el('div', 'board-plan-actions');
-  const yes = planButton('Approve', 'button-primary', function (btn) { approve(card, btn); });
+  const yes = planButton('Approve', 'button-tint', function (btn) { approve(card, btn); });
   yes.dataset.track = 'board.plan-approve';
-  const refine = planButton('Refine', 'button-tint', function () { openRefineSheet(card); });
+  const refine = planButton('Refine', 'button-ghost', function () { openRefineSheet(card); });
   refine.dataset.track = 'board.plan-refine';
   const open = planButton('Open session', 'button-ghost board-plan-open', function () {
     state.boardExpanded = null;

@@ -324,6 +324,8 @@ def test_migrate_reaches_settings_over_whichever_scheme_the_webapp_serves(lite: 
 def test_migrate_reports_a_settings_refusal_as_refused_not_unreachable(lite: Lite) -> None:
     class _Refuse(_Settings):
         def do_POST(self) -> None:  # noqa: N802 -- http.server's name
+            # Closing with the body unread resets the connection, and the client never sees the 403.
+            self.rfile.read(int(self.headers["Content-Length"]))
             self.send_response(403)
             self.send_header("Content-Length", "0")
             self.end_headers()

@@ -3,8 +3,8 @@
  *
  * Kept free of the DOM so a plain-Node test walks every state
  * (tests/unit/team_mirror/team_mirror_state.test.mjs). A row has exactly one pill: a second
- * one beside it read as a contradiction. Only a state just read is blue or
- * yellow: a saved one past its time, or whose check got no answer, keeps its
+ * one beside it read as a contradiction. Only a state just read is accent (which
+ * the row draws as a plain word) or yellow: a saved one past its time, or whose check got no answer, keeps its
  * words in the line beside a neutral or failed pill. The words are short so a
  * phone keeps them whole beside the age, the pill and two buttons.
  */

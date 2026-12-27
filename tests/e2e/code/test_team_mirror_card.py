@@ -178,7 +178,8 @@ def _the_rows_fill_in_one_by_one(page: Page, base_url: str) -> None:
     _json(slow[0], {**LIST["projects"][2]["status"], "stale": False})
     expect(refresh).to_be_enabled()
     expect(_row_loc(page, "gamma")).not_to_contain_text("checking")
-    _expect_chips(page, "gamma", ("Up to date", "accent"))
+    _expect_chips(page, "gamma")
+    expect(_row_loc(page, "gamma").locator(".action-row-meta")).to_contain_text("Up to date")
     # A team repo that could not be read leaves neither colour.
     refresh.click()
     wait_until(page, lambda: len(slow) == 2, "gamma's second check")

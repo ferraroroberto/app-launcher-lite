@@ -4,7 +4,8 @@
  * GET /api/board/worktrees follows a Board read, at most every POLL_MS, and
  * the Board's ↻ asks for a re-read. Only `state: "ok"` makes the
  * count mean anything: an unread, unavailable or failed sweep shows "—" and
- * says why, never zero. Keep and Remove are passkey-gated and send the row's
+ * says why, never zero. A row's tap opens its changes; Keep and Remove sit in its ⋮
+ * menu, whose header says why the tree is still here. Both are passkey-gated and send the row's
  * `mark`, so a tree that changed since it was drawn is refused, not removed.
  * The card is absent on an instance that never sweeps (`state: "off"`).
  *
@@ -18,17 +19,16 @@ import { terminalJsonApi } from '../shell/webauthn.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { openChanges } from '../shell/lazy-views.js';
 import { chip } from '../widgets/glance.js';
-import { el } from '../widgets/dom-utils.js';
+import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
+import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 import { plural, shortDate } from '../shared/format.js';
 
 const POLL_MS = 15 * 1000;
 // While a removal or a re-read runs.
 const FOLLOW_MS = 1000;
-const OUTCOME = {
-  removed: ['removed', 'accent'],
-  kept: ['kept', 'attention'], failed: ['failed', 'danger'],
-};
+
+const worktreeMenu = createRowMenu({ className: 'project-menu', placement: ACTION_ROW_MENU });
 
 // The last list read; null before the first.
 let section = null;
@@ -143,66 +143,72 @@ async function confirmRemove(item) {
   if (ok) decide(item, 'remove', 'Couldn’t remove', '');
 }
 
-function button(cls, text, onTap) {
-  const b = el('button', cls, text);
-  b.type = 'button';
-  b.addEventListener('click', onTap);
-  return b;
+function menuItems(item, locked) {
+  const items = [];
+  if (item.can_view) {
+    items.push({ label: 'See changes', glyph: 'file-text', disabled: locked,
+      dataset: { item: 'worktree-changes', track: 'board.worktree-changes' }, onTap: function () { seeChanges(item); } });
+  }
+  if (item.mark) {
+    items.push({ label: 'Keep', glyph: 'pin', disabled: locked,
+      dataset: { item: 'worktree-keep', track: 'board.worktree-keep' },
+      onTap: function () { decide(item, 'keep', 'Couldn’t keep it', 'Kept. It returns if it changes'); } });
+  }
+  if (item.can_remove) {
+    // One removal job at a time, so another row's locks this verb too.
+    items.push({ label: 'Remove', glyph: 'trash-2', danger: true, disabled: locked || removing() != null,
+      dataset: { item: 'worktree-remove', track: 'board.worktree-remove' }, onTap: function () { confirmRemove(item); } });
+  }
+  return items;
 }
 
-// A row's title line, with the job's chip when it has one.
-function headRow(item, outcome) {
-  const li = el('li', 'board-worktree');
-  li.dataset.id = item.id;
-  const head = el('div', 'board-worktree-head');
-  head.appendChild(el('span', 'board-worktree-title', label(item)));
-  if (item.state === 'unknown') head.appendChild(chip('Unknown', 'attention', 'board-worktree-unknown'));
-  if (outcome) {
-    li.dataset.outcome = outcome;
-    head.appendChild(chip(OUTCOME[outcome][0], OUTCOME[outcome][1], 'board-worktree-outcome'));
-  }
-  li.appendChild(head);
-  return li;
+// What the row is doing now, or '' when it waits for the owner.
+function doing(item) {
+  if (removing() === item.id) return 'Removing…';
+  return busy.get(item.id) || (opening.has(item.id) ? 'Opening…' : '');
 }
 
 function row(item) {
   const result = resultOf(item.id);
-  const running = removing() === item.id;
-  // A running row says so on its own button, so it carries no chip.
-  const li = headRow(item, result && result.outcome);
-  if (result && result.reason) li.appendChild(el('p', 'board-worktree-result', result.reason));
-  li.appendChild(el('p', 'board-worktree-holds', holds(item)));
-  li.appendChild(el('p', 'board-worktree-why muted small', why(item)));
-  if (item.why) li.appendChild(el('p', 'board-worktree-why muted small', item.why));
+  const ended = result && result.reason
+    ? (result.outcome === 'kept' ? 'Kept: ' : 'Not removed: ') + result.reason : '';
+  const now = doing(item);
+  const chips = [];
+  if (item.state === 'unknown') chips.push(chip('Unknown', 'attention', 'board-worktree-unknown'));
+  if (now) chips.push(chip(now, 'accent', 'board-worktree-doing'));
+  const items = menuItems(item, !!now);
+  const name = label(item);
+  const r = actionRow({
+    id: item.id,
+    className: 'board-worktree',
+    title: name,
+    meta: ended || holds(item),
+    chips: chips,
+    metaSplit: true,
+    label: 'See the changes in ' + name,
+    onMain: function () { seeChanges(item); },
+    inert: !item.can_view || !!now,
+    kebabClass: 'board-worktree-kebab',
+    kebabLabel: items.length ? 'Actions for ' + name : null,
+  });
+  if (item.can_view && !now) r.main.dataset.track = 'board.worktree-changes';
+  if (ended) {
+    const said = r.meta.querySelector('.action-row-meta-text');
+    said.classList.add('board-worktree-outcome');
+    said.title = ended;
+  }
+  if (r.kebab) {
+    const menu = worktreeMenu.attach('worktree:' + item.id, r.kebab, items, {
+      header: [why(item), item.why].filter(Boolean).join('. '),
+    });
+    menu.dataset.surface = 'board.worktree-menu';
+  }
+  return r.li;
+}
 
-  const actions = el('div', 'board-worktree-actions');
-  if (item.can_view) {
-    const see = button('button-tint', opening.has(item.id) ? 'Opening…' : 'See changes', function () {
-      seeChanges(item);
-    });
-    see.disabled = opening.has(item.id);
-    see.dataset.track = 'board.worktree-changes';
-    actions.appendChild(see);
-  }
-  if (item.mark) {
-    const keep = button('button-tint', busy.get(item.id) === 'Keeping…' ? 'Keeping…' : 'Keep', function () {
-      decide(item, 'keep', 'Couldn’t keep it', 'Kept. It returns if it changes');
-    });
-    keep.dataset.track = 'board.worktree-keep';
-    actions.appendChild(keep);
-  }
-  if (item.can_remove) {
-    const text = running || busy.get(item.id) === 'Removing…' ? 'Removing…' : 'Remove';
-    const remove = button('button-tint danger', text, function () { confirmRemove(item); });
-    remove.disabled = removing() != null;   // one job at a time
-    remove.dataset.track = 'board.worktree-remove';
-    actions.appendChild(remove);
-  }
-  if (busy.has(item.id) || running) {
-    actions.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-  }
-  li.appendChild(actions);
-  return li;
+// A removed tree's row, held in its old place until the next removal.
+function removedRow(result) {
+  return actionRow({ id: result.id, className: 'board-worktree', title: label(result), meta: 'Removed', inert: true }).li;
 }
 
 async function seeChanges(item) {
@@ -223,7 +229,7 @@ function rows() {
   const list = section.items.map(row);
   ((removal() && removal().results) || []).forEach(function (r) {
     if (r.outcome !== 'removed') return;
-    list.splice(Math.min(r.index, list.length), 0, headRow(r, 'removed'));
+    list.splice(Math.min(r.index, list.length), 0, removedRow(r));
   });
   return list;
 }
@@ -266,6 +272,7 @@ function paint() {
   root.querySelector('.board-worktrees-count').textContent = ok ? String(section.items.length) : '—';
   const listNode = root.querySelector('.board-worktrees-list');
   listNode.replaceChildren.apply(listNode, ok ? rows() : []);
+  worktreeMenu.endRender();
   const summary = root.querySelector('.board-worktrees-summary');
   summary.textContent = summaryText();
   summary.hidden = !summary.textContent;

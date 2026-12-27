@@ -572,7 +572,7 @@ surfaces:
       - Publish all, counting the linked apps found behind (Publishing N of M while a run is out), and Refresh
       - one row per git project folder, an unlinked one saying Not linked
       - "two foldable sections, Linked (open) and Not linked (folded), each heading with its row count; inside, the rows go by the forge of the project's own origin (GitLab, GitHub, Other) and then A to Z, under a heading per forge; a section with no rows has no heading"
-      - "on each linked row, exactly one state chip: blue Up to date, or yellow Team changed, N to publish or Never published, only for a state just read"
+      - "on each linked row, exactly one state: Up to date in plain words, or a yellow chip Team changed, N to publish or Never published, only for a state just read"
       - on each linked row, how long ago it was checked and its own refresh button
       - a footer saying a row is checked again after 30 minutes
     does:
@@ -625,32 +625,36 @@ surfaces:
     reach:
       - the card after Team mirrors on the Code tab, closed by default
     holds:
-      - the heading's count - the repos behind, or Syncing N of M while a run is out
-      - an Update button with the behind count, and Refresh (check for new versions)
-      - 'one line per known package - its latest release, why it could not be read, or that no project here uses it'
-      - 'one row per project folder and package it pins - the version it is on, one chip (up to date, behind with both versions, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
+      - the heading's count of repos behind, or how far an update run is, in package moves
+      - an Update button with the count of package moves it would make, and Refresh (check for new versions)
+      - "a Package sources section: one line per known package with its latest release, why it could not be read, or that no project here uses it"
+      - "the repo rows split into In this update (the moves planned, running or last made) and Not in this update (up to date, skipped or unknown, each saying why), each heading with its count"
+      - 'one row per project folder and package it pins - the version it is on, up to date in plain words, or one chip (behind with both versions, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
       - on a row whose move kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
     does:
-      - reads only while open; Refresh checks for new versions
+      - reads only while open; Refresh checks for new versions, and a toast says it is refreshing, then what it found or that it failed
       - Update opens the run sheet for a run that merges every pass, majors included
       - Revert asks first, then runs the same steps for that repo alone
+      - a behind row's update button asks once, then moves only that package in only that repo and opens the run sheet; during a run it says one is already running
     links:
       - to: code.package-sync-run
-        via: Update, Revert, or the Report on the totals toast
+        via: Update, Revert, a row's update, or the Report on the totals toast
+      - to: chrome.confirm-dialog
+        via: Revert, or a row's update
 
   - id: code.package-sync-run
     area: code
     title: Update packages sheet
     root: data-surface
     reach:
-      - Update in Packages, or Report on the totals toast
+      - Update in Packages, a row's update once confirmed, or Report on the totals toast
     holds:
-      - every planned, running and finished move named by repo, package and versions
-      - before a run, every row with what the run will do - up to date, waiting, skipped and why, or unknown and why
-      - while running, each finished repo's result chip (updated, not merged, gate failed, failed, skipped, unknown or up to date) with the reason, the next step of an unknown one, the update bot's superseded merge or pull requests it closed or could not confirm closed, and the move in progress with what it waits for
+      - "three labelled sections: Package sources, In this update and Not in this update, the last two with their row counts"
+      - the plan, one line per package move with its versions, and every other pin with why it will not move
+      - during a run, how far it is in package moves and what that counts (one per repo and package), the finished, running and waiting moves in run order with what the running one waits for, the next step of an unknown one, and the update bot's superseded merge requests it closed or could not confirm closed
       - on a merged fleet-helpers move whose app is running, Restart - this app opens its restart sheet (app, or app and session host), another app restarts through its own tray.bat after one confirm, Cancel leaves it running
-      - at the end, the totals per result with one line per repo and package, updated and up to date folded, or that the run stopped early and why
+      - after it, In this update opens with the totals per result naming each repo, package and versions (updated folded), or that the run stopped early and why, then one line per move, those that need a person first; Not in this update gives the rest with their reasons
       - on a failed or unknown move that kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - one full-width button - Update, Updating while the run is out, then Retry skipped with their number, or Close when nothing was skipped
     does:
@@ -1264,7 +1268,7 @@ surfaces:
       - one row per app launched from here, with a kebab
       - an Other ports row that opens the sheet
     states:
-      - empty - the header and the Other ports row only
+      - empty - on the phone the header and the Other ports row only; on the wide layout the header alone, saying No app is running where the arrow was
       - an error line in a status strip
       - on another device, a row for an app listening on this PC alone says this PC only, greyed out with no Copy URL
     links:
@@ -1598,18 +1602,17 @@ surfaces:
     reach:
       - the Skills card
     holds:
-      - a model picker for the launched skill
-      - the launch toolbar
-      - a filter box
+      - one line of controls, a filter box and the model pill (which names Detached or Resume while on)
       - one row per skill found under the Team OS folder, pinned skills first and then the most recently launched, each with a pin star, a last-launched line (which also says when the last conversation is gone from this PC), a green badge and a running count while it has a live session, and a kebab
     states:
+      - toolbar - the filter box and the model pill on one line, on phone and desktop
       - two-sources - with two or more skill sources, one fold per source named for it with its skill count, each holding that source's rows; a source with no skills says so in its fold
       - empty - No team-os skills found (names .github/skills), with an Open Settings action that opens the Folders sheet
       - filtered to nothing - No skills match the filter, with Clear filter
       - an error line in a status strip
     links:
       - to: team.model-menu
-        via: model picker
+        via: model pill
       - to: team.skill-menu
         via: row kebab
       - to: settings.folders
@@ -1620,9 +1623,10 @@ surfaces:
     title: Skill model menu
     root: data-surface
     reach:
-      - the model picker above the skills
+      - the model pill beside the skill filter
     holds:
       - Default and every model Settings offers
+      - the Detached and Resume switches
 
   - id: team.skill-menu
     area: team
@@ -1661,9 +1665,13 @@ surfaces:
       - History in the skill menu
     holds:
       - a search box over the skill's captured conversations (title, summary, file name and text)
-      - one row per conversation, newest first - its title, date, archived or read only, and a summary line when the capture pipeline wrote one
+      - one row per conversation, newest first - its title, one meta line (date, archived or read only, then the start of the summary), a status mark for its live session and a kebab; the last one read or resumed is filled
+      - on a touch screen, a swipe right resumes the row and a swipe left pins or unpins it
       - Done
     states:
+      - default - rows with no pin
+      - status - a spinner while its session works, a dot while it waits for you, nothing without a session, and a muted question mark when that could not be checked
+      - pinned - a Pinned group on top, the rest under Recent, kept in a search too
       - loading - Reading conversations
       - no conversations folder - the skill keeps none, so there is nothing to show
       - empty - nothing captured yet, or nothing matches the search
@@ -1682,7 +1690,7 @@ surfaces:
     reach:
       - a conversation row's kebab
     holds:
-      - Resume (greyed with the reason when the capture is not Copilot's or its session is no longer on this PC), Read, Rename
+      - Resume (greyed with the reason when the capture is not Copilot's or its session is no longer on this PC; a conversation already open goes to that session), Pin to top or Unpin, Read, Rename
     links:
       - to: team.doc-sheet
         via: Read
@@ -1901,7 +1909,7 @@ surfaces:
       - the lane under Chief's plan
     holds:
       - live sessions that are working or about to be, one row each, counted in the lane's summary
-      - on a Copilot worker's row, its issue as the title, its state as a chip, one line on what it is doing and a merge request link when the lane has one
+      - on a Copilot worker's row, its issue as the title, its state in plain words, or as a chip when it needs a look, one line on what it is doing and a merge request link when the lane has one
     does:
       - a row opens the drawer
       - the merge request link opens the merge request in a new tab
@@ -1945,6 +1953,21 @@ surfaces:
       - to: board.playbook-menu
         via: the kebab on a playbook
 
+  - id: board.worktree-menu
+    area: board
+    title: Leftover worktree menu
+    root: data-surface
+    reach:
+      - the kebab on a leftover worktree row
+    holds:
+      - a line saying why the worktree is still there
+      - See changes
+      - Keep
+      - Remove
+    links:
+      - to: chrome.confirm-dialog
+        via: Remove
+
   - id: board.playbook-menu
     area: board
     title: Playbook row menu
@@ -1978,11 +2001,11 @@ surfaces:
     reach:
       - the card under Bot's turn, on the installed launcher's Board; a worktree or gate instance never sweeps and has none
     holds:
-      - a count, and a line saying finished ones are removed automatically when a lane closes
-      - each leftover with its repo and issue, what it holds and why it is still there, an Unknown chip when the sweep could not judge it
-      - See changes, Keep and Remove on each row
+      - a count
+      - each leftover with its repo and issue and what it holds, an Unknown chip when the sweep could not judge it
+      - a kebab on each row
     does:
-      - See changes opens its changed files, read-only
+      - a row opens its changed files, read-only
       - Keep hides the row until the worktree changes
       - Remove asks again, naming what is lost, then removes it through the Copilot folder's safe helper, as a job that goes on if the page is left; one runs at a time
       - the row reads Removing, then removed, kept or failed with the reason in plain words, and a summary line says the same
@@ -1990,12 +2013,12 @@ surfaces:
       - not checked yet, unavailable and unknown show a dash and say why, never zero
       - a tree that changed, is in use or that the helper refuses is not removed, and its row says why
       - a re-read in progress says it is checking
-      - See changes, Keep and Remove show a pending label and cannot be tapped twice
+      - while one is pending the row says Opening, Keeping or Removing and its actions are locked
     links:
       - to: code.changes-overlay
-        via: See changes
-      - to: chrome.confirm-dialog
-        via: Remove
+        via: tap a row
+      - to: board.worktree-menu
+        via: the kebab on a row
 
   - id: board.your-turn
     area: board
@@ -2005,7 +2028,7 @@ surfaces:
       - the lane under Bot's turn
     holds:
       - live sessions waiting on the owner, a Copilot lane held open by a question or a permission prompt among them
-      - on a Copilot worker's row, its issue as the title, its state as a chip, one line on why it stopped, a Needs you line when something is asked of the owner, wrapped in full, and a merge request link when the lane has one
+      - on a Copilot worker's row, its issue as the title, its state as a chip when it needs a look, one line on why it stopped, a Needs you line when something is asked of the owner, wrapped in full, and a merge request link when the lane has one
       - a needs folder trust chip on a session sitting on Copilot's trust prompt
       - "under a Copilot lane stopped on its plan, a Plan ready for review block: the plan's summary, with Approve, Refine and Open session on one line"
       - "under a Copilot lane held at a tool-permission prompt, a Waiting for permission block: what the call asks to do, with Allow, Deny and Open session on one line"
@@ -2229,6 +2252,8 @@ surfaces:
         via: GitLab
       - to: settings.performance
         via: Speed limits
+      - to: settings.phone-access
+        via: Phone access
       - to: settings.serving
         via: Serve over
       - to: settings.speech
@@ -2478,6 +2503,26 @@ surfaces:
       - the Settings row reads Off, On or No URL, or Looking… while the first look after a start runs
       - a take reads Recording, Transcribed, Failed (with the reason, and why its browser could not convert it when that was recorded), Not transcribed or Incomplete (its page closed mid-take)
       - with nothing kept the list reads No recordings kept; a list that could not be read says so
+
+  - id: settings.phone-access
+    area: settings
+    title: Phone access sheet
+    root: data-surface
+    reach:
+      - Phone access in Connections
+    holds:
+      - a QR code and the address it holds, with Copy, for this PC's active private or VPN address
+      - this PC's active addresses, the one in use first
+      - each hostname with Points here, Points elsewhere or Not checked, where it was set, what it resolves to and Copy
+      - Done
+    does:
+      - the address and hostnames are read again each time the sheet opens
+      - the code and the copied addresses hold no password or token
+    states:
+      - reading - Checking the address…
+      - no active address, or the app listening on this PC only, says so in place of the code
+      - a line each when other devices are refused (no token), no password is set, or terminals stay closed on the address
+      - a read that failed reads Not confirmed
 
   - id: settings.serving
     area: settings

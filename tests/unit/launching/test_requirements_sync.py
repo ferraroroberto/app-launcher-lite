@@ -2,65 +2,105 @@
 
 from __future__ import annotations
 
+import sys
 from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
-from typing import Dict, List
+from typing import List
 
 import pytest
 
 from app.tray import tray
 from app.webapp import manager as manager_mod
 from app.webapp.manager import WebappManager, WebappManagerConfig
+from src import self_update
 from src.launching import requirements_sync as rs
 from src.monitoring import webapp_stderr
 
-PIN = "helper @ file:./assets/wheels/helper-1.1.0-py3-none-any.whl"
+PIN = "zz-helper @ file:./assets/wheels/zz_helper-1.1.0-py3-none-any.whl"
+
+
+def _installed(site: Path, name: str, version: str) -> None:
+    for old in site.glob(f"{name}-*.dist-info"):
+        old.rename(site / f"{old.name}.gone")
+    info = site / f"{name}-{version}.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n", encoding="utf-8")
 
 
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     monkeypatch.setattr(rs, "ROOT", tmp_path)
     monkeypatch.setattr(rs, "MEMO_FILE", tmp_path / "webapp" / "requirements-sync.json")
-    monkeypatch.setattr(rs, "_foreign_environment", lambda: None)
-    (tmp_path / "requirements.txt").write_text(f"# deps\nplain>=2.0  # why\n{PIN}\n", encoding="utf-8")
+    monkeypatch.setattr(self_update, "owns_environment", lambda _root: True)
+    site = tmp_path / "site"
+    _installed(site, "zz_plain", "2.4")
+    _installed(site, "zz_helper", "1.0.1")
+    monkeypatch.syspath_prepend(str(site))
+    (tmp_path / "requirements.txt").write_text(f"# deps\nzz-plain>=2.0  # why\n{PIN}\n", encoding="utf-8")
     return tmp_path
 
 
-def test_only_missing_or_wrong_version_lines_are_unmet():
-    text = "\n".join(["-r other.txt", "ok[extra]>=1.0", "old>=2.0", "gone", "elsewhere>=9; sys_platform == 'nowhere'",
-                      PIN, "opaque @ https://example.invalid/archive.zip"])
-    have = {"ok": "1.5", "old": "1.9", "helper": "1.0.1", "opaque": "3", "elsewhere": "1"}
-    assert rs.unmet(text, have.get) == ["old>=2.0", "gone", PIN]
-    assert rs.unmet(PIN, {"helper": "1.1.0"}.get) == []
-
-
-def test_a_shared_environment_is_left_alone(tmp_path, monkeypatch):
-    monkeypatch.setattr(rs, "ROOT", tmp_path)
+def test_a_shared_environment_is_left_alone(root, monkeypatch):
+    monkeypatch.setattr(self_update, "owns_environment", lambda _root: False)
     result = rs.sync(install=lambda *_a: pytest.fail("installed into another checkout's environment"))
     assert result.state == rs.SKIPPED and result.detail
+
+
+def test_one_failing_line_neither_blocks_the_others_nor_outlives_the_budget(root):
+    (root / "requirements.txt").write_text("zz-a\nzz-b\nzz-c\n", encoding="utf-8")
+    now = [0.0]
+    asked: List[str] = []
+
+    def install(args, _left):
+        asked.append(args[0])
+        now[0] += rs.INSTALL_BUDGET_S / 2
+        return "ERROR: no such package" if args[0] == "zz-a" else None
+
+    result = rs.sync(install=install, clock=lambda: now[0])
+    assert asked == ["zz-a", "zz-b"]
+    assert result.state == rs.FAILED
+    assert "zz-a: ERROR: no such package" in result.detail and "zz-c: no time left" in result.detail
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_helpers_too_old_to_check_are_replaced_first(root, monkeypatch, works):
+    monkeypatch.setattr(sys, "prefix", str(root / ".venv"))
+    monkeypatch.setitem(sys.modules, "src.self_update", SimpleNamespace())  # has no sync_requirements
+    (root / "requirements.txt").write_text("fleet-helpers @ file:./new.whl\n", encoding="utf-8")
+    asked: List[list] = []
+
+    def install(args, _left):
+        asked.append(list(args))
+        return None if works else "ERROR: no route"
+
+    result = rs.sync(install=install)
+    assert asked[0] == ["--no-deps", "fleet-helpers @ file:./new.whl"]
+    if works:
+        assert hasattr(sys.modules["src.self_update"], "sync_requirements")
+    else:
+        assert result.state == rs.FAILED and "no route" in result.detail
 
 
 class _Restart:
     """A tray whose manager records the order of installs and spawns, on fake packages."""
 
-    def __init__(self, monkeypatch, tmp_path, *, works: bool) -> None:
+    def __init__(self, monkeypatch, root, *, works: bool) -> None:
         self.events: List[str] = []
         self.alerts: List[str] = []
-        self.have: Dict[str, str] = {"plain": "2.4", "helper": "1.0.1"}
         self.now = 1000.0
 
-        def install(line: str, _left: float):
-            self.events.append(f"install {line}")
+        def install(args, _left: float):
+            self.events.append(f"install {args[0]}")
             if not works:
                 return "ERROR: no route to the index"
-            self.have["helper"] = "1.1.0"
+            _installed(root / "site", "zz_helper", "1.1.0")
             return None
 
-        monkeypatch.setattr(rs, "sync", partial(rs.sync, install=install, version_of=self.have.get,
-                                                clock=lambda: self.now))
-        monkeypatch.setattr(tray, "WATCHDOG_LOG", tmp_path / "webapp" / "watchdog.log")
+        monkeypatch.setattr(rs, "sync", partial(rs.sync, install=install, clock=lambda: self.now))
+        monkeypatch.setattr(tray, "WATCHDOG_LOG", root / "webapp" / "watchdog.log")
         monkeypatch.setattr(tray, "_alert", lambda _key, _title, body: self.alerts.append(body))
-        monkeypatch.setattr(webapp_stderr, "LOG_PATH", tmp_path / "webapp" / "webapp-stderr.log")
+        monkeypatch.setattr(webapp_stderr, "LOG_PATH", root / "webapp" / "webapp-stderr.log")
         monkeypatch.setattr(manager_mod, "check_tailscale_cert", lambda: None)
         monkeypatch.setattr(manager_mod.subprocess, "Popen", self._spawn)
         app = tray.TrayApp.__new__(tray.TrayApp)
@@ -83,7 +123,8 @@ def test_a_changed_pin_is_installed_before_the_webapp_starts(root, monkeypatch):
     world.restart()
     world.restart()
     assert world.events == [f"install {PIN}", "spawn", "spawn"]
-    assert "PACKAGES packages installed: helper @" in (root / "webapp" / "watchdog.log").read_text(encoding="utf-8")
+    log = (root / "webapp" / "watchdog.log").read_text(encoding="utf-8")
+    assert "PACKAGES packages installed: zz-helper 1.0.1 → 1.1.0" in log
     assert world.alerts == []
 
 
@@ -98,3 +139,7 @@ def test_a_failing_install_is_recorded_alerted_once_and_the_webapp_still_starts(
     world.now += rs.RETRY_AFTER_S
     world.restart()
     assert world.events[-2:] == [f"install {PIN}", "spawn"]
+
+
+def test_this_repos_own_requirements_can_all_be_compared():
+    self_update.packages_to_install((Path(tray.__file__).parents[2] / "requirements.txt").read_text(encoding="utf-8"))

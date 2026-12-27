@@ -179,7 +179,7 @@ def test_wide_apps_is_two_columns_list_then_pane(
     _assert_unknown_probe_keeps_the_list(page)
 
 
-def test_wide_idle_running_card_is_its_header_alone(
+def test_wide_idle_running_card_says_nothing_is_running(
     authed_page: Page, base_url: str, browser_name: str
 ) -> None:
     if browser_name != "chromium":
@@ -189,11 +189,17 @@ def test_wide_idle_running_card_is_its_header_alone(
     _mock(page, running={"running": []})
     page.goto(f"{base_url}/", wait_until="domcontentloaded")
     page.locator("#tabApps").click()
-    # Other ports is the inline card below, so nothing is left in the body (#3395).
-    expect(page.locator("#otherPortsCard")).to_be_visible()
-    expect(page.locator("#runningAppsState")).to_be_hidden()
-    expect(page.locator(".running-apps-card .collapse-title")).to_be_visible()
-    expect(page.locator(".running-apps-card > .collapse-body")).to_be_hidden()
+    # Other ports is the inline card below, so the header says it all and
+    # there is no arrow to open nothing.
+    card = page.locator(".running-apps-card")
+    idle = card.locator("#runningIdle")
+    expect(idle).to_be_visible()
+    expect(idle).to_have_text("No app is running")
+    expect(card.locator(".collapse-chevron")).to_be_hidden()
+    expect(card.locator("> .collapse-body")).to_be_hidden()
+    # A click folds nothing unseen, so the next app to start shows its row.
+    card.locator("summary").click()
+    expect(card).to_have_attribute("open", "")
 
 
 def test_probe_runs_only_on_a_visible_apps_tab(authed_page: Page, base_url: str) -> None:
@@ -295,6 +301,8 @@ def test_failed_loads_show_an_error_with_retry(
         expect(page.locator("#otherPortsMeta")).to_have_text("Could not check")
     else:
         expect(page.locator("#listenersState")).to_be_visible()
+    # A failed read is never reported as nothing running.
+    expect(page.locator("#runningIdle")).to_be_hidden()
 
     healthy["on"] = True
     page.locator("#appsState .async-retry").click()

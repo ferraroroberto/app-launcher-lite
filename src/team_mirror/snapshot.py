@@ -344,7 +344,8 @@ def access_problem(stderr: str) -> str:
     if "could not resolve host" in text:
         return "the host name does not resolve: check the URL"
     if any(s in text for s in ("authentication failed", "could not read username", "terminal prompts disabled",
-                               "permission denied", "403")):
+                               # The status as git and curl word it: bare digits also match the echoed URL.
+                               "permission denied", "returned error: 403", "http 403")):
         return "the sign-in was refused or is missing: this account has no access to the team repo"
     if any(s in text for s in ("not found", "does not appear to be a git repository", "does not exist")):
         return "no repository at that URL, or it is private to this account"

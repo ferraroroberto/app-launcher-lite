@@ -33,12 +33,13 @@ def with_summaries(payload: dict) -> dict:
 
 
 def check_summaries(page: Page) -> None:
-    """A working lane shows its issue, state chip and what it does; a stopped one why it
+    """A working lane shows its issue, its state as a plain word and what it does; a stopped one why it
     stopped, what it asks of the owner and a link to its merge request; a lane whose line
     could not be read says so."""
     working = page.locator(WORKING).first
     expect(working.locator(".board-card-title")).to_have_text("repo-f#66")
-    expect(working.locator(".board-state-chip")).to_have_text("working")
+    expect(working.locator(".board-state-chip")).to_have_count(0)
+    expect(working.locator(".action-row-meta-text")).to_have_text("repo-f · working")
     expect(working.locator(".board-card-line")).to_have_text("Drafting the report, 3 of 5 sections.")
     expect(working.locator(".board-card-mr")).to_have_count(0)
     expect(page.locator(WORKING).nth(1).locator(".board-card-line")).to_have_text("no summary")

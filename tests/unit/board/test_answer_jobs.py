@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -155,18 +156,26 @@ def test_a_chief_message_with_nothing_left_to_say_sends_nothing(chief):
 def test_the_chief_waits_for_owner_checks_another_request_is_still_applying(chief, monkeypatch):
     app, _state, sent = chief
 
+    chief_is_waiting = threading.Event()
+
     def slow_apply(_cfg, ans):
-        import time
-        time.sleep(0.2)
+        # Applies only once the chief is parked on this key, not after a guessed delay.
+        assert chief_is_waiting.wait(10)
         return {"ok": True}
 
     monkeypatch.setattr(board_owner, "_apply", slow_apply)
     answer_jobs.accept([_job("own-slow-1", payload={"answer": {"ref": "demo#7", "answer": "done"}}),
                         _chief_job("chief-0004", ["own-slow-1"], head="")])
 
+    async def release_when_chief_waits():
+        while "own-slow-1" not in board_owner._SETTLED:
+            await asyncio.sleep(0)
+        chief_is_waiting.set()
+
     async def both():
         # The chief's task starts first, as a later request's would while an earlier one still applies.
-        await asyncio.gather(board_owner._run_jobs(app, ["chief-0004"]), board_owner._run_jobs(app, ["own-slow-1"]))
+        await asyncio.gather(board_owner._run_jobs(app, ["chief-0004"]), board_owner._run_jobs(app, ["own-slow-1"]),
+                             release_when_chief_waits())
 
     asyncio.run(both())
     assert [text for _sid, text, _submit in sent] == [
@@ -284,3 +293,38 @@ def test_a_restart_fails_a_switch_that_never_started_and_leaves_it_off_the_board
     assert cut["state"] == "unconfirmed" and "restarted" in cut["reason"]
     # Neither is run again by a later restart.
     assert answer_jobs.recover() == ["key-eeee-1"]
+
+
+@pytest.mark.parametrize("read", [lambda: answer_jobs.get("key-ffff-1"), answer_jobs.raw_jobs], ids=["get", "raw_jobs"])
+def test_a_write_waits_for_a_read_in_progress(monkeypatch, read):
+    """Windows refuses to replace a file another handle has open."""
+    answer_jobs.accept([_job("key-ffff-1")])
+    reading, release, errors = threading.Event(), threading.Event(), []
+    real_read = answer_jobs.read_json_or
+
+    def held_read(path, *args, **kwargs):
+        if threading.current_thread() is not reader:
+            return real_read(path, *args, **kwargs)
+        with open(path, encoding="utf-8"):
+            reading.set()
+            release.wait(10)
+        return real_read(path, *args, **kwargs)
+
+    def write():
+        try:
+            answer_jobs.update("key-ffff-1", answer_jobs.DONE)
+        except OSError as exc:
+            errors.append(exc)
+
+    monkeypatch.setattr(answer_jobs, "read_json_or", held_read)
+    reader, writer = threading.Thread(target=read), threading.Thread(target=write)
+    reader.start()
+    assert reading.wait(10)
+    writer.start()
+    writer.join(0.5)
+    waited = writer.is_alive()
+    release.set()
+    reader.join(10)
+    writer.join(10)
+    assert waited and errors == []
+    assert answer_jobs.get("key-ffff-1")["state"] == "done"

@@ -52,7 +52,10 @@ function addDoorbell(bell) {
   }
 }
 
+let latest = null;
+
 export function renderLauncherSheet(view) {
+  latest = view;
   if (!dialog.open) return;
   const facts = view.facts || {};
   body.replaceChildren();
@@ -66,6 +69,10 @@ export function openLauncherSheet(view) {
   if (!dialog.open) dialog.showModal();
   renderLauncherSheet(view);
 }
+
+// Filled however it was opened, not only on the next poll.
+new MutationObserver(function () { if (latest) renderLauncherSheet(latest); })
+  .observe(dialog, { attributeFilter: ['open'] });
 
 function close() {
   dialog.close();

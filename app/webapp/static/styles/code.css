@@ -73,7 +73,7 @@
   background: var(--attention);
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
-.home-head .health-light[data-level="danger"]::after { border: none; border-radius: 2px; background: var(--danger); }
+.home-head .health-light[data-level="danger"]::after { border: none; border-radius: 0; background: var(--danger); }
 /* A reason or fix from the hub: a sentence under the Health row, wrapping. */
 .cpu-sheet-note {
   margin: 0;
@@ -156,7 +156,6 @@
   width: 2px;
   height: 12px;
   margin-left: -1px;
-  border-radius: 1px;
   background: var(--fg);
 }
 .usage-card-footer {

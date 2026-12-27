@@ -8,8 +8,9 @@ The address, first one found:
 1. The host the browser used to reach the launcher, unless it is loopback or
    the public tunnel (which forwards to the launcher only, never to an app).
 2. This PC's private address, the one the PC load sheet shows.
-3. ``tailnet_host`` from ``config/config.json``. Last, because a value copied
-   from another machine or left stale cannot be told from a right one.
+3. ``tailnet_host`` from ``config/config.json``, unless a check found it
+   resolving to no address of this PC (:mod:`src.remote_access`).
+   A stale one is replaced by the active address that check picked.
 
 A port bound on loopback only refuses all of those. A browser on this PC gets a
 loopback link for it; any other caller gets none, marked "this PC only". Every
@@ -32,7 +33,7 @@ from typing import Collection, Dict, Optional, Set, Tuple
 
 from fastapi import Request
 
-from src import private_network
+from src import private_network, remote_access
 from src.diagnostics import detect_local_scheme, listener_addresses
 from src.middleware.trust import is_browser_on_this_pc, via_cloudflare
 
@@ -66,10 +67,13 @@ def _page_host(request: Request) -> Optional[str]:
 
 def link_host(request: Request, tailnet_host: str) -> Optional[str]:
     """The host to put in an app link for this caller, or ``None`` if none is known."""
+    configured = (tailnet_host or "").strip()
+    stale = remote_access.is_stale(configured)
     for source, host in (
         ("the page host", _page_host(request)),
         ("the private address", private_network.current()),
-        ("tailnet_host", (tailnet_host or "").strip()),
+        ("tailnet_host", "" if stale else configured),
+        ("an active address", remote_access.current_address() if stale else None),
     ):
         if host:
             break

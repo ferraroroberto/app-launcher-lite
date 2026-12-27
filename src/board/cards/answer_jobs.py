@@ -86,7 +86,8 @@ MAX_JOBS = 200
 # The page's own key: a UUID, or any short token of the same alphabet.
 _KEY_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
-# Two requests (a Done and a worker's state change) must not overwrite each other.
+# Two requests (a Done and a worker's state change) must not overwrite each other,
+# and no read may be open while one replaces the file.
 _lock = threading.Lock()
 
 Job = Dict[str, Any]
@@ -110,6 +111,8 @@ def _clean(raw: Any) -> List[Job]:
 
 
 def _read(path: Path) -> List[Job]:
+    """The store's jobs. The caller holds :data:`_lock`: Windows refuses to
+    replace a file another handle has open, so a read outside it fails a write."""
     return _clean(read_json_or(path, {}, "Board answer jobs", expect=dict))
 
 
@@ -284,7 +287,7 @@ def dismiss(key: str, path: Optional[Path] = None,
 
 def get(key: str, path: Optional[Path] = None) -> Optional[Job]:
     """Job ``key`` as on file, or ``None``."""
-    return next((dict(j) for j in _read(_target(path)) if j["key"] == key), None)
+    return next((dict(j) for j in raw_jobs(path) if j["key"] == key), None)
 
 
 def recover(path: Optional[Path] = None, now: Optional[float] = None) -> List[str]:
@@ -324,7 +327,8 @@ def public(job: Job) -> Job:
 
 def raw_jobs(path: Optional[Path] = None) -> List[Job]:
     """Every job on file, oldest first, payloads included."""
-    return _read(_target(path))
+    with _lock:
+        return _read(_target(path))
 
 
 def snapshot(path: Optional[Path] = None) -> List[Job]:
