@@ -1,36 +1,30 @@
 """Bring this checkout's packages in line with ``requirements.txt`` before the webapp starts.
 
-A pull can move a pin or add a package; a restart then runs new code on old
-packages. ``tray_lifecycle.ps1`` runs this module before it starts the tray, and
-the tray runs it before every webapp it spawns, so each restart path checks. The
-check reads installed metadata only; pip runs just for the lines that are missing
-or at the wrong version, one line at a time so a failing one never blocks another.
+What is missing, what pip gets and whether it worked is the shared
+``sync_requirements`` of the pinned fleet-helpers package, the same check the
+Restart sheet runs. ``tray_lifecycle.ps1`` runs this module before it starts the
+tray, and the tray runs it before every webapp it spawns. This module adds what
+those two restart paths need on top:
 
-* **It never stops a start.** A failed install is reported and the webapp starts
-  on what is installed.
+* **A time budget.** Lines go to pip one at a time within
+  :data:`INSTALL_BUDGET_S`, so a failing one never blocks another.
 * **A failure is not retried at once.** It is kept in
   ``webapp/requirements-sync.json``; the same unmet lines are not installed again
   for :data:`RETRY_AFTER_S`, so an offline PC does not pay the timeout per restart.
-* **Only this checkout's own ``.venv``.** A linked worktree shares the primary's
-  through a junction, and installing from there would move the primary's packages.
+* **It never stops a start.** A failed install is reported and the webapp starts
+  on what is installed.
 """
 
 from __future__ import annotations
 
-import importlib
 import logging
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime
-from importlib import metadata
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
-from urllib.parse import unquote, urlsplit
-
-from packaging.requirements import InvalidRequirement, Requirement
-from packaging.utils import InvalidWheelFilename, parse_wheel_filename
 
 from src import runtime_files
 from src._json_io import atomic_write_json, read_json_or
@@ -49,65 +43,29 @@ INSTALL_BUDGET_S = 100.0
 RETRY_AFTER_S = 600.0
 _ERROR_MAX = 300
 
-CURRENT = "current"
+CURRENT = "ok"
 INSTALLED = "installed"
 FAILED = "failed"
-#: The check did not apply here, or could not be made; ``detail`` says why.
+#: Not this checkout's own environment; ``detail`` says so.
 SKIPPED = "skipped"
 
-VersionOf = Callable[[str], Optional[str]]
-Installer = Callable[[str, float], Optional[str]]
+#: Hands pip its arguments within a number of seconds; ``None`` on success, else pip's own error.
+Installer = Callable[[Sequence[str], float], Optional[str]]
 
 
 @dataclass(frozen=True)
 class SyncResult:
     state: str
-    lines: Tuple[str, ...] = ()
     detail: str = ""
 
     def text(self) -> str:
         if self.state == INSTALLED:
-            return f"packages installed: {', '.join(self.lines)}"
+            return f"packages installed: {self.detail}"
         if self.state == FAILED:
             return f"package install failed: {self.detail}; starting on the installed packages"
         if self.state == SKIPPED:
             return f"package check skipped: {self.detail}"
         return "packages match requirements.txt"
-
-
-def installed_version(name: str) -> Optional[str]:
-    try:
-        return metadata.version(name)
-    except metadata.PackageNotFoundError:
-        return None
-
-
-def _satisfied(req: Requirement, version_of: VersionOf) -> bool:
-    have = version_of(req.name)
-    if have is None:
-        return False
-    if req.url is None:
-        return req.specifier.contains(have, prereleases=True)
-    try:
-        wanted = parse_wheel_filename(unquote(urlsplit(req.url).path).rsplit("/", 1)[-1])[1]
-    except InvalidWheelFilename:
-        return True  # a URL that names no version: installed is all that can be told
-    return str(wanted) == have
-
-
-def unmet(requirements: str, version_of: VersionOf = installed_version) -> List[str]:
-    """The requirement lines this environment does not satisfy, as pip takes them."""
-    found = []
-    for raw in requirements.splitlines():
-        line = raw.split(" #", 1)[0].strip()
-        if not line or line.startswith(("#", "-")):
-            continue
-        req = Requirement(line)
-        if req.marker is not None and not req.marker.evaluate():
-            continue
-        if not _satisfied(req, version_of):
-            found.append(line)
-    return found
 
 
 def _python() -> str:
@@ -117,10 +75,10 @@ def _python() -> str:
     return str(console) if exe.name.lower() == "pythonw.exe" and console.is_file() else str(exe)
 
 
-def pip_install(line: str, timeout_s: float) -> Optional[str]:
-    """Install one requirement line; ``None`` on success, else pip's own error."""
+def pip_install(args: Sequence[str], timeout_s: float) -> Optional[str]:
+    """Run ``pip install`` with ``args``; ``None`` on success, else pip's own error."""
     argv = [_python(), "-m", "pip", "install", "--disable-pip-version-check", "--no-input",
-            "--retries", "1", "-q", line]
+            "--retries", "1", "-q", *args]
     try:
         # A `file:./...` wheel path is relative to the repo root.
         done = subprocess.run(argv, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -135,15 +93,6 @@ def pip_install(line: str, timeout_s: float) -> Optional[str]:
     said = [ln.strip() for ln in (done.stderr or done.stdout or "").splitlines() if ln.strip()]
     errors = [ln for ln in said if ln.startswith("ERROR:")]
     return (errors or said or [f"pip exited {done.returncode}"])[0][:_ERROR_MAX]
-
-
-def _foreign_environment() -> Optional[str]:
-    """Why this interpreter's packages are not this checkout's to change, or ``None``."""
-    if sys.prefix == sys.base_prefix:
-        return "not running in a virtual environment"
-    if ROOT not in Path(sys.prefix).resolve().parents:
-        return "the virtual environment belongs to another checkout"
-    return None
 
 
 def _recent_failure(lines: Sequence[str], now: float) -> Optional[str]:
@@ -161,52 +110,67 @@ def _keep_failure(lines: Sequence[str], error: str, now: float) -> None:
         logger.warning(f"⚠️ requirements check: could not keep the failure ({exc})")
 
 
-def sync(
-    *,
-    install: Installer = pip_install,
-    version_of: VersionOf = installed_version,
-    clock: Callable[[], float] = time.time,
-) -> SyncResult:
+class _Attempt:
+    """The installer given to ``sync_requirements``: the budget and the failure memo around pip."""
+
+    def __init__(self, install: Installer, clock: Callable[[], float]) -> None:
+        self.install, self.clock = install, clock
+        self.known: Optional[str] = None
+        self.left: List[str] = []
+
+    def __call__(self, lines: List[str]) -> Tuple[int, str]:
+        self.known = _recent_failure(lines, self.clock())
+        if self.known is not None:
+            return 1, self.known
+        # `-r <file>` is one request: the shared check found a line only pip can read.
+        requests = [lines] if lines[0] == "-r" else [[line] for line in lines]
+        deadline = self.clock() + INSTALL_BUDGET_S
+        errors: Dict[str, str] = {}
+        for args in requests:
+            left = deadline - self.clock()
+            error = self.install(args, left) if left > 0 else "no time left in this restart"
+            if error is not None:
+                errors[args[0]] = error
+        # What the next check will find unmet, so its lines match the memo's.
+        self.left = (lines if lines[0] == "-r" else list(errors)) or list(lines)
+        return (1, "\n".join(f"{line}: {error}" for line, error in errors.items())) if errors else (0, "")
+
+
+def _install_new_helpers(install: Installer) -> None:
+    """Install the pinned fleet-helpers over one too old to have ``sync_requirements``.
+
+    Code can arrive without its packages (a ``git pull`` typed by hand), and this
+    is the step that has to put that right. Only in this checkout's own ``.venv``.
+    """
+    if Path(sys.prefix).resolve().parent != ROOT:
+        return
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    pin = next(line.strip() for line in lines if line.startswith("fleet-helpers"))
+    error = install(["--no-deps", pin], INSTALL_BUDGET_S)
+    if error is not None:
+        raise RuntimeError(f"{pin}: {error}")
+    sys.modules.pop("src.self_update", None)
+
+
+def sync(*, install: Installer = pip_install, clock: Callable[[], float] = time.time) -> SyncResult:
     """Install what ``requirements.txt`` asks for and this environment lacks. Never raises."""
+    attempt = _Attempt(install, clock)
     try:
-        foreign = _foreign_environment()
-        if foreign is not None:
-            return SyncResult(SKIPPED, detail=foreign)
-        requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-        lines = unmet(requirements, version_of)
-        if not lines:
-            return SyncResult(CURRENT)
-        known = _recent_failure(lines, clock())
-        if known is not None:
-            return SyncResult(FAILED, tuple(lines), known)
-        return _install(requirements, lines, install, version_of, clock)
-    except (OSError, UnicodeDecodeError, InvalidRequirement) as exc:
-        return SyncResult(SKIPPED, detail=f"requirements.txt could not be read ({exc})")
+        try:
+            from src.self_update import sync_requirements
+        except ImportError:
+            _install_new_helpers(install)
+            from src.self_update import sync_requirements
+        found = sync_requirements(ROOT / "requirements.txt", attempt)
     except Exception as exc:  # noqa: BLE001 — a failed check must never stop the webapp from starting
         logger.exception("❌ requirements check failed")
-        return SyncResult(SKIPPED, detail=f"{type(exc).__name__}: {exc}")
-
-
-def _install(requirements: str, lines: List[str], install: Installer, version_of: VersionOf,
-             clock: Callable[[], float]) -> SyncResult:
-    logger.info(f"installing {', '.join(lines)}")
-    deadline = clock() + INSTALL_BUDGET_S
-    errors: Dict[str, str] = {}
-    for line in lines:
-        left = deadline - clock()
-        error = install(line, left) if left > 0 else "no time left in this restart"
-        if error is not None:
-            errors[line] = error
-    importlib.invalidate_caches()
-    # pip's exit code is not the outcome: read the environment again.
-    still = unmet(requirements, version_of)
-    if not still:
-        return SyncResult(INSTALLED, tuple(lines))
-    detail = "; ".join(
-        f"{line}: {errors.get(line, 'still not at the asked version after the install')}" for line in still
-    )
-    _keep_failure(still, detail, clock())
-    return SyncResult(FAILED, tuple(still), detail)
+        return SyncResult(FAILED, f"the check itself failed ({type(exc).__name__}: {exc})")
+    if found.state != FAILED:
+        return SyncResult(found.state, found.detail)
+    if attempt.known is not None:
+        return SyncResult(FAILED, attempt.known)
+    _keep_failure(attempt.left, found.detail, clock())
+    return SyncResult(FAILED, found.detail)
 
 
 def main() -> int:
