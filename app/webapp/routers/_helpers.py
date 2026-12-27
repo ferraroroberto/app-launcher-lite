@@ -5,7 +5,6 @@ lives here instead.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import re
@@ -24,7 +23,7 @@ from src.clients.session import SessionHostError
 from src.jobs.registry.config import get_by_id, load_jobs
 from src.launching import copilot_remote
 from src.launching.presets import OPEN_MODEL_AGENTS, PRESET_CONTEXTS, efforts_for
-from src.safe_files.safe_body import limited_body
+from src.safe_files.safe_body import limited_json
 from src.session_hosting.body_fields import (
     safe_int as safe_int,  # the routers import it from here
 )
@@ -136,9 +135,7 @@ async def audit_off_loop(
 async def maybe_json(request: Request) -> Dict[str, Any]:
     if request.headers.get("content-type", "").startswith("application/json"):
         try:
-            # A launch reads its body twice, so keep the checked bytes where Starlette looks for them.
-            request._body = await limited_body(request, MAX_JSON_BYTES)
-            data = json.loads(request._body)
+            data = await limited_json(request, MAX_JSON_BYTES)
             return data if isinstance(data, dict) else {}
         except HTTPException:  # over the limit: tell the caller
             raise
