@@ -35,6 +35,10 @@ def sync_env(webapp_client, tmp_path, monkeypatch):
     monkeypatch.setattr(router_mod, "_sessions", lambda cfg: [])
     monkeypatch.setattr(move_mod.preflight, "process_rows", lambda: [])
     listing_mod.clear_versions()
+    # Each repo pushes to a local folder, so it says where it is from here: a GitLab project,
+    # or GitHub for a name that starts with "hub-".
+    monkeypatch.setattr(listing_mod, "origin_url", lambda path: (
+        f"https://{'github.com' if path.name.startswith('hub-') else 'gitlab.com'}/grp/{path.name}.git"))
     src = make_source(tmp_path, ("1.0.0", "1.0.1"))
     make_repo(tmp_path, src, name="pins-it")
     (tmp_path / "projects" / "no-pin" / ".git").mkdir(parents=True)
@@ -108,6 +112,21 @@ def test_a_pair_moves_only_that_package_in_only_that_repo(sync_env, tmp_path, mo
     results = _wait(sync_env, started["run"])["results"]
     assert [(r["name"], r["package"], r["outcome"]) for r in results] == [("pins-it", "fleet-helpers", "merged")]
     assert pins() == ["1.0.1", "1.0.0", "1.0.0", "1.0.0"]
+
+
+def test_only_a_gitlab_repos_packages_are_ever_moved(sync_env, tmp_path, monkeypatch):
+    make_repo(tmp_path, tmp_path / "release-source", name="hub-app")
+    monkeypatch.setattr(router_mod, "_RUN", router_mod.RunProgress())
+    rows = sync_env.get("/api/package-sync").json()["repos"]
+    assert {r["name"]: r["forge"] for r in rows} == {"hub-app": "github", "pins-it": "gitlab"}
+    pair = {"pairs": [{"id": "hub-app", "package": "fleet-ratchets"}]}
+    for url, body, code in (("/api/package-sync/run", pair, 409), ("/api/package-sync/run", {"ids": ["hub-app"]}, 400),
+                            ("/api/package-sync/revert/hub-app", None, 409)):
+        assert sync_env.post(url, json=body).status_code == code
+    # A full update walks the GitLab repo alone.
+    started = sync_env.post("/api/package-sync/run", json={}).json()
+    assert [r["name"] for r in _wait(sync_env, started["run"])["results"]] == ["pins-it"]
+    assert row_of(tmp_path / "projects" / "hub-app").pinned == "1.0.0"
 
 
 def test_starting_a_run_is_passkey_gated_and_the_reads_are_not():

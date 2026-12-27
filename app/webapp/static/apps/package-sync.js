@@ -49,6 +49,12 @@ function behind(row) {
   return row.state === 'behind';
 }
 
+// The GitLab repos' rows, the only ones updated from here; a repo from another
+// source gets its packages with its pull, so it is shown as state.
+function managed() {
+  return view.repos.filter(function (row) { return row.forge === 'gitlab'; });
+}
+
 // The row's state in one phrase, from what is pinned and what is released.
 function stateWords(row) {
   if (row.state === 'current') return 'up to date';
@@ -203,12 +209,12 @@ function progressWords(s) {
   return s.total ? 'Updating ' + s.step + ' of ' + s.total + ' moves' : 'Updating…';
 }
 
-// The card's count: how far a run is, else how many repos are behind.
+// The card's count: how far a run is, else how many GitLab rows are behind.
 function renderMeta() {
   const meta = el('packageSyncMeta');
   const go = el('packageSyncGo');
-  const count = view.repos.filter(behind).length;
-  const moves = view.repos.filter(movable).length;
+  const count = managed().filter(behind).length;
+  const moves = managed().filter(movable).length;
   meta.textContent = running() ? progressWords(runSections(view.repos, view.run)) : count ? String(count) : '';
   meta.hidden = !meta.textContent;
   if (go) {
@@ -227,12 +233,12 @@ function section(head, list, title, unit, lines, keep) {
 
 // The card's rows, split as the run (or, with none running, the last result and the next plan) has them.
 function cardSections() {
-  const s = running() ? runSections(view.repos, view.run) : null;
+  const s = running() ? runSections(managed(), view.run) : null;
   const planned = s && new Set([...s.moves, ...s.waiting, ...(s.current ? [s.current] : [])].map(keyOf));
   const outside = s && new Set(s.out.filter(function (e) { return e.outcome === 'out'; })
     .map(function (e) { return keyOf(e.row); }));
   const lists = { moves: [], out: [] };
-  view.repos.forEach(function (row) {
+  managed().forEach(function (row) {
     const x = lastResult(row);
     const inUpdate = planned ? planned.has(keyOf(row)) : x ? tried(x) : movable(row);
     const note = outside && outside.has(keyOf(row)) && !x ? 'not part of this run' : '';
@@ -246,16 +252,67 @@ function renderList() {
   el('packageSyncSources').replaceChildren(...view.packages.map(sourceLine));
   const lists = cardSections();
   section(el('packageSyncInHead'), el('packageSyncList'), 'In this update', 'package move', lists.moves,
-    !!view.repos.length);
+    !!managed().length);
   section(el('packageSyncOutHead'), el('packageSyncOut'), 'Not in this update', 'repo row', lists.out);
+  renderGroups();
   view.drawn = drawnKey();
   // Said only where a row can have one: on GitLab, in the group the Board reads.
   const footer = el('packageSyncFooter');
-  footer.hidden = !view.repos.some(function (r) { return r.mr.state !== 'elsewhere'; });
+  footer.hidden = !managed().some(function (r) { return r.mr.state !== 'elsewhere'; });
   footer.textContent = view.mrsReadAt
     ? 'Merge requests as GitLab was read at ' +
       new Date(view.mrsReadAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.'
     : 'Merge requests are not read yet.';
+}
+
+// One package's name and state, for a repo this app only reports on. A pill marks
+// what is not up to date.
+function packageState(row) {
+  const item = document.createElement('span');
+  item.className = 'package-sync-state';
+  const name = document.createElement('span');
+  name.textContent = row.package;
+  if (row.state === 'current') {
+    item.append(name, 'Up to date');
+    return item;
+  }
+  const pill = chip(behind(row) ? 'Behind' : 'Unknown', 'attention');
+  pill.title = behind(row) ? row.pinned + ' to ' + row.latest : row.source_error || 'newer than every release';
+  item.append(name, pill);
+  return item;
+}
+
+// One line per repo, with every package it pins on it.
+function appLine(rows) {
+  const li = document.createElement('li');
+  li.className = 'package-sync-app';
+  li.dataset.id = rows[0].id;
+  const name = document.createElement('span');
+  name.className = 'package-sync-app-name';
+  name.textContent = rows[0].name;
+  name.dataset.userContent = '';
+  const states = document.createElement('span');
+  states.className = 'package-sync-states';
+  states.append(...rows.map(packageState));
+  li.append(name, states);
+  return li;
+}
+
+// The three source groups the Projects card has. The groups stay and only their
+// rows are rebuilt, so a read never resets a fold.
+function renderGroups() {
+  el('packageSyncGroups').querySelectorAll('.list-fold').forEach(function (fold) {
+    const key = fold.dataset.fold.slice('packages-'.length);
+    const repos = new Map();
+    view.repos.forEach(function (row) {
+      if ((row.forge === 'gitlab' || row.forge === 'github' ? row.forge : 'other') !== key) return;
+      if (!repos.has(row.id)) repos.set(row.id, []);
+      repos.get(row.id).push(row);
+    });
+    fold.hidden = !repos.size;
+    fold.querySelector('.collapse-count').textContent = repos.size;
+    if (key !== 'gitlab') fold.querySelector('ul').replaceChildren(...Array.from(repos.values(), appLine));
+  });
 }
 
 // What moves a row between sections during a run; the card is redrawn only when it changes.
@@ -562,14 +619,14 @@ function renderSheet() {
   let outLines;
   el('packageSyncName').textContent = 'Update';
   if (view.planned) {
-    const s = planSections(view.repos);
+    const s = planSections(managed());
     intro.textContent = countWords(s.moves.length, 'package move') + ' to make. ' + COUNTED +
       ' Each is updated on a side branch and tested, one at a time. A pass goes into main; a failure changes nothing on main.';
     moveLines = s.moves.map(function (row) { return pendingLine(row.name, row.package, row.pinned, row.latest); });
     outLines = s.out.map(outLine);
     el('packageSyncSummary').hidden = true;
   } else {
-    const s = runSections(view.repos, r);
+    const s = runSections(managed(), r);
     outLines = s.out.map(outLine);
     if (running()) {
       intro.textContent = (s.total ? 'Updating ' + s.step + ' of ' + s.total + ' package moves. ' + COUNTED
@@ -689,8 +746,8 @@ function onTap() {
     openSheet();
     return;
   }
-  if (!view.repos.length) {
-    toast('No repo in the projects folder pins a package', '');
+  if (!managed().length) {
+    toast('No GitLab repo in the projects folder pins a package', '');
     return;
   }
   view.planned = true;
@@ -705,11 +762,20 @@ export function wirePackageSync(host) {
     'title="Check for new versions" aria-label="Refresh: check for new versions">' + icon('refresh-cw') + ' Refresh</button></div>' +
     '<div id="packageSyncState" class="empty-state" role="status" aria-live="polite" hidden></div>' +
     '<h3 id="packageSyncSourcesHead" class="overline" hidden>Package sources</h3><div id="packageSyncSources"></div>' +
+    '<div id="packageSyncGroups" class="action-rows">' +
+    '<details class="list-fold" data-fold="packages-gitlab" open hidden>' +
+    '<summary data-track="coding.fold-packages-gitlab">GitLab <span class="collapse-count"></span></summary>' +
     '<h3 id="packageSyncInHead" class="overline" hidden></h3>' +
     '<ul id="packageSyncList" class="card-list action-rows" aria-labelledby="packageSyncInHead"></ul>' +
     '<h3 id="packageSyncOutHead" class="overline" hidden></h3>' +
     '<ul id="packageSyncOut" class="card-list action-rows" aria-labelledby="packageSyncOutHead"></ul>' +
-    '<p id="packageSyncFooter" class="group-footer" hidden></p>';
+    '<p id="packageSyncFooter" class="group-footer" hidden></p></details>' +
+    '<details class="list-fold" data-fold="packages-github" hidden>' +
+    '<summary data-track="coding.fold-packages-github">GitHub <span class="collapse-count"></span></summary>' +
+    '<ul class="card-list action-rows" aria-label="GitHub project packages"></ul></details>' +
+    '<details class="list-fold" data-fold="packages-other" hidden>' +
+    '<summary data-track="coding.fold-packages-other">Other <span class="collapse-count"></span></summary>' +
+    '<ul class="card-list action-rows" aria-label="Other project packages"></ul></details></div>';
   el('packageSyncGo').addEventListener('click', onTap);
   el('packageSyncRefresh').addEventListener('click', refresh);
   let poll = null;
