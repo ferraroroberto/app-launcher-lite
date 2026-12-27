@@ -180,9 +180,19 @@
 .git-sync-body.git-sync-summary { max-height: none; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 /* A two-line row pads equally above and below, so it sits centred between its hairlines. */
 .git-sync-summary li,
+.package-sync-steps li,
 .team-mirror-all-list li { flex-wrap: wrap; align-content: center; gap: var(--space-xs) var(--space-sm); padding-block: var(--space-sm); }
 .git-sync-summary .git-sync-name,
+.package-sync-steps .git-sync-name,
 .team-mirror-all-list .git-sync-name { flex: 1; }
+/* The sheet's three sections scroll as one; a source line's icon marks it off from the repo rows. */
+.package-sync-scroll { max-height: 60vh; overflow-y: auto; margin-bottom: 12px; }
+.package-sync-scroll .git-sync-body { max-height: none; overflow: visible; }
+.package-sync-source { display: flex; align-items: center; gap: var(--space-xs); }
+/* Section headings line up with their rows, with room above each. */
+#packageSyncBody .overline { margin: var(--space-md) 14px var(--space-xs); }
+.package-sync-scroll .overline { margin: var(--space-md) 0 var(--space-xs); }
+.package-sync-source span { overflow: hidden; text-overflow: ellipsis; }
 .git-sync-reasons { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: var(--font-caption); }
 .sync-checks summary { line-height: var(--hit-min); }
 
@@ -194,8 +204,8 @@
 /* A row's state stays whole: on a narrow phone its chip takes a second line. */
 .team-mirror-item .action-row-meta-text { flex: none; max-width: 100%; }
 .team-mirror-item .action-row-meta,
-#packageSyncList .has-chips { flex-wrap: wrap; }
-#packageSyncList .has-chips .action-row-meta-text { flex-basis: 100%; white-space: normal; }
+:is(#packageSyncList, #packageSyncOut) .has-chips { flex-wrap: wrap; }
+:is(#packageSyncList, #packageSyncOut) .has-chips .action-row-meta-text { flex-basis: 100%; white-space: normal; }
 .team-mirror-access { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
 .team-mirror-access-result { min-width: 0; font-size: var(--font-label); color: var(--muted); }
 .team-mirror-access-result[data-tone="danger"] { color: var(--danger-text); }
