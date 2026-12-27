@@ -67,6 +67,9 @@ from tests.host._synthetic_host import synthetic_host_env
 
 logger = logging.getLogger(__name__)
 
+# The session-host a surface capture boots instead of the ordinary entry.
+CAPTURE_SESSION_HOST = "tests.e2e._capture_session_host"
+
 
 @dataclass
 class Isolation:
@@ -239,7 +242,7 @@ def boot_session_host(iso: Isolation, servers: Servers) -> int:
 
     entry = [str(REPO_ROOT / "scripts" / "launcher.py"), "session-host"]
     if os.environ.get(CAPTURE_ENV):
-        entry = ["-m", "tests.e2e._capture_session_host"]
+        entry = ["-m", CAPTURE_SESSION_HOST]
 
     def _spawn_session_host(port: int) -> subprocess.Popen:
         return spawn(
