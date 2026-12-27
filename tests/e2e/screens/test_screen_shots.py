@@ -20,6 +20,7 @@ from playwright.sync_api import Browser, Page, expect
 
 from tests.e2e._shot import PINNED_NOW, shot, variant_page, variants
 from tests.e2e.fixtures.ui import (
+    open_row_menu,
     open_session_row,
     open_settings,
     open_settings_sheet,
@@ -175,6 +176,33 @@ def _goto(page: Page, base_url: str) -> None:
     page.add_style_tag(content=".page-foot-restart { text-decoration-style: solid; }")
 
 
+_HISTORY = {"available": True, "total": 3, "truncated": False, "indexed": True, "conversations": [
+    {"file": f"2026-01-1{day}-0900-{name}.md", "path": f"stub/{name}.md", "title": title, "summary": summary,
+     "date": f"2026-01-1{day}", "archived": False, "resumable": True, "reason": "", "live": live, "pinned": False}
+    for day, name, title, summary, live in (
+        (4, "beds", "Plan the beds", "Which crops go in the north bed, and when to sow them.", "running"),
+        (2, "seeds", "Seed order", "A short list for the spring order.", "waiting"),
+        (1, "compost", "Compost notes", "", "unknown"))]}
+
+
+def _shoot_history(page: Page, slug: str) -> None:
+    """A skill's history sheet, then with its last conversation pinned."""
+    listing = re.compile(r".*/api/team-os/sources/[^/]*/skills/[^/]+/conversations(\?.*)?$")
+    page.route(listing, _json_route(_HISTORY))
+    page.locator("#teamOsList li.action-row .action-row-kebab").first.click()
+    open_row_menu(page).locator("[data-item=teamos-history-btn]").click()
+    expect(page.locator("#teamOsHistory .teamos-history-item")).to_have_count(3)
+    shot(page, SHOTS_DIR / f"team-history-{slug}.png")
+    rows = [dict(row, pinned=row["title"] == "Compost notes") for row in _HISTORY["conversations"]]
+    page.route(listing, _json_route(dict(_HISTORY, conversations=rows)))
+    page.locator("#teamOsHistory input[type=search]").fill("o")
+    expect(page.locator("#teamOsHistory .teamos-history-subhead")).to_have_text(["Pinned", "Recent"])
+    page.locator("#teamOsHistory input[type=search]").fill("")
+    page.locator("#teamOsHistory input[type=search]").blur()
+    shot(page, SHOTS_DIR / f"team-history-pinned-{slug}.png")
+    page.locator("#teamOsHistory .detail-save-btn").click()
+
+
 def _shoot_two_sources(page: Page, slug: str) -> None:
     """The same tab once a second source is saved, read again as a tap on the tab does."""
     page.route(re.compile(r".*/api/team-os/skills(\?.*)?$"), _json_route(_TWO_SOURCES))
@@ -196,6 +224,7 @@ def test_tab_shots(browser: Browser, base_url: str, name: str) -> None:
             expect(page.locator(ready).first).to_be_visible()
             shot(page, SHOTS_DIR / f"{name}-{variant.slug}.png")
             if name == "team-os":
+                _shoot_history(page, variant.slug)
                 _shoot_two_sources(page, variant.slug)
 
 

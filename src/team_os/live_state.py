@@ -1,0 +1,106 @@
+"""Whether a captured conversation has a live launcher session, and what it is doing.
+
+The history list draws one mark per row from :class:`LiveState`. A session is
+attached to a conversation by the id it was launched with (``--resume <id>`` or
+``--session-id <id>`` in its flags) and by the id the Board's claim walk assigns
+it from the hook state row, so a session that moved through ``/resume`` or
+``/clear`` is found too. What it is doing is its Board card status, so Team OS
+and the Board never disagree about a session.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from enum import StrEnum
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from src import board
+from src.board.cards import card_status
+from src.webapp_config import WebappConfig
+
+logger = logging.getLogger(__name__)
+
+_LAUNCHED_ID_RE = re.compile(r"--(?:resume|session-id)[= ]+([0-9A-Fa-f-]{36})")
+
+
+class LiveState(StrEnum):
+    """The mark on one conversation row."""
+
+    #: A live session is attached and working.
+    RUNNING = "running"
+    #: A live session is attached and its turn is over: it waits for the owner.
+    WAITING = "waiting"
+    #: No live session is attached.
+    NONE = "none"
+    #: It could not be established. Never drawn as :attr:`NONE`.
+    UNKNOWN = "unknown"
+
+
+# A session on its own background task or an ordinary tool call is not waiting for the owner.
+_WORKING = frozenset({card_status.WORKING, card_status.WAITING_ON_TASK, card_status.TOOL_PENDING})
+
+Attached = Dict[str, List[Tuple[Dict[str, Any], Optional[str]]]]
+
+
+def state_of(statuses: List[Optional[str]]) -> LiveState:
+    """One conversation's state from its attached sessions' card statuses.
+
+    A working session outranks one whose status is not known, which outranks a
+    resting one.
+    """
+    if not statuses:
+        return LiveState.NONE
+    if any(status in _WORKING for status in statuses):
+        return LiveState.RUNNING
+    if any(status not in card_status.CARD_STATUSES or status == card_status.UNKNOWN
+           for status in statuses):
+        return LiveState.UNKNOWN
+    return LiveState.WAITING
+
+
+def attached_sessions(cfg: WebappConfig, sessions: List[Dict[str, Any]]) -> Tuple[Attached, bool]:
+    """``({conversation id: [(session, card status)]}, complete)`` for the live sessions.
+
+    ``complete`` is ``False`` when sessions are live and the hook state could
+    not be read: any of them may hold a conversation its flags do not name.
+    Blocking file IO: callers run it on a named pool.
+    """
+    alive = [s for s in sessions if s.get("alive", True)]
+    if not alive:
+        return {}, True
+    state = board.read_sessions_state(Path(cfg.sessions_state_file))
+    cards = {str(card.get("session_id")): card for card in board.merge_sessions(alive, state["rows"])}
+    attached: Attached = {}
+    for sess in alive:
+        card = cards.get(str(sess.get("session_id"))) or {}
+        ids = {found.lower() for found in _LAUNCHED_ID_RE.findall(str(sess.get("flags") or ""))}
+        if card.get("state_sid"):
+            ids.add(str(card["state_sid"]).lower())
+        for conversation in ids:
+            attached.setdefault(conversation, []).append((sess, card.get("status")))
+    return attached, bool(state["available"])
+
+
+def mark_live(
+    cfg: WebappConfig, rows: List[Dict[str, Any]], sessions: Optional[List[Dict[str, Any]]],
+) -> None:
+    """Set ``live`` on every row and drop its ``sid``, which never leaves the server.
+
+    ``sessions`` is ``None`` when the session host could not be asked: every row
+    is then ``unknown``. Blocking file IO: callers run it on a named pool.
+    """
+    attached: Attached = {}
+    complete = False
+    if sessions is not None:
+        try:
+            attached, complete = attached_sessions(cfg, sessions)
+        except (OSError, ValueError) as exc:
+            logger.warning("⚠️ team os history: the live sessions are not readable (%s)", exc.__class__.__name__)
+    for row in rows:
+        owners = attached.get(str(row.pop("sid", "") or "").lower(), [])
+        state = state_of([status for _, status in owners])
+        if state is LiveState.NONE and not complete:
+            state = LiveState.UNKNOWN
+        row["live"] = state.value
