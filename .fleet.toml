@@ -404,7 +404,8 @@ allow            = ["tests/_credential_hygiene.py:_RedactedRepr.toterminal"]
 # [ux_surface_ratchet] -- fleet_ratchets.ux_surface_ratchet fails when the web app gains a surface root
 # (a <dialog>, a dialog/menu/tabpanel role, a popover) with no constant `data-surface` id, an id
 # with no entry in docs/ux-surfaces.yaml, a map entry no element carries, one id on two
-# surfaces or a link to an id with no entry, beyond .ratchets/ux-surface.json; also on a map that
+# surfaces or a link to an id with no entry, beyond .ratchets/ux-surface.json (a missing id, entry
+# or `walk` is never baselined); also on a map that
 # does not render and on a change that commits the generated page. Exit 3 is "not confirmed",
 # never clean.
 # Mechanism: project-scaffolding docs/ratchets/web/ux-surface-ratchet.md.
