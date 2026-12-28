@@ -6,11 +6,12 @@ import asyncio
 import json
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from src.clients import session as session_client
-from src.team_os import history, titles
+from src.team_os import history, live_state, titles
 from src.team_os.live_state import state_of
 from src.webapp_config import load_webapp_config, update_webapp_config
 from tests._pc_trust import treat_testclient_as_pc
@@ -250,6 +251,18 @@ class TestLiveMark:
         assert _row(client)["live"] == "unknown"
         live_sessions["down"] = True
         assert _row(client)["live"] == "unknown"
+
+    def test_stop_is_offered_only_the_sessions_on_the_conversation_now(self, monkeypatch):
+        # "moved" was launched on this conversation and is on another one since.
+        sessions = [{**_session(SID), "session_id": name} for name in ("moved", "stayed")]
+        monkeypatch.setattr(live_state.board, "read_sessions_state", lambda _: {"rows": {}, "available": True})
+        monkeypatch.setattr(live_state.board, "merge_sessions", lambda *_: [
+            {"session_id": "moved", "state_sid": OTHER_SID, "status": "working"},
+            {"session_id": "stayed", "state_sid": SID, "status": "working"},
+        ])
+        rows = [{"sid": SID}]
+        live_state.mark_live(SimpleNamespace(sessions_state_file="state.json"), rows, sessions)
+        assert rows == [{"live": "running", "live_now": False, "live_sessions": ["stayed"]}]
 
     def test_resume_opens_the_session_that_holds_it_and_refuses_when_it_cannot_tell(
         self, team_os_client, tmp_path, captured, live_sessions

@@ -2,7 +2,8 @@
  * searched by a text box. A row is a title over one meta line, a status mark
  * for its live session and a kebab; the pinned ones are grouped on top and the
  * last one read or resumed is filled. On a touch screen a row swipes right to
- * Resume and left to Pin; both are also the kebab's first two items. The list
+ * Resume (Stop while it runs) and left to Pin; both are also the kebab's first
+ * two items. The list
  * is the server's reading of the skill's conversations/ folder
  * (app/webapp/routers/settings/team_os.py); this file only draws it and asks
  * for the next read.
@@ -21,6 +22,8 @@ import { usage } from '../shell/usage.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { promptDialog } from '../widgets/confirm-dialog.js';
 import { openFile, renameLogFile } from './team-os-content.js';
+import { refreshLiveNow } from './live-now.js';
+import { stopSession } from '../sessions/sessions.js';
 
 // A search that waits for the typing to pause: one read per pause, not per key.
 const SEARCH_PAUSE_MS = 300;
@@ -135,6 +138,32 @@ function resumeRow(c) {
   onResume(shown, c);
 }
 
+// The sessions a running conversation's Stop ends. Empty for any other state,
+// which keeps Resume.
+function stopTargets(c) {
+  return liveState(c) === 'running' ? (c.live_sessions || []) : [];
+}
+
+// Stop them the way the Code tab does. The full records are read first: the
+// chief guard is decided from a session's label.
+async function stopRow(c) {
+  const ids = stopTargets(c);
+  select(c);
+  let sessions;
+  try {
+    sessions = (await jsonApi('/api/claude-code/sessions')).sessions || [];
+  } catch (exc) {
+    apiFailToast('Stop failed', exc);
+    return;
+  }
+  const found = sessions.filter(function (s) { return ids.indexOf(s.session_id) !== -1; });
+  if (!found.length) toast('That session has already ended', 'good');
+  for (const session of found) await stopSession(session);
+  // Read again whatever each stop answered: the mark says what still runs.
+  refreshLiveNow();
+  await readList();
+}
+
 async function togglePin(c) {
   const pinned = !c.pinned;
   try {
@@ -155,7 +184,12 @@ async function togglePin(c) {
 
 function rowMenuItems(c) {
   return [
-    {
+    stopTargets(c).length ? {
+      // Not `danger`: the menu would sink it below the others, and it leads.
+      dataset: { item: 'teamos-history-stop-btn' }, glyph: 'octagon-x',
+      label: 'Stop', ariaLabel: 'Stop ' + c.title,
+      onTap: function () { stopRow(c); },
+    } : {
       dataset: { item: 'teamos-history-resume-btn' }, glyph: 'rotate-ccw',
       label: 'Resume', ariaLabel: 'Resume ' + c.title,
       disabled: !c.resumable, hint: c.resumable ? '' : c.reason,
@@ -214,6 +248,21 @@ async function titleRow(c) {
   await readList();
 }
 
+// Swipe right: Stop for a running conversation, else Resume.
+function leadingSwipe(c) {
+  if (stopTargets(c).length) {
+    return {
+      label: 'Stop', glyph: 'octagon-x', tone: 'danger',
+      onCommit: function () { stopRow(c); },
+    };
+  }
+  return {
+    label: 'Resume', glyph: 'rotate-ccw', tone: 'accent',
+    disabled: !c.resumable, reason: c.reason,
+    onCommit: function () { resumeRow(c); },
+  };
+}
+
 function conversationRow(c) {
   const read = function () { readConversation(c); };
   const mark = liveMark(c);
@@ -232,11 +281,7 @@ function conversationRow(c) {
     kebabClass: 'teamos-menu-anchor',
     kebabLabel: 'Conversation actions',
     swipe: {
-      leading: {
-        label: 'Resume', glyph: 'rotate-ccw', tone: 'accent',
-        disabled: !c.resumable, reason: c.reason,
-        onCommit: function () { resumeRow(c); },
-      },
+      leading: leadingSwipe(c),
       trailing: {
         label: c.pinned ? 'Unpin' : 'Pin', glyph: 'pin', tone: 'neutral',
         onCommit: function () { togglePin(c); },

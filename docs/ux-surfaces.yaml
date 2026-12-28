@@ -1985,7 +1985,7 @@ surfaces:
     holds:
       - a search box over the skill's captured conversations (title, summary, file name and text)
       - one row per conversation, newest first - its title, one meta line (date, archived or read only, then the start of the summary), a status mark for its live session and a kebab; the last one read or resumed is filled
-      - on a touch screen, a swipe right resumes the row and a swipe left pins or unpins it
+      - on a touch screen, a swipe right resumes the row, or stops its session while it is running, and a swipe left pins or unpins it
       - Done
     states:
       - default - rows with no pin
@@ -2013,6 +2013,7 @@ surfaces:
     reach:
       - a conversation row's kebab
     holds:
+      - Stop in place of Resume while the conversation's session is running (it ends that session)
       - Resume (greyed with the reason when the capture is not Copilot's or its session is no longer on this PC; a conversation already open goes to that session), Pin to top or Unpin, Read, Rename
     links:
       - to: team.doc-sheet

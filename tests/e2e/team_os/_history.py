@@ -17,6 +17,7 @@ from playwright.sync_api import Locator, Page, Route, expect
 
 from tests.e2e._surface import surface
 from tests.e2e.fixtures.ui import open_row_menu
+from tests.e2e.fixtures.waits import wait_until
 
 _ROWS: List[Dict[str, Any]] = [
     {"file": "2026-12-02-0900-forecast-review.md", "path": ".claude/skills/model-check/conversations/2026-12-02-0900-forecast-review.md",
@@ -69,6 +70,76 @@ def _walk_rename(page: Page, rows: Locator, queries: List[str], renames: List[An
     assert renames[-1]["slug"] == "quarter-plan" and renames[-1]["source"] == "toolkit", renames
     expect(page.locator("#teamOsHistory")).to_be_visible()
     assert len(queries) > before
+
+
+# A touch swipe on a history row: the edge it uncovered and the pane's word.
+_SWIPE = """([index, dx]) => {
+  const row = document.querySelectorAll('#teamOsHistory li.teamos-history-item')[index];
+  const surface = row.querySelector('.swipe-surface');
+  const box = surface.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  const fire = (type, at) => surface.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: at, clientY: y }));
+  fire('pointerdown', x);
+  fire('pointermove', x + dx / 2);
+  fire('pointermove', x + dx);
+  const side = row.dataset.swipe || '';
+  const pane = side && row.querySelector('.swipe-pane--' + side);
+  const label = pane ? pane.textContent.trim() : '';
+  fire('pointerup', x + dx);
+  return { side, label };
+}"""
+
+
+def _walk_stop(page: Page, rows: Locator, resumes: List[Any]) -> None:
+    """A running row offers Stop by swipe and first in its kebab; the stop ends its own
+    session, the mark clears in place and Resume is back."""
+    stops: List[str] = []
+    running = _ROWS[0]
+    before = {key: running[key] for key in ("live", "pinned")}
+
+    def _stop(route: Route) -> None:
+        stops.append(route.request.url.rsplit("/", 2)[1])
+        running.update(live="none", live_sessions=[])
+        route.fulfill(json={"ok": True})
+
+    page.route(re.compile(r".*/api/claude-code/sessions/[^/]+/stop$"), _stop)
+    page.route(re.compile(r".*/api/claude-code/sessions$"), lambda route: route.fulfill(json={"sessions": [
+        {"session_id": sid, "name": "model-check", "kind": "remote", "alive": True}
+        for sid in ("s-other", "s-run")]}))
+    search = page.locator("#teamOsHistory input[type=search]")
+
+    def _run_again(query: str) -> None:
+        running.update(live="running", live_sessions=["s-run"])
+        search.fill(query)
+        expect(rows.first.locator(".teamos-live")).to_have_attribute("data-live", "running")
+
+    _run_again("forecast")
+    rows.first.locator(".action-row-kebab").click()
+    menu = open_row_menu(page)
+    expect(menu.locator(".row-menu-label").first).to_have_text("Stop")
+    expect(menu.locator("[data-item=teamos-history-resume-btn]")).to_have_count(0)
+    menu.locator("[data-item=teamos-history-stop-btn]").click()
+    wait_until(page, lambda: stops == ["s-run"], "the stop POST")
+    expect(rows.first.locator(".teamos-live")).to_have_count(0)
+    rows.first.locator(".action-row-kebab").click()
+    expect(open_row_menu(page).locator(".row-menu-label").first).to_have_text("Resume")
+    page.keyboard.press("Escape")
+    # Not running, the swipe still resumes: a short one only uncovers the pane.
+    assert page.evaluate(_SWIPE, [0, 90]) == {"side": "leading", "label": "Resume"}
+    page.locator("#teamOsHistoryTitle").click()
+
+    _run_again("quarterly")
+    assert page.evaluate(_SWIPE, [0, 330]) == {"side": "leading", "label": "Stop"}
+    wait_until(page, lambda: stops == ["s-run", "s-run"], "the swiped stop")
+    expect(rows.first.locator(".teamos-live")).to_have_count(0)
+    assert not resumes, resumes
+
+    running.update(before)
+    running.pop("live_sessions")
+    search.fill("")
+    expect(rows).to_have_count(2)
 
 
 def walk_history(page: Page) -> None:
@@ -143,6 +214,7 @@ def walk_history(page: Page) -> None:
     page.locator("#teamOsDocDone").click()
 
     _walk_rename(page, rows, queries, renames)
+    _walk_stop(page, rows, resumes)
 
     # Resume names the capture's file, never a session id, and the sheet closes over the session.
     rows.first.locator(".action-row-kebab").click()

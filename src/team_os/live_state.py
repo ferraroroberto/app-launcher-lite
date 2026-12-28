@@ -110,21 +110,32 @@ def mark_live(
 ) -> None:
     """Set ``live`` on every row and drop its ``sid``, which never leaves the server.
 
+    A ``running`` row also gets ``live_sessions``, the ids Stop may end: the
+    attached sessions on that conversation now. A session that has moved to
+    another one is left out, so Stop cannot end unrelated work.
+
     ``sessions`` is ``None`` when the session host could not be asked: every row
     is then ``unknown``. Blocking file IO: callers run it on a named pool.
     """
     attached: Attached = {}
     complete = False
+    on_now: Dict[str, str] = {}
     if sessions is not None:
         try:
             attached, complete = attached_sessions(cfg, sessions)
+            if attached:
+                on_now = current_conversations(cfg, sessions)
         except (OSError, ValueError) as exc:
             logger.warning("⚠️ team os history: the live sessions are not readable (%s)", exc.__class__.__name__)
     for row in rows:
-        owners = attached.get(str(row.pop("sid", "") or "").lower(), [])
+        conversation = str(row.pop("sid", "") or "").lower()
+        owners = attached.get(conversation, [])
         state = state_of([status for _, status in owners])
         if state is LiveState.NONE and not complete:
             state = LiveState.UNKNOWN
         row["live"] = state.value
+        if state is LiveState.RUNNING:
+            ids = [str(sess.get("session_id")) for sess, _ in owners]
+            row["live_sessions"] = [sid for sid in ids if on_now.get(sid) == conversation]
         # Held by a session the Live now group shows, so the list need not repeat it.
         row["live_now"] = bool(listed) and any(listed(sess) for sess, _ in owners)
