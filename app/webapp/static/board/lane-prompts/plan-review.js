@@ -50,8 +50,9 @@ async function approve(card, btn) {
   btn.disabled = false;
 }
 
-// The longest note the route takes (src/session_view/plan_review.py NOTE_MAX).
-const NOTE_MAX = 500;
+// The longest note the route takes (src/transcript_flavors/ask_user_question.py
+// FREE_TEXT_MAX); not imported from answer-item.js, which loads after first paint.
+const NOTE_MAX = 20000;
 
 let noteCard = null;
 // The open sheet's box, and its text while the sheet is closed.
@@ -64,8 +65,7 @@ async function sendNote(btn) {
   if (!box) return;
   if (box.isBusy()) { toast('Still transcribing: wait for the transcript, then send'); return; }
   if (box.isUploading()) { toast('Still uploading: wait for the file, then send'); return; }
-  // The server types the note as one line, so its limit is on that line.
-  const note = box.textarea.value.split(/\s+/).filter(Boolean).join(' ');
+  const note = box.textarea.value.trim();
   if (!note) { toast('Write what to change first'); return; }
   if (note.length > NOTE_MAX) {
     toast('The note is ' + (note.length - NOTE_MAX) + ' characters over the ' + NOTE_MAX + ' limit: shorten it', 'error');
@@ -111,7 +111,6 @@ function mountNote(card) {
       upload: function (file, signal, kind) { return kit.uploadSessionFile(card.session_id, file, signal, kind); },
     });
     noteBox.setPlaceholder('What should the plan change?');
-    noteBox.textarea.maxLength = NOTE_MAX;
     noteBox.textarea.value = noteText;
   });
 }

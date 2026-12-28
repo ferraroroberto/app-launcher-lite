@@ -172,7 +172,7 @@ The newest turns load first in bounded pages; **Load older** (or scrolling to th
 
 ## Answering a question the agent asks
 
-A Copilot `ask_user` call shows in Chat as a question card: its message, then one section per field with numbered options and a typed answer, or a text or number box. A lone single-choice question answers on a tap; anything else has a **Submit** button. Defaults start picked, and a text or number may stay empty beside other fields, as in the terminal. Answered, declined and cancelled questions stay as history with the picks marked.
+A Copilot `ask_user` call shows in Chat as a question card: its message, then one section per field with numbered options and a typed answer, or a text or number box. A lone single-choice question answers on a tap; anything else has a **Submit** button. Defaults start picked, and a text or number may stay empty beside other fields, as in the terminal. A typed answer keeps its line breaks (Return adds a line) and may be up to 20,000 characters, as may a plan's change note; past that the field says how far over it is and nothing is sent. Answered, declined and cancelled questions stay as history with the picks marked.
 
 **Several calls in one turn.** When the agent issues two or more `ask_user` calls at once, Copilot shows them one at a time, oldest first (probed on 1.0.129), and Chat follows it: the oldest waiting card is the one you can answer, and each later one reads *Next: answer the question above first* until the ones before it have their results. The launcher refuses an answer to a later call and types nothing.
 

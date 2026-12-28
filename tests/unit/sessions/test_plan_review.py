@@ -111,10 +111,11 @@ def test_a_screen_without_the_dialog_reads_as_not_showing():
     assert plan_review.parse_prompt(_dialog([])) is None
 
 
-def test_a_note_is_one_printable_line_within_the_cap():
-    assert plan_review.clean_note("  add a\nsecond\tline \x1b[A ") == "add a second line [A"
+def test_a_note_keeps_its_lines_within_the_ceiling():
+    assert plan_review.clean_note("  add a\nsecond\tline \x1b[A ") == "add a\nsecond line [A"
     assert plan_review.clean_note("   ") == ""
-    assert plan_review.clean_note("x" * (plan_review.NOTE_MAX + 1)) == ""
+    assert plan_review.clean_note("x" * 3_000) == "x" * 3_000
+    assert plan_review.clean_note("x" * 20_001) == ""
     assert plan_review.note_keys("go") == [("go", True)]
     assert plan_review.refine_cursor_keys(plan_review.parse_prompt(ACCEPT_FIRST)) == [("4", False)]
 

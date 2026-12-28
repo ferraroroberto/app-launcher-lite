@@ -174,7 +174,7 @@ def test_two_calls_in_one_turn_wait_oldest_first():
     ("Pick a fruit", [{"options": [4]}], "out of range"),
     ("Pick a fruit", [{"options": [True]}], "out of range"),
     ("Pick a fruit", [{"text": " \x1b "}], "empty"),
-    ("Pick a fruit", [{"text": "x" * 501}], "over 500"),
+    ("Pick a fruit", [{"text": "x" * 20_001}], "over 20000"),
     ("Pick sides", [{}], "at least one"),
     ("Pick sides", [{"options": [1, 1]}], "out of range"),
     ("Plan lunch", [{"options": [1]}, {"options": [1]}, {"options": [1]}, {}, {"text": "many"}], "a number"),
@@ -184,9 +184,9 @@ def test_a_malformed_answer_is_refused_before_a_key_is_built(message, answers, w
         ask.targets(_form(message), answers)
 
 
-def test_a_typed_answer_is_one_printable_line():
-    (target,) = ask.targets(_form("Pick a fruit"), [{"text": " a\n b\x1b[A\x15 c "}])
-    assert target.text == "a b[A c"
+def test_a_typed_answer_keeps_line_breaks_and_drops_other_control_keys():
+    (target,) = ask.targets(_form("Pick a fruit"), [{"text": "  two\r\nlines\twith\x1b[A\x15 tabs  "}])
+    assert target.text == "two\nlines with[A tabs"
 
 
 # --- reading the screen ------------------------------------------------------
@@ -351,6 +351,12 @@ def test_a_scrolled_list_is_read_with_the_rows_it_hides():
 # --- the route, against a fake of Copilot's form -----------------------------
 
 
+def _box_rows(text: str) -> List[str]:
+    """The box shows the end of its text: four rows."""
+    rows = [line[-120:] for line in text.split("\n")][-4:]
+    return [f" ❯ {rows[0]}", *(f"   {row}" for row in rows[1:])]
+
+
 class _Terminal:
     """Copilot's form as probed: keys in, screen out. ``accepted`` is what it
     would hand the agent, by field key, once the last Enter lands."""
@@ -380,7 +386,7 @@ class _Terminal:
         if len(self.form.fields) > 1:
             out.append("".join(f"[{x.title}]" if x is f else f" {x.title} " for x in self.form.fields))
         if not f.labels:
-            return out + [f" {f.title}", f" {rule}", f" ❯ {self.box[self.at][-120:]}", f" {rule}",
+            return out + [f" {f.title}", f" {rule}", *_box_rows(self.box[self.at]), f" {rule}",
                           " enter accept · ctrl+d decline · esc cancel", rule]
         out.append(f" {f.title}:")
         every = (*f.labels, "Other (type your answer)")
@@ -393,7 +399,7 @@ class _Terminal:
             out.append(f" {mark} {tick}{label}")
         out += [" ↑/↓ select · enter accept · ctrl+d decline · esc cancel", rule]
         if self.cursor[self.at] == len(f.labels):
-            out += [rule, f"❯ {self.box[self.at] or 'Type your answer...'}", rule]
+            out += [rule, *_box_rows(self.box[self.at] or "Type your answer..."), rule]
         return out[-self.rows:] if self.rows else out
 
     def type(self, data: str) -> None:
@@ -415,7 +421,10 @@ class _Terminal:
         elif key == "\x10":
             self.cursor[i] = max(0, self.cursor[i] - 1)
         elif key == "\x15":
-            self.box[i] = ""
+            self.box[i] = self.box[i][:self.box[i].rfind("\n") + 1]
+        elif key == "\x7f":
+            if on_box:
+                self.box[i] = self.box[i][:-1]
         elif on_box:
             self.box[i] += key
         elif key == " " and f.kind == ask.MULTI:
@@ -722,8 +731,34 @@ def test_a_socket_that_fails_first_says_nothing_was_sent(answer, monkeypatch):
     assert res.status_code == 502 and "nothing reached" in res.json()["detail"]
 
 
-def test_the_card_field_limit_and_the_route_limit_are_one_number() -> None:
+def test_the_field_limit_is_the_answer_routes_limit() -> None:
+    """The fields name the route's ceiling, so what a field takes can be sent."""
     import re
-    src = Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "chat" / "transcript" / "transcript-decisions.js"
-    found = re.search(r"const FREE_TEXT_MAX = (\d+);", src.read_text(encoding="utf-8"))
-    assert found and int(found.group(1)) == ask.FREE_TEXT_MAX
+    board = Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "board"
+    for name, const in (("answer-item.js", "ANSWER_TEXT_MAX"), ("lane-prompts/plan-review.js", "NOTE_MAX")):
+        found = re.search(rf"const {const} = (\d+);", (board / name).read_text(encoding="utf-8"))
+        assert found and int(found.group(1)) == ask.FREE_TEXT_MAX, name
+
+
+@pytest.mark.parametrize("message, answers, key", [
+    ("Pick a fruit", [{"text": "a line of an answer\n" * 150 + "a\nb\nc\nd\nEND"}], "fruit"),
+    ("Pick a fruit", [{"text": ("a line of an answer\n" * 1_200)[:19_997] + "END"}], "fruit"),
+    ("Pick sides", [{"options": [1], "text": "a line of an answer\n" * 150 + "END"}], "s"),
+])
+def test_a_long_answer_of_several_lines_reaches_the_form(answer, message, answers, key):
+    """Through the route: only the box's last rows are on screen, and short ones at that."""
+    res = answer(message, answers)
+    assert res.status_code == 200, res.text
+    got = answer.terminal.accepted[key]
+    assert (got[-1] if isinstance(got, list) else got) == answers[0]["text"]
+
+
+def test_stale_lines_in_the_box_never_go_ahead_of_the_answer(answer):
+    """One Ctrl+U empties only the cursor's line, and the screen check reads only
+    the box's end, so the box is emptied before the answer is typed."""
+    text = "one\ntwo\nthree\nfour\nthe real answer, long enough to be told by its visible end"
+    terminal = answer.terminal = _Terminal(_form("Pick a fruit"))
+    terminal.cursor[0] = len(terminal.form.fields[0].labels)
+    terminal.box[0] = "stale one\nstale two\nstale three"
+    assert answer("Pick a fruit", [{"text": text}]).status_code == 200
+    assert terminal.accepted["fruit"] == text

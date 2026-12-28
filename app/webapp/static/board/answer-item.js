@@ -10,6 +10,7 @@
  */
 
 import { askOption } from '../chat/ask-option.js';
+import { growTextarea } from '../composer/composer.js';
 import { el } from '../widgets/dom-utils.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { createDictation } from '../voice/voice.js';
@@ -36,6 +37,9 @@ export function optionList({ groupLabel, options, track, onPick }) {
 // The longest answer text either sheet takes. It is the owner-check route's own
 // bound too (src/board/owner_checks.py ANSWER_TEXT_MAX, pinned equal), so no hop
 // after the field cuts text the field let through. A dictated answer stays far under.
+// The Chat card's typed answer and a plan note share it (FREE_TEXT_MAX,
+// src/transcript_flavors/ask_user_question.py, pinned equal; plan-review.js keeps
+// its own copy).
 export const ANSWER_TEXT_MAX = 20000;
 // The remaining count shows only this close to the limit, or within a fifth of
 // a smaller limit, so a short field does not count from its first letter.
@@ -87,11 +91,16 @@ export function dictationMics() {
 // field's text. `count` is the hint to append under the row: it fills in near
 // `maxLength`, so a limit is seen before Done. `recount` refreshes it after the
 // form sets the field's text itself. `trailing` is one more icon button, at the
-// row's right end after the paperclip.
-export function otherRow({ value, placeholder, ariaLabel, files, mic, trailing, onInput, maxLength = ANSWER_TEXT_MAX }) {
-  const input = el('input', 'tr-ask-input');
-  input.type = 'text';
-  input.maxLength = maxLength;
+// row's right end after the paperclip. A `multiline` field grows with its text,
+// keeps line breaks and has no typed stop: the count line names the limit and the
+// caller holds the send.
+export function otherRow({ value, placeholder, ariaLabel, files, mic, trailing, onInput, maxLength = ANSWER_TEXT_MAX, multiline = false }) {
+  const input = el(multiline ? 'textarea' : 'input', 'tr-ask-input');
+  if (multiline) input.rows = 1;
+  else {
+    input.type = 'text';
+    input.maxLength = maxLength;
+  }
   input.placeholder = placeholder;
   input.setAttribute('aria-label', ariaLabel);
   input.value = value;
@@ -100,6 +109,7 @@ export function otherRow({ value, placeholder, ariaLabel, files, mic, trailing, 
   const recount = function () {
     count.textContent = answerCountText(input.value.length, maxLength);
     count.hidden = !count.textContent;
+    if (multiline) growTextarea(input);
   };
   const changed = function () { recount(); onInput(input); };
   recount();

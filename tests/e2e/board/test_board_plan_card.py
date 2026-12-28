@@ -102,15 +102,17 @@ def test_a_waiting_plan_is_a_card_that_can_be_refined_then_approved(authed_page:
     note = dialog.locator("#planReviewNote")
     expect(note.locator(".composer-mic")).to_be_visible()
     expect(note.locator(".composer-image")).to_be_visible()
-    note.locator(".composer-input").fill("Also add a second line")
+    # A long note of several lines goes whole.
+    long_note = "keep it smaller\n" * 100 + "and quicker"
+    note.locator(".composer-input").fill(long_note)
     # A closed sheet keeps the note while the same plan waits.
     dialog.locator("#planReviewClose").click()
     expect(dialog).to_be_hidden()
     buttons.nth(1).click()
-    expect(note.locator(".composer-input")).to_have_value("Also add a second line")
+    expect(note.locator(".composer-input")).to_have_value(long_note)
     dialog.locator("#planReviewSend").click()
     wait_until(page, lambda: len(posts) == 1, "the refine POST")
-    assert posts == [{"call_id": "call-1", "action": "refine", "note": "Also add a second line"}]
+    assert posts == [{"call_id": "call-1", "action": "refine", "note": long_note}]
     expect(dialog).to_be_hidden()
     expect(page.locator(".toast")).to_contain_text("revising its plan")
     expect(block).to_have_count(1)  # the plan still waits: the lane is revising it
