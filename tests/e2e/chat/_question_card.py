@@ -4,10 +4,11 @@ Run from a test that already has the chat open on the fake clock."""
 
 from __future__ import annotations
 
+import functools
 import json as _json
 import re
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from tests.e2e._surface import surface
 from tests.e2e.chat._support import _SID, _tick, _tool, _Transcript, _turn
@@ -35,6 +36,10 @@ def _ask(call_id: str, offset: int, fields: list[dict], **ended) -> dict:
     }
 
 
+def _card(page: Page, call_id: str) -> Locator:
+    return page.locator(f'#transcriptList .tr-ask-item[data-call-id="{call_id}"]')
+
+
 def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> None:
     posts: list[dict] = []
     failing: list[tuple[int, str]] = []
@@ -56,8 +61,7 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     )
     _tick(page, tr)
 
-    def card(call_id: str):
-        return page.locator(f'#transcriptList .tr-ask-item[data-call-id="{call_id}"]')
+    card = functools.partial(_card, page)
 
     # Endings are history: what was typed, or that there was no answer.
     live = card("call_live")
@@ -135,8 +139,7 @@ def _check_two_waiting_calls_answer_in_order(
     tr.append(_turn("assistant", "two more", 790), _ask("call_first", 800, _FRUIT), _ask("call_second", 810, _FRUIT),
               _tool("Read", "conftest.py", "ok", 820))
     _tick(page, tr)
-    first, second = (
-        page.locator(f'#transcriptList .tr-ask-item[data-call-id="{c}"]') for c in ("call_first", "call_second"))
+    first, second = _card(page, "call_first"), _card(page, "call_second")
     expect(first).to_have_attribute("data-mode", "live", timeout=OVERLAY_OPEN_MS)
     expect(second.locator(".tr-ask-status")).to_have_text("Next: answer the question above first")
     expect(second.locator(".tr-ask-opt:enabled")).to_have_count(0)
