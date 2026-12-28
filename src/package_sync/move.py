@@ -457,6 +457,20 @@ def _may_merge(row: PinnedRepo, gate: Tuple[List[str], Dict[str, str], str], cut
     return merge
 
 
+def _level_row(row: PinnedRepo, base: str, res: Result) -> Optional[PinnedRepo]:
+    """``row`` as read on a base level with ``origin``; None, with ``res`` saying why, when there is no move."""
+    caught = catch_up(row, base, res.target)
+    if caught.current or caught.refused:
+        res.outcome, res.reason = (CURRENT, caught.current) if caught.current else (SKIPPED, caught.refused)
+        return None
+    row = caught.row  # read again: a fast-forwarded base may pin, and configure, differently
+    res.pinned, res.kind = row.pinned, bump_kind(row.pinned, res.target)
+    if row.settings.error:
+        res.outcome, res.reason = SKIPPED, row.settings.error
+        return None
+    return row
+
+
 def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) -> Result:
     """Move ``row`` to ``target``; every outcome is a :class:`Result`, never an exception."""
     res = Result(row.id, row.name, row.package.name, row.pinned, target, UNKNOWN)
@@ -476,15 +490,10 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
         res.outcome, res.reason = SKIPPED, verdict.skip
         return res
     base = base_of(row)
-    caught = catch_up(row, base, target)
-    if caught.current or caught.refused:
-        res.outcome, res.reason = (CURRENT, caught.current) if caught.current else (SKIPPED, caught.refused)
+    level = _level_row(row, base, res)
+    if level is None:
         return res
-    row = caught.row  # read again: a fast-forwarded base may pin, and configure, differently
-    res.pinned, res.kind = row.pinned, bump_kind(row.pinned, target)
-    if row.settings.error:
-        res.outcome, res.reason = SKIPPED, row.settings.error
-        return res
+    row = level
     argv, gate_env, gate_name = gate_argv(row)
     if not argv:
         res.outcome = SKIPPED
