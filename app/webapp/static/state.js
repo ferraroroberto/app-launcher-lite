@@ -168,6 +168,8 @@ export const els = {
   teamOsFilterEmpty: document.getElementById('teamOsFilterEmpty'),
   teamOsRunning: document.getElementById('teamOsRunning'),
   teamOsRunningList: document.getElementById('teamOsRunningList'),
+  teamOsLiveCount: document.getElementById('teamOsLiveCount'),
+  teamOsLiveUnknown: document.getElementById('teamOsLiveUnknown'),
   teamOsRecap: document.getElementById('teamOsRecap'),
   teamOsRecapList: document.getElementById('teamOsRecapList'),
   teamOsBrowser: document.getElementById('teamOsBrowser'),

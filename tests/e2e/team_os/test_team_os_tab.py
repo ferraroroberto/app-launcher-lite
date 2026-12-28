@@ -1,5 +1,5 @@
 """The Team OS tab: skill rows (pinned first, then last launched, a running badge and the
-Running card), the launch model and switches, the weekly recap row, the read-only content
+Live now group), the launch model and switches, the weekly recap row, the read-only content
 browser, two skill sources, a skill's conversation history and a ``.github/skills`` checkout.
 
 Every Team OS route but the last check's is route-mocked with fictional data, so the test reads no
@@ -71,7 +71,7 @@ def _mock(page: Page) -> list:
 
 
 def _live_plan(team_os_dir: str) -> dict:
-    """One live weekly-plan session in the Team OS folder: it earns the running badge and the Running card."""
+    """One live weekly-plan session in the Team OS folder: it earns the running badge and a Live now row."""
     return {"session_id": "s-plan", "kind": "remote", "agent": "copilot", "label": "",
             "project_dir": team_os_dir, "name": "weekly-plan", "flags": "",
             "started_at": int(time.time()) - 60, "alive": True, "rows": 40, "cols": 120,
@@ -79,9 +79,51 @@ def _live_plan(team_os_dir: str) -> dict:
             "board_column": "claude_turn", "board_status": "working", "board_age_seconds": 90}
 
 
+def _mock_sessions(page: Page, team_os_dir: str) -> tuple:
+    """One live session in the sessions list and in Live now; returns Live now's answer and the renames."""
+    plan = _live_plan(team_os_dir)
+    page.route(re.compile(r".*/api/claude-code/sessions$"), _json({"sessions": [plan]}))
+    live = {"available": True, "sessions": [{**plan, "state": "running", "age_seconds": 90}]}
+    page.route(re.compile(r".*/api/team-os/live$"), lambda route: route.fulfill(json=live))
+    renames: list = []
+
+    def _rename(route: Route) -> None:
+        renames.append(route.request.post_data_json)
+        route.fulfill(json={})
+
+    page.route(re.compile(r".*/api/claude-code/sessions/s-plan/rename$"), _rename)
+    return live, renames
+
+
+def _walk_live_now(page: Page, live: dict, renames: list, running) -> None:
+    """An unreadable host is said, never drawn as nothing running, and a row's kebab renames
+    its session. Each visit of the tab reads at once."""
+    group = page.locator("#teamOsRunning")
+    live["available"] = False
+    page.locator("#tabTeamOS").click()
+    expect(page.locator("#teamOsLiveUnknown")).to_have_text("Couldn’t check for running sessions.")
+    expect(group).to_be_visible()
+    live["available"] = True
+    page.locator("#tabTeamOS").click()
+    expect(page.locator("#teamOsLiveUnknown")).to_be_hidden()
+    group.locator(".action-row-kebab").click()
+    surface(page, "team.live-menu")
+    open_row_menu(page).locator("[data-item=teamos-live-rename]").click()
+    field = page.locator("#sessionRenameInput")
+    expect(field).to_have_value("weekly-plan — plan Friday")
+    field.fill("Friday plan")
+    field.press("Enter")
+    expect(page.locator("#sessionRenameDialog")).to_be_hidden()
+    assert renames == [{"title": "Friday plan"}], renames
+    # A tap on the running session opens it on the Code tab.
+    running.locator(".action-row-main").click()
+    expect(page.locator("#tabClaude")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#terminalOverlay")).to_be_visible(timeout=OVERLAY_OPEN_MS)
+
+
 def _expect_pins_and_running(page: Page, rows):
     """Pinned first, the other by last launch; only the skill with a live session wears the running
-    badge, and the Running card names the skill and the first words of the request. Returns that card's row."""
+    badge, and Live now names the skill and the first words of the request. Returns that row."""
     expect(rows.locator(".action-row-title")).to_have_text(["standup", "weekly-plan"])
     expect(rows.first.locator(".action-row-fav")).to_have_attribute("aria-pressed", "true")
     expect(rows.last.locator(".action-row-fav")).to_have_attribute("aria-pressed", "false")
@@ -129,7 +171,7 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     launches = _mock(page)
     config = loopback("GET", base_url + "/api/config", headers=auth_headers(auth_token)).json()
     models = config["copilot"]["models_available"]
-    page.route(re.compile(r".*/api/claude-code/sessions$"), _json({"sessions": [_live_plan(config["team_os_dir"])]}))
+    live, renames = _mock_sessions(page, config["team_os_dir"])
     # The tab's code loads on its first visit: held here, the visit draws no
     # rows until it lands, then reads the skills itself.
     held: list = []
@@ -202,9 +244,7 @@ def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     page.locator("#teamOsBrowserDone").click()
     expect(browser).to_be_hidden()
 
-    # A tap on the running session reopens it.
-    running.locator(".action-row-main").click()
-    expect(page.locator("#terminalOverlay")).to_be_visible(timeout=OVERLAY_OPEN_MS)
+    _walk_live_now(page, live, renames, running)
 
     walk_two_sources(page, base_url)
     walk_history(page)

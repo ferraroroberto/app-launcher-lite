@@ -464,6 +464,13 @@ def _isolated_cleared_alerts(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_team_os_titles(tmp_path, monkeypatch):
+    """The names given to Team OS conversations never reach the real store."""
+    from src.team_os import titles as team_os_titles_mod
+    monkeypatch.setattr(team_os_titles_mod, "STORE_FILE", tmp_path / "team-os-titles.json")
+
+
+@pytest.fixture(autouse=True)
 def _isolated_chief_pointer(request, tmp_path, monkeypatch):
     """Never read or write the real chief pointer from a test (issue #675).
 

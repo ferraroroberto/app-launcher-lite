@@ -126,3 +126,5 @@ tmp/
 # The readable UX surface map, generated from docs/ux-surfaces.yaml — build output, never committed
 docs/ux-surface-map.md
 webapp/progress-totals.json
+# The names given to Team OS conversations (src/team_os/titles.py)
+webapp/team-os-titles.json

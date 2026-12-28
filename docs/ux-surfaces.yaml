@@ -1821,12 +1821,12 @@ surfaces:
       - the Team tab
     holds:
       - the tab header
-      - the Running card while a skill session is up
+      - the Live now group while a skill session is up
       - the Skills card
       - the Weekly recap card
     links:
       - to: team.running
-        via: Running
+        via: Live now
       - to: team.skills
         via: Skills
       - to: team.recap
@@ -1836,21 +1836,40 @@ surfaces:
 
   - id: team.running
     area: team
-    title: Running skill sessions
+    title: Live now group
     root: data-surface
     reach:
-      - the Running card, shown only while a skill session is up
+      - above the Skills card, while a session is running in a skill source's folder
     holds:
-      - one row per live skill session, titled with the skill and the first words of its request
-      - a needs-you chip on a session waiting for a reply
+      - one row per live session, newest first, with its name (else the skill and the first words of its request), running or waiting, the age of that state, a status mark and a kebab
+    does:
+      - a row opens that session on the Code tab
     states:
-      - hidden while no skill session is up
+      - hidden while nothing runs
+      - "session host unreadable: Couldn’t check for running sessions"
     links:
       - to: terminal.overlay
         via: a session row
+      - to: team.live-menu
+        via: row kebab
     walk:
       state: skill-session-running
       from: team.tab
+
+  - id: team.live-menu
+    area: team
+    title: Live session row menu
+    root: data-surface
+    reach:
+      - the kebab of a row under Live now
+    holds:
+      - Open on Code and Rename
+    links:
+      - to: terminal.rename-dialog
+        via: Rename
+    walk:
+      from: team.running
+      trigger: '#teamOsRunningList .action-row-kebab'
 
   - id: team.skills
     area: team
@@ -1970,7 +1989,7 @@ surfaces:
       - to: team.doc-sheet
         via: Read
       - to: chrome.confirm-dialog
-        via: Rename, a name field that keeps the date
+        via: Rename, the conversation's title (a capture with no proven identity renames its file)
     walk:
       state: team-conversation
       from: team.history-sheet

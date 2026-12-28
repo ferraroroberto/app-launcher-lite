@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any, Collection, Dict, List, Optional
+from typing import Any, Collection, Dict, List, Mapping, Optional
 
 from src._json_io import read_json_or
 from src.chief.copilot_state import copilot_home
@@ -94,14 +94,16 @@ def _matches(query: str, haystacks: List[str]) -> bool:
 
 def list_conversations(
     skill_dir: Path, repo_rel: Any, query: str = "", state_dir: Optional[Path] = None,
-    pinned: Collection[str] = (),
+    pinned: Collection[str] = (), titles: Optional[Mapping[str, str]] = None,
 ) -> Dict[str, Any]:
     """The skill's conversations, newest first, each with what a resume needs.
 
     ``repo_rel`` maps a capture path to its page path (the file viewer's key).
     ``query`` keeps the rows whose title, topic, summary, file name or capture
     body hold it, ignoring case; a capture too large to read whole is searched
-    by its digest and name only. ``available`` is ``False`` when the skill has no
+    by its digest and name only. ``titles`` are the owner's own names by
+    conversation id (``src.team_os.titles``), which outrank the digest's.
+    ``available`` is ``False`` when the skill has no
     ``conversations/`` folder to read, which is not the same as an empty history.
     """
     files = _capture_files(skill_dir)
@@ -117,8 +119,10 @@ def list_conversations(
     for path, read in zip(shown, reads):
         digest = digests.get(path.name, {})
         text = {key: _digest_text(digest, key) for key in _DIGEST_FIELDS}
-        title = text["title"] or text["topic"] or _slug_title(path.name)
-        if query and not _matches(query, [title, text["topic"], text["summary"], path.name, read.get("body", "")]):
+        digest_title = text["title"] or text["topic"] or _slug_title(path.name)
+        title = (titles or {}).get(str(read.get("sid") or "").lower()) or digest_title
+        haystacks = [title, digest_title, text["topic"], text["summary"], path.name, read.get("body", "")]
+        if query and not _matches(query, haystacks):
             continue
         try:
             stamp = path.stat().st_mtime
@@ -132,7 +136,9 @@ def list_conversations(
             "path": repo_rel(path) if readable else "",
             "archived": path.parent.name == ARCHIVE_DIR,
             "title": title,
-            "topic": text["topic"] if text["topic"] != title else "",
+            "topic": text["topic"] if text["topic"] != digest_title else "",
+            # Its identity is proven, so a name of the owner's can be kept for it.
+            "titleable": bool(read.get("sid")),
             "summary": text["summary"],
             "date": date.group(1) if date else "",
             "modified": stamp,

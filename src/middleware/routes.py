@@ -334,11 +334,11 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
     (
         lambda p: p.startswith("/api/team-os/sources/") and (
             p.endswith("/conversations") or p.endswith("/conversations/resume")
-            or p.endswith("/conversations/pin")
+            or p.endswith("/conversations/pin") or p.endswith("/conversations/rename")
         ),
         "passkey",
         "Team OS conversation history: the list holds the text of past conversations, "
-        "the resume spawns a Copilot session and the pin writes config, so all are terminal-grade like the "
+        "the resume spawns a Copilot session and the pin and rename write, so all are terminal-grade like the "
         "file reads and launches above.",
     ),
     (

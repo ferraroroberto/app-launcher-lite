@@ -179,6 +179,7 @@ class TestLifespanGate:
                     "src.chief.lanes.reconcile", "src.board.live.state_reconcile",
                     "src.desktop.prevent_lock", "app.webapp.worktree_sweep",
                     "app.webapp.supervisor",
+                    "app.webapp.routers.settings.team_os_live",
                     "app.webapp.web_push_watch"):
                 self.doorbell_ticks.append(task)
                 self.canonical_modules.append(module)

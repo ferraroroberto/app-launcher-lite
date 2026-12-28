@@ -18,6 +18,8 @@ import { icon } from '../_vendored/shell/icons/icons.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { usage } from '../shell/usage.js';
+import { terminalJsonApi } from '../shell/webauthn.js';
+import { promptDialog } from '../widgets/confirm-dialog.js';
 import { openFile, renameLogFile } from './team-os-content.js';
 
 // A search that waits for the typing to pause: one read per pause, not per key.
@@ -104,7 +106,7 @@ export function liveState(c) {
 }
 
 // The status mark, or null when no session is attached.
-function liveMark(c) {
+export function liveMark(c) {
   const state = liveState(c);
   if (state === 'none') return null;
   const spec = LIVE_MARK[state];
@@ -175,13 +177,41 @@ function rowMenuItems(c) {
       dataset: { item: 'teamos-history-rename-btn' }, glyph: 'pencil',
       label: 'Rename', ariaLabel: 'Rename ' + c.title,
       disabled: !c.path,
-      onTap: function () { renameRow(captureFile(c)); },
+      onTap: function () { if (c.titleable) titleRow(c); else renameRow(captureFile(c)); },
     },
   ];
 }
 
 async function renameRow(file) {
   if (await renameLogFile(file, shown.source)) await readList();
+}
+
+// A conversation whose identity is proven takes a title, which the sessions on
+// it take too. One without keeps the file rename (renameRow).
+async function titleRow(c) {
+  const skill = shown;
+  const title = await promptDialog({
+    title: 'Rename conversation',
+    message: 'Leave empty to use its own topic again.',
+    label: 'Name',
+    action: 'Save',
+    tone: 'primary',
+    value: c.title,
+    maxLength: 120,
+  });
+  if (title === null || title === c.title) return;
+  try {
+    const body = await terminalJsonApi('/api/team-os/sources/' + encodeURIComponent(skill.source) + '/skills/'
+      + encodeURIComponent(skill.id) + '/conversations/rename', {
+      method: 'POST', body: { file: c.file, title: title },
+    });
+    if (body.session_sync === 'failed') toast('Renamed, but an open session keeps its old name', 'warn');
+    else toast('Renamed', 'good');
+  } catch (exc) {
+    apiFailToast('Could not rename', exc);
+    return;
+  }
+  await readList();
 }
 
 function conversationRow(c) {
@@ -238,9 +268,19 @@ function listItems(rows) {
 }
 
 function drawList(body, query) {
-  const rows = body.conversations || [];
+  const all = body.conversations || [];
+  // A running conversation is under Live now, not listed here again. A search
+  // keeps every match, each with its own status mark.
+  const rows = query ? all : all.filter(function (c) { return !c.live_now; });
+  const hidden = all.length - rows.length;
+  const hiddenNote = hidden + (hidden === 1 ? ' running conversation is' : ' running conversations are')
+    + ' under Live now.';
   if (!body.available) {
     setNotes(['This skill keeps no conversations folder, so there is no history to show.']);
+    return;
+  }
+  if (!rows.length && hidden) {
+    setNotes([hiddenNote]);
     return;
   }
   if (!rows.length) {
@@ -250,8 +290,9 @@ function drawList(body, query) {
     return;
   }
   const items = listItems(rows);
+  if (hidden) items.push(note(hiddenNote));
   if (body.truncated) {
-    items.push(note('Showing ' + rows.length + ' of ' + body.total + ' conversations; search narrows the rest.'));
+    items.push(note('Showing ' + all.length + ' of ' + body.total + ' conversations; search narrows the rest.'));
   }
   sheet.list.replaceChildren.apply(sheet.list, items);
   historyMenu.endRender();

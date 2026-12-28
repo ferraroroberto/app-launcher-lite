@@ -114,6 +114,7 @@ copy = [
   "webapp/spawned-apps.json",
   "webapp/lid-keep-awake.json",
   "webapp/progress-totals.json",
+  "webapp/team-os-titles.json",
   "webapp/web-push-state.json",
   "webapp/supervisor-open.json",
 ]
