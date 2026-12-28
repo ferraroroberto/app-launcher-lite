@@ -24,6 +24,10 @@ person is in the event log Copilot writes itself:
 The tail is bounded, so a fact whose markers fell out of it stays unknown:
 ``failed`` is ``None`` when the tail holds no round, and an unreadable file is
 ``None`` as a whole, never a clean stop.
+
+A sub-agent's own events (:func:`event_owner`) say nothing about the main
+agent's turn and are left out. Stdlib only: the chief hook loads this file by
+path.
 """
 
 from __future__ import annotations
@@ -58,6 +62,27 @@ class TurnEnd:
 def _data(entry: Dict[str, Any]) -> Dict[str, Any]:
     data = entry.get("data")
     return data if isinstance(data, dict) else {}
+
+
+def event_owner(obj: Dict[str, Any]) -> str:
+    """The sub-agent an event belongs to, or ``""`` for the main agent.
+
+    Measured on CLI 1.0.129: every event a sub-agent writes (its prompt, its
+    replies, its tool calls) carries a top-level ``agentId``, and the main
+    agent's carry none. ``data.parentToolCallId`` (the launching call's id)
+    is the older marker and is still on a sub-agent's ``assistant.turn_*``, so
+    it stands in when ``agentId`` is absent. The ``subagent.*`` lifecycle
+    events also carry ``agentId`` but are the main session's record of the
+    sub-agent, not its own words.
+    """
+    if str(obj.get("type") or "").startswith("subagent."):
+        return ""
+    agent = obj.get("agentId")
+    if isinstance(agent, str) and agent:
+        return agent
+    data = obj.get("data")
+    parent = data.get("parentToolCallId") if isinstance(data, dict) else None
+    return parent if isinstance(parent, str) and parent else ""
 
 
 def _async_shell_id(data: Dict[str, Any]) -> Optional[str]:
@@ -95,7 +120,7 @@ class _Scan:
     def feed(self, entry: Dict[str, Any]) -> None:
         kind = entry.get("type")
         data = _data(entry)
-        if data.get("parentToolCallId"):
+        if event_owner(entry):
             return  # a sub-agent's own round or tool call: its parent's task call stands for it
         if kind in ("user.message", "assistant.turn_start"):
             self._open_round()

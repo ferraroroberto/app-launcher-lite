@@ -21,6 +21,7 @@ from src.transcript_flavors._shared import (
     _with_action,
 )
 from src.transcript_flavors.apply_patch import _PATCH_FAILED, parse_apply_patch
+from src.transcript_flavors.copilot_turn import event_owner
 
 # Copilot's own bookkeeping event families, none of which carry conversation
 # the reader should render. `model.*` is the worst of them: `model.message`,
@@ -102,27 +103,6 @@ def _copilot_outcome(data: Dict[str, Any]) -> Tuple[str, bool]:
 
 #: The main agent's tool that launches a sub-agent (CLI 1.0.129).
 SUBAGENT_LAUNCH_TOOL = "task"
-
-
-def event_owner(obj: Dict[str, Any]) -> str:
-    """The sub-agent an event belongs to, or ``""`` for the main agent.
-
-    Measured on CLI 1.0.129: every event a sub-agent writes (its prompt, its
-    replies, its tool calls) carries a top-level ``agentId``, and the main
-    agent's carry none. ``data.parentToolCallId`` (the launching call's id)
-    is the older marker and is still on a sub-agent's ``assistant.turn_*``, so
-    it stands in when ``agentId`` is absent. The ``subagent.*`` lifecycle
-    events also carry ``agentId`` but are the main session's record of the
-    sub-agent, not its own words.
-    """
-    if str(obj.get("type") or "").startswith("subagent."):
-        return ""
-    agent = obj.get("agentId")
-    if isinstance(agent, str) and agent:
-        return agent
-    data = obj.get("data")
-    parent = data.get("parentToolCallId") if isinstance(data, dict) else None
-    return parent if isinstance(parent, str) and parent else ""
 
 
 def copilot_entries(
