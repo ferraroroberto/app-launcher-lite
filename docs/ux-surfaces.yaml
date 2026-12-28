@@ -1237,6 +1237,7 @@ surfaces:
       - the card locks until the agent's answer lands in the transcript, then shows what was picked
     states:
       - answered, declined and cancelled questions are plain history with nothing to tap
+      - with several question calls waiting in one turn, only the one the terminal is showing takes an answer; each later card says it is next and opens once the ones before it are answered
       - a question the card cannot represent, or one in a detached session, says where to answer it
     walk:
       state: agent-question

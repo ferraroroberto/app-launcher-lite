@@ -218,15 +218,16 @@ def answers_from_content(form: AskForm, content: Any) -> List[Optional[Dict[str,
     return out
 
 
-# --- The call still waiting --------------------------------------------------
+# --- The calls still waiting -------------------------------------------------
 
-def pending_ask(tail: str) -> Optional[Dict[str, Any]]:
-    """``{"id", "arguments"}`` of the one ``ask_user`` call an ``events.jsonl``
-    tail leaves waiting, or ``None``.
+def pending_asks(tail: str) -> List[Dict[str, Any]]:
+    """``{"id", "arguments"}`` of every ``ask_user`` call an ``events.jsonl``
+    tail leaves waiting, the one on screen first.
 
-    A prompt or an abort after the call closes it, a sub-agent's own call is
-    not the session's, and two calls waiting at once is ``None``: nothing here
-    says which one the terminal shows.
+    Copilot shows the oldest of several parallel calls, and the next only once
+    that one is answered (probed on 1.0.129), so keys typed for a later one
+    would land in the first one's form. A prompt or an abort after a call
+    closes it, and a sub-agent's own call is not the session's.
     """
     waiting: Dict[str, Any] = {}
     for line in tail.splitlines():
@@ -244,10 +245,12 @@ def pending_ask(tail: str) -> Optional[Dict[str, Any]]:
             waiting[str(data.get("toolCallId") or "")] = data.get("arguments")
         elif kind == "tool.execution_complete":
             waiting.pop(str(data.get("toolCallId") or ""), None)
-    if len(waiting) != 1:
-        return None
-    call_id, arguments = next(iter(waiting.items()))
-    return {"id": call_id, "arguments": arguments} if call_id else None
+    return [{"id": call_id, "arguments": arguments} for call_id, arguments in waiting.items() if call_id]
+
+
+def pending_ask(tail: str) -> Optional[Dict[str, Any]]:
+    """The waiting call the terminal is showing, or ``None``."""
+    return next(iter(pending_asks(tail)), None)
 
 
 # --- Checking an answer ------------------------------------------------------

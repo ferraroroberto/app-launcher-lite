@@ -54,6 +54,7 @@ from src.transcript_flavors.ask_user_question import (
     Target,
     form_from_arguments,
     pending_ask,
+    pending_asks,
     targets,
 )
 from src.transcript_flavors.copilot_turn import TAIL_BYTES
@@ -65,6 +66,8 @@ router = APIRouter()
 
 # The card shows a refusal as-is, so each is worded for the reader.
 _NOT_WAITING = "This question is no longer waiting for an answer"
+# Not _NOT_WAITING's words: the Chat pane closes a card on those, and this one still waits.
+_NOT_FIRST = "The terminal is showing another question first: answer that one, then this"
 _NOT_SHOWN = ("The terminal doesn't show this question where it can be answered, so nothing "
               "was sent: try again in a moment, or answer it in the terminal")
 _BUSY = "This question is already being answered"
@@ -329,8 +332,8 @@ async def session_answer(sid: str, request: Request) -> Dict[str, Any]:
     the shape :func:`src.transcript_flavors.ask_user_question.targets` takes.
 
     Checked **at send time**, not trusted from the card: the call named must be
-    the one call the event log leaves waiting, or it is a 409 and nothing is
-    typed. The form is the log's own copy, never the client's.
+    the one the terminal is showing, the oldest the event log leaves waiting,
+    or it is a 409 and nothing is typed. The form is the log's own copy, never the client's.
 
     ``delivered`` is ``"confirmed"`` once the event log shows the question
     closed, else ``"unconfirmed"``: Enter went in on a screen that showed the
@@ -372,18 +375,19 @@ async def session_answer(sid: str, request: Request) -> Dict[str, Any]:
 
 
 async def _pending_form(sid: str, path: Path, call_id: str) -> AskForm:
-    """The waiting call's form; 409 when ``call_id`` is not the one waiting."""
+    """The call's form; 409 when ``call_id`` is not the one on screen."""
     try:
-        pending = pending_ask(await run_on(SESSION_FILES, _tail, path))
+        waiting = pending_asks(await run_on(SESSION_FILES, _tail, path))
     except OSError as exc:
         logger.info("ℹ️ answer %s: event log unreadable: %s", sid[:8], exc)
         raise HTTPException(
             status_code=409, detail="The session's event log can't be read, so nothing was sent"
         ) from exc
-    if pending is None or pending["id"] != call_id:
+    if not waiting or waiting[0]["id"] != call_id:
         logger.info("ℹ️ answer %s refused: question ...%s is not the pending one", sid[:8], call_id[-8:])
-        raise HTTPException(status_code=409, detail=_NOT_WAITING)
-    return form_from_arguments(pending["arguments"]) or AskForm("")
+        behind = any(call["id"] == call_id for call in waiting[1:])
+        raise HTTPException(status_code=409, detail=_NOT_FIRST if behind else _NOT_WAITING)
+    return form_from_arguments(waiting[0]["arguments"]) or AskForm("")
 
 
 async def _type_answer(typist: _Typist, wanted: List[Target]) -> None:
