@@ -574,6 +574,7 @@ export async function openSession(s, mode) {
   openSessionOverlay(s, resolved);
 }
 
+// Resolves true only once the host took the stop.
 export async function stopSession(s) {
   // No confirm — one tap stops. The stop is graceful
   // (the agent's own quit, then force-fallback) and a mis-tap is resumable,
@@ -585,7 +586,7 @@ export async function stopSession(s) {
   // this same function). The Board drawer's own call passes a stripped
   // {session_id, name} object with no kind/label, so isChiefSession() is a
   // safe no-op there and it never double-confirms.
-  if (isChiefSession(s) && !(await confirmDialog(CHIEF_KILL_CONFIRM))) return;
+  if (isChiefSession(s) && !(await confirmDialog(CHIEF_KILL_CONFIRM))) return false;
   const verdict = await runSensitiveAction({
     key: 'stop:' + s.session_id,
     pending: 'Stopping ' + s.name + '…',
@@ -604,7 +605,7 @@ export async function stopSession(s) {
     failPrefix: 'Stop failed',
     unconfirmed: 'Stop of ' + s.name + ' not confirmed — check the session list before trying again.',
   });
-  if (verdict.outcome !== SensitiveOutcome.DONE) return;
+  if (verdict.outcome !== SensitiveOutcome.DONE) return false;
   // The overlay showing this session closes whichever pane is up —
   // a detached session viewed in Chat has no state.terminal to key on.
   if (state.sessionView &&
@@ -612,6 +613,7 @@ export async function stopSession(s) {
     closeSessionOverlay();
   }
   setTimeout(fetchSessions.fresh, 1500);
+  return true;
 }
 
 // Restart: stop the agent, then start it again on the conversation it holds.
@@ -643,6 +645,7 @@ export async function restartSession(s) {
 // One session-list read in flight per page: the poll, a visit and an open share it.
 export const fetchSessions = singleFlight(readSessions);
 
+// Resolves true only when the list was read, false when it is stale.
 async function readSessions() {
   try {
     const body = await jsonApi('/api/claude-code/sessions');
@@ -652,9 +655,11 @@ async function readSessions() {
     state.ownerChecks = typeof body.owner_checks === 'number' ? body.owner_checks : null;
     renderSessions();
     renderTeamOsRunning();
+    return true;
   } catch (exc) {
     // Sessions polling is best-effort — don't spam toasts.
     logPollFailure('sessions fetch failed', exc);
+    return false;
   }
 }
 
