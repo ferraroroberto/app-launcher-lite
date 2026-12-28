@@ -17,6 +17,7 @@ from src.board.cards.exchange import copilot_last_exchange
 from src.session_view.reading import subagents
 from src.session_view.reading import transcript as st
 from src.transcript_flavors.copilot import copilot_entries
+from src.transcript_flavors.copilot_turn import turn_end_from_text
 from tests.unit.transcript import test_background_tasks as bt
 from tests.unit.transcript._support import _lines_of, _write_jsonl
 
@@ -121,6 +122,16 @@ def test_board_exchange_quotes_the_main_agent_not_a_subagent(tmp_path):
     assert json.loads(path.read_text(encoding="utf-8").splitlines()[-1])["agentId"] == "agent-sync-0001"
     assert copilot_last_exchange(path)["available"] is False
     assert copilot_last_exchange(_copy(tmp_path))["assistant"]["text"] == "a.py defines alpha and b.py defines gamma."
+
+
+def test_turn_state_ignores_what_a_subagent_wrote():
+    # At every point of the log, sync and background, the turn reads as if only
+    # the main agent's events (and its subagent.* records) had been written.
+    lines = FIXTURE.read_text(encoding="utf-8").splitlines()
+    main = [not (e.get("agentId") and not e["type"].startswith("subagent.")) for e in map(json.loads, lines)]
+    for end in range(1, len(lines) + 1):
+        own = [line for line, keep in zip(lines[:end], main) if keep]
+        assert turn_end_from_text("\n".join(lines[:end])) == turn_end_from_text("\n".join(own)), end
 
 
 _ROUTE = "/api/claude-code/sessions/s1"
