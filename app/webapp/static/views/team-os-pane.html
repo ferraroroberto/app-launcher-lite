@@ -21,10 +21,12 @@
           <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-settings"></use></svg>
         </button>
       </div>
-      <!-- The live skill sessions, each one tap from reopening. Hidden while
-           none is up; team-os.js fills it from the sessions poll. -->
-      <section id="teamOsRunning" data-surface="team.running" class="card action-list teamos-running-card" aria-label="Running skill sessions" hidden>
-        <ul id="teamOsRunningList" class="card-list action-rows" aria-label="Running skill sessions"></ul>
+      <!-- Live now: the sessions running in a Team OS folder, one tap from the
+           Code tab. Hidden while none is up; live-now.js fills it. -->
+      <section id="teamOsRunning" data-surface="team.running" class="card action-list teamos-running-card" aria-labelledby="teamOsLiveHead" hidden>
+        <h4 id="teamOsLiveHead" class="teamos-live-head overline">Live now <span id="teamOsLiveCount"></span></h4>
+        <p id="teamOsLiveUnknown" class="teamos-live-unknown" role="status" hidden>Couldn’t check for running sessions.</p>
+        <ul id="teamOsRunningList" class="card-list action-rows" aria-label="Live sessions"></ul>
       </section>
 
       <!-- Skills leads the tab: it exists to start team-os skills as Copilot

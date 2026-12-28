@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from src.clients import session as session_client
-from src.team_os import history
+from src.team_os import history, titles
 from src.team_os.live_state import state_of
 from src.webapp_config import load_webapp_config, update_webapp_config
 from tests._pc_trust import treat_testclient_as_pc
@@ -298,3 +299,91 @@ class TestPins:
     ])
     def test_a_bad_pin_is_a_400(self, team_os_client, body):
         assert team_os_client[0].post(PIN_URL, json=body).status_code == 400
+
+
+class TestNamesAndLiveNow:
+    """A session's name and its conversation's title are one, and Live now reads the host."""
+
+    CAPTURE = "2026-12-01-0900-plan-the-week.md"
+
+    @pytest.fixture(autouse=True)
+    def _host(self, team_os_client, tmp_path, monkeypatch, live_sessions):
+        self.client, app, overrides = team_os_client
+        self.cfg = app.state.webapp_config
+        self.folder = str(overrides["team_os_dir"])
+        self.host = live_sessions
+        self.renamed = []
+
+        def _rename(_port, sid, title):
+            self.renamed.append((sid, title))
+            session = next((s for s in self.host["sessions"] if s["session_id"] == sid), {})
+            session["manual_title"] = title
+            return dict(session)
+
+        # The sessions router holds its own stubbed client; the Team OS routes use the module.
+        monkeypatch.setattr(session_client, "rename", _rename)
+        overrides["session"].rename.side_effect = _rename
+        overrides["session"].list_sessions.side_effect = lambda _port: self.host["sessions"]
+        _capture(_conversations(team_os_client), self.CAPTURE, SID, "plan the week")
+        _session_folder(tmp_path, SID)
+
+    def _session(self, session_id, flags="", folder=None, **extra):
+        self.host["sessions"].append({
+            "session_id": session_id, "alive": True, "flags": flags, "agent": "copilot",
+            "project_dir": folder or self.folder, "name": "journal-daily", **extra,
+        })
+
+    def _rename_session(self, sid, title):
+        return self.client.post(f"/api/claude-code/sessions/{sid}/rename", json={"title": title})
+
+    def _row(self, query=""):
+        rows = self.client.get(LIST_URL + query).json()["conversations"]
+        return next(r for r in rows if r["file"] == self.CAPTURE)
+
+    def test_a_session_rename_titles_its_conversation_and_a_clear_leaves_it(self):
+        self._session("s-1", f"--session-id {SID}")
+        assert self._rename_session("s-1", "Skills gap").status_code == 200
+        row = self._row()
+        assert (row["title"], row["live_now"], row["titleable"]) == ("Skills gap", True, True)
+        assert self._rename_session("s-1", "").status_code == 200
+        assert self._row()["title"] == "Skills gap"
+
+    def test_a_name_given_before_the_id_is_known_is_settled_once_it_is(self):
+        from app.webapp.routers.settings import team_os_live
+
+        self._session("s-early")
+        assert self._rename_session("s-early", "Skills gap").status_code == 200
+        assert titles.conversation_titles() == {}
+        self.host["sessions"][-1]["flags"] = f"--resume {SID}"
+        asyncio.run(team_os_live.settle_waiting_names(self.cfg))
+        assert titles.conversation_titles() == {SID: "Skills gap"}
+        assert titles.waiting_names() == {}
+
+    def test_a_session_outside_a_skill_folder_titles_nothing(self, tmp_path):
+        self._session("s-out", f"--session-id {SID}", folder=str(tmp_path))
+        assert self._rename_session("s-out", "Elsewhere").status_code == 200
+        assert titles.conversation_titles() == {} and titles.waiting_names() == {}
+
+    def test_a_conversation_rename_names_the_sessions_on_it_and_a_search_finds_it(self):
+        self._session("s-1", f"--resume {SID}")
+        body = self.client.post(LIST_URL + "/rename", json={"file": self.CAPTURE, "title": "Ferry"}).json()
+        assert (body["session_sync"], self.renamed) == ("synced", [("s-1", "Ferry")])
+        assert self._row("?q=ferry")["title"] == "Ferry"
+        self.host["down"] = True
+        body = self.client.post(LIST_URL + "/rename", json={"file": self.CAPTURE, "title": "Boat"}).json()
+        assert body["session_sync"] == "failed"
+        assert self._row()["title"] == "Boat"
+
+    def test_live_lists_the_skill_folder_sessions_newest_first(self, tmp_path):
+        self._session("s-first", started_at=1)
+        self._session("s-second", started_at=2)
+        self._session("s-out", folder=str(tmp_path))
+        self._session("s-gone")
+        self.host["sessions"][-1]["alive"] = False
+        body = self.client.get("/api/team-os/live").json()
+        assert body["available"] is True
+        assert [r["session_id"] for r in body["sessions"]] == ["s-second", "s-first"]
+
+    def test_live_with_the_host_down_is_unknown_not_empty(self):
+        self.host["down"] = True
+        assert self.client.get("/api/team-os/live").json() == {"available": False, "sessions": []}

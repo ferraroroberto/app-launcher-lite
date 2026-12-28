@@ -16,6 +16,8 @@ without a saved list, the engine checkout at ``team_os_dir``):
     GET  /api/team-os/file?path=…              → file content (private network + passkey)
     GET  /api/team-os/sources/{src}/skills/{id}/conversations?q=
                                               → captured conversations (private network + passkey)
+    POST /api/team-os/sources/{src}/skills/{id}/conversations/rename
+                                              → name one, and the sessions on it (private network + passkey)
     POST /api/team-os/sources/{src}/skills/{id}/conversations/resume
                                               → resume one on its session id (private network + passkey)
     POST /api/team-os/sources/{src}/skills/{id}/conversations/pin
@@ -60,6 +62,7 @@ from app.webapp.routers._helpers import (
     safe_int,
     spawn_session_or_400,
 )
+from app.webapp.routers.settings import team_os_live
 from src import audit
 from src.clients import session as session_client
 from src.launching.flags import (
@@ -79,7 +82,7 @@ from src.skill_repo.files import (
 from src.skill_repo.recap import recap_status as skill_repo_recap_status
 from src.skill_repo.skills import Skill, scan_skills
 from src.team_os import last_session as last_session_mod
-from src.team_os import ledger, live_state
+from src.team_os import ledger, live_state, titles
 from src.team_os.history import list_conversations, resumable_session
 from src.team_os.linked_repo import LinkedSkillRepo
 from src.team_os.sources import (
@@ -706,8 +709,10 @@ async def list_skill_conversations(source_id: str, skill_id: str, request: Reque
     empty list with ``available`` true means it has one and nothing is in it (or
     nothing matches). ``indexed`` says whether the capture pipeline's digest was
     there to title the rows, ``truncated`` that older captures were left out.
-    Each row carries ``pinned`` and ``live`` (``src.team_os.live_state``), from
-    one session-host read.
+    Each row carries ``pinned``, ``live`` (``src.team_os.live_state``) and
+    ``live_now`` (a session the Live now group shows holds it), from one
+    session-host read. A title of the owner's (``src.team_os.titles``) outranks
+    the digest's.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     source = _source(cfg, source_id)
@@ -715,11 +720,13 @@ async def list_skill_conversations(source_id: str, skill_id: str, request: Reque
     query = request.query_params.get("q", "")
     prefix = _conversation_pin(cfg, source, skill.id, "")
     pinned = frozenset(p[len(prefix):] for p in cfg.team_os_conversation_pins if p.startswith(prefix))
+    owned = await run_on(MISC_FILES, titles.conversation_titles)
     result = await run_on(
-        MISC_FILES, list_conversations, skill.skill_dir.resolve(), source.repo.rel, query, None, pinned,
+        MISC_FILES, list_conversations, skill.skill_dir.resolve(), source.repo.rel, query, None, pinned, owned,
     )
     sessions = await _live_sessions(cfg)
-    await run_on(MISC_FILES, live_state.mark_live, cfg, result["conversations"], sessions)
+    listed = await run_on(MISC_FILES, team_os_live.team_os_sessions, cfg)
+    await run_on(MISC_FILES, live_state.mark_live, cfg, result["conversations"], sessions, listed)
     # The query is the owner's own words about private work: audited as a fact, never as text.
     await audit_off_loop(
         audit.audit_event, "teamos_history", skill=skill.id, searched=bool(query.strip()),
@@ -765,8 +772,59 @@ async def resume_skill_conversation(source_id: str, skill_id: str, request: Requ
         flags=build_resume_flags(cfg, "copilot", model_override=model, session_id=found["sid"]),
         name=skill.name, kind=kind, model=model, resume=True, audit_skill=skill.id, body=body,
     )
+    title = (await run_on(MISC_FILES, titles.conversation_titles)).get(found["sid"].lower())
+    if title:
+        # The session opens under the conversation's name.
+        await _name_sessions(cfg, [result["session"]], title)
     logger.info("ℹ️ team os history resume: source=%s skill=%s", source.id, skill.id)
     return {"launched": skill.id, "source": source.id, "conversation": file_name, **result}
+
+
+async def _name_sessions(cfg: WebappConfig, sessions: List[Dict[str, Any]], title: str) -> bool:
+    """Name each session ``title``; ``False`` when any could not be named."""
+    named = True
+    for sess in sessions:
+        sid = str(sess.get("session_id") or "")
+        try:
+            await run_on(SESSION_HOST, session_client.rename, cfg.session_host_port, sid, title)
+        except session_client.SessionHostError as exc:
+            logger.warning("⚠️ team os rename: session %s not renamed (%s)", sid[:8], exc.__class__.__name__)
+            named = False
+    return named
+
+
+@router.post("/api/team-os/sources/{source_id}/skills/{skill_id}/conversations/rename")
+async def rename_skill_conversation(source_id: str, skill_id: str, request: Request) -> Dict[str, Any]:
+    """Name one conversation: ``{"file": "<capture>.md", "title": "..."}``.
+
+    An empty title removes the owner's name, so the digest's is back; it leaves
+    a session's name alone. ``session_sync`` is ``synced``, ``none`` (no live
+    session holds it) or ``failed`` (saved, but a session keeps its old name or
+    the session host could not be asked). The capture's file is not renamed.
+    """
+    cfg: WebappConfig = request.app.state.webapp_config
+    skill = _resolve_skill(_source(cfg, source_id), skill_id)
+    body = await maybe_json(request)
+    found = await run_on(
+        MISC_FILES, resumable_session, skill.skill_dir.resolve(), str(body.get("file") or ""))
+    conversation = found.get("sid", "").lower()
+    if not conversation:
+        raise HTTPException(status_code=409, detail=found["error"])
+    title = titles.clean(body.get("title"))
+    if not await run_on(MISC_FILES, titles.set_title, conversation, title):
+        raise HTTPException(status_code=500, detail="The name could not be saved.")
+    sync = "none"
+    if title:
+        sessions = await _live_sessions(cfg)
+        if sessions is None:
+            sync = "failed"
+        else:
+            attached, _ = await run_on(MISC_FILES, live_state.attached_sessions, cfg, sessions)
+            owners = [sess for sess, _status in attached.get(conversation, [])]
+            if owners:
+                sync = "synced" if await _name_sessions(cfg, owners, title) else "failed"
+    await audit_off_loop(audit.audit_event, "teamos_convo_rename", skill=skill.id, client=client_ip(request))
+    return {"ok": True, "title": title, "session_sync": sync}
 
 
 @router.post("/api/team-os/sources/{source_id}/skills/{skill_id}/conversations/pin")

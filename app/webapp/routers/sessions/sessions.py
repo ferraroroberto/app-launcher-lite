@@ -42,6 +42,7 @@ from app.webapp.routers._helpers import (
     maybe_json,
     mirror_url,
 )
+from app.webapp.routers.settings import team_os_live
 from app.webapp.session_credits import attach_ai_credits
 from app.webapp.terminal_input import KeystrokeTimer, audit_after_pending, audit_later
 from src import audit, board, instance_role
@@ -305,10 +306,20 @@ async def rename_claude_session(sid: str, request: Request) -> Dict[str, Any]:
         SESSION_FILES, _name_copilot_session, cfg, result,
         str(result.get("manual_title") or ""),
     )
+    await _title_team_os_conversation(cfg, result)
     await audit_off_loop(
         audit.audit_event, "session_rename", session=sid, client=client_ip(request)
     )
     return result
+
+
+async def _title_team_os_conversation(cfg: WebappConfig, session: Dict[str, Any]) -> None:
+    """A Team OS session's name is also its conversation's title; never fails the rename."""
+    try:
+        sessions = await run_on(SESSION_HOST, session_client.list_sessions, cfg.session_host_port)
+        await run_on(SESSION_FILES, team_os_live.title_from_session, cfg, sessions, session)
+    except Exception as exc:  # noqa: BLE001 — the rename the owner made stands
+        logger.warning(f"⚠️ team os title for {str(session.get('session_id'))[:8]} failed: {exc}")
 
 
 def _name_copilot_session(cfg: WebappConfig, session: Dict[str, Any], title: str) -> str:

@@ -14,7 +14,7 @@ import logging
 import re
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src import board
 from src.board.cards import card_status
@@ -83,8 +83,30 @@ def attached_sessions(cfg: WebappConfig, sessions: List[Dict[str, Any]]) -> Tupl
     return attached, bool(state["available"])
 
 
+def current_conversations(cfg: WebappConfig, sessions: List[Dict[str, Any]]) -> Dict[str, str]:
+    """The conversation each live session is on now, by launcher session id.
+
+    The hook state's id outranks the launch flags, which name the conversation a
+    session started on; a session with neither is left out. Blocking file IO.
+    """
+    alive = [s for s in sessions if s.get("alive", True)]
+    if not alive:
+        return {}
+    state = board.read_sessions_state(Path(cfg.sessions_state_file))
+    cards = {str(c.get("session_id")): c for c in board.merge_sessions(alive, state["rows"])}
+    found: Dict[str, str] = {}
+    for sess in alive:
+        session_id = str(sess.get("session_id"))
+        launched = _LAUNCHED_ID_RE.findall(str(sess.get("flags") or ""))
+        current = str((cards.get(session_id) or {}).get("state_sid") or "") or (launched[-1] if launched else "")
+        if current:
+            found[session_id] = current.lower()
+    return found
+
+
 def mark_live(
     cfg: WebappConfig, rows: List[Dict[str, Any]], sessions: Optional[List[Dict[str, Any]]],
+    listed: Optional[Callable[[Dict[str, Any]], bool]] = None,
 ) -> None:
     """Set ``live`` on every row and drop its ``sid``, which never leaves the server.
 
@@ -104,3 +126,5 @@ def mark_live(
         if state is LiveState.NONE and not complete:
             state = LiveState.UNKNOWN
         row["live"] = state.value
+        # Held by a session the Live now group shows, so the list need not repeat it.
+        row["live_now"] = bool(listed) and any(listed(sess) for sess, _ in owners)

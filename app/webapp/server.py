@@ -85,6 +85,7 @@ from app.webapp.routers.settings import (
     phone_access,
     speech,
     team_os,
+    team_os_live,
     tokens,
     web_push,
     webauthn,
@@ -603,7 +604,7 @@ async def _lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(supervisor.tick_forever(app)))
         # The Projects tiles' ahead/behind fetch round, and the Board events for subscribed
         # phones (web push). Canonical only, so a gate webapp stays offline and silent.
-        tasks.extend(asyncio.create_task(loop) for loop in (claude_code.fetch_tick_forever(app), web_push_watch.tick_forever(app)))
+        tasks.extend(asyncio.create_task(loop) for loop in (claude_code.fetch_tick_forever(app), web_push_watch.tick_forever(app), team_os_live.tick_forever(app)))
         # One update check per process start (never on a timer); with the
         # Update automatically setting on it also pulls a checkout that is only
         # behind. It never restarts anything.
@@ -683,6 +684,7 @@ def _mount_routers(app: FastAPI) -> None:
     app.include_router(team_mirror.router)
     app.include_router(package_sync.router)
     app.include_router(team_os.router)
+    app.include_router(team_os_live.router)
     app.include_router(speech.router)
     app.include_router(email_status.router)
     app.include_router(phone_access.router)

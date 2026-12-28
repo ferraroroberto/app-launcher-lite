@@ -6,7 +6,7 @@
  * tap launches a GitHub Copilot CLI session in the engine folder that
  * auto-invokes the bare /<skill> slash-command; pinned skills lead, then the
  * most recently launched, and a skill with a live session shows a green
- * badge; the Running card lists those sessions for a one-tap reopen. The skill
+ * badge; the Live now group (live-now.js) lists those sessions. The skill
  * filter and the model pill share one line at the top of the Skills card. The
  * pill's menu lists Default ("" — Copilot picks) plus the config's Copilot
  * models, then the Detached and Resume switches Code › Projects also mounts
@@ -22,9 +22,9 @@ import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { wireModelCombo } from '../shared/model-combo.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
-import { avatar, chip, sessionStatusParts } from '../widgets/glance.js';
+import { avatar, chip } from '../widgets/glance.js';
 import { fmtDuration } from '../shared/format.js';
-import { dirKey, isTeamOsSession, openSession, teamOsSessionTitle } from '../sessions/sessions.js';
+import { dirKey, isTeamOsSession, teamOsSessionTitle } from '../sessions/sessions.js';
 import { failedFetchState, setAsyncState } from '../widgets/async-state.js';
 import { mountLaunchToolbar } from '../sessions/launch-toolbar.js';
 import { listFilter } from '../widgets/list-filter.js';
@@ -33,6 +33,7 @@ import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { openBrowser, wireContentBrowser } from './team-os-content.js';
 import { openHistory } from './team-os-history.js';
+import { refreshLiveNow, wireLiveNow } from './live-now.js';
 import { promptDialog } from '../widgets/confirm-dialog.js';
 
 // The skill rows' kebab menu, on the vendored row-menu.
@@ -124,7 +125,7 @@ export async function fetchSkills() {
 }
 
 // The avatar's glyph: the name's first letter, with the green running badge
-// while the skill has a live session (the Running card lists them).
+// while the skill has a live session (the Live now group lists them).
 function skillAvatar(s, running) {
   const glyph = document.createElement('span');
   glyph.className = 'teamos-monogram';
@@ -164,7 +165,7 @@ async function togglePin(s) {
   }
 }
 
-// The live Team OS sessions; every skill's mark and the Running card read this one list.
+// The live Team OS sessions; every skill's running badge reads this list.
 function runningSessions() {
   return state.sessions.filter(function (s) { return s.alive !== false && isTeamOsSession(s); });
 }
@@ -326,34 +327,6 @@ export function renderSkills() {
   // An open menu whose row is gone drops its state; a reopened one keeps it.
   skillMenu.endRender();
   skillsFilter.apply();
-  renderRunningCard(running);
-}
-
-// ------------------------------------------------- running sessions
-// One row per live Team OS session, titled with its skill and the first words
-// of the request, one tap to reopen it (the Coding tab's Running list opens
-// the same overlay). The card is hidden while none is up.
-function renderRunningCard(running) {
-  const host = els.teamOsRunning;
-  const list = els.teamOsRunningList;
-  if (!host || !list) return;
-  host.hidden = running.length === 0;
-  const rows = running.map(function (s) {
-    const title = teamOsSessionTitle(s);
-    const status = sessionStatusParts(s.board_status, s.board_age_seconds);
-    const row = actionRow({
-      id: s.session_id,
-      className: 'teamos-session-item',
-      title: title,
-      meta: status.status || 'running',
-      tail: status.age,
-      avatar: skillAvatar({ name: s.name }, true),
-      label: 'Open ' + title,
-      onMain: function () { openSession(s); },
-    });
-    return row.li;
-  });
-  list.replaceChildren.apply(list, rows);
 }
 
 // What a sessions poll redraws, kept so an unchanged poll touches no row.
@@ -368,6 +341,7 @@ export function renderRunning() {
   if (sig === runningSig) return;
   runningSig = sig;
   renderSkills();
+  refreshLiveNow();
 }
 
 // ------------------------------------------------- weekly recap
@@ -587,6 +561,7 @@ export function wireTeamOs() {
     });
   }
   wireContentBrowser();
+  wireLiveNow();
   const host = document.getElementById('teamOsLaunchToolbar');
   // Before wireModelCombo: its menu handler stops a click from going further.
   host.addEventListener('click', nameSwitches);
@@ -598,6 +573,7 @@ export function wireTeamOs() {
     els.tabTeamOS.addEventListener('click', function () {
       fetchSkills().catch(function () {});
       fetchRecapStatus().catch(function () {});
+      refreshLiveNow();
     });
   }
 }
