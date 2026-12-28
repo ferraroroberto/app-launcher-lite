@@ -102,7 +102,8 @@
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
-/* The status mark between a conversation row's text and its kebab. */
+/* The status mark between a row's text and its kebab (glance.js statusMark()):
+   the conversation rows and the Code tab's session rows. */
 .teamos-live { flex: none; display: inline-grid; place-items: center; width: var(--icon-inline); height: var(--icon-inline); }
 .teamos-live[data-live="running"]::before {
   content: "";
@@ -120,6 +121,13 @@
   height: 9px;
   border-radius: 50%;
   background: var(--accent);
+}
+.teamos-live[data-live="stopping"]::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
 }
 .teamos-live[data-live="unknown"] { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
@@ -143,6 +151,18 @@
   line-clamp: 4;
   overflow: hidden;
   line-height: 1.1;
+}
+/* Whole-row hover, pointer devices only: task-os's row hover (--card-2), on
+   the conversation rows and the Code tab's session rows. The last-read and
+   docked rows keep their own fill. */
+@media (hover: hover) and (pointer: fine) {
+  .teamos-history-item:not(.is-selected):hover .swipe-surface,
+  .session-item:not([aria-current="true"]):hover .swipe-surface,
+  .chief-stopped-row:hover { background: var(--card-2); }
+  /* Dark only: muted text falls under 4.5:1 on --card-2, so it steps toward
+     the full text colour there. */
+  /* tint-mix-exempt: a text colour, not a tinted fill */
+  :root[data-theme="dark"] :is(.teamos-history-item:not(.is-selected), .session-item:not([aria-current="true"]), .chief-stopped-row):hover .action-row-meta { color: color-mix(in srgb, var(--fg) 12%, var(--muted)); }
 }
 /* "Pinned" and "Recent" over the two halves of the list. */
 .teamos-history-subhead {

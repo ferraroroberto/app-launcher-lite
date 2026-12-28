@@ -90,24 +90,6 @@
   color: var(--muted);
 }
 
-/* The chief's row while no chief runs: the row body is not a tap target
-   (there is nothing to open), and Start sits as a plain icon-button verb
-   beside the kebab, their 44px targets touching. */
-.chief-stopped-row .chief-stopped-body {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: var(--row-lg);
-  padding: 8px 4px 8px 14px;
-}
-.app-item .row-actions.session-actions:has(.chief-verb) {
-  flex-direction: row;
-  align-items: center;
-  gap: 0;
-}
-
-
-
 /* Usage: the Copilot month as one row (label, bar, percent, reset date).
    Colour follows pace: accent on or under it, attention ahead of it, danger
    at 90%+; with nothing measured the percent reads as a word in muted text. */

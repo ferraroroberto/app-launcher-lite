@@ -3,7 +3,8 @@
  *
  *   chip()          one chip in four tones, for exceptions only
  *   avatar()        a 36px squircle holding a glyph, with an alive badge
- *   sessionRowBody() the session row's avatar + one-line title + one-line meta
+ *   sessionRowMeta() the session row's one meta line, fitted to its width
+ *   statusMark()     the mark between a row's text and its kebab
  *   sessionStatusBits() a session's Board status + age, the same words on every tab
  *
  * The tone map, used on every tab:
@@ -19,8 +20,6 @@
  */
 
 import { icon } from '../_vendored/shell/icons/icons.js';
-import { appendTitleText } from './action-rows.js';
-import { brandIconEl } from './dom-utils.js';
 import { fmtDuration } from '../shared/format.js';
 
 export const CHIP_TONES = ['neutral', 'accent', 'attention', 'danger'];
@@ -108,6 +107,52 @@ const STATUS_META = {
 const CHIEF_STANDING_BY_STATUSES = new Set(['idle', 'idle-finished', 'awaiting-input', 'awaiting-decision']);
 const CHIEF_STANDING_BY_META = { text: 'standing by', cls: 'is-idle' };
 
+// The statuses that mean the agent still holds the turn
+// (src/team_os/live_state.py's set, so Code and Team OS never disagree).
+const IN_TURN_STATUSES = new Set(['working', 'tool-pending', 'waiting-on-task']);
+// At the prompt with nothing pending: no mark.
+const UNMARKED_STATUSES = new Set(['idle']);
+
+// The status mark (statusMark()) a session's Board status asks for:
+// 'running', 'waiting' (the turn ended and it waits for the owner), '' when
+// idle, or 'unknown' when the status could not be established, which is never
+// drawn as idle. The chief's "standing by" is idle.
+export function sessionMarkState(status, chief) {
+  if (IN_TURN_STATUSES.has(status)) return 'running';
+  if (UNMARKED_STATUSES.has(status) || (chief && CHIEF_STANDING_BY_STATUSES.has(status))) return '';
+  return status !== 'unknown' && Object.prototype.hasOwnProperty.call(STATUS_META, status)
+    ? 'waiting' : 'unknown';
+}
+
+// The status mark of the Team OS conversation rows and the Code tab's session
+// rows (styles/team-os.css `.teamos-live`). It has no legend, so its words are
+// its accessible name and tooltip.
+// A state with no glyph is drawn by its CSS.
+const MARKS = {
+  running: { label: 'Running' },
+  waiting: { label: 'Waiting for you' },
+  stopping: { label: 'Stopping' },
+  unknown: { label: 'Couldn’t check for a running session', glyph: 'circle-help' },
+};
+
+export function isMarkState(state) {
+  return Object.prototype.hasOwnProperty.call(MARKS, state);
+}
+
+// The mark for one of the states above, or null for any other ('none', '').
+export function statusMark(state) {
+  if (!isMarkState(state)) return null;
+  const spec = MARKS[state];
+  const mark = document.createElement('span');
+  mark.className = 'teamos-live';
+  mark.dataset.live = state;
+  mark.setAttribute('role', 'img');
+  mark.setAttribute('aria-label', spec.label);
+  mark.title = spec.label;
+  if (spec.glyph) mark.innerHTML = icon(spec.glyph);
+  return mark;
+}
+
 // { text, cls } for a Board status; `chief` applies the standing-by label.
 export function sessionStatusMeta(status, chief) {
   return chief && CHIEF_STANDING_BY_STATUSES.has(status)
@@ -153,50 +198,22 @@ function metaOverflows(metaText) {
   return metaText.scrollWidth > metaText.clientWidth;
 }
 
-// The session row's leading avatar and text column, for the Code tab's rows
-// (the Board's session rows are action-rows with the same avatar).
-// The caller puts them in its own tap target and adds its own trailing
-// accessory.
+// The session row's one meta line, handed to actionRow() as `metaNode`.
 //
-// opts: agentId, agentLabel, badge, title, meta (text), chips (elements),
-//       iconClass / titleClass / metaClass (the caller's own hooks),
-//       metaHead (optional leading text, the folder) and metaModel (optional,
-//       shown right after it and dropped second when the line is too narrow),
-//       metaTail (optional figures that end the meta line: a string or an
-//       array, e.g. ["9m", "up 1d 4h"]), each in the vendored
-//       `.action-row-meta-tail`, so the line's ellipsis never cuts one.
-// Returns [avatarEl, textEl].
-export function sessionRowBody(opts) {
-  const lead = avatar(
-    brandIconEl(
-      opts.agentId,
-      'session-agent-icon' + (opts.iconClass ? ' ' + opts.iconClass : ''),
-      opts.agentLabel
-    ),
-    opts.badge,
-    'session-avatar'
-  );
-
-  const text = document.createElement('span');
-  text.className = 'srow-text';
-
-  const title = document.createElement('span');
-  title.className = 'srow-title' + (opts.titleClass ? ' ' + opts.titleClass : '');
-  appendTitleText(title, opts.title || '');
-  if (opts.title) title.title = opts.title;
-  text.appendChild(title);
-
+// opts: metaHead (leading text, the folder) and metaModel (shown right after
+// it and dropped second when the line is too narrow), meta (text), metaTail
+// (figures that end the line: a string or an array, e.g. ["9m", "up 1d 4h"]),
+// each in the vendored `.action-row-meta-tail` so the ellipsis never cuts
+// one, chips (elements).
+export function sessionRowMeta(opts) {
   // One line: the plain meta ellipsizes, the figures and chips after it never
   // do, so an exception or an age is never the part a phone cuts.
   const meta = document.createElement('span');
-  meta.className = 'srow-meta' + (opts.metaClass ? ' ' + opts.metaClass : '');
+  meta.className = 'action-row-meta srow-meta';
+  if ((opts.chips || []).length) meta.classList.add('has-chips');
   const metaText = document.createElement('span');
-  metaText.className = 'srow-meta-text';
+  metaText.className = 'action-row-meta-text srow-meta-text';
   const tails = [].concat(opts.metaTail || []).filter(Boolean);
-  if (tails.length) {
-    meta.classList.add('action-row-meta');
-    metaText.classList.add('action-row-meta-text');
-  }
   if (opts.metaHead && opts.metaModel) {
     // Folder, model, status: a phone cuts the folder first (it ellipsizes, the
     // rest stays whole), then drops the model, so a long folder never costs
@@ -226,9 +243,7 @@ export function sessionRowBody(opts) {
     meta.appendChild(el);
   });
   (opts.chips || []).forEach(function (c) { meta.appendChild(c); });
-  text.appendChild(meta);
-
-  return [lead, text];
+  return meta;
 }
 
 // What a session's Board placement says it needs from the user, so
