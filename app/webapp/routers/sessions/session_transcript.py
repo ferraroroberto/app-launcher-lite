@@ -86,6 +86,7 @@ from src.session_view.files.session_git import (
 from src.session_view.reading import background_tasks as session_tasks
 from src.session_view.reading import link_titles as session_link_titles
 from src.session_view.reading import links as session_links
+from src.session_view.reading import subagents as session_subagents
 from src.session_view.reading import transcript_source
 from src.session_view.reading.automatic_turns import mark_automatic
 from src.session_view.reading.changes import (
@@ -97,6 +98,7 @@ from src.session_view.reading.changes import (
 )
 from src.session_view.reading.transcript import (
     DEFAULT_LIMIT,
+    FLAVORS,
     MAX_LIMIT,
     entry_diff,
     entry_full_text,
@@ -304,6 +306,7 @@ async def _build_transcript(
     if refusal is not None:
         return refusal
     await steps.run("mark_automatic", mark_automatic, sid, page["entries"], transcript=path)
+    page = {**page, **await steps.run("subagents", _main_conversation, path, page, "entries")}
     # Size and read time ride the line so a slow or empty page on a long
     # session can be told apart from the logs alone.
     logger.info(
@@ -354,6 +357,8 @@ async def _tail_response(
         await steps.run(
             "mark_automatic", mark_automatic, sid, tail["entries"], tail["pending"], transcript=path
         )
+    if tail["entries"] or tail["pending"]:
+        tail.update(await steps.run("subagents", _main_conversation, path, tail, "entries", "pending"))
     if tail["reset"]:
         logger.info(
             "ℹ️ transcript tail %s (%s): cursor reset at %d (size %d)",
@@ -369,6 +374,19 @@ async def _tail_response(
         "activity": await _activity(flavor, path, steps),
         "pending_input": _pending_input(session),
     }
+
+
+def _main_conversation(path: Path, read: Dict[str, Any], *keys: str) -> Dict[str, Any]:
+    """``read``'s entry lists under ``keys`` with every sub-agent's own entries
+    left out, plus ``subagents`` (the chat's launch lines and ⋮ Sub-agents)
+    when the session launched any. A session with none answers as before."""
+    out: Dict[str, Any] = {}
+    agents: List[Dict[str, Any]] = []
+    for key in keys:
+        out[key], agents = session_subagents.main_conversation(path, read[key])
+    if agents:
+        out["subagents"] = agents
+    return out
 
 
 def _log_id(path: Path) -> str:
@@ -515,6 +533,45 @@ async def session_background_tasks(
     logger.info("ℹ️ background tasks %s (%s): %d running, %d finished",
                 sid[:8], agent, len(found["running"]), found["finished_total"])
     return {"available": True, "reason": None, "session_id": sid, **found}
+
+
+@router.get("/api/claude-code/sessions/{sid}/subagents")
+async def session_subagents_list(
+    sid: str, request: Request, agent: Optional[str] = Query(default=None, max_length=80),
+) -> Dict[str, Any]:
+    """The sub-agents a session launched, or with ``agent=<id>`` one sub-agent's
+    own conversation: its prompt, steps and replies (Tailscale + passkey).
+
+    ``agent`` is the sub-agent's id or its launching call's id, the two a chat
+    launch line knows. Read from the session's own transcript, never a path
+    from the request. On demand only; nothing polls it.
+    """
+    cfg: WebappConfig = request.app.state.webapp_config
+    reason, flavor, path, agent_kind, _why, _session = await resolve_source(sid, cfg)
+    if reason is not None:
+        logger.info("ℹ️ sub-agents %s (%s) unavailable: %s", sid[:8], agent_kind, reason)
+        return _unavailable(sid, reason)
+    if agent is None:
+        found, refusal = await _read_or_unavailable(
+            sid, agent_kind, "sub-agents", run_on(SESSION_FILES, session_subagents.list_subagents, path),
+        )
+        if refusal is not None:
+            return refusal
+        logger.info("ℹ️ sub-agents %s (%s): %d", sid[:8], agent_kind, len(found))
+        return {"available": True, "reason": None, "session_id": sid, "subagents": found}
+    found, refusal = await _read_or_unavailable(
+        sid, agent_kind, "sub-agent conversation",
+        run_on(SESSION_FILES, session_subagents.subagent_conversation, path, agent),
+    )
+    if refusal is not None:
+        return refusal
+    if found is None:
+        logger.info("ℹ️ sub-agent conversation %s (%s) unavailable: subagent_not_found", sid[:8], agent_kind)
+        return _unavailable(sid, "subagent_not_found")
+    logger.info("ℹ️ sub-agent conversation %s (%s): %d entries, status=%s, partial=%s",
+                sid[:8], agent_kind, len(found["entries"]), found["agent"]["status"], found["partial"])
+    return {"available": True, "reason": None, "session_id": sid,
+            "tool_errors": FLAVORS[flavor or "copilot"][2], **found}
 
 
 def _folded_links_with_titles(path: Any, flavor: str, before: Optional[int] = None) -> Dict[str, Any]:

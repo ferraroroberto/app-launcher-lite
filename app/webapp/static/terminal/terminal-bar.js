@@ -6,6 +6,7 @@
  * scrolling.
  *
  *   ⋮ menu — Rename · Copy link · Download snapshot · Changed files · Show repo diff · Links ·
+ *   Sub-agents (once the chat has seen one) ·
  *   [Hide/Show steps · Hide/Show automatic, Chat mode only] · Full screen (narrow layout) ·
  *   Compact (a Copilot session, either mode) · Stop (a PTY session) · Stop and kill. Every
  *   item carries a data-track id, so each tap lands in the usage log. Copy link is the
@@ -29,12 +30,13 @@ import {
 } from '../sessions/sessions.js';
 import { openRepoDiff, openSessionChanges } from '../changes/changes-overlay.js';
 import { openLinks } from '../links/links-sheet.js';
+import { openSubagents } from '../subagents/subagents-sheet.js';
 import { hasLinks, hasTranscriptReader } from '../sessions/session-modes.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { createLatestPill } from '../composer/latest-pill.js';
 import { refreshTerminalTitle, setTerminalTitleText } from './terminal-mirror.js';
 import {
-  automaticIsHidden, groupsAreHidden, toggleAutomatic, toggleGroups,
+  automaticIsHidden, groupsAreHidden, knownSubagents, toggleAutomatic, toggleGroups,
 } from '../chat/session-transcript.js';
 import { liveTerminalFor } from '../chat/chat-send.js';
 import { downloadSnapshot } from '../chat/snapshot/snapshot-export.js';
@@ -118,6 +120,19 @@ const LINKS_ITEM = {
   },
 };
 
+// Sub-agents: the ones this session launched, each opening its own
+// conversation (subagents-sheet.js). Shown once the chat has read one, so a
+// session with none keeps today's menu.
+const SUBAGENTS_ITEM = {
+  dataset: { item: 'overlay-subagents-btn', track: 'terminal.subagents' },
+  glyph: 'messages-square', label: 'Sub-agents', ariaLabel: 'Show sub-agents',
+  hidden: function () { const s = currentSession(); return !s || !knownSubagents(s.session_id); },
+  onTap: function () {
+    const s = currentSession();
+    if (s) openSubagents(s);
+  },
+};
+
 // Chat-only: fold the turns nobody typed (the chief's doorbell, a hook's hold,
 // a compact summary) behind a divider. Sits beside Hide steps, which it works
 // like.
@@ -196,6 +211,7 @@ export function wireTerminalMenu() {
     },
     REPO_DIFF_ITEM,
     LINKS_ITEM,
+    SUBAGENTS_ITEM,
     // Chat-only: the transcript bar's 👁 and 🔄 moved here when the
     // transcript became a pane of this overlay. Absent from the DOM in
     // Terminal mode (function-valued `hidden`, the row menu). The step lines

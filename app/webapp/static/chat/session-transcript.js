@@ -91,6 +91,7 @@ import {
   appendEntries, isAgentTurn, isTurn, openLinksOnThePc, syncTurnHead,
 } from './transcript/transcript-render.js';
 import { tagKey } from './transcript/transcript-steps.js';
+import { syncLaunchLines } from './transcript/transcript-subagent.js';
 import { resetBlobs } from './transcript/transcript-media.js';
 import { checkSendWatch, liveTerminalFor, pinChatToKeyboard, sendFromChat, uploadFromChat } from './chat-send.js';
 import { liveStep, renderStripLine, syncLiveStep } from './chat-activity.js';
@@ -179,6 +180,19 @@ let automaticHidden = false;
 // The folded groups the reader expanded, keyed by their first prompt. Outlives
 // the list's rebuilds; a new session starts empty.
 let automaticOpened = new Set();
+
+// Whether the pane, showing session `sid`, has read a sub-agent (⋮ Sub-agents).
+export function knownSubagents(sid) {
+  return !!view && view.session.session_id === sid && !!(view.subagents && view.subagents.length);
+}
+
+// Every page and tail carries the session's sub-agents when it has any: the
+// launch lines' status chips follow them.
+function takeSubagents(body) {
+  if (!body.subagents) return;
+  view.subagents = body.subagents;
+  syncLaunchLines(els.transcriptList, view.subagents);
+}
 
 // The session id the pane currently shows, or null — session-overlay.js
 // uses it so a switch back to Chat never reloads the same session.
@@ -570,6 +584,7 @@ async function readForward(target, manual) {
     if (body.size != null) target.size = body.size;
     if (files.length) applyLive([], target.pending || [], target.toolErrors, files);
   }
+  takeSubagents(body);
   syncFileChips();
   syncPendingChip();
   restamp(els.transcriptList);
@@ -685,6 +700,7 @@ async function readNewest() {
   syncDecisionCards();
   syncAuto();
   syncLiveStep();
+  takeSubagents(body);
   view.cursor = body.next_cursor;
   els.transcriptOlder.hidden = view.cursor == null;
   syncFileChips();
@@ -766,6 +782,7 @@ export async function loadOlder() {
     view.entries = view.settled.concat(view.pending || []);
     syncDecisionCards();
     syncAuto();
+    syncLaunchLines(els.transcriptList, view.subagents);
   }
   const foundTurn = older.some(isTurn);
   view.cursor = cursor;

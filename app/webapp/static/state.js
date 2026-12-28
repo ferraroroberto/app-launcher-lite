@@ -287,6 +287,14 @@ export const els = {
   linksState: document.getElementById('linksState'),
   linksBody: document.getElementById('linksBody'),
   linksGroupTemplate: document.getElementById('linksGroupTemplate'),
+  // Sub-agents sheet (subagents/subagents-sheet.js)
+  subagentsSheet: document.getElementById('subagentsSheet'),
+  subagentsTitleText: document.getElementById('subagentsTitleText'),
+  subagentsClose: document.getElementById('subagentsClose'),
+  subagentsBack: document.getElementById('subagentsBack'),
+  subagentsDone: document.getElementById('subagentsDone'),
+  subagentsState: document.getElementById('subagentsState'),
+  subagentsBody: document.getElementById('subagentsBody'),
   // Show changes overlay
   changesOverlay: document.getElementById('changesOverlay'),
   changesClose: document.getElementById('changesClose'),

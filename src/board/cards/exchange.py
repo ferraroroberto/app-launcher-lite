@@ -206,7 +206,8 @@ def _flavor_last_exchange(
         return unavailable("native_unavailable")
     lines = raw.split("\n")
     entries = entries_of(list(enumerate(lines)), uncapped=True)
-    messages = [e for e in entries if e["kind"] in ("user", "assistant")]
+    # A sub-agent's prompt and replies are its own conversation, not the session's exchange.
+    messages = [e for e in entries if e["kind"] in ("user", "assistant") and not e.get("sidechain")]
     # The newest user turn, answered or not: what a caller matches its own
     # input's acknowledged write time against.
     latest_user = next(

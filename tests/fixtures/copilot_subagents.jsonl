@@ -1,0 +1,25 @@
+{"type": "user.message", "data": {"content": "Check both files with two sub-agents."}, "id": "e0", "parentId": null, "timestamp": "2026-09-17T10:00:00.000Z"}
+{"type": "assistant.turn_start", "data": {"turnId": "0"}, "id": "e1", "parentId": null, "timestamp": "2026-09-17T10:00:00.100Z"}
+{"type": "assistant.message", "data": {"content": "", "toolRequests": []}, "id": "e2", "parentId": null, "timestamp": "2026-09-17T10:00:01.000Z"}
+{"type": "tool.execution_start", "data": {"toolCallId": "call_task_a", "toolName": "task", "arguments": {"name": "reader-a", "agent_type": "explore", "description": "Read a.py", "mode": "sync", "prompt": "List what a.py defines."}}, "id": "e3", "parentId": null, "timestamp": "2026-09-17T10:00:01.100Z"}
+{"type": "tool.execution_start", "data": {"toolCallId": "call_task_b", "toolName": "task", "arguments": {"name": "reader-b", "agent_type": "explore", "description": "Read b.py", "mode": "background", "prompt": "List what b.py defines."}}, "id": "e4", "parentId": null, "timestamp": "2026-09-17T10:00:01.200Z"}
+{"type": "subagent.started", "data": {"toolCallId": "call_task_b", "agentName": "explore", "agentDisplayName": "reader-b", "agentDescription": "Read b.py", "executionMode": "background"}, "id": "e6", "parentId": null, "timestamp": "2026-09-17T10:00:01.400Z", "agentId": "agent-bg-0002"}
+{"type": "subagent.started", "data": {"toolCallId": "call_task_a", "agentName": "explore", "agentDisplayName": "reader-a", "agentDescription": "Read a.py", "executionMode": "sync"}, "id": "e5", "parentId": null, "timestamp": "2026-09-17T10:00:01.300Z", "agentId": "agent-sync-0001"}
+{"type": "tool.execution_complete", "data": {"toolCallId": "call_task_b", "success": true, "result": {"content": "Agent started in background."}}, "id": "e7", "parentId": null, "timestamp": "2026-09-17T10:00:01.500Z"}
+{"type": "user.message", "data": {"content": "List what a.py defines."}, "id": "e8", "parentId": null, "timestamp": "2026-09-17T10:00:02.000Z", "agentId": "agent-sync-0001"}
+{"type": "user.message", "data": {"content": "List what b.py defines."}, "id": "e9", "parentId": null, "timestamp": "2026-09-17T10:00:02.100Z", "agentId": "agent-bg-0002"}
+{"type": "assistant.turn_start", "data": {"parentToolCallId": "call_task_a"}, "id": "e10", "parentId": null, "timestamp": "2026-09-17T10:00:02.200Z", "agentId": "agent-sync-0001"}
+{"type": "assistant.message", "data": {"content": "", "toolRequests": []}, "id": "e11", "parentId": null, "timestamp": "2026-09-17T10:00:03.000Z", "agentId": "agent-sync-0001"}
+{"type": "tool.execution_start", "data": {"toolCallId": "call_view_a", "toolName": "view", "arguments": {"path": "a.py"}}, "id": "e12", "parentId": null, "timestamp": "2026-09-17T10:00:03.100Z", "agentId": "agent-sync-0001"}
+{"type": "tool.execution_complete", "data": {"toolCallId": "call_view_a", "success": true, "result": {"content": "1. alpha = 1"}}, "id": "e13", "parentId": null, "timestamp": "2026-09-17T10:00:03.200Z", "agentId": "agent-sync-0001"}
+{"type": "assistant.message", "data": {"content": "b.py defines gamma."}, "id": "e14", "parentId": null, "timestamp": "2026-09-17T10:00:04.000Z", "agentId": "agent-bg-0002"}
+{"type": "assistant.turn_end", "data": {"parentToolCallId": "call_task_b"}, "id": "e15", "parentId": null, "timestamp": "2026-09-17T10:00:04.100Z", "agentId": "agent-bg-0002"}
+{"type": "subagent.completed", "data": {"toolCallId": "call_task_b", "agentName": "explore", "agentDisplayName": "reader-b"}, "id": "e16", "parentId": null, "timestamp": "2026-09-17T10:00:04.200Z", "agentId": "agent-bg-0002"}
+{"type": "assistant.message", "data": {"content": "a.py defines alpha."}, "id": "e17", "parentId": null, "timestamp": "2026-09-17T10:00:05.000Z", "agentId": "agent-sync-0001"}
+{"type": "assistant.turn_end", "data": {"parentToolCallId": "call_task_a"}, "id": "e18", "parentId": null, "timestamp": "2026-09-17T10:00:05.100Z", "agentId": "agent-sync-0001"}
+{"type": "subagent.completed", "data": {"toolCallId": "call_task_a", "agentName": "explore", "agentDisplayName": "reader-a"}, "id": "e19", "parentId": null, "timestamp": "2026-09-17T10:00:05.200Z", "agentId": "agent-sync-0001"}
+{"type": "tool.execution_complete", "data": {"toolCallId": "call_task_a", "success": true, "result": {"content": "a.py defines alpha."}}, "id": "e20", "parentId": null, "timestamp": "2026-09-17T10:00:05.300Z"}
+{"type": "assistant.turn_end", "data": {"turnId": "0"}, "id": "e21", "parentId": null, "timestamp": "2026-09-17T10:00:05.400Z"}
+{"type": "assistant.turn_start", "data": {"turnId": "1"}, "id": "e22", "parentId": null, "timestamp": "2026-09-17T10:00:06.000Z"}
+{"type": "assistant.message", "data": {"content": "a.py defines alpha and b.py defines gamma."}, "id": "e23", "parentId": null, "timestamp": "2026-09-17T10:00:07.000Z"}
+{"type": "assistant.turn_end", "data": {"turnId": "1"}, "id": "e24", "parentId": null, "timestamp": "2026-09-17T10:00:07.100Z"}

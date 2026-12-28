@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from src.transcript_flavors import _shared, ask_user_question
 from src.transcript_flavors._shared import (
@@ -100,7 +100,34 @@ def _copilot_outcome(data: Dict[str, Any]) -> Tuple[str, bool]:
     return _copilot_result_text(data.get("result")), failed
 
 
-def copilot_entries(lines: List[Line], *, uncapped: bool = False) -> List[Entry]:
+#: The main agent's tool that launches a sub-agent (CLI 1.0.129).
+SUBAGENT_LAUNCH_TOOL = "task"
+
+
+def event_owner(obj: Dict[str, Any]) -> str:
+    """The sub-agent an event belongs to, or ``""`` for the main agent.
+
+    Measured on CLI 1.0.129: every event a sub-agent writes (its prompt, its
+    replies, its tool calls) carries a top-level ``agentId``, and the main
+    agent's carry none. ``data.parentToolCallId`` (the launching call's id)
+    is the older marker and is still on a sub-agent's ``assistant.turn_*``, so
+    it stands in when ``agentId`` is absent. The ``subagent.*`` lifecycle
+    events also carry ``agentId`` but are the main session's record of the
+    sub-agent, not its own words.
+    """
+    if str(obj.get("type") or "").startswith("subagent."):
+        return ""
+    agent = obj.get("agentId")
+    if isinstance(agent, str) and agent:
+        return agent
+    data = obj.get("data")
+    parent = data.get("parentToolCallId") if isinstance(data, dict) else None
+    return parent if isinstance(parent, str) and parent else ""
+
+
+def copilot_entries(
+    lines: List[Line], *, uncapped: bool = False, only: Optional[FrozenSet[str]] = None,
+) -> List[Entry]:
     """Typed entries from a GitHub Copilot CLI ``events.jsonl``, in file order.
 
     One self-contained JSON event per line — ``{"type", "data", "id",
@@ -137,7 +164,8 @@ def copilot_entries(lines: List[Line], *, uncapped: bool = False) -> List[Entry]
       ``call_id``, so Chat draws a question card. How it ended rides on the
       result as ``ask_outcome``, and the picks as ``ask_answers``, read from
       the ``human_response.recorded`` line Copilot writes just before it
-      (:mod:`src.transcript_flavors.ask_user_question`). A sub-agent's own call stays a tool row.
+      (:mod:`src.transcript_flavors.ask_user_question`). A sub-agent's own call stays a tool row
+      (:func:`_own_entries`).
     * ``data.reasoningText`` is readable thinking and folds as ``thinking``
       (14 of 68 assistant messages here). Its neighbours
       ``reasoningOpaque``, ``encryptedContent`` and ``reasoningBlocks``
@@ -170,11 +198,21 @@ def copilot_entries(lines: List[Line], *, uncapped: bool = False) -> List[Entry]
     ``<shellId: N completed with exit code 1>`` footer. That footer is kept
     in the result text precisely because it is the only signal there is.
 
+    * A sub-agent's events (:func:`event_owner`) carry ``sidechain: True``
+      and ``subagent``; the ``task`` call that launched one, ``launch``.
+
     ``uncapped`` lifts the per-entry text caps, for the Board drawer's
-    last-exchange read.
+    last-exchange read. ``only`` keeps just the events of the sub-agent those
+    keys name (its ``agentId``, launching call id), as plain entries.
     """
     assistant_cap = NO_CAP if uncapped else _shared.ASSISTANT_TEXT_CAP
     user_cap = NO_CAP if uncapped else _shared.USER_TEXT_CAP
+    return _entries_of(lines, assistant_cap, user_cap, only)
+
+
+def _entries_of(lines: List[Line], assistant_cap: int, user_cap: int,
+                only: Optional[FrozenSet[str]]) -> List[Entry]:
+    """:func:`copilot_entries`' pass over the lines, oldest first."""
     entries: List[Entry] = []
     open_calls: Dict[str, Entry] = {}
     patch_steps: Dict[str, List[Entry]] = {}    # call id → the per-file steps of its patch
@@ -183,10 +221,30 @@ def copilot_entries(lines: List[Line], *, uncapped: bool = False) -> List[Entry]
         obj = _loads(raw)
         if obj is None:
             continue
+        owner = event_owner(obj)
+        if only is not None and owner not in only:
+            continue
         data = obj.get("data") if isinstance(obj.get("data"), dict) else {}
+        start = len(entries)
         _copilot_event(entries, open_calls, patch_steps, ask_answers, obj.get("type"), data, offset,
                        obj.get("timestamp"), assistant_cap, user_cap)
+        if owner:
+            _own_entries(entries[start:], owner, mark=only is None)
     return entries
+
+
+def _own_entries(added: List[Entry], owner: str, *, mark: bool) -> None:
+    """Strip what only the main agent's entries may carry from a sub-agent's,
+    and with ``mark`` tag them as its side conversation. A sub-agent's
+    question is not one the owner can answer from Chat, and its own ``task``
+    call is not a launch the main conversation shows."""
+    for entry in added:
+        entry.pop("ask", None)
+        entry.pop("call_id", None)
+        entry.pop("launch", None)
+        if mark:
+            entry["sidechain"] = True
+            entry["subagent"] = owner
 
 
 def _turn_last_assistant_text(entries: List[Entry]) -> Optional[str]:
@@ -196,6 +254,8 @@ def _turn_last_assistant_text(entries: List[Entry]) -> Optional[str]:
     prompt is never mistaken for a repeat.
     """
     for entry in reversed(entries):
+        if entry.get("sidechain"):
+            continue
         if entry["kind"] == "user":
             return None
         if entry["kind"] == "assistant":
@@ -253,6 +313,7 @@ def _copilot_event(
             result=None, result_truncated=False, sidechain=False,
         ), _tool_action(str(data.get("toolName") or ""), data.get("arguments")), _tool_description(data.get("arguments")))
         _mark_question(entry, data, call_id)
+        _mark_launch(entry, data, call_id)
         entries.append(entry)
         if call_id:
             open_calls[call_id] = entry
@@ -287,12 +348,22 @@ def _copilot_event(
 
 def _mark_question(entry: Entry, data: Dict[str, Any], call_id: str) -> None:
     """Give an ``ask_user`` call's entry the form its question card draws."""
-    if data.get("toolName") != ask_user_question.TOOL_NAME or data.get("parentToolCallId"):
+    if data.get("toolName") != ask_user_question.TOOL_NAME:
         return
     form = ask_user_question.form_from_arguments(data.get("arguments"))
     if form is not None and call_id:
         entry["ask"] = ask_user_question.form_for_card(form)
         entry["call_id"] = call_id
+
+
+def _mark_launch(entry: Entry, data: Dict[str, Any], call_id: str) -> None:
+    """Give a ``task`` call's entry what its launch line shows: the call id,
+    which ``subagent.started`` names too, and the name the agent was given."""
+    if data.get("toolName") != SUBAGENT_LAUNCH_TOOL or not call_id:
+        return
+    args = data.get("arguments") if isinstance(data.get("arguments"), dict) else {}
+    name = str(args.get("name") or args.get("description") or args.get("agent_type") or "sub-agent")
+    entry["launch"] = {"call_id": call_id, "name": _shared._cap(name.strip(), _shared.TOOL_SUMMARY_CAP)[0]}
 
 
 def _record_answers(ask_answers: Dict[str, Any], data: Dict[str, Any]) -> None:

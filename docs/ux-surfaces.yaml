@@ -1008,6 +1008,7 @@ surfaces:
       - the kebab on the overlay bar
     holds:
       - Rename, Copy link, Download snapshot, Changed files, Show repo diff, Links
+      - Sub-agents, once the chat has read a sub-agent of the session
       - in Chat mode Show or Hide steps, Show or Hide automatic
       - Full screen or Exit full screen, outside the wide layout
       - Compact, for a Copilot session
@@ -1028,6 +1029,8 @@ surfaces:
         via: Rename
       - to: terminal.links-sheet
         via: Links
+      - to: terminal.subagents-sheet
+        via: Sub-agents
       - to: code.changes-overlay
         via: Changed files, Show repo diff
       - to: chrome.confirm-dialog
@@ -1103,6 +1106,26 @@ surfaces:
     walk:
       from: terminal.session-menu
       trigger: '.row-menu [data-item="overlay-links-btn"]'
+
+  - id: terminal.subagents-sheet
+    area: terminal
+    title: Sub-agents sheet
+    root: data-surface
+    reach:
+      - Sub-agents in the overlay session menu
+      - a sub-agent's launch line in the chat
+    holds:
+      - every sub-agent the session launched, in launch order, with its kind, mode and a status chip while it runs or after it failed
+      - one sub-agent's own conversation, its prompt, steps and replies, read-only
+      - All sub-agents, back to the list from a conversation opened there
+      - Done
+    does:
+      - a row opens that sub-agent's conversation
+      - nothing here writes to the session
+    walk:
+      state: session-with-subagents
+      from: terminal.session-menu
+      trigger: '.row-menu [data-item="overlay-subagents-btn"]'
 
   - id: terminal.keys-popover
     area: terminal
@@ -1230,15 +1253,19 @@ surfaces:
       - the Edited N files card with a total and one row per file, showing the first few and Show N more
       - file chips in a reply
       - one step line per run of tool calls, opening item by item
+      - one launch line per sub-agent the main agent started, with a status chip while it runs or after it failed
       - a divider row that folds turns nobody typed
     does:
       - a file row or the card header opens the changes overlay
+      - a launch line opens that sub-agent's own conversation
       - a tap on a file chip opens its menu
     links:
       - to: code.changes-overlay
         via: file row
       - to: chat.file-menu
         via: tap a file chip
+      - to: terminal.subagents-sheet
+        via: a launch line
     walk:
       state: finished-turn
       from: chat.overlay

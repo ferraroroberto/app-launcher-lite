@@ -4,7 +4,7 @@ The session view is the launcher's main interaction surface for a running Copilo
 
 Session routes keep the full app's `/api/claude-code/...` path prefix; the name is historical and every route serves Copilot sessions here.
 
-Contents: [Opening a session](#opening-a-session) · [The shared bar and menu](#the-shared-bar-and-menu) · [Stop and kill](#stop-and-kill) · [Restarting a session](#restarting-a-session) · [Terminal ⇄ Chat](#terminal--chat) · [Chat mode: reading](#chat-mode-reading) · [Changed files](#changed-files) · [Links](#links) · [Live refresh](#live-refresh) · [Loading older and newer turns](#loading-older-and-newer-turns) · [Answering a question the agent asks](#answering-a-question-the-agent-asks) · [Resuming a session](#resuming-a-session) · [Sending from Chat](#sending-from-chat) · [Detached sessions](#detached-sessions) · [Rename](#rename) · [Reader and its limits](#reader-and-its-limits) · [Not ported yet](#not-ported-yet)
+Contents: [Opening a session](#opening-a-session) · [The shared bar and menu](#the-shared-bar-and-menu) · [Stop and kill](#stop-and-kill) · [Restarting a session](#restarting-a-session) · [Terminal ⇄ Chat](#terminal--chat) · [Chat mode: reading](#chat-mode-reading) · [Changed files](#changed-files) · [Links](#links) · [Sub-agents](#sub-agents) · [Live refresh](#live-refresh) · [Loading older and newer turns](#loading-older-and-newer-turns) · [Answering a question the agent asks](#answering-a-question-the-agent-asks) · [Resuming a session](#resuming-a-session) · [Sending from Chat](#sending-from-chat) · [Detached sessions](#detached-sessions) · [Rename](#rename) · [Reader and its limits](#reader-and-its-limits) · [Not ported yet](#not-ported-yet)
 
 ## Opening a session
 
@@ -36,6 +36,7 @@ The bar carries ‹ back, the title, an icon-only **Terminal ⇄ Chat** toggle a
 - **Full screen** (then **Exit full screen**) — outside the wide desktop layout. The session view takes the whole screen: the tab pill and the installed app's header band hide, and where the browser offers the Fullscreen API (Edge, Chrome on Android; not iPhone Safari) its own bars hide too, as with **Settings › Full screen**. Tapping it again or leaving the session puts them back; while the Settings switch is on, the browser stays in full screen.
 - **Stop** — right above Stop and kill, for a session with a terminal. It sends Ctrl+C, Copilot CLI's interrupt, over the live terminal's input channel (the on-screen keys' route), so the agent stops its current action and the session stays open. The toast says the key went in, that nothing was sent because no terminal is connected yet (a view opened straight into Chat connects it on the first Terminal tap), or that a Stop tapped again within 4 seconds was held back. Probed on Copilot CLI 1.0.129: Esc does not stop a running tool call; one Ctrl+C cancels it (*Operation cancelled by user*) and leaves the prompt; one Ctrl+C on an idle session changes nothing, and so does a second about 3 seconds later, but two back to back make Copilot exit.
 - **Changed files** and **Links** — in either mode.
+- **Sub-agents** — once Chat has read a sub-agent of the session ([Sub-agents](#sub-agents)).
 - **Download snapshot** — in either mode ([Download snapshot](#download-snapshot)).
 - **Compact** — in either mode, for a Copilot session whose input route is open. It sends `/compact` through the same `/input` path as Chat's Send and toasts the host's verdict (*Compact: Sent…*). Verified on Copilot CLI 1.0.114: a bare `/compact` runs on an idle session, and sent while a turn is running it waits and runs when the turn ends. A `/compact <focus>` is not probed, so the item never sends one.
 
@@ -143,6 +144,15 @@ The **Links** sheet lists the URLs in your prompts and the agent's replies, grou
 - Each link is looked up server-side when the sheet opens for a real title: a GitLab issue or merge request through `glab` (unverified live), any other link by its page `<title>`, read through `safe_outbound`, which refuses this PC, the LAN, tailnet addresses and cloud metadata at the first request and at every redirect, so a link to a local or tailnet server keeps its URL-derived label. A lookup gives up after 3 s, the request waits at most 4 s and runs at most 40 lookups; results are cached per URL in memory. A link with no title keeps its URL-derived label.
 - Nothing credential-shaped is shown: a URL with `user:password@` is skipped and a key-like query parameter (`token`, `key`, `sig`, `auth`, `code`) or a long opaque value is dropped.
 - It is folded from the transcript, reads one bounded window per request (**Read more** for older), and survives the session ending.
+
+## Sub-agents
+
+When the agent hands work to a sub-agent (Copilot's `task` tool), Chat keeps the two conversations apart. The main conversation shows only your prompts and the main agent's turns, plus one **Sub-agent** line where each one was launched, with its name and a chip while it runs or after it failed. Tapping the line, or **⋮ → Sub-agents** and a row, opens that sub-agent's own conversation, read-only: the prompt it was handed, its steps and its replies.
+
+- **How events are told apart.** Measured on Copilot CLI 1.0.129: every event a sub-agent writes carries a top-level `agentId`, and the main agent's carry none; `data.parentToolCallId` (the launching call's id) is also on its turn markers and is read when `agentId` is absent. `subagent.started`, `subagent.completed` and `subagent.failed` give the name, the mode (sync or background) and the status.
+- **Nothing is hidden on a guess.** A sub-agent event whose agent the log never started stays in the main conversation, folded as a sub-agent step, and the server logs it once.
+- The list rides on every page and live read the chat already makes (`subagents`, only for a session that has one), so a background sub-agent's line turns done without a poll of its own. One conversation is `GET /api/claude-code/sessions/<id>/subagents?agent=<id>`, Tailscale + passkey like the transcript; it reads at most 16 MB of the log from where the sub-agent started and keeps at most 2 MB of its lines, and says so when it stops early.
+- The Board drawer's last exchange is the main agent's too: a sub-agent's reply is never quoted as the session's.
 
 ## Live refresh
 

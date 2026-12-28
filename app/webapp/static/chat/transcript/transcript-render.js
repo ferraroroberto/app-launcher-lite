@@ -31,6 +31,7 @@ import { chevron, firstLine, linkify } from './transcript-text.js';
 import { timeEl } from '../../shared/time-stamp.js';
 import { isSentFile, renderSentFiles, thumbs } from './transcript-media.js';
 import { renderItem, renderRun, syncRunSummary, tagKey } from './transcript-steps.js';
+import { isLaunch, renderLaunch } from './transcript-subagent.js';
 
 export function isTurn(e) {
   return (e.kind === 'user' || e.kind === 'assistant') && !e.sidechain;
@@ -451,12 +452,12 @@ export function syncTurnHead(li, live) {
   markSilent(li);
 }
 
-// With the steps hidden, a turn with no reply, no question card and no Edited
-// card would be a header over nothing, so it hides with them. The Edited card
+// With the steps hidden, a turn with no reply, no question card, no launch
+// line and no Edited card would be a header over nothing, so it hides with them. The Edited card
 // keeps it: the work still has a trace.
 export function markSilent(li) {
   const quiet = !turnReplies(li).length && !li._trEdited &&
-    !li._trParts.querySelector(':scope > .tr-ask-item, :scope > .tr-file-item');
+    !li._trParts.querySelector(':scope > .tr-ask-item, :scope > .tr-file-item, :scope > .tr-launch-item');
   li.classList.toggle('tr-turn-silent', quiet);
 }
 // The one place entries become list nodes: appends `entries` to
@@ -505,6 +506,8 @@ export function appendEntries(container, entries, opts) {
       addPart(turn, renderSentFiles(e, opts.session));
     } else if (isQuestion(e)) {
       addPart(turn, renderQuestion(e));
+    } else if (isLaunch(e)) {
+      addPart(turn, renderLaunch(e, opts));
     } else {
       const last = turn._trParts.lastElementChild;
       if (last && last.classList.contains('tr-run') && (!opts.pending || ownRuns.has(last))) {
