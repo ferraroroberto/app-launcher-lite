@@ -101,6 +101,10 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     expect(submit).to_be_disabled()
     sides = lunch.locator('.tr-ask-q[data-q="1"]')
     sides.locator(".tr-ask-opt").first.click()
+    # Past the route's ceiling the field says so rather than stopping silently.
+    sides.locator(".tr-ask-input").fill("x" * 20001)
+    expect(sides.locator(".tr-ask-count")).to_contain_text("1 characters over the 20000 limit")
+    expect(submit).to_be_disabled()
     sides.locator(".tr-ask-input").fill("slaw")
     # A file goes into the answer as its path; a number box takes none.
     page.route(re.compile(r".*/api/claude-code/sessions/" + _SID + r"/image\?inline=1$"), lambda route: route.fulfill(

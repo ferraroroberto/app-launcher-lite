@@ -23,8 +23,15 @@ several)::
   The Other box's text is part of a multi-choice answer even when the cursor
   has left its row, where it is out of sight.
 - Enter accepts the field and moves to the next; on the last it submits.
-- Ctrl+U empties a text box. ``@``, ``/`` and ``!`` are plain text in it. A box
-  shows four rows, so of a long answer only the end is on screen.
+- ``@``, ``/`` and ``!`` are plain text in a text box. A box shows four rows, so
+  of a long answer only the end is on screen.
+
+Probed on 1.0.129:
+
+- ``\n`` in a box is a new line, not Enter, and a 3,000-character write arrives
+  whole.
+- Ctrl+U empties only the cursor's line, and nothing on an empty one; Backspace
+  there removes the line break. Both do nothing in an empty box.
 
 Probed on 1.0.121:
 
@@ -66,7 +73,9 @@ from src.transcript_flavors.ask_user_question import (
 
 CURSOR_DOWN = "\x0e"
 CURSOR_UP = "\x10"
-CLEAR_BOX = "\x15"
+# One pair per line the box may hold, far above any stale text; more than that
+# still shows on the screen and is cleared again.
+CLEAR_BOX = "\x15\x7f" * 500
 TOGGLE = " "
 ENTER = "\r"
 
@@ -235,11 +244,13 @@ def _read_rows(f: AskField, top: List[str], bottom: List[str]) -> Optional[Scree
 
 
 def _holds(box: Optional[str], text: str) -> bool:
-    """Whether the box shows ``text``; of a long one only the end is visible."""
+    """Whether the box shows ``text``; of a long one only the end is visible,
+    which after short last lines is only a few characters."""
     if box is None:
         return False
     want = squash(text)
-    return box == want or (len(box) >= _TAIL_MIN and want.endswith(box))
+    end = squash("".join(text.split("\n")[-3:]))
+    return box == want or (bool(box) and len(box) >= min(_TAIL_MIN, len(end)) and want.endswith(box))
 
 
 def _walk(at: int, to: int) -> str:
@@ -247,7 +258,9 @@ def _walk(at: int, to: int) -> str:
 
 
 def _retype(screen: Screen, text: str) -> str:
-    return (CLEAR_BOX if screen.box else "") + text
+    """Empty a box that shows other text, else type: stale lines above the
+    visible end would go to the agent unseen."""
+    return CLEAR_BOX if screen.box else text
 
 
 def box_settled(f: AskField, target: Target, screen: Screen) -> bool:

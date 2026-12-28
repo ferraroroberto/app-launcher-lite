@@ -34,15 +34,13 @@ from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 from src.session_view.screen.dialog_rows import option_block, read_options, row
+from src.transcript_flavors.ask_user_question import FREE_TEXT_MAX, clean_typed
 
 TITLE = "Plan Ready for Review"
 # The one accept that keeps Copilot's per-action permission prompts: the
 # autopilot accept would let the plan run unattended, which a tap never chooses.
 APPROVE_LABEL = ("accept plan", "interactive")
 REFINE_LABEL = "suggest changes"
-
-#: The longest note typed, as one line: Copilot's field is a single line too.
-NOTE_MAX = 500
 
 
 @dataclass(frozen=True)
@@ -95,8 +93,7 @@ def note_keys(note: str) -> List[Tuple[str, bool]]:
 
 
 def clean_note(raw: object) -> str:
-    """The note as one line of printable characters (a control character would reach
-    the field as a key), ``""`` when nothing is left or it is over :data:`NOTE_MAX`."""
-    joined = " ".join(str(raw or "").split())
-    text = "".join(c for c in joined if c.isprintable()).strip()
-    return text if len(text) <= NOTE_MAX else ""
+    """The note cleaned as a typed answer is, ``""`` when nothing is left or it is
+    over :data:`FREE_TEXT_MAX`."""
+    text = clean_typed(raw)
+    return text if len(text) <= FREE_TEXT_MAX else ""

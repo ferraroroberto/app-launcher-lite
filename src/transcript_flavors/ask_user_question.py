@@ -31,12 +31,13 @@ MESSAGE_CAP = 4_000
 TITLE_CAP = 200
 DESCRIPTION_CAP = 600
 LABEL_CAP = 300
-ANSWER_CAP = 1_000
 MAX_FIELDS = 12
 MAX_OPTIONS = 20
-# A typed answer goes to the agent as keystrokes: long enough for a real
-# answer, short enough to stay one write.
-FREE_TEXT_MAX = 500
+# A sanity ceiling far above a real typed answer, so a runaway client cannot
+# flood the form. The session-host paces a long write in small chunks.
+FREE_TEXT_MAX = 20_000
+# A recorded answer shows the typed text in full, beside any ticked labels.
+ANSWER_CAP = FREE_TEXT_MAX + 2_000
 
 SINGLE, MULTI, TEXT, NUMBER = "single", "multi", "text", "number"
 _OUTCOMES = {"accept": "answered", "decline": "declined", "cancel": "cancelled"}
@@ -255,11 +256,17 @@ def pending_ask(tail: str) -> Optional[Dict[str, Any]]:
 
 # --- Checking an answer ------------------------------------------------------
 
+def clean_typed(raw: Any) -> str:
+    """Typed text safe to send as keys: line breaks kept (Copilot takes a ``\\n``
+    as a new line, not a submit), a tab as a space, and no other control
+    character, which the terminal would read as a key."""
+    text = str(raw or "").replace("\r\n", "\n").replace("\r", "\n").replace("\t", " ")
+    return "".join(c for c in text if c == "\n" or c.isprintable()).strip()
+
+
 def _typed(raw: Any, i: int, *, blank_ok: bool = False) -> str:
-    """Field ``i``'s typed text as one line of printable characters: a control
-    character would reach the form as a key."""
-    joined = " ".join(str(raw or "").split())
-    text = "".join(c for c in joined if c.isprintable()).strip()
+    """Field ``i``'s typed text, cleaned and length-checked."""
+    text = clean_typed(raw)
     if not text and not blank_ok:
         raise AnswerError(f"the typed answer for question {i} is empty")
     if len(text) > FREE_TEXT_MAX:

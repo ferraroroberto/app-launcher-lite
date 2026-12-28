@@ -30,7 +30,7 @@ import { apiFailToast, sessionRoute, toast } from '../../api.js';
 import { terminalJsonApi } from '../../shell/webauthn.js';
 import { icon } from '../../_vendored/shell/icons/icons.js';
 import { askOption } from '../ask-option.js';
-import { dictationMics, otherRow } from '../../board/answer-item.js';
+import { ANSWER_TEXT_MAX, dictationMics, otherRow } from '../../board/answer-item.js';
 import { mountFieldFiles } from '../../board/answer-files.js';
 import { uploadSessionFile } from '../../terminal/terminal-compose.js';
 import { SENT_REFRESH_MS, liveAllowed, scheduleLive, view } from '../session-transcript.js';
@@ -38,10 +38,6 @@ import { tagKey } from './transcript-steps.js';
 import { meta } from './transcript-text.js';
 
 const ASK_NOT_WAITING = 'This question is no longer waiting for an answer';
-// The longest typed answer the answer route takes
-// (src/transcript_flavors/ask_user_question.py FREE_TEXT_MAX).
-const FREE_TEXT_MAX = 500;
-
 // Each card's mics (answer-item.js dictationMics) and paperclips, by card. A
 // live-refresh rebuild or a closed pane drops the card, and they go with it, so
 // no recording or upload outlives the field it types into.
@@ -81,8 +77,10 @@ function fieldFiles(li, f) {
   return files;
 }
 
+// The field takes any length; past the answer route's ceiling the count line
+// says so and nothing is sent.
 function fits(text) {
-  return text.length <= FREE_TEXT_MAX;
+  return text.length <= ANSWER_TEXT_MAX;
 }
 
 export function isQuestion(e) {
@@ -188,7 +186,7 @@ function fieldSection(li, f, i, simple) {
     ariaLabel: 'Type an answer to: ' + f.title,
     mic: cardInputs(li).mics.mic,
     files: files,
-    maxLength: FREE_TEXT_MAX,
+    multiline: true,
     onInput: function (input) { onTextInput(li, i, input.value); },
   });
   other.row.hidden = true;
@@ -215,7 +213,10 @@ function sendButton(li, input) {
   };
   send.addEventListener('click', submit);
   input.addEventListener('keydown', function (ev) {
+    // A number box sends on Return; in the text field Return adds a line, as in
+    // the composer.
     if (ev.key !== 'Enter' || !input.value.trim()) return;
+    if (input.tagName === 'TEXTAREA' && !ev.ctrlKey && !ev.metaKey) return;
     ev.preventDefault();
     submit();
   });

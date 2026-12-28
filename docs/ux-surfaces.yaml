@@ -1230,6 +1230,7 @@ surfaces:
       - a Submit button for anything but a lone single choice
     does:
       - tapping an option answers a lone single-choice question at once
+      - a typed answer grows over several lines and keeps them; Return adds a line, Ctrl+Enter sends a lone one, and past 20,000 characters the card says so and sends nothing
       - a mic dictates into its own field only, as on the Board answer sheet; Submit waits while a take is still transcribing or a file uploading
       - the paperclip or a pasted image stores the file on the session and adds its path to that field
       - the answer is typed into Copilot's form in the terminal, and Enter goes in only once the screen shows it
@@ -2627,7 +2628,7 @@ surfaces:
       - Refine on a lane's plan block under Your turn
     holds:
       - the plan as the lane left it
-      - a box for what the plan should change, at most 500 characters, with a mic and a paperclip
+      - a box for what the plan should change, line breaks kept, up to 20,000 characters, with a mic and a paperclip
       - a Send note button, the only way it sends
     does:
       - types the note into Copilot's Suggest changes field and submits it, so the lane keeps planning; an empty note sends nothing

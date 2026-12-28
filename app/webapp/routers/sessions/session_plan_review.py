@@ -33,6 +33,7 @@ from app.webapp.routers.sessions.session_screen import (
 from app.webapp.routers.sessions.session_transcript import resolve_source
 from src import audit
 from src.session_view.screen import plan_review
+from src.transcript_flavors.ask_user_question import FREE_TEXT_MAX
 from src.transcript_flavors.copilot_plan import PendingPlan, pending_plan
 from src.webapp_config import WebappConfig
 
@@ -105,7 +106,7 @@ async def session_plan_review(sid: str, request: Request) -> Dict[str, Any]:
     if action == "refine" and not note:
         raise HTTPException(
             status_code=400,
-            detail=f"A note of 1 to {plan_review.NOTE_MAX} characters is needed to refine the plan")
+            detail=f"A note of 1 to {FREE_TEXT_MAX} characters is needed to refine the plan")
     reason, _flavor, path, _agent, _why, session = await resolve_source(sid, cfg)
     _refuse_if_host_unreachable(reason)
     if reason == "session_not_found":
