@@ -40,8 +40,9 @@ def _card(page: Page, call_id: str) -> Locator:
     return page.locator(f'#transcriptList .tr-ask-item[data-call-id="{call_id}"]')
 
 
-def _check_past_the_ceiling(section: Locator, submit: Locator) -> None:
-    """Past the route's ceiling the field says so rather than stopping silently."""
+def _pick_one_and_overfill(section: Locator, submit: Locator) -> None:
+    """Tick the first option; past the route's ceiling the field says so rather than stopping silently."""
+    section.locator(".tr-ask-opt").first.click()
     section.locator(".tr-ask-input").fill("x" * 20001)
     expect(section.locator(".tr-ask-count")).to_contain_text("1 characters over the 20000 limit")
     expect(submit).to_be_disabled()
@@ -107,8 +108,7 @@ def check_a_question_is_answered_from_its_card(page: Page, tr: _Transcript) -> N
     expect(lunch.locator('.tr-ask-opt[aria-pressed="true"] .tr-ask-label')).to_have_text("Soup")
     expect(submit).to_be_disabled()
     sides = lunch.locator('.tr-ask-q[data-q="1"]')
-    sides.locator(".tr-ask-opt").first.click()
-    _check_past_the_ceiling(sides, submit)
+    _pick_one_and_overfill(sides, submit)
     sides.locator(".tr-ask-input").fill("slaw")
     # A file goes into the answer as its path; a number box takes none.
     page.route(re.compile(r".*/api/claude-code/sessions/" + _SID + r"/image\?inline=1$"), lambda route: route.fulfill(
