@@ -713,7 +713,7 @@ surfaces:
     does:
       - a group heading folds or unfolds it; only GitLab repos' packages are ever updated or reverted
       - reads only while open; Refresh checks for new versions, and a toast says it is refreshing, then what it found or that it failed
-      - Update opens the run sheet for a run that merges every pass, majors included
+      - Update opens the run sheet for a run that merges every pass whose release has a changelog entry, majors included
       - Revert asks first, then runs the same steps for that repo alone
       - a behind row's update button asks once, then moves only that package in only that repo and opens the run sheet; during a run it says one is already running
     links:

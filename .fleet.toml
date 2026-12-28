@@ -188,6 +188,9 @@ icon-button = { src = "app/webapp/static/_vendored/controls/icon-button", sha = 
 data-structure = { src = "app/webapp/static/_vendored/data/data-structure", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/data/data-structure" }
 usage-log = { src = "app/webapp/static/_vendored/data/usage-log", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/data/usage-log" }
 safe-link = { src = "app/webapp/static/_vendored/data/safe-link", sha = "895aa122f45cb7655427b0e9890beee7d8db6140", dest = "app/webapp/static/_vendored/data/safe-link" }
+# The Packages card's copy of the fleet's release reader and merge rule, at the fleet-ratchets
+# release requirements-gate.txt pins.
+update_bot_bump = { src = "scripts/ratchets/update_bot/bump.py", sha = "9a575a48354f960244682a103b31447e5e367365", dest = "src/package_sync/_vendored/bump.py" }
 # Runtime copies for the Publish privacy scan, at the fleet-ratchets release requirements-gate.txt
 # pins: an update does not install the gate's package, so a runtime import of it can fail.
 personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", sha = "0ca3ee603c625903d64e48e546453a17ca699893", dest = "src/team_mirror/_vendored/personal_data_ratchet.py" }

@@ -61,6 +61,10 @@ _VENDORED_VERBATIM_EXEMPT = {
         "The scaffold's personal-data ratchet, carried as the Publish scan's runtime copy and declared "
         "in .fleet.toml [vendored]; it spawns git with a locally derived _NO_WINDOW."
     ),
+    "src/package_sync/_vendored/bump.py": (
+        "The scaffold's update bot module, carried as the Packages card's runtime copy and declared "
+        "in .fleet.toml [vendored]; it spawns git with a locally derived _NO_WINDOW."
+    ),
     "src/__init__.py": (
         "The fleet-helpers shim, pasted from the scaffold; its one pip spawn runs before the package "
         "that holds the shared constant exists, so it derives _NO_WINDOW itself."
