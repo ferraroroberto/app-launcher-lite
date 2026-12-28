@@ -17,6 +17,8 @@ import json
 from dataclasses import dataclass
 from typing import Dict, Optional
 
+from src.transcript_flavors.copilot_turn import event_owner
+
 #: Copilot's tool for handing a finished plan to a person.
 PLAN_TOOL = "exit_plan_mode"
 
@@ -42,7 +44,8 @@ def pending_plan(tail: str) -> Optional[PendingPlan]:
     """The one ``exit_plan_mode`` call an ``events.jsonl`` tail leaves waiting, or ``None``.
 
     A recorded answer or a completed call closes it, so does a later prompt or
-    an abort, and a sub-agent's own call is not the session's. Two calls
+    an abort. A sub-agent's events (:func:`event_owner`) are not the session's:
+    neither its prompt nor its own call counts. Two calls
     waiting at once is ``None``: nothing here says which one the screen shows.
     """
     waiting: Dict[str, str] = {}
@@ -52,7 +55,7 @@ def pending_plan(tail: str) -> Optional[PendingPlan]:
         except ValueError:
             continue  # the torn first line of a tail, or a torn last write
         data = event.get("data") if isinstance(event, dict) else None
-        if not isinstance(data, dict) or data.get("parentToolCallId"):
+        if not isinstance(data, dict) or event_owner(event):
             continue
         kind = event.get("type")
         call = str(data.get("toolCallId") or "")

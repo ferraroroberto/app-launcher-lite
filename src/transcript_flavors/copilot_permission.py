@@ -21,6 +21,8 @@ import os
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
+from src.transcript_flavors.copilot_turn import event_owner
+
 # A request names its tool call's `kind`; this is the card's own cap on what it repeats.
 WHAT_CAP = 200
 
@@ -51,7 +53,9 @@ def open_permissions(tail: str) -> List[PendingPermission]:
     """The requests an ``events.jsonl`` tail leaves unanswered, oldest first.
 
     A ``permission.completed`` with the request's id closes it; a later prompt
-    or an abort closes every one, because the turn they belonged to is over.
+    or an abort closes every one, because the turn they belonged to is over. A
+    sub-agent's prompt or abort (:func:`event_owner`) ends no turn of the
+    session's; its requests still wait on a person, so they are listed.
     """
     waiting: Dict[str, PendingPermission] = {}
     for line in tail.splitlines():
@@ -67,7 +71,8 @@ def open_permissions(tail: str) -> List[PendingPermission]:
         kind = event.get("type")
         request_id = str(data.get("requestId") or "")
         if kind in ("user.message", "abort"):
-            waiting.clear()
+            if not event_owner(event):
+                waiting.clear()
         elif kind == "permission.requested" and request_id:
             request = data.get("permissionRequest")
             if not isinstance(request, dict):

@@ -174,6 +174,11 @@ def test_an_answered_or_overtaken_request_is_not_waiting(closing: str):
     assert pending_permission(_tail(_ask(), closing)) is None
 
 
+def test_a_sub_agents_prompt_leaves_the_request_waiting():
+    prompt = {**json.loads(_event("user.message", content="look around")), "agentId": "agent-1"}
+    assert pending_permission(_tail(_ask(), json.dumps(prompt))).request_id == "r1"
+
+
 def test_only_the_request_that_was_answered_closes():
     assert [w.request_id for w in open_permissions(_tail(_ask("a"), _ask("b"), _done("a")))] == ["b"]
     assert pending_permission(_tail(_ask("a"), _ask("b"))) is None  # two open: nothing says which is on the screen
