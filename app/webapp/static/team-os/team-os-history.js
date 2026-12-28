@@ -13,7 +13,7 @@
  * follows the same model combo and Detached switch as every other launch.
  */
 
-import { els, state } from '../state.js';
+import { els } from '../state.js';
 import { apiFailToast, jsonApi, logPollFailure, toast } from '../api.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
@@ -23,7 +23,7 @@ import { terminalJsonApi } from '../shell/webauthn.js';
 import { promptDialog } from '../widgets/confirm-dialog.js';
 import { openFile, renameLogFile } from './team-os-content.js';
 import { refreshLiveNow } from './live-now.js';
-import { fetchSessions, stopSession } from '../sessions/sessions.js';
+import { stopSession } from '../sessions/sessions.js';
 
 // A search that waits for the typing to pause: one read per pause, not per key.
 const SEARCH_PAUSE_MS = 300;
@@ -149,17 +149,17 @@ function stopTargets(c) {
 async function stopRow(c) {
   const ids = stopTargets(c);
   select(c);
-  if (!(await fetchSessions.fresh())) {
-    toast('Stop failed: couldn’t read the session list', 'error');
+  let sessions;
+  try {
+    sessions = (await jsonApi('/api/claude-code/sessions')).sessions || [];
+  } catch (exc) {
+    apiFailToast('Stop failed', exc);
     return;
   }
-  const found = (state.sessions || []).filter(function (s) {
-    return ids.indexOf(s.session_id) !== -1;
-  });
+  const found = sessions.filter(function (s) { return ids.indexOf(s.session_id) !== -1; });
   if (!found.length) toast('That session has already ended', 'good');
-  for (const session of found) {
-    if (!(await stopSession(session))) return;
-  }
+  for (const session of found) await stopSession(session);
+  // Read again whatever each stop answered: the mark says what still runs.
   refreshLiveNow();
   await readList();
 }
