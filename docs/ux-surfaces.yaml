@@ -472,12 +472,15 @@ surfaces:
       - the second card on the Code tab, open by default
     holds:
       - the chief's row first, running or stopped
-      - one row per session this launcher started, with an avatar, a one-line title and a status line
+      - one row per session this launcher started, with a one-line title, a status line, a status mark and the kebab; no avatar and no agent
+      - the mark is a spinner while the agent works, a blue dot while it waits for you, a red dot after a Stop until the row leaves, a question mark when the status cannot be read, and nothing when idle or detached
       - on a Copilot row whose screen shows its AI credits, the figure beside the age
       - a kebab on every row
     does:
       - a row's tap opens the session in the terminal overlay, or in Chat when Open in Chat is on
       - a stopped chief row offers Start; Resume is in its kebab
+      - on a touch screen a row swipes right to Stop and left to Copy link
+      - with a mouse, hovering highlights the whole row
     states:
       - empty - No sessions launched from here yet, with a Show projects action that opens the Projects card
     links:
@@ -1986,6 +1989,7 @@ surfaces:
       - a search box over the skill's captured conversations (title, summary, file name and text)
       - one row per conversation, newest first - its title, one meta line (date, archived or read only, then the start of the summary), a status mark for its live session and a kebab; the last one read or resumed is filled
       - on a touch screen, a swipe right resumes the row, or stops its session while it is running, and a swipe left pins or unpins it
+      - with a mouse, hovering highlights the whole row
       - Done
     states:
       - default - rows with no pin

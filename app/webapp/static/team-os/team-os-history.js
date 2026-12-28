@@ -18,6 +18,7 @@ import { apiFailToast, jsonApi, logPollFailure, toast } from '../api.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
+import { isMarkState, statusMark } from '../widgets/glance.js';
 import { usage } from '../shell/usage.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { promptDialog } from '../widgets/confirm-dialog.js';
@@ -27,13 +28,6 @@ import { stopSession } from '../sessions/sessions.js';
 
 // A search that waits for the typing to pause: one read per pause, not per key.
 const SEARCH_PAUSE_MS = 300;
-
-// A state with no glyph is drawn by its CSS.
-const LIVE_MARK = {
-  running: { label: 'Running' },
-  waiting: { label: 'Waiting for you' },
-  unknown: { label: 'Couldn’t check for a running session', glyph: 'circle-help' },
-};
 
 const historyMenu = createRowMenu({ className: 'project-menu', placement: ACTION_ROW_MENU });
 
@@ -105,22 +99,12 @@ function metaText(c) {
 // The row's live state. Anything the server did not say in its own words is
 // not known, and never reads as "no session".
 export function liveState(c) {
-  return c.live === 'none' || LIVE_MARK[c.live] ? c.live : 'unknown';
+  return c.live === 'none' || isMarkState(c.live) ? c.live : 'unknown';
 }
 
 // The status mark, or null when no session is attached.
 export function liveMark(c) {
-  const state = liveState(c);
-  if (state === 'none') return null;
-  const spec = LIVE_MARK[state];
-  const mark = document.createElement('span');
-  mark.className = 'teamos-live';
-  mark.dataset.live = state;
-  mark.setAttribute('role', 'img');
-  mark.setAttribute('aria-label', spec.label);
-  mark.title = spec.label;
-  if (spec.glyph) mark.innerHTML = icon(spec.glyph);
-  return mark;
+  return statusMark(liveState(c));
 }
 
 function captureFile(c) {
