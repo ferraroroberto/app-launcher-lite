@@ -7,8 +7,8 @@
 ``GET  /api/package-sync-progress``        -> the running (or last) run: ``done`` of ``total``, ``current``, ``results``,
                                               ``items`` (the pins it walks: ``{id, name, package, from, to}``)
 ``POST /api/package-sync/run``             -> starts a run over every GitLab repo (or ``ids``, or only the
-                                              ``pairs`` of ``{id, package}``) to the latest release; every passing
-                                              move merges, majors included. No run or revert touches a repo of
+                                              ``pairs`` of ``{id, package}``) to the latest release; a passing
+                                              move merges when its release has a changelog entry. No run or revert touches a repo of
                                               another ``forge``
 ``POST /api/package-sync/retry-skipped``   -> starts a run over only the repo and package pairs the last run
                                               skipped, each once its sessions are idle (a bounded wait); the

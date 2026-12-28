@@ -1,4 +1,4 @@
-"""Update (every passing move merges, majors included) and closing the bot merge requests a repo has moved past.
+"""Update (passing moves merge, majors included) and closing the bot merge requests a repo has moved past.
 
 Git, the gate, the merge and the push run for real on throwaway repos; GitLab is a fake that
 answers the ``glab`` calls from memory and serves files from the repo's own bare origin.
