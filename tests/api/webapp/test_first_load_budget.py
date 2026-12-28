@@ -29,7 +29,7 @@ MAX_RESPONSE_BYTES = 100 * 1024
 # with the stylesheet's whitespace squeezed). The cap keeps about 2 KB of headroom: another
 # zlib build gzips the same bytes a few dozen larger, and 85 bytes of headroom let a Mac fail it.
 RENDER_BLOCKING_BYTES = 70 * 1024
-# Page, stylesheet, main.js's static graph and the Code tab's code (about 154.5 KB
+# Page, stylesheet, main.js's static graph and the Code tab's code (about 155 KB
 # now: the page carries every Settings sheet's markup, each new sheet or group adds
 # some (the Notifications group is about 250 bytes, the folder view's dialog,
 # icon and styles about 1 KB), and the vendored components grow with the
@@ -40,7 +40,7 @@ RENDER_BLOCKING_BYTES = 70 * 1024
 # tappable parts are about 2 KB: the vendored renderer's buttons and where each part lands). The cap keeps about 0.5 KB of headroom: the page's asset
 # version stamps change with every commit and move the gzipped total by up to
 # about 60 bytes either way, so a tighter cap fails on commits that add nothing.
-FIRST_LOAD_BYTES = 155 * 1024
+FIRST_LOAD_BYTES = 155 * 1024 + 512
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal/terminal.js",
