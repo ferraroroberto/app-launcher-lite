@@ -782,3 +782,10 @@ button.tr-file-open { padding: 0; border: 0; background: none; font: inherit; cu
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
   }
 }
+
+/* A sub-agent's launch line (transcript-subagent.js): a step line's look
+   (.tr-step-line) on a full-width button at a full tap target. Launches
+   written together read as one block, not a part each. */
+.tr-launch-item { list-style: none; }
+.tr-launch-item + .tr-launch-item { margin-top: -12px; }
+.tr-launch { width: 100%; min-height: var(--hit-min); border: 0; background: none; font-family: inherit; text-align: left; }

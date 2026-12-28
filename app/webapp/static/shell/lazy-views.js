@@ -69,8 +69,8 @@ function group(load, adoptWire) {
 }
 
 // The overlay holds the terminal and the chat pane, and both reach the
-// changes overlay and the links sheet, and a Chat folder chip opens the folder
-// view, so those seven wire together, in the order main.js wired them when
+// changes overlay, the links sheet and the sub-agents sheet, and a Chat folder
+// chip opens the folder view, so they wire together, in the order main.js wired them when
 // they were part of the first load.
 // The views of bundles/session-views.js; the composer kit below is its other half.
 function loadSessionModules() {
@@ -83,6 +83,7 @@ const sessionViews = group(function () {
     views.chat.wireChatPane();
     views.changes.wireChanges();
     views.links.wireLinks();
+    views.subagents.wireSubagents();
     views.folder.wireFolderView();
     return views;
   });

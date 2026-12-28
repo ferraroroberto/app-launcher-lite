@@ -472,3 +472,6 @@
 
 /* The status line of the Links and Git sync sheets. */
 .bg-tasks-state { margin-bottom: 8px; }
+
+/* Sub-agents sheet: the Links sheet's body and rows, a row being a button. */
+button.link-open { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }

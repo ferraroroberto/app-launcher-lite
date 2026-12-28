@@ -252,7 +252,8 @@ def entry_full_text(path: Path, offset: int, flavor: str) -> Optional[Dict[str, 
         return None
     entries = build(lines, uncapped=True)
     for e in entries:
-        if e.get("offset") == offset and _is_turn(e):
+        # A sub-agent's turn counts too: its own view copies through this read.
+        if e.get("offset") == offset and e.get("kind") in CONVERSATION_KINDS:
             return {"text": e["text"], "truncated": bool(e.get("truncated")) or hit_cap}
     return None
 

@@ -149,6 +149,12 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         "credential-looking query strings removed: the transcript's own sensitivity.",
     ),
     (
+        lambda p: p.startswith("/api/claude-code/sessions/") and p.endswith("/subagents"),
+        "passkey",
+        "Session Sub-agents (#1557): the sub-agents a session launched and one's own "
+        "prompt, steps and replies, read from its transcript: terminal-grade content.",
+    ),
+    (
         lambda p: p.startswith("/api/claude-code/sessions/") and p.endswith("/background-tasks"),
         "passkey",
         "Session Background tasks (#1955): what a session launched in the background "
