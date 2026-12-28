@@ -151,6 +151,15 @@ def test_an_answered_or_overtaken_plan_is_not_waiting(closing: str):
     assert pending_plan(_tail(_plan_call(), closing)) is None
 
 
+def test_a_sub_agents_events_neither_close_nor_add_a_waiting_plan():
+    def _theirs(line: str) -> str:
+        return json.dumps({**json.loads(line), "agentId": "agent-1"})
+
+    prompt = _theirs(_event("user.message", content="look around"))
+    waiting = pending_plan(_tail(_plan_call(), prompt, _theirs(_plan_call("theirs"))))
+    assert waiting == PendingPlan(call_id="c1", summary=SUMMARY)
+
+
 def test_what_the_log_cannot_pin_to_one_call_is_not_offered():
     assert pending_plan(_tail(_plan_call("a"), _plan_call("b"))) is None
     assert pending_plan(_tail(_plan_call(parentToolCallId="agent-1"))) is None  # a sub-agent's own call

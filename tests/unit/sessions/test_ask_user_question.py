@@ -148,6 +148,15 @@ def test_only_an_unanswered_call_of_the_session_itself_is_pending():
     assert ask.pending_ask(_tail(start)) is None
 
 
+def test_a_sub_agents_events_neither_close_nor_add_a_waiting_call():
+    """A sub-agent's events carry a top-level ``agentId`` and, as logged on 1.0.129,
+    no ``parentToolCallId`` on its prompt."""
+    start = _events()[0]
+    prompt = {"type": "user.message", "agentId": "agent-1", "data": {"content": "look around"}}
+    own = {**_call("start", "theirs"), "agentId": "agent-1"}
+    assert [c["id"] for c in ask.pending_asks(_tail(start, prompt, own))] == ["call_1"]
+
+
 def _call(kind: str, call_id: str) -> Dict[str, Any]:
     return {"type": f"tool.execution_{kind}",
             "data": {"toolCallId": call_id, "toolName": "ask_user", "arguments": {}}}

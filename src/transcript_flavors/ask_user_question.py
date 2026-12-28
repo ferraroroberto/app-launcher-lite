@@ -25,6 +25,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
+from src.transcript_flavors.copilot_turn import event_owner
+
 TOOL_NAME = "ask_user"
 
 MESSAGE_CAP = 4_000
@@ -228,7 +230,8 @@ def pending_asks(tail: str) -> List[Dict[str, Any]]:
     Copilot shows the oldest of several parallel calls, and the next only once
     that one is answered (probed on 1.0.129), so keys typed for a later one
     would land in the first one's form. A prompt or an abort after a call
-    closes it, and a sub-agent's own call is not the session's.
+    closes it. A sub-agent's events (:func:`event_owner`) are not the session's:
+    neither its prompt nor its own call counts.
     """
     waiting: Dict[str, Any] = {}
     for line in tail.splitlines():
@@ -237,7 +240,7 @@ def pending_asks(tail: str) -> List[Dict[str, Any]]:
         except ValueError:
             continue  # the torn first line of a tail, or a torn last write
         data = event.get("data") if isinstance(event, dict) else None
-        if not isinstance(data, dict) or data.get("parentToolCallId"):
+        if not isinstance(data, dict) or event_owner(event):
             continue
         kind = event.get("type")
         if kind in ("user.message", "abort"):
