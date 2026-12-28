@@ -7,8 +7,14 @@
  * No disclosure chevron: in the kebab's place it would leave the row's
  * actions reachable only through the overlay.
  *
- * stopSession() below is the one "Stop and kill" path for both kinds, from
- * here, the overlay, the Board drawer and Team OS history.
+ * stopSession() below is still the one "Stop and kill" path,
+ * same for both kinds, called from this menu, the overlay's ⋮ menu and the
+ * Board drawer. The session-host types the agent's own quit command (Claude's /quit,
+ * Copilot's /exit, …), waits briefly for a clean exit so shutdown hooks
+ * run, then force-terminates as a fallback — and the window always closes.
+ * Detached (remote) rows have no PTY to type into, so the host force-kills
+ * the console directly. One exception to the no-confirm design: the fleet
+ * chief — see stopSession()'s isChiefSession() guard.
  */
 
 import { els, state } from '../state.js';
