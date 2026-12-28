@@ -126,6 +126,9 @@ def _walk_stop(page: Page, rows: Locator, resumes: List[Any]) -> None:
     rows.first.locator(".action-row-kebab").click()
     expect(open_row_menu(page).locator(".row-menu-label").first).to_have_text("Resume")
     page.keyboard.press("Escape")
+    # Not running, the swipe still resumes: a short one only uncovers the pane.
+    assert page.evaluate(_SWIPE, [0, 90]) == {"side": "leading", "label": "Resume"}
+    page.locator("#teamOsHistoryTitle").click()
 
     _run_again("quarterly")
     assert page.evaluate(_SWIPE, [0, 330]) == {"side": "leading", "label": "Stop"}
