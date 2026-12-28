@@ -138,16 +138,28 @@ def _tail(*events: Dict[str, Any]) -> str:
     return "\n".join(json.dumps(e) for e in events)
 
 
-def test_only_one_unanswered_call_of_the_session_itself_is_pending():
+def test_only_an_unanswered_call_of_the_session_itself_is_pending():
     start, response, done = _events()[:3]
-    other = _events()[3]
     assert ask.pending_ask("{torn\n" + _tail(start, response))["id"] == "call_1"
     assert ask.pending_ask(_tail(start, response, done)) is None
-    assert ask.pending_ask(_tail(start, other)) is None, "which one is on screen is not known"
     assert ask.pending_ask(_tail(start, {"type": "user.message", "data": {"content": "go on"}})) is None
     assert ask.pending_ask(_tail(start, {"type": "abort", "data": {}})) is None
     start["data"]["parentToolCallId"] = "call_task"
     assert ask.pending_ask(_tail(start)) is None
+
+
+def _call(kind: str, call_id: str) -> Dict[str, Any]:
+    return {"type": f"tool.execution_{kind}",
+            "data": {"toolCallId": call_id, "toolName": "ask_user", "arguments": {}}}
+
+
+def test_two_calls_in_one_turn_wait_oldest_first():
+    """Copilot shows the first of two parallel calls, then the second once it is
+    answered (probed on 1.0.129)."""
+    asks = [_call("start", "first"), _call("start", "second")]
+    assert [c["id"] for c in ask.pending_asks(_tail(*asks))] == ["first", "second"]
+    assert ask.pending_ask(_tail(*asks))["id"] == "first"
+    assert ask.pending_ask(_tail(*asks, _call("complete", "first")))["id"] == "second"
 
 
 # --- checking an answer ------------------------------------------------------
@@ -445,10 +457,13 @@ def answer(webapp_client, monkeypatch, tmp_path):
         shown: Any = None
         closes = False  # the log records the answer once the form takes it
         shrinks_to = 0  # rows another viewer sets after the first write
+        behind = False  # a second call of the same turn waits after this one
 
         def __call__(self, message: str, answers: Any, call_id: Any = None, settled: bool = False):
             events = [e for e in [*_events(), _NINE] if e["type"] == "tool.execution_start"
                       and e["data"]["arguments"]["message"] == message]
+            if self.behind:
+                events.append({**events[0], "data": {**events[0]["data"], "toolCallId": "call_behind"}})
             log.write_text(_tail(*events, *([] if not settled else [
                 {"type": "tool.execution_complete", "data": {"toolCallId": events[0]["data"]["toolCallId"]}},
             ])), encoding="utf-8")
@@ -488,6 +503,15 @@ def answer(webapp_client, monkeypatch, tmp_path):
     monkeypatch.setattr(session_client, "get_session",
                         lambda port, sid: {"rows": h.rows, "cols": 53})
     return h
+
+
+def test_of_two_waiting_calls_only_the_one_on_screen_takes_keys(answer):
+    """A later call is refused in words that keep its card open."""
+    answer.behind = True
+    res = answer("Pick a fruit", [{"options": [1]}], call_id="call_behind")
+    assert res.status_code == 409 and "another question first" in res.json()["detail"]
+    assert answer.terminal.writes == []
+    assert answer("Pick a fruit", [{"options": [1]}]).status_code == 200
 
 
 def test_the_answer_route_is_passkey_gated():

@@ -18,9 +18,11 @@
  * Copilot's form takes only text, so an attached file goes in as its path; a
  * number box has no paperclip, since a path is no number.
  *
- * The card is live only for the session's current pending question, and only
- * while that holds at the moment of the tap. The server checks again before it
- * types a key.
+ * The card is live only for the question the terminal is showing (the oldest one
+ * of the current turn with no result, pendingQuestions), and only while that
+ * holds at the moment of the tap. A later one of that turn says it is next and
+ * goes live once the ones before it have their results. The server checks again
+ * before it types a key.
  */
 
 import { els } from '../../state.js';
@@ -321,6 +323,7 @@ const ASK_STATUS = {
   cancelled: 'Cancelled: no answer was given',
   closed: 'Not answered: the question was dismissed',
   stale: ASK_NOT_WAITING,
+  next: 'Next: answer the question above first',
   terminal: 'This question can’t be shown as a card: answer it in the terminal',
   console: 'Answer it in the PC console: Chat can’t see a detached session’s screen',
 };
@@ -374,20 +377,27 @@ function paintQuestion(li, mode, out, statusText) {
   if (live) paintDraft(li);
 }
 
-// The call id of the session's pending question, or null: the newest one in
-// what is loaded, still without a result, with no turn or thinking after it (a
-// later one means the agent moved on). Other tool calls after it are the same
-// round's, run beside it.
-function currentQuestionId() {
-  if (!view || view.ended || !view.entries) return null;
+// The current turn's question calls still without a result, oldest first: the
+// order the terminal asks them in. A turn or thinking after a call means the
+// agent moved on. Another tool call does not: it is the same round's, run beside
+// it.
+function pendingQuestions() {
+  const waiting = [];
+  if (!view || view.ended || !view.entries) return waiting;
   const list = view.entries;
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
     if (e.sidechain || e.kind === 'system' || e.kind === 'tool_result') continue;
-    if (isQuestion(e)) return questionOutcome(e, list) ? null : (e.call_id || null);
-    if (e.kind !== 'tool_call') return null;
+    if (e.kind !== 'tool_call') break;
+    if (isQuestion(e) && e.call_id && !questionOutcome(e, list)) waiting.unshift(e);
   }
-  return null;
+  return waiting;
+}
+
+// The call id of the question the terminal is showing, or null.
+function currentQuestionId() {
+  const first = pendingQuestions()[0];
+  return first ? first.call_id : null;
 }
 
 // Re-derive every card's mode from what is loaded: after a page load, a live
@@ -395,7 +405,8 @@ function currentQuestionId() {
 export function syncDecisionCards() {
   disposeQuestionInputs();
   if (!view) return;
-  const liveId = currentQuestionId();
+  const waiting = pendingQuestions();
+  const liveId = waiting.length ? waiting[0].call_id : null;
   els.transcriptList.querySelectorAll('.tr-ask-item').forEach(function (li) {
     const e = li._trAsk;
     const out = questionOutcome(e, view.entries);
@@ -409,8 +420,11 @@ export function syncDecisionCards() {
       paintQuestion(li, 'sent', null, sent === true ? null : sent);
       return;
     }
-    if (!e.call_id || e.call_id !== liveId || (view.askRefused && view.askRefused[e.call_id])) {
+    if (view.askRefused && view.askRefused[e.call_id]) {
       paintQuestion(li, 'stale', null);
+    } else if (!e.call_id || e.call_id !== liveId) {
+      const queued = waiting.some(function (w) { return w.call_id === e.call_id; });
+      paintQuestion(li, queued ? 'next' : 'stale', null);
     } else if (!e.ask.fields.length) paintQuestion(li, 'terminal', null);
     else paintQuestion(li, view.session.kind === 'remote' ? 'console' : 'live', null);
   });
