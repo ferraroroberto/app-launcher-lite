@@ -58,6 +58,7 @@ function managed() {
 // The row's state in one phrase, from what is pinned and what is released.
 function stateWords(row) {
   if (row.state === 'current') return 'up to date';
+  if (row.state === 'stale') return 'local checkout behind origin';
   if (behind(row)) return 'behind: ' + row.pinned + ' to ' + row.latest;
   return 'version unknown';
 }
@@ -70,7 +71,7 @@ function lastResult(row) {
   const x = results.find(function (r) { return r.id === row.id && r.package === row.package; });
   if (!x || x.outcome === 'current') return null;
   if (x.outcome === 'merged') {
-    return (row.state === 'current' && row.pinned === x.to) || (running() && row.pinned === x.from) ? x : null;
+    return ((row.state === 'current' || row.state === 'stale') && row.pinned === x.to) || (running() && row.pinned === x.from) ? x : null;
   }
   return row.pinned === x.from && (!x.to || x.to === row.latest) ? x : null;
 }
@@ -175,8 +176,9 @@ function rowItem(row, note) {
     title: row.name,
     userTitle: true,
     // A no-break space before each dot, so a wrapped line never starts with one.
-    meta: [said, state ? '' : stateWords(row), row.pinned, row.package, row.state === 'current' ? '' : mrWords(row.mr),
-      row.settings_error, note].filter(Boolean).join(SEP),
+    meta: [said, state ? '' : stateWords(row), row.pinned, row.package,
+      row.local_pinned ? 'this checkout still pins ' + row.local_pinned : '',
+      row.state === 'current' ? '' : mrWords(row.mr), row.settings_error, note].filter(Boolean).join(SEP),
     chips: chips,
     inert: true,
     trailing: verbs(row, x),
@@ -276,8 +278,10 @@ function packageState(row) {
     item.append(name, 'Up to date');
     return item;
   }
-  const pill = chip(behind(row) ? 'Behind' : 'Unknown', 'attention');
-  pill.title = behind(row) ? row.pinned + ' to ' + row.latest : row.source_error || 'newer than every release';
+  const stale = row.state === 'stale';
+  const pill = chip(stale ? 'Not pulled' : behind(row) ? 'Behind' : 'Unknown', 'attention');
+  if (stale) pill.title = 'origin is on ' + row.pinned + '; this checkout still pins ' + row.local_pinned;
+  else pill.title = behind(row) ? row.pinned + ' to ' + row.latest : row.source_error || 'newer than every release';
   item.append(name, pill);
   return item;
 }
@@ -350,8 +354,9 @@ async function load(refresh) {
 function refreshedWords() {
   if (!view.repos.length) return 'no project pins a package';
   const late = view.repos.filter(behind).length;
-  const unknown = view.repos.filter(function (row) { return row.state !== 'current' && !behind(row); }).length;
-  return [late ? late + ' behind' : '', unknown ? unknown + ' unknown' : ''].filter(Boolean).join(', ') || 'all up to date';
+  const stale = view.repos.filter(function (row) { return row.state === 'stale'; }).length;
+  const unknown = view.repos.filter(function (row) { return row.state === 'unknown'; }).length;
+  return [late ? late + ' behind' : '', stale ? stale + ' local behind origin' : '', unknown ? unknown + ' unknown' : ''].filter(Boolean).join(', ') || 'all up to date';
 }
 
 // A tap's read: reading every source takes seconds, so a toast says it is running and then how it ended.
