@@ -148,8 +148,10 @@ export function planBlock(card) {
   const actions = el('div', 'board-plan-actions');
   const yes = planButton('Approve', 'button-tint', function (btn) { approve(card, btn); });
   yes.dataset.track = 'board.plan-approve';
+  yes.dataset.rowAction = 'decision';
   const refine = planButton('Refine', 'button-ghost', function () { openRefineSheet(card); });
   refine.dataset.track = 'board.plan-refine';
+  refine.dataset.rowAction = 'decision';
   const open = planButton('Open session', 'button-ghost board-plan-open', function () {
     state.boardExpanded = null;
     openTerminal(overlaySession(card));
