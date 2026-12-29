@@ -32,6 +32,7 @@ the hook's own ``turn-failed`` is never repeated as a plain turn end.
 
 An active lane never gets an event: a ``user.message`` or
 ``assistant.turn_start`` after the last turn end means a turn is running. A
+sub-agent's events (:func:`event_owner`) are not the lane's and are left out. A
 session the chief did not start is never in the registry and is never read.
 "Could not tell" is not "nothing to do": an unreadable registry or transcript
 is logged and publishes nothing.
@@ -64,7 +65,7 @@ from src.chief_session_end import (
     touch_stamp,
 )
 from src.request_timing import TimedExecutor
-from src.transcript_flavors.copilot_turn import turn_end_from_text
+from src.transcript_flavors.copilot_turn import event_owner, turn_end_from_text
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +140,7 @@ def transcript_evidence(path: Path) -> Optional[Evidence]:
             entry = json.loads(line)
         except ValueError:
             continue  # the first line of a mid-file tail, or a torn last write
-        if not isinstance(entry, dict):
+        if not isinstance(entry, dict) or event_owner(entry):
             continue
         kind = entry.get("type")
         if kind == "session.task_complete" or _is_agent_stop(kind, entry):
