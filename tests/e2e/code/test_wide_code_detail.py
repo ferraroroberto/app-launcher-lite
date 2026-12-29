@@ -13,9 +13,9 @@ own PC window instead (#282, test_edge_mirror_close.py); a detached
 row's Chat is the in-page view on every device. Data is synthetic and every
 fetch the rows depend on is mocked (#510).
 
-The docked bar also keeps the Code header's row (#1295): its icon and title
-share the header's centre line, size and type, light and dark, for a normal
-session and the chief.
+The docked bar centres its title and controls on its own middle line (#1580),
+and its icon and title keep the Code header's size and type (#1295), light and
+dark, for a normal session and the chief.
 """
 from __future__ import annotations
 
@@ -96,15 +96,28 @@ def _fixed_width(page: Page) -> float:
     )
 
 
-def _assert_bar_keeps_the_code_header_row(page: Page, *, chief: bool) -> None:
-    """#1295: the docked bar's icon and title, beside the list's header: the
-    same row, sizes and type (not the same x: they are in two columns)."""
+_OFF_CENTRE = """
+() => {
+  const bar = document.querySelector('#terminalOverlay .terminal-bar').getBoundingClientRect();
+  const mid = (r) => r.top + r.height / 2;
+  return ['#terminalBack', '#terminalTitle', '#contextRing', '#sessionMode', '#terminalMenu']
+    .map((sel) => [sel, mid(document.querySelector(sel).getBoundingClientRect()) - mid(bar)])
+    .filter(([, off]) => Math.abs(off) > 1);
+}
+"""
+
+
+def _assert_bar_is_centred_with_the_header_type(page: Page, *, chief: bool) -> None:
+    """#1580: everything in the docked bar sits on the bar's middle line.
+    #1295: the title keeps the list header's sizes and type."""
     original = page.evaluate("() => document.documentElement.dataset.theme || ''")
     try:
         for theme in ("light", "dark"):
             page.evaluate("(t) => { document.documentElement.dataset.theme = t; }", theme)
+            off = stable_read(lambda: page.evaluate(_OFF_CENTRE))
+            assert not off, f"{theme}: off the bar's middle line: {off}"
             assert_bar_matches_head(
-                head_boxes(page), bar_boxes(page), same_x=False, chief=chief,
+                head_boxes(page), bar_boxes(page), docked=True, chief=chief,
                 where=f"{theme} {'chief' if chief else 'session'}",
             )
     finally:
@@ -148,14 +161,14 @@ def test_session_opens_beside_the_list_switching_keeps_it_open_and_below_1100px_
     expect(_row(page, _A)).to_have_attribute("aria-current", "true")
     expect(page.locator("#terminalTitle")).to_contain_text("Wide demo A")
     expect(page.locator("#terminalTitle .terminal-title-icon")).to_have_count(1)
-    _assert_bar_keeps_the_code_header_row(page, chief=False)
+    _assert_bar_is_centred_with_the_header_type(page, chief=False)
 
     # Switching sessions replaces the view in place; it never closes.
     _row(page, _B).locator(".session-open").click()
     expect(overlay).to_be_visible()
     expect(page.locator("#terminalTitle")).to_contain_text("Wide demo B")
     expect(page.locator("#terminalTitle .terminal-title-crown")).to_have_count(1)
-    _assert_bar_keeps_the_code_header_row(page, chief=True)
+    _assert_bar_is_centred_with_the_header_type(page, chief=True)
     expect(_row(page, _B)).to_have_attribute("aria-current", "true")
     expect(_row(page, _A)).not_to_have_attribute("aria-current", "true")
 

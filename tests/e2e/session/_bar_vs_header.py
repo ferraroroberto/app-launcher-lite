@@ -59,31 +59,31 @@ def bar_boxes(page: Page) -> dict:
 
 
 def assert_bar_matches_head(
-    head: dict, bar: dict, *, same_x: bool, chief: bool, where: str
+    head: dict, bar: dict, *, chief: bool, where: str, docked: bool = False
 ) -> None:
     """The bar's icon box and title text match the header's.
 
-    ``same_x``: the bar covers the header (a phone), so the glyph and the words
-    also share their left edge. Docked beside the list (a wide window) they are
-    in different columns, so only the row, the sizes and the glyph-to-text gap
-    are compared. ``chief``: the glyph is the accent-coloured crown, not the
-    header's muted one.
+    A bar that covers the header (a phone) puts the glyph and the words on the
+    header's own coordinates. ``docked`` beside the list (a wide window) the two
+    are in different columns and the bar centres its own row, so only the sizes
+    and the glyph-to-text gap are compared. ``chief``: the glyph is the
+    accent-coloured crown, not the header's muted one.
     """
     def near(a: float, b: float, what: str) -> None:
         assert abs(a - b) <= _TOL, f"{where}: {what} is {a:.2f}, the Coding header's is {b:.2f}"
 
-    for axis in ("y", "w", "h"):
+    for axis in ("w", "h"):
         near(bar["icon"][axis], head["icon"][axis], f"icon {axis}")
-    for axis in ("y", "h"):
-        near(bar["text"][axis], head["text"][axis], f"title {axis}")
+    near(bar["text"]["h"], head["text"]["h"], "title h")
     near(
         bar["text"]["x"] - (bar["icon"]["x"] + bar["icon"]["w"]),
         head["text"]["x"] - (head["icon"]["x"] + head["icon"]["w"]),
         "gap from icon to title",
     )
-    if same_x:
-        near(bar["icon"]["x"], head["icon"]["x"], "icon x")
-        near(bar["text"]["x"], head["text"]["x"], "title x")
+    if not docked:
+        for part, label in (("icon", "icon"), ("text", "title")):
+            for axis in ("x", "y"):
+                near(bar[part][axis], head[part][axis], f"{label} {axis}")
     assert bar["type"] == head["type"], (
         f"{where}: title type is {bar['type']}, the Coding header's is {head['type']}"
     )

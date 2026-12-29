@@ -947,7 +947,7 @@ surfaces:
       - a session row, a project launch, the Board drawer's Terminal or Chat, a ?session= link
       - a #resume/<conversation-id> link from another app, which opens the live session on that Copilot conversation or launches its project resumed on it; an unknown id, a busy conversation or a folder that is no Coding project gets a toast instead
     holds:
-      - a bar with Back, the session title (the Code icon, or the crown for the chief, then the words, in the place and type of the Code tab's header title), the model chip, the context ring, the Terminal and Chat toggle and the session menu; on a phone the title has its own row above the rest, one line, ellipsized when long
+      - a bar with Back, the session title (the Code icon, or the crown for the chief, then the words, in the type of the Code tab's header title), the model chip, the context ring, the Terminal and Chat toggle and the session menu, centred on one line when docked beside the list; on a phone the title has its own row above the rest, where the header title was, one line, ellipsized when long
       - the terminal host and its composer
       - a status strip
     does:
