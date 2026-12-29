@@ -13,6 +13,8 @@ import logging
 import shutil
 from pathlib import Path
 
+import pytest
+
 from src.board.cards.exchange import copilot_last_exchange
 from src.session_view.reading import subagents
 from src.session_view.reading import transcript as st
@@ -288,3 +290,89 @@ def test_a_run_past_the_read_ceiling_still_hands_back_a_cursor(webapp_client, _b
     bt._serve(overrides, monkeypatch, path, agent="copilot")
     page = client.get(_ROUTE + "/transcript").json()
     assert page["entries"] == [] and 0 < page["next_cursor"] < page["size"]
+
+
+def _batch(name: str, steps: int, *, mode: str = "sync", width: int = 10) -> list:
+    """One sub-agent's launch, its ``steps`` view calls and its end, then a sync launch's result."""
+    call, agent = f"call-{name}", f"agent-{name}"
+    done = {"type": "tool.execution_complete", "data": {"toolCallId": call, "success": True, "result": {"content": "ok"}}}
+    own = [event for i in range(steps) for event in (
+        {"type": "tool.execution_start", "agentId": agent,
+         "data": {"toolCallId": f"{name}-{i}", "toolName": "view", "arguments": {"path": "a.py"}}},
+        {"type": "tool.execution_complete", "agentId": agent,
+         "data": {"toolCallId": f"{name}-{i}", "success": True, "result": {"content": "x" * width}}})]
+    return [
+        {"type": "tool.execution_start", "timestamp": "2026-09-17T10:00:01Z",
+         "data": {"toolCallId": call, "toolName": "task", "arguments": {"name": name}}},
+        {"type": "subagent.started", "agentId": agent, "timestamp": "2026-09-17T10:00:02Z",
+         "data": {"toolCallId": call, "agentDisplayName": name, "executionMode": mode}},
+        *([] if mode == "sync" else [done, {"type": "assistant.message", "data": {"content": "Waiting for it."}}]),
+        *own,
+        {"type": "subagent.completed", "agentId": agent, "data": {"toolCallId": call}},
+        *([done] if mode == "sync" else []),
+    ]
+
+
+_ASK = {"type": "user.message", "data": {"content": "go"}, "timestamp": "2026-09-17T10:00:00Z"}
+
+
+def test_a_finished_subagents_result_does_not_rebuild_its_whole_run(tmp_path, monkeypatch):
+    # The result is the newest line and its call lies before the whole run: the
+    # open chat's read waits for this, so nothing new shows while it is slow.
+    steps = 200
+    path = _write_jsonl(tmp_path / "events.jsonl", [_ASK, *_batch("one", steps)])
+    built = []
+    _, line_key, errors = st.FLAVORS["copilot"]
+    monkeypatch.setitem(st.FLAVORS, "copilot", (
+        lambda lines, **kw: built.append(len(lines)) or copilot_entries(lines, **kw), line_key, errors))
+    assert subagents.session_activity(path)["actions"] == 1
+    page = st.transcript_page(path, skip=subagents.known_keys(path), cache_size=0)
+    assert [e["kind"] for e in page["entries"]] == ["user", "tool_call"]
+    assert sum(built) < steps
+
+
+def test_a_page_never_hands_out_a_cursor_the_live_read_must_reset(tmp_path):
+    path = _write_jsonl(tmp_path / "events.jsonl", [_ASK, *_batch("one", 30, width=90_000)])
+    assert path.stat().st_size > st.REQUEST_BYTE_CAP
+    keys = subagents.known_keys(path)
+    page = st.transcript_page(path, skip=keys, cache_size=0)
+    assert page["entries"][-1]["result"] == "ok"
+    with path.open("a", encoding="utf-8", newline="\n") as log:
+        log.write(json.dumps({"type": "assistant.message", "data": {"content": "next"}}) + "\n")
+    tail = st.transcript_tail(path, after=page["tail"], size=page["size"], skip=keys)
+    assert tail["reset"] is False
+    assert _texts(tail["entries"] + tail["pending"]) == [("assistant", "next")]
+
+
+@pytest.mark.parametrize("mode", ["sync", "background"])
+def test_the_strip_says_working_while_a_subagent_runs(tmp_path, mode):
+    run = _batch("one", 3, mode=mode)
+    ended = next(i for i, event in enumerate(run) if event["type"] == "subagent.completed")
+    path = _write_jsonl(tmp_path / "events.jsonl", [_ASK, *run[:ended]])
+    written = path.stat().st_mtime
+    running = subagents.session_activity(path, now=written)
+    assert running == {"since": _ASK["timestamp"], "actions": 1, "last": "1 sub-agent running", "working": True}
+    # An interrupted sub-agent never logs its end: the same limit as an interrupted turn.
+    assert not subagents.session_activity(path, now=written + st.ACTIVITY_FRESH_S + 1)["working"]
+    _write_jsonl(path, [_ASK, *run, {"type": "assistant.message", "data": {"content": "All done."}}])
+    assert subagents.session_activity(path, now=path.stat().st_mtime)["working"] is False
+
+
+def test_a_later_batch_reaches_the_open_chat_on_its_live_reads(webapp_client, _bypass_gate, monkeypatch, tmp_path):
+    client, _, overrides = webapp_client
+    events = [_ASK, *_batch("one", 4), *_batch("two", 4, mode="background")]
+    path = _write_jsonl(tmp_path / "events.jsonl", events[:2])
+    bt._serve(overrides, monkeypatch, path, agent="copilot")
+    body = client.get(_ROUTE + "/transcript").json()
+    settled, status = [e for e in body["entries"] if e.get("offset", 0) < body["tail"]], {}
+    for end in range(3, len(events) + 1):
+        _write_jsonl(path, events[:end])
+        body = client.get(_ROUTE + "/transcript", params={"after": body["tail"], "size": body["size"]}).json()
+        settled += body["entries"]
+        shown = [e["launch"]["name"] for e in settled + body["pending"] if e.get("launch")]
+        launched = [e["data"]["arguments"]["name"] for e in events[:end] if e["data"].get("toolName") == "task"]
+        assert shown == launched, end
+        status = {a["name"]: a["status"] for a in body.get("subagents", [])} or status
+        if "running" in status.values():
+            assert body["activity"]["last"] == "1 sub-agent running" and body["activity"]["working"], end
+    assert status == {"one": "done", "two": "done"} and body["activity"]["working"] is False

@@ -414,8 +414,13 @@ def _page(
     # Placed on the lines as read: a cursor left behind a long `skip` run
     # would be past the live read's byte cap on every tick.
     newest = [ln for ln in read if ln[0] >= collected[0][0]] if collected else read
-    idx = _pending_from(newest, build, line_key) if newest else None
+    idx = _pending_from(newest, build, line_key, skip) if newest else None
     tail = newest[idx][0] if idx is not None else size
+    if size - tail > REQUEST_BYTE_CAP:
+        # A result whose call is further back than one live read may go: a
+        # cursor on the call would make every tick reset. The page holds the
+        # pair whole, so the live read starts after it.
+        tail = _after_last_line(newest, size)
     # A turn keeps its offset — the copy-full-text route needs it to
     # ask for the uncapped entry; the folded kinds have no such use and stay
     # unexposed, same as before. The exception is the live tail: every
@@ -439,7 +444,15 @@ def _page(
 # --------------------------------------------------------------- live tail
 
 
-def _pending_from(lines: List[Line], build: EntryBuilder, line_key: LineKey) -> int:
+def _after_last_line(lines: List[Line], size: int) -> int:
+    """The offset after the newest line, or its own while it is still being written."""
+    offset, raw = lines[-1]
+    return size if offset + len(raw.encode("utf-8")) < size else offset
+
+
+def _pending_from(
+    lines: List[Line], build: EntryBuilder, line_key: LineKey, skip: FrozenSet[str] = frozenset(),
+) -> int:
     """Index of the first line of the trailing *provisional* region.
 
     Everything from there on may still grow. A harness can write one message
@@ -485,9 +498,19 @@ def _pending_from(lines: List[Line], build: EntryBuilder, line_key: LineKey) -> 
 
     The mirror of :func:`drop_partial_leading_message`, which does this job
     at a backwards window's leading edge.
+
+    Only the main agent's lines take part when ``skip`` names sub-agents. A
+    finished sub-agent's result sits thousands of its own lines after the
+    call, and rebuilding all of them at every step back took seconds per read.
     """
     if not lines:
         return 0
+    own = without(lines, skip)
+    if not own or own[-1][0] != lines[-1][0]:
+        return len(lines) - 1  # the newest line is a sub-agent's: nothing of the main agent's is still growing
+    if len(own) < len(lines):
+        start = own[_pending_from(own, build, line_key)][0]
+        return next(i for i, line in enumerate(lines) if line[0] == start)
     keys = [line_key(raw) for _, raw in lines]
     last_keyed = next(
         (i for i in range(len(lines) - 1, -1, -1) if keys[i] is not None), None
@@ -502,7 +525,7 @@ def _pending_from(lines: List[Line], build: EntryBuilder, line_key: LineKey) -> 
 
 
 def _split_pending(
-    lines: List[Line], build: EntryBuilder, line_key: LineKey
+    lines: List[Line], build: EntryBuilder, line_key: LineKey, skip: FrozenSet[str],
 ) -> Tuple[List[Entry], List[Entry], Optional[int]]:
     """``(settled, pending, tail)`` for a read that ends at EOF.
 
@@ -526,9 +549,9 @@ def _split_pending(
     """
     if not lines:
         return [], [], None
-    idx = _pending_from(lines, build, line_key)
-    settled = build(lines[:idx]) if idx else []
-    pending = build(lines[idx:])
+    idx = _pending_from(lines, build, line_key, skip)
+    settled = build(without(lines[:idx], skip)) if idx else []
+    pending = build(without(lines[idx:], skip))
     return settled, pending, lines[idx][0]
 
 
@@ -538,6 +561,7 @@ def _tail(
     size_seen: Optional[int],
     build: EntryBuilder,
     line_key: LineKey,
+    skip: FrozenSet[str],
 ) -> Dict[str, Any]:
     """Everything appended to ``path`` since byte offset ``after``.
 
@@ -581,7 +605,7 @@ def _tail(
         lines.extend(more)
         pos = new_pos
         span = WINDOW_BYTES
-    settled, pending, tail = _split_pending(lines, build, line_key)
+    settled, pending, tail = _split_pending(lines, build, line_key, skip)
     if tail is None:
         # Nothing complete yet: the file grew by a partial line. Report the
         # size so the next tick's pre-check stays cheap — the line completes
@@ -665,14 +689,19 @@ def turn_activity(entries: List[Entry], *, tool_calls: bool = True) -> Optional[
     }
 
 
+def still_written(mtime: float, now: Optional[float] = None) -> bool:
+    """Whether a log last written at ``mtime`` counts as a turn still going."""
+    return (time.time() if now is None else now) - mtime <= ACTIVITY_FRESH_S
+
+
 # The last read per file, so a tick that finds the file unchanged (every idle
 # chat view, every 3 s) costs a ``stat`` and a dict hit, never a page read.
-_ACTIVITY_MEMO: Dict[str, Tuple[Tuple[int, int], Optional[Dict[str, Any]]]] = {}
+_ACTIVITY_MEMO: Dict[str, Tuple[Tuple[int, int, FrozenSet[str]], Optional[Dict[str, Any]]]] = {}
 _ACTIVITY_MEMO_MAX = 64
 
 
 def transcript_activity(
-    path: Any, *, flavor: str = "copilot", now: Optional[float] = None
+    path: Any, *, flavor: str = "copilot", now: Optional[float] = None, skip: FrozenSet[str] = frozenset(),
 ) -> Optional[Dict[str, Any]]:
     """:func:`turn_activity` of ``path``'s newest turn, plus ``working``.
 
@@ -680,12 +709,13 @@ def transcript_activity(
     :data:`ACTIVITY_FRESH_S`. Reads the newest page, widening only while no
     user message is in it, so it costs one window in the usual case and
     nothing while the file is unchanged; ``None`` when none turns up within
-    the widest read or the file cannot be read.
+    the widest read or the file cannot be read. ``skip`` names the sub-agents
+    whose lines the read passes over, as :func:`transcript_page` does.
     """
     p = Path(str(path))
     try:
         st = p.stat()
-        sig = (st.st_size, st.st_mtime_ns)
+        sig = (st.st_size, st.st_mtime_ns, skip)
         key = str(p)
         if key in _ACTIVITY_MEMO and _ACTIVITY_MEMO[key][0] == sig:
             found = _ACTIVITY_MEMO[key][1]
@@ -694,7 +724,7 @@ def transcript_activity(
             found = None
             with parse_memo():
                 for limit in _ACTIVITY_TURN_STEPS:
-                    page = _page(p, None, limit, build, line_key)
+                    page = _page(p, None, limit, build, line_key, skip=skip)
                     found = turn_activity(page["entries"], tool_calls=flavor not in _NO_TOOL_CALL_FLAVORS)
                     if found is not None or page["next_cursor"] is None:
                         break
@@ -705,7 +735,7 @@ def transcript_activity(
         return None
     if found is None:
         return None
-    fresh = (time.time() if now is None else now) - st.st_mtime <= ACTIVITY_FRESH_S
+    fresh = still_written(st.st_mtime, now)
     out = dict(found)
     is_open = out.pop("open")
     out["working"] = is_open and fresh
@@ -802,13 +832,15 @@ def transcript_tail(
     after: int,
     size: Optional[int] = None,
     flavor: str = "copilot",
+    skip: FrozenSet[str] = frozenset(),
 ) -> Dict[str, Any]:
     """Entries appended since byte offset ``after``.
 
     ``after`` is the ``tail`` of the caller's last read — of the newest page
     from :func:`transcript_page`, or of the previous call to this. ``size``
     is the file size that read reported; passing it lets an unchanged file
-    answer from one ``stat``, with no open and no parse.
+    answer from one ``stat``, with no open and no parse. ``skip`` names the
+    sub-agents whose lines the read passes over.
 
     Returns ``changed`` (was there anything new), ``reset`` (the cursor no
     longer applies — reload the newest page), ``entries`` (settled, append
@@ -817,7 +849,7 @@ def transcript_tail(
     the file can't be read, exactly as :func:`transcript_page` does.
     """
     build, line_key, tool_errors = _flavor(flavor)
-    out = _tail(Path(str(path)), int(after), size, build, line_key)
+    out = _tail(Path(str(path)), int(after), size, build, line_key, skip)
     inline_diffs(out["entries"])
     inline_diffs(out["pending"])
     out["tool_errors"] = tool_errors

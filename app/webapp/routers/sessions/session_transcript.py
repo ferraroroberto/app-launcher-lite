@@ -102,7 +102,6 @@ from src.session_view.reading.transcript import (
     MAX_LIMIT,
     entry_diff,
     entry_full_text,
-    transcript_activity,
     transcript_page,
     transcript_tail,
 )
@@ -362,7 +361,7 @@ async def _tail_response(
     """
     tail, refusal = await _read_or_unavailable(
         sid, agent, "transcript tail",
-        steps.run("transcript_tail", transcript_tail, path, after=after, size=size, flavor=flavor),
+        steps.run("transcript_tail", _main_tail, path, after=after, size=size, flavor=flavor),
     )
     if refusal is not None:
         return refusal
@@ -370,7 +369,8 @@ async def _tail_response(
         await steps.run(
             "mark_automatic", mark_automatic, sid, tail["entries"], tail["pending"], transcript=path
         )
-    if tail["entries"] or tail["pending"]:
+    if tail["changed"]:
+        # Not only with entries of its own: a sub-agent's end can be all that was written.
         tail.update(await steps.run("subagents", _main_conversation, path, tail, "entries", "pending"))
     if tail["reset"]:
         logger.info(
@@ -410,6 +410,11 @@ def _main_page(path: Path, **kwargs: Any) -> Dict[str, Any]:
     return transcript_page(path, skip=session_subagents.known_keys(path), **kwargs)
 
 
+def _main_tail(path: Path, **kwargs: Any) -> Dict[str, Any]:
+    """:func:`transcript_tail` for the main chat, less the started sub-agents' lines."""
+    return transcript_tail(path, skip=session_subagents.known_keys(path), **kwargs)
+
+
 def _main_conversation(path: Path, read: Dict[str, Any], *keys: str) -> Dict[str, Any]:
     """``read``'s entry lists under ``keys`` with every sub-agent's own entries
     left out, plus ``subagents`` (the chat's launch lines and ⋮ Sub-agents)
@@ -445,9 +450,9 @@ async def _activity(flavor: str, path: Path, steps: BuildSteps) -> Optional[Dict
     poll of its own — and costs a ``stat`` while the file is unchanged.
 
     Copilot has no harness busy signal, so the turn is read off the
-    transcript alone.
+    transcript alone, a running sub-agent included.
     """
-    return await steps.run("transcript_activity", transcript_activity, path, flavor=flavor)
+    return await steps.run("transcript_activity", session_subagents.session_activity, path, flavor=flavor)
 
 
 @router.get("/api/claude-code/sessions/{sid}/transcript/entry")

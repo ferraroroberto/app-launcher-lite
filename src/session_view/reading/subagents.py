@@ -5,12 +5,13 @@ between the main agent's. :func:`src.transcript_flavors.copilot.event_owner`
 says which agent wrote an event; this module keeps the list of sub-agents the
 log has started (``subagent.started``, then ``subagent.completed`` or
 ``subagent.failed``), names their keys for the main chat's page to pass over
-(:func:`known_keys`) and serves three readers:
+(:func:`known_keys`) and serves four readers:
 
 * :func:`main_conversation` takes a page's entries and leaves out every one a
   known sub-agent wrote, putting the agent's id and status on the main agent's
   ``task`` call instead (the chat's launch line). An entry whose agent the log
   never started stays in, and is logged once.
+* :func:`session_activity` is the chat strip's line, sub-agents included.
 * :func:`list_subagents` is the chat's list, in the order the main agent
   made the launching calls.
 * :func:`subagent_conversation` reads one agent's prompt, steps and replies,
@@ -36,7 +37,11 @@ from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from src.session_view.reading.subagent_facts import agent_facts
-from src.session_view.reading.transcript import inline_diffs
+from src.session_view.reading.transcript import (
+    inline_diffs,
+    still_written,
+    transcript_activity,
+)
 from src.transcript_flavors._shared import Entry, Line
 from src.transcript_flavors.copilot import copilot_entries, event_owner
 
@@ -105,6 +110,9 @@ class _Index:
     def find(self, key: str) -> Optional[_Agent]:
         return self.agents.get(key) or self.agents.get(self.by_call.get(key, ""))
 
+    def keys(self) -> FrozenSet[str]:
+        return frozenset(self.agents) | frozenset(self.by_call)
+
     def in_launch_order(self) -> List[Dict[str, Any]]:
         ordered = sorted(self.agents.values(), key=lambda a: self.launched_at.get(a.call_id, a.start))
         return [agent.summary() for agent in ordered]
@@ -172,14 +180,40 @@ def _catch_up(path: Path) -> _Index:
 def known_keys(path: Any) -> FrozenSet[str]:
     """Every key a started sub-agent's own events may carry: what the main
     chat's page passes over. Raises ``OSError``."""
-    index = _catch_up(Path(str(path)))
-    return frozenset(index.agents) | frozenset(index.by_call)
+    return _catch_up(Path(str(path))).keys()
 
 
 def list_subagents(path: Any) -> List[Dict[str, Any]]:
     """Every sub-agent the log has started, in launching-call order. Raises ``OSError``
     when the file cannot be read."""
     return _catch_up(Path(str(path))).in_launch_order()
+
+
+def session_activity(path: Any, *, flavor: str = "copilot", now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """The chat strip's line: the main agent's own turn
+    (:func:`transcript_activity`), and while a sub-agent runs, how many do.
+
+    A background sub-agent outlives the main agent's reply, so the session is
+    working while one runs, by the same freshness rule as a turn: an
+    interrupted one never logs its end. Costs a ``stat`` while the file is
+    unchanged. ``None`` when the log cannot say."""
+    p = Path(str(path))
+    try:
+        index = _catch_up(p)
+        mtime = p.stat().st_mtime
+    except OSError:
+        return None
+    activity = transcript_activity(p, flavor=flavor, now=now, skip=index.keys())
+    running = [agent for agent in index.agents.values() if agent.status is SubagentStatus.RUNNING]
+    if not running or not still_written(mtime, now):
+        return activity
+    count = len(running)
+    return {
+        # The prompt can lie further back than one read goes; the launch then dates the line.
+        **(activity or {"since": running[0].started_at, "actions": None}),
+        "last": f"{count} sub-agent{'' if count == 1 else 's'} running",
+        "working": True,
+    }
 
 
 def main_conversation(path: Any, entries: List[Entry]) -> Tuple[List[Entry], List[Dict[str, Any]]]:
