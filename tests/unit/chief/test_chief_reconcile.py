@@ -251,6 +251,19 @@ def test_a_finished_subagent_is_not_the_lane_s_turn_end(lane: Lane) -> None:
     assert not lane.inbox.exists()
 
 
+def test_a_sub_agent_still_logging_after_the_lane_s_turn_end_does_not_reopen_it(lane: Lane) -> None:
+    def sub(kind: str, epoch: float, **data) -> str:
+        return json.dumps({**json.loads(_line(kind, epoch, **data)), "agentId": "agent-1"})
+
+    lane.transcript(LANE, *_copilot_turn(T0 - 60, T0, "Done.", "/issue-start 7"),
+                    sub("user.message", T0 + 2, content="review"),
+                    sub("assistant.turn_start", T0 + 3),
+                    sub("assistant.message", T0 + 4, content="Sub-agent chatter."))
+    assert len(lane.run(now=T0 + 600)) == 1
+    [event] = lane.events()
+    assert (event["kind"], event["excerpt"]) == ("turn-end", "Done.")
+
+
 def _failed_turn(at: float = T0) -> list:
     """A turn whose model round closed with no reply, and no agentStop line after it."""
     return [_line("user.message", at - 30, content="/issue-start 7"),

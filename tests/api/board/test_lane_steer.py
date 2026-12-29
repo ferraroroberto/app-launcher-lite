@@ -113,6 +113,13 @@ def test_the_newest_user_message_decides_whether_the_pause_was_taken(tmp_path):
     assert lane_steer.steer_taken(None, PAUSE, SENT_AT) is False
 
 
+def test_a_sub_agent_prompt_does_not_hide_the_pause(tmp_path):
+    prompt = json.loads(_event("user.message", SENT_AT + 5, content="look around"))
+    path = _log(tmp_path, _event("user.message", SENT_AT + 2, content=PAUSE),
+                json.dumps({**prompt, "agentId": "agent-1"}))
+    assert lane_steer.steer_taken(path, PAUSE, SENT_AT) is True
+
+
 def test_a_taken_unconfirmed_pause_reads_sent_then_paused(tmp_path):
     path = _log(tmp_path, _event("user.message", SENT_AT + 1, content=PAUSE))
     records = {"s1": {"sent_at": SENT_AT, "delivery": lane_steer.UNCONFIRMED, "reason": "unverified"}}

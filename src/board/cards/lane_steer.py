@@ -37,6 +37,7 @@ from src.board.live.state import parse_iso
 from src.chief.identity import CHIEF_LABEL
 from src.session_hosting.kinds import CHANNEL_LABEL_PREFIX, KIND_REMOTE
 from src.session_view.reading.transcript_locate import copilot_events_for_id
+from src.transcript_flavors.copilot_turn import event_owner
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +207,7 @@ def pause_state(
 
 
 def _newest_prompt(events_path: Any) -> Optional[Dict[str, Any]]:
-    """The newest ``user.message`` event in the log's evidence window, or None."""
+    """The lane's own newest ``user.message`` in the log's evidence window, or None."""
     raw = tail_cache.read_tail(events_path, EVIDENCE_TAIL_BYTES)
     if not raw:
         return None
@@ -219,7 +220,7 @@ def _newest_prompt(events_path: Any) -> Optional[Dict[str, Any]]:
             obj = json.loads(line)
         except ValueError:
             continue  # the window's first line is torn when the read was cut
-        if isinstance(obj, dict) and obj.get("type") == _USER_MESSAGE:
+        if isinstance(obj, dict) and obj.get("type") == _USER_MESSAGE and not event_owner(obj):
             return obj
     return None
 
@@ -232,7 +233,7 @@ def steer_taken(events_path: Any, text: str, sent_at: float) -> bool:
     is the evidence, as the chief's steer check treats an exchange that
     advanced past the send. Copilot records every submitted prompt as a
     ``user.message`` event whose ``data.content`` is the typed text. The
-    newest one decides: taken when it holds ``text`` and is stamped at or
+    newest one that is not a sub-agent's decides: taken when it holds ``text`` and is stamped at or
     after the send. A later prompt (a Continue, a reply) means the Pause is
     no longer the lane's last word, so an old Pause never counts. An
     unreadable log, or none found in the window, is no evidence.
