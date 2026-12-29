@@ -863,8 +863,11 @@ progress_log          = "webapp/verify-progress-history.log"
 # with the measurement: lowering it is the owner's call (#1376).
 # Over it, /e2e fires /e2e-audit; a narrow-routed or overlapped run is
 # `unknown`, never `within`. Same rule as test_budget: move it only with a
-# written reason.
-time_budget_s         = 1200
+# written reason. 600: the gate runs Chromium only (the WebKit/iPhone nodes of
+# `iphone`-marked tests belong to the Mac nightly), and the last quiet full-tier
+# runs took 233 s (205 s parallel + 28 s serial), so 10 min leaves headroom for a
+# loaded box while a doubling still trips it.
+time_budget_s         = 600
 # The browser suite's node budget: it equals the collected count exactly, and
 # tests/unit/repo/e2e_harness/test_e2e_test_budget.py fails the build on either side (a
 # regrown suite, or a trim that left the number stale). Lite collects Chromium

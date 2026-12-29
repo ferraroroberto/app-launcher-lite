@@ -74,7 +74,10 @@ _SET_HIDDEN = """(hidden) => {
 # Init script: when the newest applied read of the open view's row was asked
 # for. The view's poll re-arms once a read is applied, and its timer firing is
 # when the next is asked. Other code reads the same list, so counting responses
-# would not say it ran.
+# would not say it ran. `__fastRowPoll` arms it at 1.5 s instead of its real
+# spacing, so the "nothing else was sent" waits do not wait out real polls. A
+# later read still lands past the app's 1 s SIZE_APPLY_MS, and two reads at
+# either spacing fall inside its 30 s reclaim cooldown, so neither hides a resend.
 _STAMP_ROW_READS = """(() => {
   window.__rowAskedAt = 0;
   let asked = 0;
@@ -84,6 +87,7 @@ _STAMP_ROW_READS = """(() => {
       return arm.call(this, fn, ms, ...rest);
     }
     window.__rowAskedAt = asked;
+    if (window.__fastRowPoll) ms = Math.min(ms, 1500);
     return arm.call(this, function () { asked = Date.now(); fn(); }, ms, ...rest);
   };
 })();"""
@@ -211,6 +215,10 @@ def leg_phone_terminal_survives_a_pc_browser_joining(
         )
         assert desktop.evaluate(_ROWS, grid["rows"]) == page.evaluate(_ROWS, grid["rows"])
 
+        # The join above is the poll's own work and keeps its real spacing. From
+        # here each switch reads at once and only the negative waits follow the poll.
+        for joined in (page, desktop):
+            joined.evaluate("window.__fastRowPoll = true")
         _switching_devices(page, desktop, grid, pc_grid)
 
         page.locator("#sessionModeChat").click()
