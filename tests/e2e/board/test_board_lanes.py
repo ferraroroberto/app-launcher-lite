@@ -14,6 +14,7 @@ from tests.e2e._contrast import contrast_ratio
 from tests.e2e._geometry import assert_min_target
 from tests.e2e._layout_lint import assert_layout_clean
 from tests.e2e.board._gaps import assert_every_board_gap_is_the_code_tabs
+from tests.e2e.board._journal_support import _entry, _journal, serve_journal
 from tests.e2e.board._support import (
     _FAKE_BOARD,
     _board_payload,
@@ -456,3 +457,46 @@ def test_folded_lanes_show_their_exception_in_tone(
     fold("boardColDone")
     expect(authed_page.locator("#boardColDone > summary .board-lane-exception")).to_have_count(0)
     expect(authed_page.locator("#boardColDone > summary .board-count")).to_be_visible()
+
+
+# Per visible tail of a wrapping meta: does it start a row, and is its
+# separator drawn inside the line (the meta clips whatever hangs left of it)?
+_SEPARATORS_JS = """(card) => [...card.querySelectorAll('.action-row-meta')].flatMap((meta) => {
+  const left = meta.getBoundingClientRect().left;
+  return [...meta.querySelectorAll('.action-row-meta-tail')].map((tail) => {
+    const box = tail.getBoundingClientRect();
+    const dot = getComputedStyle(tail, '::before');
+    const right = dot.position === 'absolute'
+      ? box.left + parseFloat(dot.left) + parseFloat(dot.width) : null;
+    return {
+      text: tail.textContent,
+      startsRow: box.left - left < 1,
+      drawn: dot.content !== 'none' && (right === null || right > left + 0.5),
+    };
+  });
+})"""
+
+
+@pytest.mark.iphone
+def test_wrapped_journal_meta_never_starts_with_a_separator(
+    authed_page: Page, base_url: str
+) -> None:
+    """#1593: at phone width a journal row's meta wraps its tail words onto a
+    second line, which must not open with the separator dot."""
+    _mock_board(authed_page)
+    serve_journal(authed_page)[0]["body"] = _journal(*(
+        _entry(n, "note", "demo-repository-"[:n % 16] + f"repo#{n}", "made-up entry",
+               new=True)
+        for n in range(1, 25)
+    ))
+    authed_page.set_viewport_size({"width": 390, "height": 844})
+    _open_board(authed_page, base_url)
+    _unfold(authed_page, "boardJournal")
+    expect(authed_page.locator(".board-journal-row")).to_have_count(24)
+
+    tails = stable_eval(authed_page.locator("#boardJournal"), _SEPARATORS_JS)
+    wrapped = [t for t in tails if t["startsRow"]]
+    assert wrapped, "no tail wrapped, so the case is not exercised"
+    assert [t["text"] for t in wrapped if t["drawn"]] == []
+    # Within a line the separator is still there.
+    assert all(t["drawn"] for t in tails if not t["startsRow"])
