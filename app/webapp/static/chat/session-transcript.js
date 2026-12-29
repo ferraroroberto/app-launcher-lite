@@ -92,6 +92,7 @@ import {
 } from './transcript/transcript-render.js';
 import { tagKey } from './transcript/transcript-steps.js';
 import { syncLaunchLines } from './transcript/transcript-subagent.js';
+import { addSubagentCursor, closeSubagentView, takeSubagentTail } from '../subagents/subagent-view.js';
 import { resetBlobs } from './transcript/transcript-media.js';
 import { checkSendWatch, liveTerminalFor, pinChatToKeyboard, sendFromChat, uploadFromChat } from './chat-send.js';
 import { liveStep, renderStripLine, syncLiveStep } from './chat-activity.js';
@@ -293,7 +294,7 @@ function newerNote(text, ms) {
 // can put it back. Keyed, not positional: between two ticks a card can move
 // from the pending region into the settled list, and a run of folded entries
 // can merge into an existing card rather than becoming a new one.
-function harvestOpen(nodes) {
+export function harvestOpen(nodes) {
   const open = {};
   nodes.forEach(function (li) {
     li.querySelectorAll('[data-tr-key]').forEach(function (d) {
@@ -303,7 +304,7 @@ function harvestOpen(nodes) {
   return open;
 }
 
-function restoreOpen(root, open) {
+export function restoreOpen(root, open) {
   if (!open) return;
   root.querySelectorAll('[data-tr-key]').forEach(function (d) {
     const was = open[d.dataset.trKey];
@@ -527,6 +528,7 @@ async function readForward(target, manual) {
   const q = new URLSearchParams({ after: String(target.tail) });
   if (target.size != null) q.set('size', String(target.size));
   if (target.outboxRev != null) q.set('ob', String(target.outboxRev));
+  addSubagentCursor(q);
   let body;
   try {
     body = await jsonApi(
@@ -585,6 +587,7 @@ async function readForward(target, manual) {
     if (files.length) applyLive([], target.pending || [], target.toolErrors, files);
   }
   takeSubagents(body);
+  takeSubagentTail(body);
   syncFileChips();
   syncPendingChip();
   restamp(els.transcriptList);
@@ -886,6 +889,7 @@ export function openChatPane(s) {
 }
 
 export function closeChatPane() {
+  closeSubagentView();
   resetBlobs(null);
   if (view) {
     newerNote(null);

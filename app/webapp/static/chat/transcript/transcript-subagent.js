@@ -7,8 +7,8 @@
  * call renders as one compact line, never folded into the step lines: the
  * sub-agent's name and, while it runs or after it failed, a status chip. In
  * the live chat the line is a button that opens the sub-agent's own view
- * (subagents-sheet.js, registered with setLaunchOpener, so this renderer
- * never imports the sheet); in a snapshot, with no session, it is plain text.
+ * (subagent-view.js, registered with setLaunchOpener, so this renderer
+ * never imports it); in a snapshot, with no session, it is plain text.
  *
  * Every page and tail response carries the session's `subagents`;
  * syncLaunchLines repaints each line's chip from it, so a background
@@ -17,7 +17,7 @@
 
 import { icon } from '../../_vendored/shell/icons/icons.js';
 
-// A normal state gets no chip: done is the line alone. The sheet shares it.
+// A normal state gets no chip: done is the line alone. The list and the open view share it.
 export const STATUS_CHIP = {
   running: { text: 'Running', tone: 'accent' },
   failed: { text: 'Failed', tone: 'danger' },
@@ -25,7 +25,7 @@ export const STATUS_CHIP = {
 
 let opener = null;
 
-// subagents-sheet.js hands its open function in at wire time.
+// subagents-sheet.js hands the view's open function in at wire time.
 export function setLaunchOpener(fn) {
   opener = fn;
 }

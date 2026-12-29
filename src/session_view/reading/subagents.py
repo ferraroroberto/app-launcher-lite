@@ -12,7 +12,10 @@ log has started (``subagent.started``, then ``subagent.completed`` or
   never started stays in, and is logged once.
 * :func:`list_subagents` is the chat's list, in the order the main agent
   made the launching calls.
-* :func:`subagent_conversation` reads one agent's prompt, steps and replies.
+* :func:`subagent_conversation` reads one agent's prompt, steps and replies,
+  and what its own lines say about its model, context and spend. It is read
+  only for the agent the owner opened; its lines are kept for the few last
+  opened, so a live read costs what the file appended.
 
 The list is kept per file and grows with it: a read scans only the bytes
 appended since the last one, and only a line naming ``"subagent.`` is parsed,
@@ -25,11 +28,14 @@ from __future__ import annotations
 import json
 import logging
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
 
+from src.session_view.reading.subagent_facts import agent_facts
+from src.session_view.reading.transcript import inline_diffs
 from src.transcript_flavors._shared import Entry, Line
 from src.transcript_flavors.copilot import copilot_entries, event_owner
 
@@ -42,6 +48,8 @@ CONVERSATION_READ_CEILING = 16 * 1024 * 1024
 CONVERSATION_BYTE_CAP = 2 * 1024 * 1024
 #: Files whose list is kept; a chat reads one or two at a time.
 _MEMO_MAX = 32
+#: Sub-agent conversations whose lines are kept: the open one and the last few.
+_CONVERSATIONS_MAX = 4
 
 _MARKER = b'"subagent.'
 # The main agent's launching call: its line gives the list its order, the
@@ -193,33 +201,91 @@ def main_conversation(path: Any, entries: List[Entry]) -> Tuple[List[Entry], Lis
     return kept, index.in_launch_order()
 
 
-def _agent_lines(path: Path, agent: _Agent) -> Tuple[List[Line], bool]:
-    """The agent's own lines from where it started, and whether the read
-    stopped before the end of the file."""
-    needles = [k.encode("utf-8") for k in (agent.agent_id, agent.call_id) if k]
-    lines: List[Line] = []
-    kept = 0
+@dataclass
+class _Conversation:
+    """One agent's own lines, read up to ``scanned``."""
+
+    agent: _Agent
+    scanned: int
+    lines: List[Line] = field(default_factory=list)
+    kept: int = 0
+    #: Where the agent's last own line ends: it moves only when the agent writes.
+    rev: int = 0
+    partial: bool = False
+
+
+_CONVERSATIONS: "OrderedDict[Tuple[str, str], _Conversation]" = OrderedDict()
+_CONVERSATIONS_LOCK = threading.Lock()
+
+
+def _own_keys(agent: _Agent) -> FrozenSet[str]:
+    return frozenset(k for k in (agent.agent_id, agent.call_id) if k)
+
+
+def _read_on(path: Path, talk: _Conversation) -> None:
+    """Take in the agent's lines appended since the last read, within the
+    byte bounds. A torn last line waits for the next read."""
+    needles = [k.encode("utf-8") for k in _own_keys(talk.agent)]
     with open(path, "rb") as handle:
-        handle.seek(agent.start)
-        offset = agent.start
+        handle.seek(talk.scanned)
         for raw in handle:
-            if offset - agent.start >= CONVERSATION_READ_CEILING or kept >= CONVERSATION_BYTE_CAP:
-                return lines, True
-            if raw.endswith(b"\n") and any(n in raw for n in needles):
-                lines.append((offset, raw.decode("utf-8", errors="replace")))
-                kept += len(raw)
-            offset += len(raw)
-    return lines, False
+            if not raw.endswith(b"\n"):
+                return
+            if talk.scanned - talk.agent.start >= CONVERSATION_READ_CEILING or talk.kept >= CONVERSATION_BYTE_CAP:
+                talk.partial = True
+                return
+            if any(n in raw for n in needles):
+                talk.lines.append((talk.scanned, raw.decode("utf-8", errors="replace")))
+                talk.kept += len(raw)
+                talk.rev = talk.scanned + len(raw)
+            talk.scanned += len(raw)
 
 
-def subagent_conversation(path: Any, key: str) -> Optional[Dict[str, Any]]:
-    """One sub-agent's ``agent`` summary, ``entries`` and ``partial`` (the read
-    stopped at its byte bounds), by its id or its launching call's id. ``None``
-    when the log started no such agent; raises ``OSError`` when it cannot be read."""
+def _settled_until(entries: List[Entry], rev: int) -> int:
+    """The offset from which entries may still change: the first step still
+    waiting for its result, else the end of what the agent wrote."""
+    return next((int(e["offset"]) for e in entries
+                 if e.get("kind") == "tool_call" and e.get("result") is None), rev)
+
+
+def agent_keys(path: Any, key: str) -> Optional[FrozenSet[str]]:
+    """The keys the agent's own events carry (the builder's ``only``), or
+    ``None`` when the log started no such agent. Raises ``OSError``."""
+    agent = _catch_up(Path(str(path))).find(key)
+    return None if agent is None else _own_keys(agent)
+
+
+def subagent_conversation(path: Any, key: str, *, after: int = 0, rev: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """One sub-agent by its id or its launching call's id: its ``agent``
+    summary with what its log carries (:func:`agent_facts`), the ``entries``
+    from offset ``after`` (echoed) on, ``tail`` (entries from there may still change:
+    the next read's ``after``), ``rev`` (the next read's ``rev``) and
+    ``partial`` (the read stopped at its byte bounds).
+
+    ``{"changed": False}`` when the agent wrote nothing since ``rev``.
+    ``None`` when the log started no such agent; raises ``OSError`` when it
+    cannot be read."""
     p = Path(str(path))
     agent = _catch_up(p).find(key)
     if agent is None:
         return None
-    lines, partial = _agent_lines(p, agent)
-    keys: FrozenSet[str] = frozenset(k for k in (agent.agent_id, agent.call_id) if k)
-    return {"agent": agent.summary(), "entries": copilot_entries(lines, only=keys), "partial": partial}
+    memo = (str(p), agent.agent_id)
+    with _CONVERSATIONS_LOCK:
+        talk = _CONVERSATIONS.get(memo)
+        # A rewritten file starts a new index, so its agent is another object.
+        if talk is None or talk.agent is not agent:
+            talk = _CONVERSATIONS[memo] = _Conversation(agent, agent.start)
+        _CONVERSATIONS.move_to_end(memo)
+        while len(_CONVERSATIONS) > _CONVERSATIONS_MAX:
+            _CONVERSATIONS.popitem(last=False)
+        _read_on(p, talk)
+        if rev is not None and rev == talk.rev:
+            return {"changed": False}
+        lines, now, partial = list(talk.lines), talk.rev, talk.partial
+    entries = copilot_entries(lines, only=_own_keys(agent))
+    tail = _settled_until(entries, now)
+    return {
+        "changed": True, "agent": {**agent.summary(), **agent_facts(lines, partial=partial)},
+        "entries": inline_diffs([e for e in entries if int(e["offset"]) >= after]),
+        "after": after, "tail": tail, "rev": now, "partial": partial,
+    }

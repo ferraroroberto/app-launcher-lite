@@ -55,7 +55,7 @@ import logging
 import os
 import time
 from pathlib import Path, PureWindowsPath
-from typing import Any, Awaitable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Dict, FrozenSet, List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
@@ -219,6 +219,9 @@ async def session_transcript(
     size: Optional[int] = Query(default=None, ge=0),
     limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
     ob: Optional[int] = Query(default=None, ge=0),
+    agent: Optional[str] = Query(default=None, max_length=80),
+    agent_after: int = Query(default=0, ge=0, le=MAX_OFFSET),
+    agent_rev: Optional[int] = Query(default=None, ge=0),
 ) -> Dict[str, Any]:
     """One page of a live session's transcript (Tailscale + passkey).
 
@@ -243,6 +246,11 @@ async def session_transcript(
     (``outbox``) only when that rev moved, so the chat sees a new file on
     its next tick without a poll of its own.
 
+    ``agent`` names the sub-agent the chat has open, on a forward read: the
+    answer then carries its conversation from ``agent_after`` on under
+    ``subagent``, only when that sub-agent wrote since ``agent_rev``, so the
+    open sub-agent follows along on this same request.
+
     Built through a per-session :class:`app.webapp.hot_poll.HotPoll` keyed
     on every query parameter, so only identical requests share a
     build: past its deadline the answer is that request's last good one,
@@ -261,11 +269,13 @@ async def session_transcript(
     # cursor, so their last good answers stay true.
     poll = session_poll(
         request.app.state, "GET transcript", sid, before, after, size, limit, ob,
+        agent, agent_after, agent_rev,
         serve_stale=before is not None or after is not None,
     )
-    return await poll.get(
-        functools.partial(_build_transcript, cfg, sid, before, after, size, limit, ob)
-    )
+    build = functools.partial(_build_transcript, cfg, sid, before, after, size, limit, ob)
+    if agent is not None and after is not None:
+        build = functools.partial(build, opened=(agent, agent_after, agent_rev))
+    return await poll.get(build)
 
 
 async def _build_transcript(
@@ -277,6 +287,7 @@ async def _build_transcript(
     limit: int,
     ob: Optional[int],
     steps: BuildSteps,
+    opened: Optional[Tuple[str, int, Optional[int]]] = None,
 ) -> Dict[str, Any]:
     reason, flavor, path, agent, why, session = await resolve_source(sid, cfg, steps)
     if reason is not None:
@@ -296,6 +307,8 @@ async def _build_transcript(
         tail = await _tail_response(sid, agent, flavor, path, after, size, session, steps)
         if tail.get("available"):
             tail.update(await steps.run("outbox_fields", session_outbox_routes.outbox_fields, sid, ob))
+            if opened is not None:
+                tail.update(await _opened_subagent(sid, path, opened, steps))
         return tail
     read_started = time.monotonic()
     page, refusal = await _read_or_unavailable(
@@ -374,6 +387,21 @@ async def _tail_response(
         "activity": await _activity(flavor, path, steps),
         "pending_input": _pending_input(session),
     }
+
+
+async def _opened_subagent(
+    sid: str, path: Path, opened: Tuple[str, int, Optional[int]], steps: BuildSteps,
+) -> Dict[str, Any]:
+    """``{"subagent": …}`` when the sub-agent the chat has open wrote since its
+    last read, else nothing. Its read failing never costs the main chat its tick."""
+    key, after, rev = opened
+    try:
+        found = await steps.run(
+            "subagent", functools.partial(session_subagents.subagent_conversation, path, key, after=after, rev=rev))
+    except OSError as exc:
+        logger.warning("⚠️ open sub-agent of %s read failed: %s", sid[:8], exc.__class__.__name__)
+        return {}
+    return {"subagent": found} if found is not None and found["changed"] else {}
 
 
 def _main_conversation(path: Path, read: Dict[str, Any], *keys: str) -> Dict[str, Any]:
@@ -540,11 +568,13 @@ async def session_subagents_list(
     sid: str, request: Request, agent: Optional[str] = Query(default=None, max_length=80),
 ) -> Dict[str, Any]:
     """The sub-agents a session launched, or with ``agent=<id>`` one sub-agent's
-    own conversation: its prompt, steps and replies (Tailscale + passkey).
+    own conversation: its prompt, steps and replies, and what its log says of
+    its model, context and spend (Tailscale + passkey).
 
     ``agent`` is the sub-agent's id or its launching call's id, the two a chat
     launch line knows. Read from the session's own transcript, never a path
-    from the request. On demand only; nothing polls it.
+    from the request. On demand only; while it is open the chat's own
+    live read carries what is new (``/transcript``'s ``agent``).
     """
     cfg: WebappConfig = request.app.state.webapp_config
     reason, flavor, path, agent_kind, _why, _session = await resolve_source(sid, cfg)
@@ -574,21 +604,24 @@ async def session_subagents_list(
             "tool_errors": FLAVORS[flavor or "copilot"][2], **found}
 
 
-def _folded_links_with_titles(path: Any, flavor: str, before: Optional[int] = None) -> Dict[str, Any]:
+def _folded_links_with_titles(path: Any, flavor: str, before: Optional[int] = None,
+                              only: Optional[FrozenSet[str]] = None) -> Dict[str, Any]:
     """The links fold, each link carrying its page title when one answers."""
-    return session_link_titles.attach_titles(session_links.fold_links(path, flavor, before))
+    return session_link_titles.attach_titles(session_links.fold_links(path, flavor, before, only))
 
 
 @router.get("/api/claude-code/sessions/{sid}/links")
 async def session_links_list(
     sid: str, request: Request, before: Optional[int] = Query(default=None, ge=0),
+    subagent: Optional[str] = Query(default=None, max_length=80),
 ) -> Dict[str, Any]:
     """Every artifact and URL the owner or the agent wrote in this session,
     grouped (Tailscale + passkey). Folded from the transcript like Changed
     files, so it answers after the session ends; every agent with a
     transcript reader. Tool output is not scanned. One request reads one
     window of the transcript; ``before`` is the ``offset`` of the previous
-    response and reads the next older window.
+    response and reads the next older window. ``subagent`` keeps the links
+    that sub-agent wrote.
     On demand only; nothing polls it.
     """
     cfg: WebappConfig = request.app.state.webapp_config
@@ -596,9 +629,12 @@ async def session_links_list(
     if reason is not None:
         logger.info("ℹ️ session links %s (%s) unavailable: %s", sid[:8], agent, reason)
         return _unavailable(sid, reason)
+    only, refusal = await _subagent_scope(sid, agent, path, subagent)
+    if refusal is not None:
+        return refusal
     found, refusal = await _read_or_unavailable(
         sid, agent, "session links",
-        run_on(SESSION_FILES, _folded_links_with_titles, path, flavor or "copilot", before),
+        run_on(SESSION_FILES, _folded_links_with_titles, path, flavor or "copilot", before, only),
     )
     if refusal is not None:
         return refusal
@@ -607,16 +643,35 @@ async def session_links_list(
     return {"available": True, "reason": None, "session_id": sid, **found}
 
 
-def _fold_with_git(path: Path, project_dir: Optional[str], flavor: str, before: Optional[int]) -> Dict[str, Any]:
+async def _subagent_scope(
+    sid: str, agent: str, path: Optional[Path], subagent: Optional[str],
+) -> Tuple[Optional[FrozenSet[str]], Optional[Dict[str, Any]]]:
+    """``(keys, refusal)`` for a read narrowed to one sub-agent: the keys its
+    events carry, both ``None`` when the read covers the whole session."""
+    if subagent is None:
+        return None, None
+    keys, refusal = await _read_or_unavailable(
+        sid, agent, "sub-agent scope", run_on(SESSION_FILES, session_subagents.agent_keys, path, subagent),
+    )
+    if refusal is None and keys is None:
+        logger.info("ℹ️ sub-agent scope %s (%s) unavailable: subagent_not_found", sid[:8], agent)
+        refusal = _unavailable(sid, "subagent_not_found")
+    return keys, refusal
+
+
+def _fold_with_git(path: Path, project_dir: Optional[str], flavor: str, before: Optional[int],
+                   only: Optional[FrozenSet[str]] = None) -> Dict[str, Any]:
     """The transcript fold, plus (newest window only) the files git shows the
-    session changed that no edit step recorded."""
-    found = changed_files(path, project_dir, flavor, before)
-    return found if before is not None else merge_git_files(found, project_dir, path)
+    session changed that no edit step recorded. Git cannot say which agent
+    changed a file, so one sub-agent's fold (``only``) is the transcript's alone."""
+    found = changed_files(path, project_dir, flavor, before, only)
+    return found if before is not None or only is not None else merge_git_files(found, project_dir, path)
 
 
 @router.get("/api/claude-code/sessions/{sid}/changed-files")
 async def session_changed_files(
     sid: str, request: Request, before: Optional[int] = Query(default=None, ge=0),
+    subagent: Optional[str] = Query(default=None, max_length=80),
 ) -> Dict[str, Any]:
     """Every file this session's edits touched (Tailscale + passkey).
 
@@ -629,8 +684,8 @@ async def session_changed_files(
     them): those rows say ``source: "git"`` and the ``git`` block names what
     was read — see :mod:`src.session_view.files.session_git`. Every agent with a transcript reader;
     ``reason: "unsupported_agent"`` for one without, whose ⋮ menu
-    hides the item anyway. On demand only, like Show changes: nothing polls
-    this.
+    hides the item anyway. ``subagent`` keeps that sub-agent's own edits. On
+    demand only, like Show changes: nothing polls this.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     reason, flavor, path, agent, _why, session = await resolve_source(sid, cfg)
@@ -638,8 +693,11 @@ async def session_changed_files(
         logger.info("ℹ️ changed files %s (%s) unavailable: %s", sid[:8], agent, reason)
         return _unavailable(sid, reason)
     project_dir = str((session or {}).get("project_dir") or "") or None
+    only, refusal = await _subagent_scope(sid, agent, path, subagent)
+    if refusal is not None:
+        return refusal
     found, refusal = await _read_or_unavailable(
-        sid, agent, "changed files", run_on(SESSION_FILES, _fold_with_git, path, project_dir, flavor, before),
+        sid, agent, "changed files", run_on(SESSION_FILES, _fold_with_git, path, project_dir, flavor, before, only),
     )
     if refusal is not None:
         return refusal
@@ -659,23 +717,28 @@ async def session_changed_files(
 async def session_changed_file_diff(
     sid: str, request: Request, path: str = Query(min_length=1),
     since: Optional[int] = Query(default=None, ge=0),
+    subagent: Optional[str] = Query(default=None, max_length=80),
 ) -> Dict[str, Any]:
     """One changed file's diff: each of this session's edits to it, in
     order (Tailscale + passkey). ``path`` is a ``key`` the list
     handed out; ``since`` the oldest ``next_cursor`` the panel loaded; a file the session never edited is ``file_not_found`` —
-    nothing here reads the file system, only the transcript."""
+    nothing here reads the file system, only the transcript. ``subagent``
+    keeps that sub-agent's edits to it."""
     cfg: WebappConfig = request.app.state.webapp_config
     reason, flavor, source, agent, _why, session = await resolve_source(sid, cfg)
     if reason is not None:
         return _unavailable(sid, reason)
     project_dir = str((session or {}).get("project_dir") or "") or None
+    only, refusal = await _subagent_scope(sid, agent, source, subagent)
+    if refusal is not None:
+        return refusal
     found, refusal = await _read_or_unavailable(
         sid, agent, "changed file diff",
-        run_on(SESSION_FILES, file_steps, source, path, flavor=flavor, project_dir=project_dir, since=since),
+        run_on(SESSION_FILES, file_steps, source, path, flavor=flavor, project_dir=project_dir, since=since, only=only),
     )
     if refusal is not None:
         return refusal
-    if found is None:
+    if found is None and only is None:
         git_found, refusal = await _read_or_unavailable(
             sid, agent, "changed file git diff", run_on(OUTBOUND, git_diff_of, project_dir, source, path),
         )
@@ -686,6 +749,7 @@ async def session_changed_file_diff(
             return {"available": True, "reason": None, "session_id": sid, "steps": [], "partial": False,
                     "git_diff": git_found["diff"], "binary": git_found["binary"],
                     "truncated": git_found["truncated"]}
+    if found is None:
         logger.info("ℹ️ changed file diff %s (%s): file_not_found", sid[:8], agent)
         return _unavailable(sid, "file_not_found")
     logger.info(

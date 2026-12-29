@@ -120,8 +120,8 @@ const LINKS_ITEM = {
   },
 };
 
-// Sub-agents: the ones this session launched, each opening its own
-// conversation (subagents-sheet.js). Shown once the chat has read one, so a
+// Sub-agents: the ones this session launched, each opening in
+// place of the main chat (subagents-sheet.js). Shown once the chat has read one, so a
 // session with none keeps today's menu.
 const SUBAGENTS_ITEM = {
   dataset: { item: 'overlay-subagents-btn', track: 'terminal.subagents' },

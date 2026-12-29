@@ -161,3 +161,82 @@ def test_a_page_without_subagents_carries_no_list(webapp_client, _bypass_gate, m
     ])
     bt._serve(overrides, monkeypatch, path, agent="copilot")
     assert "subagents" not in client.get(_ROUTE + "/transcript").json()
+
+
+def _usage(prompt: int, nano: int) -> dict:
+    return {"type": "session.usage_record", "agentId": "a1", "data": {"usage": {
+        "inputTokens": prompt, "maxPromptTokens": 200_000, "copilotUsage": {"totalNanoAiu": nano}}}}
+
+
+_RUN = [
+    {"type": "tool.execution_start", "data": {"toolCallId": "c1", "toolName": "task", "arguments": {"name": "n"}}},
+    {"type": "subagent.started", "agentId": "a1", "data": {"toolCallId": "c1", "agentDisplayName": "n", "model": "m-1"}},
+    {"type": "subagent.configured", "agentId": "a1", "data": {"model": "m-1", "reasoningEffort": "low"}},
+    {"type": "user.message", "agentId": "a1", "data": {"content": "edit x, see https://sub.example.com/a"}},
+    _usage(20_000, 4_000_000),
+    {"type": "tool.execution_start", "agentId": "a1", "data": {
+        "toolCallId": "t1", "toolName": "create", "arguments": {"path": "x.py", "file_text": "x = 1\n"}}},
+]
+_REST = [
+    {"type": "tool.execution_complete", "agentId": "a1", "data": {
+        "toolCallId": "t1", "success": True, "result": {"content": "ok"}}},
+    _usage(50_000, 8_000_000),
+    {"type": "assistant.message", "agentId": "a1", "data": {"content": "done"}},
+    {"type": "subagent.completed", "agentId": "a1", "data": {
+        "toolCallId": "c1", "totalToolCalls": 1, "totalTokens": 70_100, "durationMs": 4434}},
+]
+_MAIN = [
+    {"type": "tool.execution_start", "data": {
+        "toolCallId": "m1", "toolName": "create", "arguments": {"path": "main.py", "file_text": "m = 1\n"}}},
+    {"type": "tool.execution_complete", "data": {"toolCallId": "m1", "success": True, "result": {"content": "ok"}}},
+    {"type": "assistant.message", "data": {"content": "see https://main.example.com/b"}},
+]
+
+
+def test_an_open_subagent_is_read_on_from_its_cursor(tmp_path):
+    path = _write_jsonl(tmp_path / "events.jsonl", _RUN)
+    first = subagents.subagent_conversation(path, "a1")
+    # The running step may still change, so the next read starts at it.
+    assert first["tail"] == first["entries"][-1]["offset"] < first["rev"]
+    facts = {k: first["agent"][k] for k in ("model", "effort", "context_percent", "ai_credits")}
+    assert facts == {"model": "m-1", "effort": "low", "context_percent": 10, "ai_credits": 0.004}
+    assert "tokens" not in first["agent"]
+    # Another agent's lines are not news for this one.
+    _write_jsonl(path, _RUN + _MAIN)
+    assert subagents.subagent_conversation(path, "a1", after=first["tail"], rev=first["rev"]) == {"changed": False}
+    _write_jsonl(path, _RUN + _MAIN + _REST)
+    more = subagents.subagent_conversation(path, "a1", after=first["tail"], rev=first["rev"])
+    assert _texts(more["entries"]) == [("tool_call", "create"), ("assistant", "done")]
+    assert more["entries"][0]["result"] == "ok" and more["tail"] == more["rev"] and more["after"] == first["tail"]
+    assert {k: more["agent"][k] for k in ("status", "tool_calls", "tokens", "duration_ms", "context_percent")} == {
+        "status": "done", "tool_calls": 1, "tokens": 70_100, "duration_ms": 4434, "context_percent": 25}
+
+
+def test_a_log_without_figures_serves_none_and_a_cut_read_no_spend(tmp_path, monkeypatch):
+    assert not {"model", "effort", "context_percent", "ai_credits", "tokens"} & set(
+        subagents.subagent_conversation(_copy(tmp_path), "agent-sync-0001")["agent"])
+    monkeypatch.setattr(subagents, "CONVERSATION_BYTE_CAP", 700)
+    path = _write_jsonl(tmp_path / "cut.jsonl", _RUN + _REST)
+    cut = subagents.subagent_conversation(path, "a1")
+    assert cut["partial"] and cut["agent"]["model"] == "m-1"
+    assert not {"context_percent", "ai_credits"} & set(cut["agent"])
+
+
+def test_routes_carry_the_open_subagent_and_narrow_to_it(webapp_client, _bypass_gate, monkeypatch, tmp_path):
+    client, _, overrides = webapp_client
+    path = _write_jsonl(tmp_path / "events.jsonl", _RUN + _MAIN + _REST)
+    bt._serve(overrides, monkeypatch, path, agent="copilot")
+    tick = {"after": path.stat().st_size, "size": path.stat().st_size}
+    assert "subagent" not in client.get(_ROUTE + "/transcript", params=tick).json()
+    ridden = client.get(_ROUTE + "/transcript", params={**tick, "agent": "a1"}).json()["subagent"]
+    assert ridden["entries"][-1]["text"] == "done"
+    quiet = client.get(_ROUTE + "/transcript", params={**tick, "agent": "a1", "agent_rev": ridden["rev"]}).json()
+    assert "subagent" not in quiet
+    only = {"subagent": "a1"}
+    files = client.get(_ROUTE + "/changed-files", params=only).json()["files"]
+    assert [f["path"].rsplit("/", 1)[-1] for f in files] == ["x.py"]
+    diff = _ROUTE + "/changed-files/diff"
+    assert len(client.get(diff, params={**only, "path": files[0]["key"]}).json()["steps"]) == 1
+    links = client.get(_ROUTE + "/links", params=only).json()
+    assert [link["url"] for g in links["groups"] for link in g["links"]] == ["https://sub.example.com/a"]
+    assert client.get(_ROUTE + "/links", params={"subagent": "nope"}).json()["reason"] == "subagent_not_found"

@@ -33,7 +33,17 @@ from __future__ import annotations
 
 import posixpath
 from pathlib import Path, PureWindowsPath
-from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
+from typing import (
+    Any,
+    Dict,
+    FrozenSet,
+    Iterator,
+    List,
+    NamedTuple,
+    Optional,
+    Set,
+    Tuple,
+)
 
 from src.session_view.reading.shell_changes import file_ops
 from src.session_view.reading.transcript import FLAVORS
@@ -120,13 +130,15 @@ def _windows(path: Path, first: int, end: int) -> Iterator[List[Tuple[int, str]]
 
 
 def _flavor_edits(path: Path, flavor: str, before: Optional[int] = None,
-                  since: Optional[int] = None, project: Optional[str] = None) -> Tuple[Iterator[Edit], int]:
+                  since: Optional[int] = None, project: Optional[str] = None,
+                  only: Optional[FrozenSet[str]] = None) -> Tuple[Iterator[Edit], int]:
     """``(edits, offset)`` from the flavour's own entry builder, in file
     order, bounded by :data:`FLAVOR_SCAN_CEILING`. A call's outcome can sit in the
     next window, so a successful-looking edit with no result yet is held back
     and its lines are read again with that window — never split from its
     result. A call whose result lies past ``before`` has none here and counts
-    as made, like a call the transcript ends on."""
+    as made, like a call the transcript ends on. ``only`` keeps one
+    sub-agent's edits, by the keys its events carry."""
     build = FLAVORS[flavor][0]
     first, end = _span(path, FLAVOR_SCAN_CEILING, before, since)
 
@@ -139,7 +151,7 @@ def _flavor_edits(path: Path, flavor: str, before: Optional[int] = None,
             following = next(windows, None)
             final = following is None
             lines = carried + window
-            entries = build(lines)
+            entries = build(lines, only=only)
             per_line: Dict[int, int] = {}
             waiting: Optional[int] = None
             for e in entries:
@@ -223,8 +235,9 @@ def _resolved(path: str, project: Optional[str], flavor: str) -> str:
 
 
 def _edits(path: Path, flavor: str, project: Optional[str],
-           before: Optional[int] = None, since: Optional[int] = None) -> Tuple[Iterator[Edit], int]:
-    edits, offset = _flavor_edits(path, flavor, before, since, project)
+           before: Optional[int] = None, since: Optional[int] = None,
+           only: Optional[FrozenSet[str]] = None) -> Tuple[Iterator[Edit], int]:
+    edits, offset = _flavor_edits(path, flavor, before, since, project, only)
     return (e._replace(path=_resolved(e.path, project, flavor)) for e in edits), offset
 
 
@@ -240,7 +253,7 @@ def _display(path: str, project: Optional[str]) -> str:
 
 
 def changed_files(path: Path, project_dir: Optional[str], flavor: str = "copilot",
-                  before: Optional[int] = None) -> Dict[str, Any]:
+                  before: Optional[int] = None, only: Optional[FrozenSet[str]] = None) -> Dict[str, Any]:
     """Every file the session's edits touched, folded per file.
 
     One call reads one window of the transcript: the newest, or the one that
@@ -262,9 +275,10 @@ def changed_files(path: Path, project_dir: Optional[str], flavor: str = "copilot
     ``git mv``) is a row too — ``D``, or ``R`` with ``old_path`` — carrying
     ``via``, the command. ``unsure`` says a command also did something the
     fold could not name (a glob, a variable, ``xargs``), so the list may be
-    short: the repo diff reads the disk instead.
+    short: the repo diff reads the disk instead. ``only`` (a sub-agent's
+    keys) keeps that sub-agent's edits.
     """
-    edits, offset = _edits(path, flavor, project_dir, before=before)
+    edits, offset = _edits(path, flavor, project_dir, before=before, only=only)
     files: Dict[str, Dict[str, Any]] = {}
     unsure = False
     for edit in edits:
@@ -314,13 +328,13 @@ def changed_files(path: Path, project_dir: Optional[str], flavor: str = "copilot
 
 def file_steps(path: Path, key: str, max_bytes: int = DIFF_FULL_BYTES,
                flavor: str = "copilot", project_dir: Optional[str] = None,
-               since: Optional[int] = None) -> Optional[Dict[str, Any]]:
+               since: Optional[int] = None, only: Optional[FrozenSet[str]] = None) -> Optional[Dict[str, Any]]:
     """The diffs of every edit the session made to ``key``, in order, all
     together capped at ``max_bytes``; None when the session never edited
     that file (so only a path the list handed out is ever answered).
     ``since`` is the oldest ``next_cursor`` the panel has loaded: the read
     covers everything the list does, not just the newest window."""
-    edits, offset = _edits(path, flavor, project_dir, since=since)
+    edits, offset = _edits(path, flavor, project_dir, since=since, only=only)
     target = _key(key)
     steps: List[Dict[str, Any]] = []
     budget = max_bytes

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json as _json
 import re
+from typing import Callable
 
 from playwright.sync_api import Page, expect
 
@@ -79,6 +80,9 @@ class _Transcript:
         self.activity: dict | None = None
         # The session's messages the agent has not taken yet, ridden the same way.
         self.pending_input: list | None = None
+        # More for each answer, by the request's URL: a session's sub-agents,
+        # and what the open one wrote.
+        self.extra: Callable[[str], dict] = lambda url: {}
         # Which log the server read: a resume can move a session to another.
         self.log_id = "log-a"
         # While set, forward reads are answered later, by ``release``, so a
@@ -126,6 +130,7 @@ class _Transcript:
                 "size": self.size, "tool_errors": "reported",
                 "activity": self.activity, "pending_input": self.pending_input,
             }
+            body.update(self.extra(url))
             if self.hold_pages:
                 self.held_pages.append((route, body))
                 return
@@ -143,6 +148,7 @@ class _Transcript:
                 "tool_errors": "reported", "activity": self.activity,
                 "pending_input": self.pending_input,
             }
+            body.update(self.extra(url))
             if self.hold:
                 self.held.append((route, body))
                 return

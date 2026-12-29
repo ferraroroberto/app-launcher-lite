@@ -52,6 +52,7 @@ import { closeTerminalMenu, updateLatestPill } from '../terminal/terminal-bar.js
 import { syncContextRing, wireContextRing } from './context-ring.js';
 import { setModelSwitchRefresh, wireModelChip } from '../terminal/model-chip.js';
 import { refreshTerminalTitle, setTerminalTitleText } from '../terminal/terminal-mirror.js';
+import { closeSubagentView } from '../subagents/subagent-view.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 import { terminalComposer } from '../terminal/terminal-compose.js';
 import { isWideLayout } from '../shell/layout.js';
@@ -211,6 +212,7 @@ setModelSwitchRefresh(kickViewRefresh);
 
 export function openSessionOverlay(session, wantMode) {
   if (!session || !session.session_id) return;
+  closeSubagentView();
   // On a wide window the view is the Code tab's detail pane, so a session
   // opened from elsewhere (the Board drawer) lands on the Code tab.
   if (isWideLayout() && state.tab !== 'claude') setTab('claude');

@@ -191,22 +191,15 @@
       </div>
     </dialog>
 
-    <!-- A session's sub-agents (⋮ → Sub-agents, or a Chat launch line): the list,
-         in launch order, and one sub-agent's own prompt, steps and replies.
-         Read-only, so its one action is Done; the back button returns from a
-         conversation to the list it was opened from. Driven by
-         subagents/subagents-sheet.js. -->
+    <!-- A session's sub-agents (⋮ → Sub-agents), in launch order. A row opens
+         that sub-agent in place of the main chat (subagents/subagent-view.js).
+         Driven by subagents/subagents-sheet.js. -->
     <dialog id="subagentsSheet" data-surface="terminal.subagents-sheet" class="detail-dialog links-sheet" data-track-view="sheet.subagents" aria-labelledby="subagentsTitle">
       <div class="detail-card">
         <div class="detail-header">
-          <h2 id="subagentsTitle" tabindex="-1" autofocus><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-messages-square"></use></svg> <span id="subagentsTitleText">Sub-agents</span></h2>
+          <h2 id="subagentsTitle" tabindex="-1" autofocus><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-messages-square"></use></svg> Sub-agents</h2>
           <button data-track="subagents.close" type="button" id="subagentsClose" class="icon-button detail-close" aria-label="Close">
             <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg>
-          </button>
-        </div>
-        <div class="links-read">
-          <button data-track="subagents.back" type="button" id="subagentsBack" class="button-tint links-read-more" hidden>
-            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chevron-left"></use></svg> All sub-agents
           </button>
         </div>
         <div id="subagentsState" class="bg-tasks-state" role="status" aria-live="polite" hidden></div>

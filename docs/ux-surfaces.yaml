@@ -1116,19 +1116,68 @@ surfaces:
     root: data-surface
     reach:
       - Sub-agents in the overlay session menu
-      - a sub-agent's launch line in the chat
+      - Sub-agents in an open sub-agent's menu
     holds:
       - every sub-agent the session launched, in launch order, with its kind, mode and a status chip while it runs or after it failed
-      - one sub-agent's own conversation, its prompt, steps and replies, read-only
-      - All sub-agents, back to the list from a conversation opened there
       - Done
     does:
-      - a row opens that sub-agent's conversation
-      - nothing here writes to the session
+      - a row closes the sheet and opens that sub-agent in place of the main chat
+    links:
+      - to: terminal.subagent-view
+        via: a row
     walk:
       state: session-with-subagents
       from: terminal.session-menu
       trigger: '.row-menu [data-item="overlay-subagents-btn"]'
+
+  - id: terminal.subagent-view
+    area: terminal
+    title: Open sub-agent
+    root: data-surface
+    reach:
+      - a sub-agent's launch line in the chat
+      - a row of the Sub-agents sheet
+    holds:
+      - a bar with Back to the main agent, the sub-agent's name, its model, its context use and AI credits, and its menu
+      - its kind, mode, task and a status chip while it runs or after it failed, then effort, tool calls, tokens and run time
+      - its own conversation, the prompt it was handed, its steps and its replies, read-only
+      - only the figures its log carries
+    does:
+      - covers the session view in place, and Back returns to the main agent with its scroll position, open cards and draft kept
+      - follows a running sub-agent on the chat's own live read
+    links:
+      - to: terminal.subagent-menu
+        via: the kebab
+    walk:
+      state: session-with-subagents
+      from: chat.turn-cards
+      trigger: '.tr-launch'
+
+  - id: terminal.subagent-menu
+    area: terminal
+    title: Sub-agent menu
+    root: data-surface
+    reach:
+      - the kebab on an open sub-agent's bar
+    holds:
+      - Download snapshot, Changed files and Links, of that sub-agent alone
+      - Show repo diff, Sub-agents, Show or Hide steps
+      - Full screen or Exit full screen, outside the wide layout
+    does:
+      - every item records its tap in the usage log
+    links:
+      - to: chrome.confirm-dialog
+        via: Download snapshot (Save file)
+      - to: code.changes-overlay
+        via: Changed files, Show repo diff
+      - to: terminal.links-sheet
+        via: Links
+      - to: terminal.subagents-sheet
+        via: Sub-agents
+    walk:
+      state: session-with-subagents
+      from: terminal.subagent-view
+      trigger: '.subagent-view [data-track="subagents.menu"]'
 
   - id: terminal.keys-popover
     area: terminal
@@ -1262,14 +1311,14 @@ surfaces:
       - a divider row that folds turns nobody typed
     does:
       - a file row or the card header opens the changes overlay
-      - a launch line opens that sub-agent's own conversation
+      - a launch line opens that sub-agent in place of the main chat
       - a tap on a file chip opens its menu
     links:
       - to: code.changes-overlay
         via: file row
       - to: chat.file-menu
         via: tap a file chip
-      - to: terminal.subagents-sheet
+      - to: terminal.subagent-view
         via: a launch line
     walk:
       state: finished-turn

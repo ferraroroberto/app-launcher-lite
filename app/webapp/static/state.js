@@ -289,9 +289,7 @@ export const els = {
   linksGroupTemplate: document.getElementById('linksGroupTemplate'),
   // Sub-agents sheet (subagents/subagents-sheet.js)
   subagentsSheet: document.getElementById('subagentsSheet'),
-  subagentsTitleText: document.getElementById('subagentsTitleText'),
   subagentsClose: document.getElementById('subagentsClose'),
-  subagentsBack: document.getElementById('subagentsBack'),
   subagentsDone: document.getElementById('subagentsDone'),
   subagentsState: document.getElementById('subagentsState'),
   subagentsBody: document.getElementById('subagentsBody'),

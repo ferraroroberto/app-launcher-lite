@@ -791,3 +791,30 @@ button.tr-file-open { padding: 0; border: 0; background: none; font: inherit; cu
 .tr-launch-item { list-style: none; }
 .tr-launch-item + .tr-launch-item { margin-top: -12px; }
 .tr-launch { width: 100%; min-height: var(--hit-min); border: 0; background: none; font-family: inherit; text-align: left; }
+
+/* An open sub-agent (subagent-view.js) covers the session overlay. The main
+   agent's panes stay laid out underneath, only invisible, so going back finds
+   them exactly as they were. */
+.subagent-view {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  padding-top: inherit;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+#terminalOverlay[data-nested] > :not(.subagent-view) { visibility: hidden; }
+.subagent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: var(--font-body-sm);
+  color: var(--muted);
+}
+.subagent-head[hidden], .subagent-view .context-ring[hidden] { display: none; }
+.subagent-facts { flex-basis: 100%; }
