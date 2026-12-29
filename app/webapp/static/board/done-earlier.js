@@ -8,6 +8,8 @@ import { els } from '../state.js';
 import { apiFailToast, jsonApi } from '../api.js';
 import { boardRepoFilter, matchesRepoFilter } from './board-dispatch.js';
 import { renderBoard, renderDoneCard } from './board.js';
+import { reattachDoneMenus } from './proof-chip.js';
+import { canSaveAsPlaybook } from './playbooks/playbooks.js';
 
 // The server's cap (app/webapp/routers/board.py::_DONE_DAYS_BACK_MAX).
 const MAX_DAYS_BACK = 7;
@@ -91,11 +93,13 @@ export function renderDoneEarlier(ghLoaded) {
     };
   });
   const sig = JSON.stringify(groups.map(function (g) {
-    return [g.group.day, g.items.map(function (c) { return [c.repo, c.number, c.closed_at, c.title]; })];
+    return [g.group.day, g.items.map(function (c) { return [c.repo, c.number, c.closed_at, c.title, canSaveAsPlaybook(c)]; })];
   }));
   if (sig !== builtSig) {
     builtSig = sig;
     block.replaceChildren(...groups.map(function (g) { return groupEl(g.group, g.items); }));
+  } else {
+    reattachDoneMenus(block);
   }
 
   more.hidden = !ghLoaded || earlier.length >= MAX_DAYS_BACK;

@@ -1,7 +1,8 @@
 /* A lane stopped on its plan: the Board row for a Copilot lane whose plan-mode
  * turn ended on the "Plan Ready for Review" dialog carries the plan's summary
- * with Approve, Refine and Open session (`card.summary.plan`, built by
- * src/board/card_summary.py from the event log).
+ * with Approve and Refine (`card.summary.plan`, built by
+ * src/board/card_summary.py from the event log); the row's own tap opens the
+ * session.
  *
  * Approve and a refine's note are typed into the lane's terminal by the server
  * (POST .../plan-review), which re-checks that this exact plan is still waiting
@@ -15,12 +16,10 @@
 
 import { apiFailToast, sessionRoute, toast } from '../../api.js';
 import { fetchBoard } from '../board.js';
-import { state } from '../../state.js';
 import { el } from '../../widgets/dom-utils.js';
-import { openTerminal, withComposer } from '../../shell/lazy-views.js';
+import { withComposer } from '../../shell/lazy-views.js';
 import { terminalJsonApi } from '../../shell/webauthn.js';
 import { icon } from '../../_vendored/shell/icons/icons.js';
-import { overlaySession } from '../overlay-session.js';
 
 function byId(id) { return document.getElementById(id); }
 
@@ -152,12 +151,7 @@ export function planBlock(card) {
   const refine = planButton('Refine', 'button-ghost', function () { openRefineSheet(card); });
   refine.dataset.track = 'board.plan-refine';
   refine.dataset.rowAction = 'decision';
-  const open = planButton('Open session', 'button-ghost board-plan-open', function () {
-    state.boardExpanded = null;
-    openTerminal(overlaySession(card));
-  });
-  open.dataset.track = 'board.plan-open';
-  actions.append(yes, refine, open);
+  actions.append(yes, refine);
   block.appendChild(actions);
   return block;
 }

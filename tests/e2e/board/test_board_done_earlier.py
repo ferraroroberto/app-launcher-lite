@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e import _fake_clock
 from tests.e2e.board._support import (
     _board_payload,
     _iso_utc,
@@ -16,6 +17,7 @@ from tests.e2e.board._support import (
     _open_board,
     _unfold,
 )
+from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import flush_requests, wait_until
 
 pytestmark = pytest.mark.smoke
@@ -25,7 +27,7 @@ def _closed(number: int, title: str, closed: datetime) -> dict:
     return {
         "kind": "issue", "repo": "app-launcher", "number": number, "title": title,
         "url": f"u{number}", "updated_at": _iso_utc(closed), "closed_at": _iso_utc(closed),
-        "state": "closed", "labels": [],
+        "state": "closed", "labels": [], "pr": number, "pr_url": "https://example.invalid/-/merge_requests/1",
     }
 
 
@@ -93,6 +95,7 @@ def test_show_earlier_adds_one_day_per_tap_without_overflowing(
     calls: list = []
     _serve_days(authed_page, calls)
     authed_page.set_viewport_size({"width": 390, "height": 844})
+    _fake_clock.install(authed_page)
     _open_board(authed_page, base_url)
     _unfold(authed_page, "boardColDone")
 
@@ -140,6 +143,14 @@ def test_show_earlier_adds_one_day_per_tap_without_overflowing(
     assert authed_page.evaluate(
         "() => { const el = document.getElementById('boardColDone');"
         " return el.scrollWidth <= el.clientWidth; }")
+
+    # An earlier day's rows are kept across the poll's redraws, an open menu with them.
+    done.locator(day + ".board-done-kebab").first.click()
+    expect(open_row_menu(authed_page)).to_be_visible()
+    _fake_clock.jump_interval(authed_page, 5_000, "fetchBoard")
+    flush_requests(authed_page)
+    expect(open_row_menu(authed_page)).to_be_visible()
+    authed_page.keyboard.press("Escape")
 
     # Wide, the button still lines up with the cards (the grid's own inset).
     authed_page.set_viewport_size({"width": 1600, "height": 900})
