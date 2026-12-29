@@ -313,7 +313,7 @@ async def _build_transcript(
     read_started = time.monotonic()
     page, refusal = await _read_or_unavailable(
         sid, agent, "transcript",
-        steps.run("transcript_page", transcript_page, path, before=before, limit=limit, flavor=flavor,
+        steps.run("transcript_page", _main_page, path, before=before, limit=limit, flavor=flavor,
                   cache_size=max(0, int(cfg.transcript_page_cache_size))),
     )
     if refusal is not None:
@@ -402,6 +402,12 @@ async def _opened_subagent(
         logger.warning("⚠️ open sub-agent of %s read failed: %s", sid[:8], exc.__class__.__name__)
         return {}
     return {"subagent": found} if found is not None and found["changed"] else {}
+
+
+def _main_page(path: Path, **kwargs: Any) -> Dict[str, Any]:
+    """:func:`transcript_page` for the main chat: a started sub-agent's lines
+    take none of the page's turns or budget."""
+    return transcript_page(path, skip=session_subagents.known_keys(path), **kwargs)
 
 
 def _main_conversation(path: Path, read: Dict[str, Any], *keys: str) -> Dict[str, Any]:
