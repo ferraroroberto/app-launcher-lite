@@ -4,7 +4,8 @@ Copilot writes a sub-agent's events into the session's own ``events.jsonl``,
 between the main agent's. :func:`src.transcript_flavors.copilot.event_owner`
 says which agent wrote an event; this module keeps the list of sub-agents the
 log has started (``subagent.started``, then ``subagent.completed`` or
-``subagent.failed``) and serves three readers:
+``subagent.failed``), names their keys for the main chat's page to pass over
+(:func:`known_keys`) and serves three readers:
 
 * :func:`main_conversation` takes a page's entries and leaves out every one a
   known sub-agent wrote, putting the agent's id and status on the main agent's
@@ -166,6 +167,13 @@ def _catch_up(path: Path) -> _Index:
                 pos += len(raw)
             index.scanned = pos
         return index
+
+
+def known_keys(path: Any) -> FrozenSet[str]:
+    """Every key a started sub-agent's own events may carry: what the main
+    chat's page passes over. Raises ``OSError``."""
+    index = _catch_up(Path(str(path)))
+    return frozenset(index.agents) | frozenset(index.by_call)
 
 
 def list_subagents(path: Any) -> List[Dict[str, Any]]:

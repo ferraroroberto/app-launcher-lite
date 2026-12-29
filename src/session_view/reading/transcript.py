@@ -11,7 +11,9 @@ a page is assembled from fixed-size byte windows read *backwards* from a
 cursor until enough conversation turns are in hand, within a
 :data:`REQUEST_BYTE_CAP` budget that charges a huge line only
 :data:`LINE_CHARGE_CAP` and never past :data:`REQUEST_READ_CEILING`
-real bytes per request. The cursor handed back is the byte
+real bytes per request. The main chat's page passes over a known
+sub-agent's lines (``skip``) before they count against the turn limit or
+any of those budgets but the real-bytes ceiling. The cursor handed back is the byte
 offset of the oldest line the page kept, so the next (older) page reads
 strictly before it — no turn is duplicated or dropped across pages.
 
@@ -39,17 +41,18 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Tuple
 
 from src.session_view.reading import page_cache
 from src.transcript_flavors._shared import (
     Entry,
     EntryBuilder,
     Line,
+    _loads,
     cap_diff,
     parse_memo,
 )
-from src.transcript_flavors.copilot import copilot_entries, copilot_line_key
+from src.transcript_flavors.copilot import copilot_entries, copilot_line_key, event_owner
 
 # One backwards read step. 256 KB is the same window the Board's
 # last-exchange reader uses (`src.board.live.transcript._EXCHANGE_TAIL_BYTES`).
@@ -158,6 +161,22 @@ def _drop_partial_leading_message(lines: List[Line], line_key: LineKey) -> List[
         last = max(j for j in range(i, len(lines)) if keys[j] == key)
         i = last + 1
     return lines[i:]
+
+
+def _without(lines: List[Line], skip: FrozenSet[str]) -> List[Line]:
+    """``lines`` less those a sub-agent named in ``skip`` wrote. Only a line
+    carrying an owner field is parsed; no entry is built for a dropped one."""
+    if not skip:
+        return lines
+    kept: List[Line] = []
+    for line in lines:
+        raw = line[1]
+        if '"agentId"' in raw or '"parentToolCallId"' in raw:
+            obj = _loads(raw)
+            if obj is not None and event_owner(obj) in skip:
+                continue
+        kept.append(line)
+    return kept
 
 
 def _read_lines_from(path: Path, start: int, span: int, eof: int) -> Tuple[List[Line], int]:
@@ -414,7 +433,7 @@ def _weigh_page(
 
 def _page(
     path: Path, before: Optional[int], limit: int, build: EntryBuilder, line_key: LineKey,
-    *, fit_budget: bool = False,
+    *, fit_budget: bool = False, skip: FrozenSet[str] = frozenset(),
 ) -> Dict[str, Any]:
     """Assemble one page of entries ending at byte ``before``.
 
@@ -427,13 +446,16 @@ def _page(
     ``limit`` turns, and ``next_cursor`` is the offset of the oldest line it
     kept (``None`` once the file start is included). A page never opens
     inside a multi-line message, and a cut never splits one.
-    ``fit_budget``: see :func:`_weigh_page`.
+    ``fit_budget``: see :func:`_weigh_page`. A line a sub-agent in ``skip``
+    wrote (:func:`_without`) counts towards nothing but the real bytes read,
+    yet the live tail is still placed on the file's newest lines.
     """
     size = path.stat().st_size
     at_eof = before is None or before > size
     end = size if at_eof else max(0, before)
     limit = max(1, min(int(limit), MAX_LIMIT))
     collected: List[Line] = []
+    read: List[Line] = []  # every line read, `skip`'s included
     bytes_read = 0
     charged = 0
     turns = 0
@@ -443,7 +465,8 @@ def _page(
         lines, oldest = _read_lines_before(path, start, end)
         bytes_read += end - start
         if start == 0:
-            collected = lines + collected
+            read = lines + read
+            collected = _without(lines, skip) + collected
             break
         if oldest is not None:
             lines = _drop_partial_leading_message(lines, line_key)
@@ -455,15 +478,17 @@ def _page(
             # its tail off for good.
             span *= 2
             continue
-        collected = lines + collected
-        charged += sum(min(len(raw), LINE_CHARGE_CAP) for _, raw in lines)
+        read = lines + read
+        kept = _without(lines, skip)
+        collected = kept + collected
+        charged += sum(min(len(raw), LINE_CHARGE_CAP) for _, raw in kept)
         # Turns are counted on the new window alone: rebuilding everything
         # collected so far on every step parsed a long page's lines ten times
         # over. The count only decides when to stop reading; the trim below
         # builds the whole page once, so a message split across two windows
         # can cost one extra window or a page a turn short of `limit`, never a
         # lost or repeated entry.
-        turns += _turns(build(lines))
+        turns += _turns(build(kept))
         if (
             turns >= limit
             or charged >= REQUEST_BYTE_CAP
@@ -477,20 +502,24 @@ def _page(
         # land one 1 MB line, spending the read ceiling on re-reads.
         end = lines[0][0]
 
+    oldest_kept = collected[0] if collected else None
     collected, entries = _trim_to_turns(collected, build(collected), limit, start == 0, build, line_key)
     collected, entries = _weigh_page(collected, entries, build, line_key, fit_budget)
-    # The next page reads strictly before the oldest line this one kept;
-    # None once that line is the file's first (an empty `collected` means an
-    # empty file — the loop only exits without lines at offset 0).
-    next_cursor: Optional[int] = collected[0][0] if collected else None
-    if next_cursor == 0:
-        next_cursor = None
+    # The next page reads strictly before the oldest line this one kept, or,
+    # when `skip` left none, the oldest line read. None once the page holds
+    # everything from the file's start.
+    oldest = collected[0] if collected else (read[0] if read else None)
+    whole = start == 0 and (not collected or collected[0] is oldest_kept)
+    next_cursor: Optional[int] = None if whole or oldest is None else oldest[0]
     # Where this page's provisional region begins — the newest
     # message, which the agent may still be appending to. No lines at all (an
     # empty file, or one holding only blanks) still needs a cursor a live
     # read can resume from, and that is the end of the file.
-    idx = _pending_from(collected, build, line_key) if collected else None
-    tail = collected[idx][0] if idx is not None else size
+    # Placed on the lines as read: a cursor left behind a long `skip` run
+    # would be past the live read's byte cap on every tick.
+    newest = [ln for ln in read if ln[0] >= collected[0][0]] if collected else read
+    idx = _pending_from(newest, build, line_key) if newest else None
+    tail = newest[idx][0] if idx is not None else size
     # A turn keeps its offset — the copy-full-text route needs it to
     # ask for the uncapped entry; the folded kinds have no such use and stay
     # unexposed, same as before. The exception is the live tail: every
@@ -836,13 +865,15 @@ def transcript_page(
     limit: int = DEFAULT_LIMIT,
     flavor: str = "copilot",
     cache_size: int = page_cache.DEFAULT_PAGE_CACHE_SIZE,
+    skip: FrozenSet[str] = frozenset(),
 ) -> Dict[str, Any]:
     """One page of typed entries from ``path``, newest-last.
 
     ``before`` is a byte offset (the previous page's ``next_cursor``; ``None``
     = the end of the file); ``limit`` is the maximum number of conversation
     turns (``user`` + ``assistant`` entries — roughly two per exchange).
-    ``flavor`` picks the line grammar — see :data:`FLAVORS`. Raises
+    ``flavor`` picks the line grammar — see :data:`FLAVORS`. ``skip`` names
+    the sub-agents whose lines the page passes over. Raises
     ``OSError`` when the file can't be read — a distinct condition from "no
     transcript", which the caller establishes *before* calling.
 
@@ -855,12 +886,12 @@ def transcript_page(
     st = p.stat()
     # Taken before the read: the log only grows, so a write landing during
     # the read leaves this page under a signature that never recurs.
-    key = (str(p), st.st_size, st.st_mtime_ns, before, limit, flavor)
+    key = (str(p), st.st_size, st.st_mtime_ns, before, limit, flavor, skip)
     hit = page_cache.cached_page(key, cache_size)
     if hit is not None:
         return hit
     with parse_memo():
-        page = _page(p, before, limit, build, line_key, fit_budget=True)
+        page = _page(p, before, limit, build, line_key, fit_budget=True, skip=skip)
     # A property of the harness, not of the page — but it travels with the
     # page because that is what the client has in hand when it decides
     # whether an unmarked tool call means "succeeded" or "nobody can tell".

@@ -240,3 +240,51 @@ def test_routes_carry_the_open_subagent_and_narrow_to_it(webapp_client, _bypass_
     links = client.get(_ROUTE + "/links", params=only).json()
     assert [link["url"] for g in links["groups"] for link in g["links"]] == ["https://sub.example.com/a"]
     assert client.get(_ROUTE + "/links", params={"subagent": "nope"}).json()["reason"] == "subagent_not_found"
+
+
+def _long_run(turns: int = 5, own: int = 400, *, finished: bool = True) -> list:
+    """``turns`` main exchanges, then one sub-agent writing ``own`` lines of
+    8 KB each: well past a page's byte cap."""
+    events = []
+    for i in range(turns):
+        events += [{"type": "user.message", "data": {"content": f"ask {i}"}},
+                   {"type": "assistant.message", "data": {"content": f"reply {i}"}}]
+    events += [_RUN[0], _RUN[1]]
+    events += [{"type": "assistant.message", "agentId": "a1", "data": {"content": f"{i} " + "x" * 8_000}}
+               for i in range(own)]
+    if finished:
+        events += [_REST[-1], {"type": "assistant.message", "data": {"content": "all done"}}]
+    return events
+
+
+def test_a_long_subagent_run_does_not_shorten_the_main_page(webapp_client, _bypass_gate, monkeypatch, tmp_path):
+    client, _, overrides = webapp_client
+    path = _write_jsonl(tmp_path / "events.jsonl", _long_run())
+    bt._serve(overrides, monkeypatch, path, agent="copilot")
+    page = client.get(_ROUTE + "/transcript", params={"limit": 8}).json()
+    assert [e.get("text") or e["name"] for e in page["entries"]] == [
+        "reply 1", "ask 2", "reply 2", "ask 3", "reply 3", "ask 4", "reply 4", "task", "all done"]
+    assert page["entries"][-2]["subagent_launch"]["status"] == "done"
+    older = client.get(_ROUTE + "/transcript", params={"limit": 8, "before": page["next_cursor"]}).json()
+    assert [e["text"] for e in older["entries"]] == ["ask 0", "reply 0", "ask 1"]
+    assert older["next_cursor"] is None
+
+
+def test_a_running_subagent_leaves_the_live_tail_at_the_end(webapp_client, _bypass_gate, monkeypatch, tmp_path):
+    client, _, overrides = webapp_client
+    path = _write_jsonl(tmp_path / "events.jsonl", _long_run(finished=False))
+    bt._serve(overrides, monkeypatch, path, agent="copilot")
+    page = client.get(_ROUTE + "/transcript").json()
+    assert page["entries"][0]["text"] == "ask 0" and page["entries"][-1]["name"] == "task"
+    # A cursor left at the last main line would be past the tail's byte cap.
+    tick = client.get(_ROUTE + "/transcript", params={"after": page["tail"], "size": page["size"]}).json()
+    assert tick["reset"] is False
+
+
+def test_a_run_past_the_read_ceiling_still_hands_back_a_cursor(webapp_client, _bypass_gate, monkeypatch, tmp_path):
+    client, _, overrides = webapp_client
+    monkeypatch.setattr(st, "REQUEST_READ_CEILING", st.WINDOW_BYTES)
+    path = _write_jsonl(tmp_path / "events.jsonl", _long_run(finished=False))
+    bt._serve(overrides, monkeypatch, path, agent="copilot")
+    page = client.get(_ROUTE + "/transcript").json()
+    assert page["entries"] == [] and 0 < page["next_cursor"] < page["size"]
