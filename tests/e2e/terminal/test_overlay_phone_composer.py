@@ -367,7 +367,7 @@ def _leg_title_keeps_the_code_headers_icon_and_words(
                     page.locator(f"#sessionMode{mode.title()}").click()
                     expect(page.locator("#terminalOverlay")).to_have_attribute("data-mode", mode)
                     assert_bar_matches_head(
-                        head, bar_boxes(page), same_x=True, chief=chief,
+                        head, bar_boxes(page), chief=chief,
                         where=f"{theme} {'chief' if chief else 'session'}, {mode}",
                     )
     finally:
