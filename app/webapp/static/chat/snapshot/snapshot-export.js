@@ -107,34 +107,35 @@ function offerSave(name, html, count) {
   }).finally(function () { ok.removeEventListener('click', onSave, true); });
 }
 
-async function buildSnapshot(session) {
+async function buildSnapshot(session, sub) {
   const sid = session.session_id;
-  const read = await uncap(sid, conversationEntries(await readTranscript(sid)));
+  const read = await uncap(sid, conversationEntries(sub ? sub.entries : await readTranscript(sid)));
   if (!read.entries.length) return null;
   // The list's row may have landed or moved on while the pages were read.
   const s = (state.sessions || []).find(function (x) { return x.session_id === sid; }) || session;
   const takenAt = new Date();
   const repo = projectFolder(s) || s.name || 'session';
-  const title = sessionTitle(s) || repo;
+  const title = (sub && sub.name) || sessionTitle(s) || repo;
   const html = buildSnapshotHtml(read.entries, {
     agent: String(s.agent || 'copilot').toLowerCase(),
     hideAutomatic: hidesAutomatic(s),
-    startInTerminal: !!state.sessionView && state.sessionView.mode === 'terminal',
+    startInTerminal: !sub && !!state.sessionView && state.sessionView.mode === 'terminal',
     textSize: document.documentElement.dataset.textsize,
     meta: {
-      repo: repo, title: title, model: s.model || '', takenAt: takenAt.getTime(),
+      repo: repo, title: title, model: (sub ? sub.model : s.model) || '', takenAt: takenAt.getTime(),
       launcherLink: sessionDeepLink(sid), webLink: s.web_url || '', cut: read.cut,
     },
   });
   return { name: snapshotFileName(repo, title, takenAt), html: html, count: read.entries.length };
 }
 
-export async function downloadSnapshot(session) {
+// `sub` ({name, model, entries}) saves one open sub-agent's conversation instead.
+export async function downloadSnapshot(session, sub) {
   if (busy) return;
   busy = true;
   toast('Preparing snapshot…', '', { icon: 'download' });
   try {
-    const file = await buildSnapshot(session);
+    const file = await buildSnapshot(session, sub);
     // The reader left this session while it was read: no sheet over another.
     if (!state.sessionView || state.sessionView.session.session_id !== session.session_id) return;
     if (!file) {

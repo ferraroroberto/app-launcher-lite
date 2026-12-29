@@ -38,7 +38,16 @@ const GROUP_GLYPH = {
   artifacts: 'layout-grid', github: 'git-pull-request', servers: 'globe', other: 'link',
 };
 
-// { sid, seq, data, paged } while the sheet is open; `seq` restarts at 0 in every
+// The links read, narrowed to the sub-agent the sheet was opened for, if any.
+function linksPath(before) {
+  const q = new URLSearchParams();
+  if (before != null) q.set('before', String(before));
+  if (view.subagent) q.set('subagent', view.subagent.id);
+  const query = q.toString();
+  return sessionRoute(view.sid, '/links' + (query ? '?' + query : ''));
+}
+
+// { sid, subagent, seq, data, paged } while the sheet is open; `seq` restarts at 0 in every
 // open, so a read keeps the view it began in and compares identity as well.
 let view = null;
 
@@ -155,7 +164,7 @@ async function readMore(button) {
   let older = null;
   let failure = null;
   try {
-    older = await terminalJsonApi(sessionRoute(view.sid, '/links?before=' + data.offset));
+    older = await terminalJsonApi(linksPath(data.offset));
   } catch (exc) {
     if (exc instanceof AuthRequiredError) return;
     failure = exc;
@@ -179,7 +188,7 @@ async function load() {
   setAsyncState(els.linksState, 'loading', { message: 'Reading links…', glyph: 'hourglass' });
   let data = null;
   try {
-    data = await terminalJsonApi(sessionRoute(view.sid, '/links'));
+    data = await terminalJsonApi(linksPath(null));
   } catch (exc) {
     if (exc instanceof AuthRequiredError) return;
     data = null;
@@ -199,9 +208,10 @@ async function load() {
 }
 
 // `s` is a session as the list knows it (only `session_id` is read).
-export function openLinks(s) {
+// `subagent` ({id, name}) keeps the links one sub-agent wrote.
+export function openLinks(s, subagent) {
   if (!els.linksSheet || !s) return;
-  view = { sid: s.session_id, seq: 0, data: null, paged: false };
+  view = { sid: s.session_id, subagent: subagent || null, seq: 0, data: null, paged: false };
   if (!els.linksSheet.open) els.linksSheet.showModal();
   load();
 }

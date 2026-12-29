@@ -97,6 +97,11 @@ async function sessionApi(path, opts) {
   return terminalJsonApi(sessionRoute(view.sid, path), opts);
 }
 
+// Opened from a sub-agent, the panel lists that sub-agent's edits only.
+function subagentParam(sep) {
+  return view && view.subagent ? sep + 'subagent=' + encodeURIComponent(view.subagent) : '';
+}
+
 // Once older chunks of a long transcript are loaded, a file's diff, content
 // and Open on PC read as far back as the list does, so a file that only an
 // older chunk holds opens too (`view.since`: the oldest chunk's cursor).
@@ -198,7 +203,7 @@ async function loadSessionDiff(file, body) {
   const seq = target.seq;
   let res;
   try {
-    res = await sessionApi('/changed-files/diff?path=' + encodeURIComponent(file.key) + sinceParam('&'));
+    res = await sessionApi('/changed-files/diff?path=' + encodeURIComponent(file.key) + sinceParam('&') + subagentParam('&'));
   } catch (exc) {
     res = null;
   }
@@ -716,7 +721,7 @@ async function loadOlder() {
   redraw();
   let body;
   try {
-    body = await sessionApi('/changed-files?before=' + state.next_cursor);
+    body = await sessionApi('/changed-files?before=' + state.next_cursor + subagentParam('&'));
   } catch (exc) {
     body = null;
     if (view === target && view.seq === seq) apiFailToast('Couldn’t load older edits', exc);
@@ -753,7 +758,7 @@ async function loadSession(target, seq) {
   showState(icon('file-diff') + '<div>Reading the transcript…</div>');
   let body;
   try {
-    body = await sessionApi('/changed-files');
+    body = await sessionApi('/changed-files' + subagentParam('?'));
   } catch (exc) {
     body = null;
   }
@@ -801,7 +806,7 @@ export function openChanges(a, onDiscard) {
 // `s` is a session as the list knows it ({session_id, name, project_dir, …}); `title`
 // is what the session bar shows for it. `opts` (an Edited card's tap):
 // `turn` — {files, partial, renderStep(entry)} — starts the panel on that
-// turn with the scope pair; `focus` is the recorded path to open.
+// turn with the scope pair; `focus` is the recorded path to open; `subagent` a sub-agent's id.
 export function openSessionChanges(s, title, opts) {
   const o = opts || {};
   open({
@@ -809,6 +814,7 @@ export function openSessionChanges(s, title, opts) {
     title: title || s.name || 'session',
     project: s.project_dir || null,
     turn: o.turn || null, scope: o.turn ? 'turn' : 'session', focus: o.focus || null,
+    subagent: o.subagent || null,
   });
 }
 

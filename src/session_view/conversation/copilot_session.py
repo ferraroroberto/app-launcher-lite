@@ -184,16 +184,41 @@ def _whole(value: Any) -> Optional[int]:
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
 
 
+class CallUsage(NamedTuple):
+    """One ``session.usage_record``'s figures, each ``None`` when not carried."""
+
+    prompt: Optional[int]
+    limit: Optional[int]
+    nano_aiu: Optional[int]
+
+
+def call_usage(usage: Mapping[str, Any]) -> CallUsage:
+    """What one model call's ``usage`` block says it sent and cost."""
+    return CallUsage(_whole(usage.get("inputTokens")), _whole(usage.get("maxPromptTokens")),
+                     _whole((usage.get("copilotUsage") or {}).get("totalNanoAiu")))
+
+
+def window_percent(prompt: int, limit: int) -> Optional[int]:
+    """A prompt over its limit as a whole percent; ``None`` past 100."""
+    share = round(100 * prompt / limit)
+    return share if share <= 100 else None
+
+
+def credits_of(nano_aiu: Optional[int], digits: int = 2) -> Optional[float]:
+    """Nano-AIU as AI credits, or ``None`` when no call carried any."""
+    return None if nano_aiu is None else round(nano_aiu / _NANO_PER_CREDIT, digits)
+
+
 def _usage_in(event: dict, facts: _LogFacts) -> _LogFacts:
     """``facts`` with one ``session.usage_record`` added in."""
     usage = event["data"].get("usage")
     if not isinstance(usage, dict):
         return facts
-    spent = _whole((usage.get("copilotUsage") or {}).get("totalNanoAiu"))
+    prompt, limit, spent = call_usage(usage)
     if spent is not None:
         facts = facts._replace(nano_aiu=(facts.nano_aiu or 0) + spent)
     source = (usage.get("accounting") or {}).get("sourceSessionId")
-    prompt, limit, at = _whole(usage.get("inputTokens")), _whole(usage.get("maxPromptTokens")), _epoch(event)
+    at = _epoch(event)
     if source == facts.own_id and facts.own_id and prompt is not None and limit and at is not None:
         facts = facts._replace(last_prompt=(prompt, limit, at))
     return facts
@@ -258,10 +283,8 @@ def log_usage(path: Any) -> LogUsage:
     if facts.last_prompt is not None:
         prompt, limit, at = facts.last_prompt
         if facts.compacted_at is None or at > facts.compacted_at:
-            share = round(100 * prompt / limit)
-            percent = share if share <= 100 else None
-    credits = None if facts.nano_aiu is None else round(facts.nano_aiu / _NANO_PER_CREDIT, 2)
-    return LogUsage(facts.compacted_at, percent, credits)
+            percent = window_percent(prompt, limit)
+    return LogUsage(facts.compacted_at, percent, credits_of(facts.nano_aiu))
 
 
 def session_usage(session: Mapping[str, Any]) -> LogUsage:

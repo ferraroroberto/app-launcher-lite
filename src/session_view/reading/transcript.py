@@ -269,7 +269,7 @@ DIFF_INLINE_LINES = 80
 DIFF_INLINE_BYTES = 6_000
 
 
-def _inline_diffs(entries: List[Entry]) -> List[Entry]:
+def inline_diffs(entries: List[Entry]) -> List[Entry]:
     """Trim each tool call's diff to the page caps and give it the ref
     :func:`entry_diff` answers to: ``diff.offset``, the line the call was
     built from (a folded entry's own offset is not exposed), and
@@ -394,7 +394,7 @@ def _fit_json_budget(
     if keep == 0 or keep >= _turns(entries):
         return collected, entries
     collected, entries = _trim_to_turns(collected, entries, keep, False, build, line_key)
-    return collected, _inline_diffs(entries)
+    return collected, inline_diffs(entries)
 
 
 def _weigh_page(
@@ -406,7 +406,7 @@ def _weigh_page(
     activity reader, which only needs the newest user message however heavy
     the turns after it, is not. Diff refs come first: they need every call's
     offset, and an inline diff is part of what the page weighs."""
-    entries = _inline_diffs(entries)
+    entries = inline_diffs(entries)
     if not fit_budget:
         return collected, entries
     return _fit_json_budget(collected, entries, build, line_key)
@@ -891,7 +891,7 @@ def transcript_tail(
     """
     build, line_key, tool_errors = _flavor(flavor)
     out = _tail(Path(str(path)), int(after), size, build, line_key)
-    _inline_diffs(out["entries"])
-    _inline_diffs(out["pending"])
+    inline_diffs(out["entries"])
+    inline_diffs(out["pending"])
     out["tool_errors"] = tool_errors
     return out

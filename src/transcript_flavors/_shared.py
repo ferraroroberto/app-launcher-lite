@@ -121,7 +121,7 @@ ACTION_COMMAND_CAP = 2_000
 # worked out from an edit's own old/new text has none, so they are ``None`` --
 # never invented. A builder caps at DIFF_FULL_BYTES (the viewer's cap);
 # a transcript page trims each step further, see
-# ``src.session_view.reading.transcript._inline_diffs``.
+# ``src.session_view.reading.transcript.inline_diffs``.
 DIFF_FULL_BYTES = 200_000
 DIFF_CONTEXT = 3
 

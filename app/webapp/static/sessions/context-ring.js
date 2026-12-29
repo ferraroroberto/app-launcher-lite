@@ -77,6 +77,17 @@ function num(value) {
   return typeof value === 'number' && isFinite(value) ? value : null;
 }
 
+// Fill `ring`'s arc to `percent` and give it the 60/80 tier every other usage
+// figure in the app has. An open sub-agent's ring (subagent-view.js) shares it.
+export function drawArc(ring, percent) {
+  const filled = percent == null ? 0 : Math.max(0, Math.min(100, percent));
+  const dash = (RING_LENGTH * filled / 100).toFixed(2);
+  ring.querySelector('.context-ring-fill')
+    .setAttribute('stroke-dasharray', dash + ' ' + RING_LENGTH.toFixed(2));
+  const tier = percent == null ? '' : usageTier(percent);
+  ring.dataset.tier = tier === 'warn' || tier === 'danger' ? tier : 'normal';
+}
+
 function render(reading) {
   const btn = els.contextRing;
   if (!btn) return;
@@ -84,14 +95,8 @@ function render(reading) {
   const percent = num(reading.percent);
   const credits = num(reading.credits);
   const known = percent != null;
-  const filled = known ? Math.max(0, Math.min(100, percent)) : 0;
-  const dash = (RING_LENGTH * filled / 100).toFixed(2);
-  btn.querySelector('.context-ring-fill')
-    .setAttribute('stroke-dasharray', dash + ' ' + RING_LENGTH.toFixed(2));
+  drawArc(btn, percent);
   btn.dataset.state = !known ? 'empty' : reading.stale ? 'stale' : 'ready';
-  // Same 60/80 tiers as every other usage figure in the app.
-  const tier = known ? usageTier(percent) : '';
-  btn.dataset.tier = tier === 'warn' || tier === 'danger' ? tier : 'normal';
   let label = known ? 'Context window ' + percent + '% used'
     : 'Context use unknown: ' + (reading.why || NOT_REPORTED);
   if (known && reading.estimated) label += ', estimated';

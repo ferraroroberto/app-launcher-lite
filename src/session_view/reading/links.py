@@ -42,7 +42,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, Iterator, List, Optional, Tuple
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from src.session_view.reading.transcript import FLAVORS
@@ -243,11 +243,12 @@ def _artifact_title(inputs: Dict[str, Any], page_titles: Dict[str, str]) -> str:
 _Piece = Tuple[int, Optional[str], str, str, bool]
 
 
-def _spoken_pieces(lines: List[Line], flavor: str) -> List[_Piece]:
-    """The owner's prompts and the agent's reply text, in file order."""
+def _spoken_pieces(lines: List[Line], flavor: str, only: Optional[FrozenSet[str]] = None) -> List[_Piece]:
+    """The owner's prompts and the agent's reply text, in file order; with
+    ``only`` (a sub-agent's keys) that sub-agent's own."""
     build = FLAVORS[flavor][0]
     pieces: List[_Piece] = []
-    for entry in build(lines, uncapped=True):
+    for entry in build(lines, uncapped=True, only=only):
         if entry.get("kind") not in ("user", "assistant") or entry.get("sidechain"):
             continue
         text = entry.get("text")
@@ -340,7 +341,8 @@ def _artifact_pieces(lines: List[Line]) -> Tuple[List[_Piece], Dict[str, str], D
     return pieces, names, listed
 
 
-def fold_links(path: Path, flavor: str = "copilot", before: Optional[int] = None) -> Dict[str, Any]:
+def fold_links(path: Path, flavor: str = "copilot", before: Optional[int] = None,
+               only: Optional[FrozenSet[str]] = None) -> Dict[str, Any]:
     """``{groups: [{key, title, links: [{url, label, title, first_seen,
     last_seen, count}]}], total, partial, offset, read_from}``; links newest
     first within a group. ``offset`` is where the scanned window starts (pass
@@ -352,13 +354,14 @@ def fold_links(path: Path, flavor: str = "copilot", before: Optional[int] = None
     look up.
     ``flavor`` picks the agent's transcript grammar (a key of
     :data:`FLAVORS`; an unknown one raises ``KeyError``, which the route never
-    sends, as it refuses an unsupported agent first)."""
+    sends, as it refuses an unsupported agent first). ``only`` keeps one
+    sub-agent's links, by the keys its events carry."""
     window = _read_window(path, before)
     lines: List[Line] = [
         (index, raw.decode("utf-8", errors="replace")) for index, raw in enumerate(window.lines)
     ]
-    artifact_pieces, names, listed = _artifact_pieces(lines)
-    pieces = _spoken_pieces(lines, flavor) + artifact_pieces
+    artifact_pieces, names, listed = _artifact_pieces(lines) if only is None else ([], {}, {})
+    pieces = _spoken_pieces(lines, flavor, only) + artifact_pieces
     pieces.sort(key=lambda piece: piece[0])
     found: Dict[str, Dict[str, Any]] = {}
     seq = 0

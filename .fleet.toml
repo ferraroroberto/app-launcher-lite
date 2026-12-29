@@ -922,7 +922,11 @@ time_budget_s         = 1200
 # leg needs sessions, jobs and Board mocks together, which no one-tab test serves.
 # 311: the scroll position held across a poll (#1483): one test for both polled lists and both
 # layouts, and one for the chief drawer's exchange box.
-test_budget = 311
+# 312: tests/e2e/chat/test_chat_subagent_view.py: a sub-agent opened in place needs a launch line,
+# the sub-agent routes and a live read that carries it, which no existing Chat node serves; one
+# walk opens it, follows it, switches to another and comes back. It carries `iphone` because it
+# measures the header's gap to the first prompt.
+test_budget = 312
 
 # --- static assets under the webapp's static dir -> Chromium smoke ----------
 [[e2e.rule]]
