@@ -60,6 +60,7 @@ def check_block(page: Page, row: str, posts: List[Dict[str, Any]]) -> None:
     expect(block.locator(".board-plan-text")).to_have_text(ASKS)
     buttons = block.locator(".board-plan-btn")
     expect(buttons).to_have_text(["Allow", "Deny", "Open session"])
+    expect(block.locator('[data-row-action="decision"]')).to_have_text(["Allow", "Deny"])
     assert stable_eval(buttons.nth(2), """el => {
       const r = document.createRange(); r.selectNodeContents(el);
       return r.getClientRects().length === 1;

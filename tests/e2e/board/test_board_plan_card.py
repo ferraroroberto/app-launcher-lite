@@ -79,6 +79,7 @@ def test_a_waiting_plan_is_a_card_that_can_be_refined_then_approved(authed_page:
     expect(block.locator(".board-plan-text")).to_contain_text("Create hello.txt containing hi")
     buttons = block.locator(".board-plan-btn")
     expect(buttons).to_have_text(["Approve", "Refine", "Open session"])
+    expect(block.locator('[data-row-action="decision"]')).to_have_text(["Approve", "Refine"])
     assert _one_line(block.locator(".board-plan-open")), "Open session wrapped onto two lines"
 
     root = page.locator("html")

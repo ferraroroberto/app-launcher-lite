@@ -61,10 +61,12 @@ export function permissionBlock(card) {
     answer(card, 'allow', 'Allowed once.', btn);
   });
   yes.dataset.track = 'board.permission-allow';
+  yes.dataset.rowAction = 'decision';
   const no = permissionButton('Deny', 'button-ghost', function (btn) {
     answer(card, 'deny', 'Denied.', btn);
   });
   no.dataset.track = 'board.permission-deny';
+  no.dataset.rowAction = 'decision';
   const open = permissionButton('Open session', 'button-ghost board-plan-open', function () {
     state.boardExpanded = null;
     openTerminal(overlaySession(card));
