@@ -1,4 +1,4 @@
-"""A lane held at a tool-permission prompt: the block under its row with Allow, Deny and Open session.
+"""A lane held at a tool-permission prompt: the block under its row with Allow and Deny.
 
 Called from test_board_plan_card.py, whose board and lane it reuses: approving a
 plan in Copilot's Interactive mode is what makes the lane ask for permission.
@@ -17,7 +17,7 @@ from typing import Any, Dict, List
 from playwright.sync_api import Page, expect
 
 from tests.e2e._contrast import contrast_ratio
-from tests.e2e.fixtures.waits import stable_eval, wait_until
+from tests.e2e.fixtures.waits import wait_until
 
 ASKS = "Run the requested Python command"
 
@@ -51,7 +51,7 @@ def route_answers(page: Page, served: Dict[str, Any], sid: str) -> List[Dict[str
 
 
 def check_block(page: Page, row: str, posts: List[Dict[str, Any]]) -> None:
-    """The block reads in both themes with Open session on one line; Allow posts the request the
+    """The block reads in both themes; Allow posts the request the
     block shows and the block follows the server's board to the lane's next request; Deny
     posts that one and the block goes."""
     block = page.locator(row + " .board-permission")
@@ -59,18 +59,14 @@ def check_block(page: Page, row: str, posts: List[Dict[str, Any]]) -> None:
     expect(block.locator(".board-plan-head")).to_have_text("Waiting for permission")
     expect(block.locator(".board-plan-text")).to_have_text(ASKS)
     buttons = block.locator(".board-plan-btn")
-    expect(buttons).to_have_text(["Allow", "Deny", "Open session"])
+    expect(buttons).to_have_text(["Allow", "Deny"])
     expect(block.locator('[data-row-action="decision"]')).to_have_text(["Allow", "Deny"])
-    assert stable_eval(buttons.nth(2), """el => {
-      const r = document.createRange(); r.selectNodeContents(el);
-      return r.getClientRects().length === 1;
-    }"""), "Open session wrapped onto two lines"
 
     root = page.locator("html")
     theme = root.get_attribute("data-theme")
     for shown in ("light", "dark"):
         root.evaluate("(el, t) => el.setAttribute('data-theme', t)", shown)
-        for i in range(3):
+        for i in range(2):
             ratio = contrast_ratio(buttons.nth(i))
             assert ratio >= 4.5, f"{shown}: {buttons.nth(i).inner_text()} reads {ratio:.2f}:1"
     root.evaluate("(el, t) => el.setAttribute('data-theme', t)", theme)

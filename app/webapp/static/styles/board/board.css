@@ -619,23 +619,6 @@ a.chief-answer-ref::before {
 .board-done-more { width: 100%; min-height: var(--row-sm); margin-top: 12px; font-size: var(--font-label); }
 .board-done-more[hidden] { display: none; }
 
-/* A Done row's trailing actions (PR, Proof), vendored surface buttons: the
-   vertical padding keeps their 44px tap targets apart when they wrap. */
-.board-done-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px; /* wrapped, the first button lines up with the title */
-}
-/* A row too narrow for the title and its actions wraps the actions under it,
-   instead of cutting the title to a few letters. */
-.board-item-done > .action-row-main { flex-basis: 220px; }
-/* In the desktop grid's column, 220px leaves the meta line cut beside the
-   Merge request and Proof buttons, so they wrap sooner there. */
-@media (min-width: 1100px) and (pointer: fine) {
-  .board-item-done > .action-row-main { flex-basis: 260px; }
-}
-
 /* A meta column (a check, a harness, an API token) is that first span, so
    the detail line under its title would inherit the label's 600; it stays
    muted at 400. Muted on the sheet's card measures 5.25:1 light and 4.64:1

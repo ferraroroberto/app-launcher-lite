@@ -79,7 +79,7 @@ import { renderBoardHead } from './board-head.js';
 import { openOwnerAnswersAt, renderChiefPlan } from './chief/chief-plan.js';
 import { ownerNeedsCount, renderOwnerChecks } from './owner/owner-checks.js';
 import { doneEarlierLoaded, renderDoneEarlier } from './done-earlier.js';
-import { doneActions, proofGapChips } from './proof-chip.js';
+import { attachDoneMenu, endDoneMenuRender, hasDoneActions, proofGapChips } from './proof-chip.js';
 import { withVerdict } from './proof-verdict.js';
 import { folderTrustControls } from './folder-trust.js';
 import { planBlock } from './lane-prompts/plan-review.js';
@@ -159,7 +159,7 @@ export function sessionLabel(card) {
 // ellipsizes away. No leading glyph and no left-edge status border: the lane
 // says what kind of row it is, the chip what is wrong. With nothing to open
 // (`onMain` null) the row is inert rather than a dead button.
-function laneRow(cls, titleText, metaText, tail, chips, label, onMain, trailing) {
+function laneRow(cls, titleText, metaText, tail, chips, label, onMain, kebabLabel) {
   return actionRow({
     className: 'board-item ' + cls,
     title: titleText,
@@ -169,7 +169,8 @@ function laneRow(cls, titleText, metaText, tail, chips, label, onMain, trailing)
     label: label,
     onMain: onMain,
     inert: !onMain,
-    trailing: trailing || null,
+    kebabLabel: kebabLabel || null,
+    kebabClass: 'board-done-kebab',
   });
 }
 
@@ -540,11 +541,14 @@ function renderJobCard(card) {
 export function renderDoneCard(card, stampRef) {
   // Done holds closed issues only: the MR that closed one rides the issue's row with its
   // Proof (board/proof-chip.js) and the proof judge's verdict (board/proof-verdict.js).
-  return withVerdict(laneRow('board-item-done', card.title || '',
+  const row = laneRow('board-item-done', card.title || '',
     [[card.repo, '#' + card.number].join(' '), card.state].filter(Boolean).join(' · '),
     fmtCardStamp(card.closed_at || card.updated_at, stampRef),
     proofGapChips(card),
-    'Open issue #' + card.number + ' on GitLab', openUrl(card.url), doneActions(card)).li, card);
+    'Open issue #' + card.number + ' on GitLab', openUrl(card.url),
+    hasDoneActions(card) ? 'Issue #' + card.number + ' actions' : null);
+  if (row.kebab) attachDoneMenu(card, row.kebab);
+  return withVerdict(row.li, card);
 }
 
 function renderCard(colKey, card, openItem) {
@@ -834,6 +838,7 @@ export function renderBoard() {
   if (drawer) drawer.endDrawerRender(openItem);
   renderBacklogFoot(body, ghLoaded);
   renderDoneEarlier(ghLoaded);
+  endDoneMenuRender();
   renderChiefPlan(body, liveRead);
   renderStatusLine(body);
   renderBoardHead(body, ghLoaded, liveRead, visible);

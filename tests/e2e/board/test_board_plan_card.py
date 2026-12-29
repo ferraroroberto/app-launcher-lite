@@ -1,5 +1,5 @@
-"""Board e2e: a lane stopped on its plan shows it as a card with Approve, Refine and Open session,
-and the permission prompt it asks next as a card with Allow, Deny and Open session.
+"""Board e2e: a lane stopped on its plan shows it as a card with Approve and Refine, and the
+permission prompt it asks next as a card with Allow and Deny.
 
 Hermetic: the board and the plan-review route are mocked. The server half (the log
 and screen readers, the route's refusals, what is typed) is covered by
@@ -23,7 +23,7 @@ from tests.e2e.board._support import (
     _open_board,
     _route_board_from,
 )
-from tests.e2e.fixtures.waits import flush_requests, stable_eval, wait_until
+from tests.e2e.fixtures.waits import flush_requests, wait_until
 
 pytestmark = [pytest.mark.smoke, pytest.mark.iphone]
 
@@ -44,15 +44,8 @@ def _payload() -> dict:
     return payload
 
 
-def _one_line(button) -> bool:
-    return bool(stable_eval(button, """el => {
-      const r = document.createRange(); r.selectNodeContents(el);
-      return r.getClientRects().length === 1;
-    }"""))
-
-
 def test_a_waiting_plan_is_a_card_that_can_be_refined_then_approved(authed_page: Page, base_url: str) -> None:
-    """The plan sits under its row with three actions, readable in both themes. Refine
+    """The plan sits under its row with its two decisions, readable in both themes. Refine
     opens a sheet that posts the note (an empty one posts nothing); Approve posts the
     call the block shows, and once the server's board no longer carries the plan the
     block is gone."""
@@ -78,15 +71,14 @@ def test_a_waiting_plan_is_a_card_that_can_be_refined_then_approved(authed_page:
     expect(block.locator(".board-plan-head")).to_have_text("Plan ready for review")
     expect(block.locator(".board-plan-text")).to_contain_text("Create hello.txt containing hi")
     buttons = block.locator(".board-plan-btn")
-    expect(buttons).to_have_text(["Approve", "Refine", "Open session"])
+    expect(buttons).to_have_text(["Approve", "Refine"])
     expect(block.locator('[data-row-action="decision"]')).to_have_text(["Approve", "Refine"])
-    assert _one_line(block.locator(".board-plan-open")), "Open session wrapped onto two lines"
 
     root = page.locator("html")
     theme = root.get_attribute("data-theme")
     for shown in ("light", "dark"):
         root.evaluate("(el, t) => el.setAttribute('data-theme', t)", shown)
-        for i in range(3):
+        for i in range(2):
             ratio = contrast_ratio(buttons.nth(i))
             assert ratio >= 4.5, f"{shown}: {buttons.nth(i).inner_text()} reads {ratio:.2f}:1"
         assert contrast_ratio(block.locator(".board-plan-head")) >= 4.5, shown

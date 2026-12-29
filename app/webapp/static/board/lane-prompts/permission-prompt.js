@@ -1,7 +1,8 @@
 /* A lane stopped at a tool-permission prompt: the Board row for a Copilot lane
  * whose turn is held open by Copilot's permission dialog carries what it asks
- * with Allow, Deny and Open session (`card.summary.permission`, built by
- * src/board/card_summary.py from the event log).
+ * with Allow and Deny (`card.summary.permission`, built by
+ * src/board/card_summary.py from the event log); the row's own tap opens the
+ * session.
  *
  * Allow and Deny are typed into the lane's terminal by the server
  * (POST .../permission), which re-checks that this exact request is still the
@@ -13,12 +14,9 @@
 
 import { apiFailToast, sessionRoute, toast } from '../../api.js';
 import { fetchBoard } from '../board.js';
-import { state } from '../../state.js';
 import { el } from '../../widgets/dom-utils.js';
-import { openTerminal } from '../../shell/lazy-views.js';
 import { terminalJsonApi } from '../../shell/webauthn.js';
 import { icon } from '../../_vendored/shell/icons/icons.js';
-import { overlaySession } from '../overlay-session.js';
 
 function refresh() { fetchBoard().catch(function () {}); }
 
@@ -67,12 +65,7 @@ export function permissionBlock(card) {
   });
   no.dataset.track = 'board.permission-deny';
   no.dataset.rowAction = 'decision';
-  const open = permissionButton('Open session', 'button-ghost board-plan-open', function () {
-    state.boardExpanded = null;
-    openTerminal(overlaySession(card));
-  });
-  open.dataset.track = 'board.permission-open';
-  actions.append(yes, no, open);
+  actions.append(yes, no);
   block.appendChild(actions);
   return block;
 }

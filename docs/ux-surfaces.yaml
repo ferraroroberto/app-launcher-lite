@@ -2470,8 +2470,8 @@ surfaces:
       - live sessions waiting on the owner, a Copilot lane held open by a question or a permission prompt among them
       - on a Copilot worker's row, its issue as the title, its state as a chip when it needs a look, one line on why it stopped, a Needs you line when something is asked of the owner, wrapped in full, and a merge request link when the lane has one
       - a needs folder trust chip on a session sitting on Copilot's trust prompt
-      - "under a Copilot lane stopped on its plan, a Plan ready for review block: the plan's summary, with Approve, Refine and Open session on one line"
-      - "under a Copilot lane held at a tool-permission prompt, a Waiting for permission block: what the call asks to do, with Allow, Deny and Open session on one line"
+      - "under a Copilot lane stopped on its plan, a Plan ready for review block: the plan's summary, with Approve and Refine"
+      - "under a Copilot lane held at a tool-permission prompt, a Waiting for permission block: what the call asks to do, with Allow and Deny"
       - the chief's row with a mailbox unread chip, only while the doorbell is on and a mailbox event has waited 15 minutes
       - the owner-check groups Before you start, Validate to close and Try what shipped, one fold each
       - an unfolded owner check's command block with Copy and its expected result, each missing one said on its own line
@@ -2481,8 +2481,8 @@ surfaces:
       - Copy on an owner check's command block copies its lines, with this PC's fleet root in place of <root>
       - Trust this folder on a needs-folder-trust row answers Copilot's prompt with remember this folder
       - Approve on a plan block accepts the plan in Copilot's Interactive mode, so every later action still asks; the server types it only while that plan is the one waiting and its dialog is on the lane's screen
-      - Refine on a plan block opens the refine sheet; Open session opens the lane's terminal
-      - Allow on a permission block allows that one call and Deny denies it with no note, so a "don't ask again" row is never chosen; the server types it only while that request is the only one waiting and its dialog is on the lane's screen; Open session opens the lane's terminal
+      - Refine on a plan block opens the refine sheet; the row's own tap opens the session's drawer
+      - Allow on a permission block allows that one call and Deny denies it with no note, so a "don't ask again" row is never chosen; the server types it only while that request is the only one waiting and its dialog is on the lane's screen
       - a group's Answer (n) opens the answer sheet, counting what the sheet will ask
       - the merge request link on a session row opens the merge request in a new tab
     states:
@@ -2634,26 +2634,44 @@ surfaces:
       - the last lane, closed by default
     holds:
       - what finished today
-      - on a row too narrow for both, the Merge request and Proof buttons sit under the title
-      - a Playbook button on a row whose lane was started with a brief, until one is saved from it
+      - a row menu where a merge request, a proof report or a playbook is on offer
       - under a row with a stored proof, the proof judge's verdict, the screenshot count and matrix, the gate result and the diff size
       - Show earlier, which adds one more day per tap up to a week
       - Merged overnight, Failed overnight and Jobs failed overnight groups at the foot, once the morning card's count opens them
     does:
-      - Playbook asks for a name and keeps the lane's brief as a playbook
-      - Open proof shows the proof report; Looks fine remembers the owner's call on a judged doubt
+      - Looks fine remembers the owner's call on a judged doubt
       - a row whose doubts are answered, set aside with Looks fine or filed as a fix, leaves the card and stays gone after a reload
     states:
       - empty line
       - "judge ok: a check mark and the judge's one sentence"
-      - "doubt: each doubt quoted, with Open proof, Looks fine and File a fix"
+      - "doubt: each doubt quoted, with Looks fine and File a fix"
       - "not judged: the reason the judge could not run or read the report, never shown as ok"
     links:
+      - to: board.done-menu
+        via: a row's kebab
       - to: board.proof-fix-sheet
         via: File a fix
     walk:
       from: board.tab
       trigger: '#boardColDone > summary'
+
+  - id: board.done-menu
+    area: board
+    title: Done row menu
+    root: data-surface
+    reach:
+      - the kebab on a Done row
+    holds:
+      - Open merge request, once a merged MR is known to have closed the issue
+      - Open proof report, once one is stored
+      - Save as playbook, on a row whose lane was started with a brief, until one is saved from it
+    does:
+      - Open proof report shows the report in the file viewer
+      - Save as playbook asks for a name and keeps the lane's brief as a playbook
+    walk:
+      state: done-row-with-doubt
+      from: board.done
+      trigger: '#boardColDone .board-done-kebab'
 
   - id: board.proof-fix-sheet
     area: board
