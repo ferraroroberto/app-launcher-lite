@@ -41,18 +41,24 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 from src.session_view.reading import page_cache
+from src.session_view.reading.log_lines import (
+    LineKey,
+    drop_partial_leading_message,
+    read_lines_before,
+    read_lines_from,
+    without,
+)
 from src.transcript_flavors._shared import (
     Entry,
     EntryBuilder,
     Line,
-    _loads,
     cap_diff,
     parse_memo,
 )
-from src.transcript_flavors.copilot import copilot_entries, copilot_line_key, event_owner
+from src.transcript_flavors.copilot import copilot_entries, copilot_line_key
 
 # One backwards read step. 256 KB is the same window the Board's
 # last-exchange reader uses (`src.board.live.transcript._EXCHANGE_TAIL_BYTES`).
@@ -91,126 +97,6 @@ CONVERSATION_KINDS = frozenset({"user", "assistant"})
 # ------------------------------------------------------------------ reading
 
 
-def _read_lines_before(path: Path, start: int, end: int) -> Tuple[List[Line], Optional[int]]:
-    """Complete lines of ``path`` that begin in ``[start, end)``.
-
-    Returns ``(lines, oldest_offset)`` — each line as ``(byte offset,
-    decoded text)`` in file order, and the offset of the oldest line kept
-    (``None`` when the window held no complete line). A line torn at
-    ``start`` is dropped — its start lies before the window, so the *next*
-    (older) window contains it whole — unless ``start`` is 0 or the byte
-    before it is a newline, in which case nothing is torn. Raises OSError on
-    a read failure; callers turn that into a distinct "read failed".
-    """
-    if end <= start:
-        return [], None
-    read_from = start - 1 if start > 0 else 0
-    with path.open("rb") as fh:
-        fh.seek(read_from)
-        raw = fh.read(end - read_from)
-    if start > 0:
-        # raw[0] is the byte *before* the window: a newline means the window
-        # starts on a line boundary; anything else means a torn first line.
-        if raw[:1] == b"\n":
-            raw = raw[1:]
-            pos = start
-        else:
-            cut = raw.find(b"\n")
-            if cut < 0:
-                return [], None
-            raw = raw[cut + 1:]
-            pos = start + cut  # the dropped prefix spanned [start-1, start+cut)
-    else:
-        pos = 0
-    lines: List[Line] = []
-    oldest: Optional[int] = None
-    for chunk in raw.split(b"\n"):
-        offset = pos
-        pos += len(chunk) + 1
-        if not chunk.strip():
-            continue
-        if oldest is None:
-            oldest = offset
-        lines.append((offset, chunk.decode("utf-8", errors="replace")))
-    return lines, oldest
-
-
-LineKey = Callable[[str], Optional[str]]
-
-
-def _drop_partial_leading_message(lines: List[Line], line_key: LineKey) -> List[Line]:
-    """Drop every message whose span reaches the window's leading edge.
-
-    A window edge can fall inside a multi-line message: Claude writes one
-    line per content block under one ``message.id``, and a message's span
-    runs from its first to its last line *with tool results (and a
-    sub-agent's own messages) in between* — measured on a real transcript,
-    1 in 13 messages carries a tool result between its ``tool_use`` and its
-    trailing text. The lines before the edge are unread, so a keyed line at
-    the edge may be a message's tail: drop through that message's last line,
-    and repeat while the new leading line is keyed (a nested sub-agent
-    message inside a parent's span). Dropping a message that was in fact
-    whole costs nothing — the next, older window re-reads those lines,
-    since it ends where the kept lines begin — and guarantees a page never
-    opens with half a message.
-    """
-    keys = [line_key(raw) for _, raw in lines]
-    i = 0
-    while i < len(lines) and keys[i] is not None:
-        key = keys[i]
-        last = max(j for j in range(i, len(lines)) if keys[j] == key)
-        i = last + 1
-    return lines[i:]
-
-
-def _without(lines: List[Line], skip: FrozenSet[str]) -> List[Line]:
-    """``lines`` less those a sub-agent named in ``skip`` wrote. Only a line
-    carrying an owner field is parsed; no entry is built for a dropped one."""
-    if not skip:
-        return lines
-    kept: List[Line] = []
-    for line in lines:
-        raw = line[1]
-        if '"agentId"' in raw or '"parentToolCallId"' in raw:
-            obj = _loads(raw)
-            if obj is not None and event_owner(obj) in skip:
-                continue
-        kept.append(line)
-    return kept
-
-
-def _read_lines_from(path: Path, start: int, span: int, eof: int) -> Tuple[List[Line], int]:
-    """Complete lines of ``path`` starting exactly at ``start`` — a known
-    line boundary, unlike :func:`_read_lines_before`'s arbitrary window edge
-    — for up to ``span`` bytes.
-
-    Returns ``(lines, end)``: ``end`` is the byte position just past the
-    last complete line kept. A line torn at the window's far edge is
-    dropped (``end`` stops before it) unless the window reached ``eof``, in
-    which case the file has nothing more to complete it with, so it counts
-    as whole. ``(``[]``, start)`` means nothing complete fit — the caller
-    widens ``span`` and reads the same ``start`` again.
-    """
-    with path.open("rb") as fh:
-        fh.seek(start)
-        raw = fh.read(span)
-    end = start + len(raw)
-    if end < eof:
-        cut = raw.rfind(b"\n")
-        if cut < 0:
-            return [], start
-        raw = raw[:cut]
-        end = start + cut + 1
-    lines: List[Line] = []
-    pos = start
-    for chunk in raw.split(b"\n"):
-        offset = pos
-        pos += len(chunk) + 1
-        if chunk.strip():
-            lines.append((offset, chunk.decode("utf-8", errors="replace")))
-    return lines, end
-
-
 def entry_full_text(path: Path, offset: int, flavor: str) -> Optional[Dict[str, Any]]:
     """The uncapped text of the turn entry beginning at byte ``offset``.
 
@@ -219,7 +105,7 @@ def entry_full_text(path: Path, offset: int, flavor: str) -> Optional[Dict[str, 
     when the phone wants the whole thing. A ``user`` entry is always one
     line; a Claude ``assistant`` entry can span several (one line per
     content block, same ``message.id``), so this reads forward from
-    ``offset`` — mirroring :func:`_drop_partial_leading_message`'s span
+    ``offset`` — mirroring :func:`drop_partial_leading_message`'s span
     logic in the opposite direction — until a read line past the last one
     keyed to that message confirms nothing more will merge into it, or the
     read hits :data:`REQUEST_BYTE_CAP` (a message that huge is already a
@@ -241,7 +127,7 @@ def entry_full_text(path: Path, offset: int, flavor: str) -> Optional[Dict[str, 
     hit_cap = False
     span = WINDOW_BYTES
     while True:
-        more, new_pos = _read_lines_from(path, pos, span, eof)
+        more, new_pos = read_lines_from(path, pos, span, eof)
         if not more and new_pos == pos:
             span *= 2
             if bytes_read + span > REQUEST_BYTE_CAP:
@@ -332,7 +218,7 @@ def entry_diff(path: Path, offset: int, n: int, flavor: str) -> Optional[Dict[st
     pos = offset
     span = WINDOW_BYTES
     while True:
-        more, new_pos = _read_lines_from(path, pos, span, eof)
+        more, new_pos = read_lines_from(path, pos, span, eof)
         if not more and new_pos == pos:
             if (pos - offset) + span * 2 > REQUEST_BYTE_CAP:
                 break  # one line past the cap: nothing bounded reads it
@@ -431,29 +317,12 @@ def _weigh_page(
     return _fit_json_budget(collected, entries, build, line_key)
 
 
-def _page(
-    path: Path, before: Optional[int], limit: int, build: EntryBuilder, line_key: LineKey,
-    *, fit_budget: bool = False, skip: FrozenSet[str] = frozenset(),
-) -> Dict[str, Any]:
-    """Assemble one page of entries ending at byte ``before``.
-
-    Reads :data:`WINDOW_BYTES` windows backwards until ``limit``
-    conversation turns (``user`` + ``assistant`` entries) are collected, the
-    file start is reached, the kept lines have been charged
-    :data:`REQUEST_BYTE_CAP` (each at most :data:`LINE_CHARGE_CAP`), or
-    :data:`REQUEST_READ_CEILING` real bytes have been read.
-    The page is then trimmed at a turn boundary so it holds at most
-    ``limit`` turns, and ``next_cursor`` is the offset of the oldest line it
-    kept (``None`` once the file start is included). A page never opens
-    inside a multi-line message, and a cut never splits one.
-    ``fit_budget``: see :func:`_weigh_page`. A line a sub-agent in ``skip``
-    wrote (:func:`_without`) counts towards nothing but the real bytes read,
-    yet the live tail is still placed on the file's newest lines.
-    """
-    size = path.stat().st_size
-    at_eof = before is None or before > size
-    end = size if at_eof else max(0, before)
-    limit = max(1, min(int(limit), MAX_LIMIT))
+def _read_back(
+    path: Path, end: int, limit: int, build: EntryBuilder, line_key: LineKey, skip: FrozenSet[str],
+) -> Tuple[List[Line], List[Line], int]:
+    """``(collected, read, start)``: the lines ending at byte ``end`` a page
+    is built from, every line read for them (``skip``'s included), and the
+    offset of the last window, 0 once the file start is in."""
     collected: List[Line] = []
     read: List[Line] = []  # every line read, `skip`'s included
     bytes_read = 0
@@ -462,14 +331,14 @@ def _page(
     span = WINDOW_BYTES
     while True:
         start = max(0, end - span)
-        lines, oldest = _read_lines_before(path, start, end)
+        lines, oldest = read_lines_before(path, start, end)
         bytes_read += end - start
         if start == 0:
             read = lines + read
-            collected = _without(lines, skip) + collected
+            collected = without(lines, skip) + collected
             break
         if oldest is not None:
-            lines = _drop_partial_leading_message(lines, line_key)
+            lines = drop_partial_leading_message(lines, line_key)
         if not lines:
             # Nothing whole in the window — a single record wider than it (an
             # image-paste prompt carries base64 blocks), or one message
@@ -479,7 +348,7 @@ def _page(
             span *= 2
             continue
         read = lines + read
-        kept = _without(lines, skip)
+        kept = without(lines, skip)
         collected = kept + collected
         charged += sum(min(len(raw), LINE_CHARGE_CAP) for _, raw in kept)
         # Turns are counted on the new window alone: rebuilding everything
@@ -501,6 +370,33 @@ def _page(
         # call), and restarting each one at WINDOW_BYTES re-read ~3.75 MB to
         # land one 1 MB line, spending the read ceiling on re-reads.
         end = lines[0][0]
+    return collected, read, start
+
+
+def _page(
+    path: Path, before: Optional[int], limit: int, build: EntryBuilder, line_key: LineKey,
+    *, fit_budget: bool = False, skip: FrozenSet[str] = frozenset(),
+) -> Dict[str, Any]:
+    """Assemble one page of entries ending at byte ``before``.
+
+    Reads :data:`WINDOW_BYTES` windows backwards until ``limit``
+    conversation turns (``user`` + ``assistant`` entries) are collected, the
+    file start is reached, the kept lines have been charged
+    :data:`REQUEST_BYTE_CAP` (each at most :data:`LINE_CHARGE_CAP`), or
+    :data:`REQUEST_READ_CEILING` real bytes have been read.
+    The page is then trimmed at a turn boundary so it holds at most
+    ``limit`` turns, and ``next_cursor`` is the offset of the oldest line it
+    kept (``None`` once the file start is included). A page never opens
+    inside a multi-line message, and a cut never splits one.
+    ``fit_budget``: see :func:`_weigh_page`. A line a sub-agent in ``skip``
+    wrote (:func:`without`) counts towards nothing but the real bytes read,
+    yet the live tail is still placed on the file's newest lines.
+    """
+    size = path.stat().st_size
+    at_eof = before is None or before > size
+    end = size if at_eof else max(0, before)
+    limit = max(1, min(int(limit), MAX_LIMIT))
+    collected, read, start = _read_back(path, end, limit, build, line_key, skip)
 
     oldest_kept = collected[0] if collected else None
     collected, entries = _trim_to_turns(collected, build(collected), limit, start == 0, build, line_key)
@@ -587,7 +483,7 @@ def _pending_from(lines: List[Line], build: EntryBuilder, line_key: LineKey) -> 
     keeps an assistant message from rendering as two cards when its trailing
     text arrives a tick after its tool call.
 
-    The mirror of :func:`_drop_partial_leading_message`, which does this job
+    The mirror of :func:`drop_partial_leading_message`, which does this job
     at a backwards window's leading edge.
     """
     if not lines:
@@ -674,7 +570,7 @@ def _tail(
     pos = after
     span = WINDOW_BYTES
     while pos < eof:
-        more, new_pos = _read_lines_from(path, pos, span, eof)
+        more, new_pos = read_lines_from(path, pos, span, eof)
         if not more and new_pos == pos:
             # A single record wider than the window — widen in place, as
             # `_page` does, rather than stepping over its tail.

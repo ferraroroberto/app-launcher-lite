@@ -183,6 +183,6 @@ def test_an_unchanged_transcript_is_parsed_once(tmp_path: Path, monkeypatch):
     st.transcript_page(path, cache_size=0)
     assert len(parses) == 3, "a zero cache size turns the cache off"
     # An unchanged live tail is one stat: the file is never opened.
-    monkeypatch.setattr(st, "_read_lines_from", lambda *a: pytest.fail("tail re-read"))
+    monkeypatch.setattr(st, "read_lines_from", lambda *a: pytest.fail("tail re-read"))
     size = path.stat().st_size
     assert st.transcript_tail(path, after=size, size=size)["changed"] is False
