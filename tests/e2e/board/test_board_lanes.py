@@ -98,6 +98,9 @@ def test_lane_toolbar_and_start_with_geometry(
     # (3) One gap between adjacent cards. Last: it reloads on a full board.
     assert_every_board_gap_is_the_code_tabs(authed_page, base_url, browser_name, tmp_path)
 
+    # Last: it reloads on a board whose journal rows wrap.
+    _assert_no_journal_row_starts_with_a_separator(authed_page, base_url)
+
 
 def test_desktop_project_filter_is_as_wide_as_the_backlog_column(
     authed_page: Page, base_url: str, browser_name: str
@@ -477,10 +480,7 @@ _SEPARATORS_JS = """(card) => [...card.querySelectorAll('.action-row-meta')].fla
 })"""
 
 
-@pytest.mark.iphone
-def test_wrapped_journal_meta_never_starts_with_a_separator(
-    authed_page: Page, base_url: str
-) -> None:
+def _assert_no_journal_row_starts_with_a_separator(authed_page: Page, base_url: str) -> None:
     """#1593: at phone width a journal row's meta wraps its tail words onto a
     second line, which must not open with the separator dot."""
     _mock_board(authed_page)
