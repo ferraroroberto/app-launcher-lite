@@ -95,7 +95,7 @@ def test_lane_toolbar_and_start_with_geometry(
     assert picker.evaluate("el => el.tagName") == "BUTTON"
     expect(authed_page.locator("#paneBoard select")).to_have_count(0)
 
-    # (3) One gap between adjacent cards. Last: it reloads on a full board.
+    # (3) One gap between adjacent cards. It reloads on a full board.
     assert_every_board_gap_is_the_code_tabs(authed_page, base_url, browser_name, tmp_path)
 
     # Last: it reloads on a board whose journal rows wrap.
