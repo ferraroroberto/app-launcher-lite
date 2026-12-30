@@ -149,10 +149,11 @@
 /* A working row's CPU ring, where the spinner stood (sessions/lane-load.js).
    Grey on the context ring's solid faint track; only the arc turns
    --attention, and thickens, when the lane is hot. Every mark of a session row
-   takes the ring's box, so dot, pause and ring share one centre line; the text
+   takes the ring's box, so dot, pause, ring and a stopped chief's Start share one
+   centre line; the text
    keeps at least --space-sm clear of it, and the ring of the kebab. */
 .session-item .teamos-live,
-.session-item .lane-ring { width: 28px; height: 28px; margin: 0 var(--space-xs) 0 0; }
+.session-item .lane-ring { width: 28px; height: 28px; margin: 0 var(--space-sm) 0 0; }
 .lane-ring {
   position: relative;
   flex: none;
