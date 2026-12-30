@@ -289,9 +289,9 @@ def build_board(
     :data:`_NEEDS_YOU_STATUSES` only (``stalled`` / ``awaiting-decision``
     / ``awaiting-input`` — the needs-you split's three genuinely
     human-actionable outcomes) — a terminal that needs a human.
-    Other = everything else that needs attention but isn't a terminal: open
-    PRs, then failed/stuck/unreadable jobs, then red or unreadable default-branch
-    pipelines (:mod:`src.board.ci.ci_runs`). Done = today's closed issues only
+    Other = everything else that needs attention but isn't a terminal:
+    failed/stuck/unreadable jobs, then red or unreadable default-branch
+    pipelines (:mod:`src.board.ci.ci_runs`), then open PRs. Done = today's closed issues only
     — a merged PR that closed one is already reflected by the issue itself.
 
     Every Bot's turn card carries ``finished`` (:func:`is_finished_card`): the
@@ -322,9 +322,9 @@ def build_board(
         "claude_turn": claude_turn,
         "your_turn": your_turn,
         "other": (
-            list(github.get("prs") or [])
-            + job_cards
+            job_cards
             + ci_runs.board_cards(github.get("ci") or {})
+            + list(github.get("prs") or [])
         ),
         "done": list(github.get("done") or []),
     }
