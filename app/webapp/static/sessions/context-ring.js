@@ -17,6 +17,10 @@
  * (data-state: ready | stale | empty, the design system's words). A detached session has no screen to
  * read and is never asked.
  *
+ * The same read carries the session's CPU and memory (`load`): the sheet
+ * lists them after the context figure, the ring's tooltip says them, and a
+ * grey CPU ring follows this one (lane-load.js).
+ *
  * Polled on its own route, never the transcript, so a window sitting on
  * Terminal still fetches no chat: once on open and on every mode
  * switch (session-overlay.js calls syncContextRing), then every
@@ -26,6 +30,7 @@
 import { els, state } from '../state.js';
 import { jsonApi, sessionRoute } from '../api.js';
 import { contextTier, fmtCredits } from '../shared/format.js';
+import { cpuText, loadToastText, memoryText, renderHeaderRing } from './lane-load.js';
 import { bindLongPressHint } from '../widgets/long-press-hint.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 
@@ -116,8 +121,11 @@ function render(reading) {
       els.contextRingLabel.append(shown + ' · ' + fmtCredits(credits), unit);
     }
   }
+  const load = reading.load || null;
+  if (load) label += ', ' + loadToastText(load);
   btn.title = label;
   btn.setAttribute('aria-label', label);
+  renderHeaderRing(els.laneHeaderRing, load);
 }
 
 function dropPoll() {
@@ -145,6 +153,7 @@ async function readContext(sid) {
     stale: body.percent_stale || body.stale || !body.available,
     estimated: !!body.percent_estimated,
     why: UNKNOWN_WHY[body.reason],
+    load: body.load,
   });
   // A session that is gone won't come back: stop asking until it is reopened.
   if (body.reason === 'session_not_found') dropPoll();
@@ -178,6 +187,10 @@ function openContextSheet() {
   const percent = num(drawn.percent);
   const credits = num(drawn.credits);
   sheet.querySelector('#contextSheetContext dd').textContent = percent == null ? '–' : percent + '%';
+  const load = drawn.load || null;
+  sheet.querySelector('#contextSheetCpu dd').textContent = load ? cpuText(load) : 'Unknown';
+  sheet.querySelector('#contextSheetMemory dd').textContent =
+    load && load.memory_mb != null ? memoryText(load.memory_mb).replace(' RAM', '') : 'Unknown';
   const row = document.getElementById('contextSheetCredits');
   row.hidden = credits == null;
   row.querySelector('dd').textContent = credits == null ? '' : fmtCredits(credits, 2) + ' AIC';

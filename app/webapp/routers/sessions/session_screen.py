@@ -30,12 +30,13 @@ from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import InvalidHandshake, WebSocketException
 
 from app.webapp.hot_poll import BuildSteps, session_poll
-from app.webapp.route_pools import BOARD_FILES, SESSION_FILES, SESSION_HOST, run_on
+from app.webapp.route_pools import BOARD_FILES, OUTBOUND, SESSION_FILES, SESSION_HOST, run_on
 from app.webapp.routers._helpers import audit_off_loop, maybe_json
 from app.webapp.routers.board.board_spawn import (
     SESSION_HOST_UNREACHABLE,
     read_live_sessions,
 )
+from app.webapp.routers.sessions import session_load
 from src import audit
 from src.agents import agent_of
 from src.board.cards import answer_jobs
@@ -313,13 +314,22 @@ async def session_context(sid: str, request: Request) -> Dict[str, Any]:
     (``compacted``). The overlay bar polls it and draws an unknown value as
     "–", never as 0%.
 
+    ``load`` is added when the session's CPU and memory could be read
+    (:mod:`app.webapp.routers.sessions.session_load`); absent is unknown.
+
     Built through a per-session :class:`app.webapp.hot_poll.HotPoll`:
     past its deadline the answer is the last good one, with ``stale: true``
     and ``age_seconds``.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     poll = session_poll(request.app.state, "GET context", sid)
-    return await poll.get(functools.partial(_build_context, cfg, sid))
+    answer = await poll.get(functools.partial(_build_context, cfg, sid))
+    try:
+        load = await run_on(OUTBOUND, session_load.reading_for, cfg, sid)
+    except Exception as exc:
+        logger.warning("⚠️ lane load unavailable: %s", exc.__class__.__name__)
+        load = None
+    return answer if load is None else {**answer, "load": load}
 
 
 async def _context_screen(
