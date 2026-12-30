@@ -30,7 +30,13 @@ from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import InvalidHandshake, WebSocketException
 
 from app.webapp.hot_poll import BuildSteps, session_poll
-from app.webapp.route_pools import BOARD_FILES, OUTBOUND, SESSION_FILES, SESSION_HOST, run_on
+from app.webapp.route_pools import (
+    BOARD_FILES,
+    OUTBOUND,
+    SESSION_FILES,
+    SESSION_HOST,
+    run_on,
+)
 from app.webapp.routers._helpers import audit_off_loop, maybe_json
 from app.webapp.routers.board.board_spawn import (
     SESSION_HOST_UNREACHABLE,

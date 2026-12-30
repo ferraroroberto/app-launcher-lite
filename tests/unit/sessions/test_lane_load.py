@@ -7,7 +7,7 @@ established, never zero; and ``hot`` must hold between its two thresholds.
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Sequence
 
 import psutil
 import pytest
@@ -73,8 +73,8 @@ def test_no_reading_is_absent_never_zero(hub: Dict[str, Any], case: str) -> None
 
 
 class _Proc:
-    def __init__(self, pid: int, name: str, sid: str, cpu: float = 0.0, children: List["_Proc"] = []) -> None:
-        self.pid, self._sid, self._name, self._cpu, self._children = pid, sid, name, cpu, children
+    def __init__(self, pid: int, name: str, sid: str, cpu: float = 0.0, children: Sequence["_Proc"] = ()) -> None:
+        self.pid, self._sid, self._name, self._cpu, self._children = pid, sid, name, cpu, list(children)
         self.info = {"name": name}
         self._calls = 0
 
