@@ -151,9 +151,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  /* The clipping box must hold the glyphs' descenders. */
-  line-height: 1.35;
 }
+/* The clipping box must hold the glyphs' descenders; outranks `.detail-header h2`. */
+.detail-header .job-sheet-title { line-height: 1.35; }
 .job-sheet-body { flex: 1 0 auto; }
 .job-sheet-section {
   margin: 4px 0 8px;
