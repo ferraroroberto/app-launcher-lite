@@ -24,7 +24,9 @@
 
 /* The Skills card's one line of controls: the filter takes what the model pill
    leaves. Both are one control: a 44px box with the control boundary on card. */
-.teamos-live-head { margin: var(--space-sm) 14px 0; }
+/* The last row's swipe surface is opaque: it keeps the card's rounded corners. */
+.teamos-running-card li:last-child .swipe-track { border-radius: 0 0 var(--radius) var(--radius); }
+.teamos-live-head { margin: var(--space-sm) 14px var(--space-xs); }
 .teamos-live-unknown { color: var(--muted); margin: var(--space-xs) 14px var(--space-sm); }
 .teamos-controls { display: flex; align-items: center; gap: var(--space-sm); margin: 0 0 12px; }
 .teamos-controls .action-row-filter.list-filter { flex: 1; min-width: 0; margin: 0; }

@@ -1,7 +1,8 @@
 /* Live now: one row per session running in a Team OS folder, above the skills,
  * read from the session host so a session shows before its conversation is
  * captured. A tap opens its session view; its kebab renames it, the same
- * rename as everywhere else, which also titles its conversation. A host that
+ * rename as everywhere else, which also titles its conversation. On a touch
+ * screen a row swipes right to Stop and left to Pin its saved conversation. A host that
  * cannot be asked is said, never drawn as nothing running.
  */
 
@@ -13,7 +14,8 @@ import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { avatar } from '../widgets/glance.js';
 import { fmtDuration } from '../shared/format.js';
 import { fetchSessions, openSession, openSessionRename, teamOsSessionTitle } from '../sessions/sessions.js';
-import { liveMark } from './team-os-history.js';
+import { liveMark, stopSessionIds, toggleConvoPin } from './team-os-history.js';
+import { swipeInProgress } from '../widgets/swipe-row.js';
 
 const POLL_MS = 5000;
 const STATE_WORDS = { running: 'Running', waiting: 'Waiting for you', unknown: 'Status not known' };
@@ -39,6 +41,20 @@ function openLive(s) {
 
 function renameLive(s) {
   openSessionRename(Object.assign(sessionOf(s), { manual_title: liveTitle(s) }), refreshLiveNow);
+}
+
+// Swipe left: pin the conversation the session is on. Until a capture names it
+// there is nothing to pin, and an answer that could not be had is said as such.
+function pinSwipe(s) {
+  const pin = s.pin;
+  const spec = { label: pin && pin.pinned ? 'Unpin' : 'Pin', glyph: 'pin', tone: 'neutral' };
+  if (pin) {
+    spec.onCommit = function () { toggleConvoPin(pin).then(refreshLiveNow); };
+  } else {
+    spec.disabled = true;
+    spec.reason = s.pin_unknown === false ? 'Not saved yet' : 'Not checked';
+  }
+  return spec;
 }
 
 function monogram(name) {
@@ -70,6 +86,13 @@ function liveRow(s) {
     trailing: mark,
     kebabClass: 'teamos-menu-anchor',
     kebabLabel: 'Session actions',
+    swipe: {
+      leading: {
+        label: 'Stop', glyph: 'octagon-x', tone: 'danger',
+        onCommit: function () { stopSessionIds([s.session_id]); },
+      },
+      trailing: pinSwipe(s),
+    },
   });
   row.li.querySelector('.action-row-main').dataset.track = 'team-os.live-row';
   const menuEl = menu.attach(s.session_id, row.kebab, [
@@ -98,19 +121,22 @@ function paint(body) {
 // An unchanged answer touches no row; an age counts in the minutes it shows.
 const draw = onlyChanged(paint, function (body) {
   return [body.available, body.sessions.map(function (s) {
-    return [s.session_id, liveTitle(s), s.state, fmtDuration(s.age_seconds)];
+    return [s.session_id, liveTitle(s), s.state, fmtDuration(s.age_seconds), s.pin, s.pin_unknown];
   })];
 });
 
 async function read() {
   // Idle under the session view, which covers the group on a phone.
   if (state.tab !== 'teamos' || state.sessionView || !els.teamOsRunning) return;
+  // A row under a finger, or resting open, stays; the next poll draws.
+  const held = function () { return swipeInProgress(els.teamOsRunningList); };
   try {
     const body = await jsonApi('/api/team-os/live');
+    if (held()) return;
     draw({ available: body.available === true, sessions: body.sessions || [] });
   } catch (exc) {
     logPollFailure('team-os live sessions fetch failed', exc);
-    draw({ available: false, sessions: [] });
+    if (!held()) draw({ available: false, sessions: [] });
   }
 }
 

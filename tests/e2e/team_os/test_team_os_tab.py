@@ -25,7 +25,7 @@ from tests.e2e.fixtures.sessions import auth_headers
 from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, wait_until
 from tests.e2e.team_os._github_skills import walk_github_skills
-from tests.e2e.team_os._history import walk_history
+from tests.e2e.team_os._history import SWIPE, walk_history
 from tests.e2e.team_os._two_sources import walk_two_sources
 
 pytestmark = pytest.mark.smoke
@@ -83,7 +83,8 @@ def _mock_sessions(page: Page, team_os_dir: str) -> tuple:
     """One live session in the sessions list and in Live now; returns Live now's answer and the renames."""
     plan = _live_plan(team_os_dir)
     page.route(re.compile(r".*/api/claude-code/sessions$"), _json({"sessions": [plan]}))
-    live = {"available": True, "sessions": [{**plan, "state": "running", "age_seconds": 90}]}
+    live = {"available": True, "sessions": [{**plan, "state": "running", "age_seconds": 90,
+                                              "pin": None, "pin_unknown": False}]}
     page.route(re.compile(r".*/api/team-os/live$"), lambda route: route.fulfill(json=live))
     renames: list = []
 
@@ -93,6 +94,42 @@ def _mock_sessions(page: Page, team_os_dir: str) -> tuple:
 
     page.route(re.compile(r".*/api/claude-code/sessions/s-plan/rename$"), _rename)
     return live, renames
+
+
+_LIVE_ROWS = "#teamOsRunningList li.teamos-session-item"
+
+
+def _live_row_swipes(page: Page, live: dict) -> None:
+    """Left pins the saved conversation or says why it can't; right stops the session."""
+    pins: list = []
+    stops: list = []
+    row = live["sessions"][0]
+
+    def _pin(route: Route) -> None:
+        pins.append(route.request.post_data_json)
+        row["pin"] = {**row["pin"], "pinned": pins[-1]["pinned"]}
+        route.fulfill(json={"ok": True})
+
+    def _stop(route: Route) -> None:
+        stops.append(route.request.url.rsplit("/", 2)[1])
+        route.fulfill(json={"ok": True})
+
+    page.route(re.compile(r".*/api/team-os/sources/.+/conversations/pin$"), _pin)
+    page.route(re.compile(r".*/api/claude-code/sessions/s-plan/stop$"), _stop)
+    name = page.locator("#teamOsRunningList .swipe-pane--trailing")
+
+    # Nothing saved yet: the pane says so and a full swipe commits nothing.
+    assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, -330]) == {"side": "trailing", "label": "Not saved yet"}
+    page.locator("#teamOsLiveHead").click()
+    row.update(pin={"source": "team-os", "skill": "weekly-plan", "file": "trip.md", "pinned": False},
+               pin_unknown=False)
+    page.locator("#tabTeamOS").click()
+    expect(name).to_have_text("Pin")
+    assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, -330]) == {"side": "trailing", "label": "Pin"}
+    wait_until(page, lambda: pins == [{"file": "trip.md", "pinned": True}], "the swiped pin")
+    expect(name).to_have_text("Unpin")
+    assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, 330]) == {"side": "leading", "label": "Stop"}
+    wait_until(page, lambda: stops == ["s-plan"], "the swiped stop")
 
 
 def _walk_live_now(page: Page, live: dict, renames: list, running) -> None:
@@ -106,6 +143,7 @@ def _walk_live_now(page: Page, live: dict, renames: list, running) -> None:
     live["available"] = True
     page.locator("#tabTeamOS").click()
     expect(page.locator("#teamOsLiveUnknown")).to_be_hidden()
+    _live_row_swipes(page, live)
     group.locator(".action-row-kebab").click()
     surface(page, "team.live-menu")
     open_row_menu(page).locator("[data-item=teamos-live-rename]").click()

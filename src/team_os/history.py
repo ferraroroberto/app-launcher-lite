@@ -42,8 +42,11 @@ def session_state_dir() -> Path:
     return copilot_home() / "session-state"
 
 
-def _capture_files(skill_dir: Path) -> Optional[List[Path]]:
-    """Every capture of the skill, newest name first; ``None`` when it has no readable folder."""
+def capture_files(skill_dir: Path, strict: bool = False) -> Optional[List[Path]]:
+    """Every capture of the skill, newest name first; ``None`` when it has no readable folder.
+
+    A folder that cannot be listed is skipped, or raises ``OSError`` when ``strict``.
+    """
     folder = skill_file(skill_dir, CONVERSATIONS_DIR)
     if folder is None or not folder.is_dir():
         return None
@@ -53,7 +56,9 @@ def _capture_files(skill_dir: Path) -> Optional[List[Path]]:
             continue
         try:
             entries = list(base.iterdir())
-        except OSError:
+        except OSError as exc:
+            if strict and not isinstance(exc, FileNotFoundError):
+                raise
             continue
         found.extend(
             p for p in entries
@@ -106,7 +111,7 @@ def list_conversations(
     ``available`` is ``False`` when the skill has no
     ``conversations/`` folder to read, which is not the same as an empty history.
     """
-    files = _capture_files(skill_dir)
+    files = capture_files(skill_dir)
     if files is None:
         return {"available": False, "conversations": [], "total": 0, "truncated": False, "indexed": False}
     digests = _digest_rows(skill_dir)
