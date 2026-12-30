@@ -256,7 +256,7 @@ schtasks /Query /FO CSV /NH | findstr "AppLauncherLite"
 | `outbox/` | files the child sent to the owner (see below) |
 | `_webhook.json` | the triggering webhook's payload and safe headers (webhook runs only) |
 
-`run_id` is a sortable timestamp (`YYYYmmddTHHMMSS`); a same-second collision appends `-2`, `-3`. A script writes whatever it wants kept into `JOB_ARTIFACT_DIR`; the run detail lists those files and the download route is path-jailed (parent traversal and nested paths return `400`). Unpinned history is pruned to the newest **20 runs per job** when a run ends; a run with `pinned: true` is exempt, and its artifacts follow its directory.
+`run_id` is a sortable timestamp (`YYYYmmddTHHMMSS`); a same-second collision appends `-2`, `-3`. A script writes whatever it wants kept into `JOB_ARTIFACT_DIR`; the run detail lists those files and the download route is path-jailed (parent traversal and nested paths return `400`). History is pruned to the newest **20 runs per job** when a run ends, and artifacts follow the run directory. A `run.json` already carrying `pinned: true` is excluded from that quota and its run is kept; nothing sets the flag.
 
 Status goes `pending` (webapp pre-create) → `running` (executor takes over) → `success` | `failed`; the full set is in [job-run-state.md](job-run-state.md). The runs list refreshes on a 4 s poll; selecting a live run opens `WS /api/jobs/<id>/runs/<rid>/stream`, which sends a current-tail snapshot, incremental chunks and a final status frame. Finished output is fetched once over JSON.
 
@@ -294,7 +294,7 @@ The file passes the session outbox's guards, caps and refusals (see [interactive
 | `end_time_unknown` | bool | a reaped record whose end time could not be established; `finished_at` and `duration_seconds` are then omitted |
 | `watchdog`, `watchdog_reason` | bool, `no_output` \| `max_runtime` | the executor watchdog tore the run down |
 | `note` | str | one-liner for a non-obvious finalisation (`cooldown`, an invocation error, a watchdog message) |
-| `pinned` | bool | keep-forever flag |
+| `pinned` | bool | keep-forever flag on older records; nothing writes it, retention honours it |
 
 Plain files are the canonical store, readable with `cat`. `webapp/jobs/_index.sqlite` is a derived mirror: `runs` for queryable metadata and an FTS5 table for cross-run output search. `src/jobs/history/index.py` rebuilds it from the `run.json` / `output.log` pairs when it is missing, corrupt or has an older `PRAGMA user_version`; deleting it is the supported repair.
 
