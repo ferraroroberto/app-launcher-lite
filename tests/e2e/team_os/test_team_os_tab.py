@@ -136,7 +136,7 @@ def _back_returns_to_the_opener(page: Page, running) -> None:
     # The wide layout scrolls main.app, a phone the document.
     position = "window.scrollY + document.querySelector('main.app').scrollTop"
     row = running.locator(".action-row-main")
-    row.evaluate("e => e.scrollIntoView({block: 'center'})")
+    page.evaluate("() => { window.scrollTo(0, 60); document.querySelector('main.app').scrollTop = 60; }")
     scrolled = page.evaluate(position)
     assert scrolled > 0
     row.evaluate("e => e.click()")  # a pointer click may scroll the row first
@@ -198,6 +198,7 @@ def _switch_detached_on(page: Page) -> None:
     page.keyboard.press("Escape")
 
 
+@pytest.mark.iphone
 def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     authed_page: Page, base_url: str, auth_token: str, tmp_path: Path
 ) -> None:
