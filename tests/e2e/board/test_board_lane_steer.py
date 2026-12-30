@@ -8,6 +8,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._geometry import assert_min_target, assert_no_overlap
 from tests.e2e._surface import surface
 from tests.e2e.board._lane_summary import check_summaries, with_summaries
 from tests.e2e.board._support import (
@@ -81,6 +82,10 @@ def test_lane_steer_row(authed_page: Page, base_url: str) -> None:
     steer = page.locator(".board-drawer .board-steer")
     expect(steer.locator(".board-steer-actions > button")).to_have_text(["Pause", "Refine", "Restart"])
     surface(page, "board.drawer-steer")
+    buttons = page.locator(
+        ".board-drawer .board-steer-actions > button, .board-drawer .board-drawer-actions > button")
+    assert_min_target(buttons)
+    assert_no_overlap(buttons)
     steer.locator(".board-steer-pause").click()
     expect(steer.locator(".board-steer-continue")).to_be_visible()
     expect(steer.locator(".board-steer-line")).to_have_text(
