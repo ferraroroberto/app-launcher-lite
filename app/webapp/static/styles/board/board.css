@@ -714,6 +714,10 @@ a.chief-answer-ref::before {
   min-height: var(--row-sm);
   padding: 0 10px;
 }
+/* Already 44px tall, so the surface tier's extra tap area would reach into the
+   neighbouring row. */
+.board-drawer-actions > .board-open-terminal::before,
+.board-steer-actions > button::before { inset: 0; }
 .board-drawer-actions .icon { flex: none; }
 .board-drawer-label {
   min-width: 0;
