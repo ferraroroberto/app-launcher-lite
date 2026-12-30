@@ -136,7 +136,7 @@
    toggle. A real term-btn, at least 44×44 (the bar is a cluster, so no expanded hit
    area), holding an 18px SVG ring — the toggle's own glyph size. The track
    is the hairline; the fill is accent, stepping to attention / danger at
-   the app's 60 / 80 usage tiers (context-ring.js sets data-tier). SVG
+   the context tiers (contextTier; context-ring.js sets data-tier). SVG
    rather than a conic-gradient so the arc stays crisp on iOS WebKit. */
 .terminal-model[data-switch="switching"] { cursor: progress; }
 .terminal-model[data-switch="switching"] .terminal-model-label { opacity: 0.6; }

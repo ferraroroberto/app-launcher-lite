@@ -958,6 +958,7 @@ surfaces:
       - a session with no transcript reader offers no Chat
       - the model chip hides when the model is not known
       - the context ring always shows, with the percentage beside it; an unknown value is an empty muted ring labelled "–" whose tooltip says why (not reported yet, not since a compaction, a detached session)
+      - the context ring turns orange above 30% and red above 50%
       - a percentage the screen no longer shows stays for the session, drawn faded, until a compaction
       - a terminal too narrow for Copilot's own percentage (a phone in portrait) shows one estimated from the session's event log
       - a Copilot session that has spent AI credits gets them in the label, such as 9% · 5.6 AIC, read off its footer or else its event log; on the narrowest phones the AIC unit drops, never the percentage; the credits drop one minute past a reading that shows none
@@ -1138,7 +1139,7 @@ surfaces:
       - a sub-agent's launch line in the chat
       - a row of the Sub-agents sheet
     holds:
-      - a bar with Back to the main agent, the sub-agent's name, its model, its context use and AI credits, and its menu
+      - a bar with Back to the main agent, the sub-agent's name, its model, its context use (the ring is orange above 30%, red above 50%) and AI credits, and its menu
       - its kind, mode, task and a status chip while it runs or after it failed, then effort, tool calls, tokens and run time
       - its own conversation, the prompt it was handed, its steps and its replies, read-only
       - only the figures its log carries
