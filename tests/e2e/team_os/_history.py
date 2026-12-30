@@ -72,9 +72,11 @@ def _walk_rename(page: Page, rows: Locator, queries: List[str], renames: List[An
     assert len(queries) > before
 
 
-# A touch swipe on a history row: the edge it uncovered and the pane's word.
-_SWIPE = """([index, dx]) => {
-  const row = document.querySelectorAll('#teamOsHistory li.teamos-history-item')[index];
+_HISTORY_ROWS = "#teamOsHistory li.teamos-history-item"
+
+# A touch swipe on a row: the edge it uncovered and the pane's word.
+SWIPE = """([rows, index, dx]) => {
+  const row = document.querySelectorAll(rows)[index];
   const surface = row.querySelector('.swipe-surface');
   const box = surface.getBoundingClientRect();
   const x = box.left + box.width / 2;
@@ -127,11 +129,11 @@ def _walk_stop(page: Page, rows: Locator, resumes: List[Any]) -> None:
     expect(open_row_menu(page).locator(".row-menu-label").first).to_have_text("Resume")
     page.keyboard.press("Escape")
     # Not running, the swipe still resumes: a short one only uncovers the pane.
-    assert page.evaluate(_SWIPE, [0, 90]) == {"side": "leading", "label": "Resume"}
+    assert page.evaluate(SWIPE, [_HISTORY_ROWS, 0, 90]) == {"side": "leading", "label": "Resume"}
     page.locator("#teamOsHistoryTitle").click()
 
     _run_again("quarterly")
-    assert page.evaluate(_SWIPE, [0, 330]) == {"side": "leading", "label": "Stop"}
+    assert page.evaluate(SWIPE, [_HISTORY_ROWS, 0, 330]) == {"side": "leading", "label": "Stop"}
     wait_until(page, lambda: stops == ["s-run", "s-run"], "the swiped stop")
     expect(rows.first.locator(".teamos-live")).to_have_count(0)
     assert not resumes, resumes
