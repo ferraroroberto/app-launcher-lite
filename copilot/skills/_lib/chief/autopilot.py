@@ -326,7 +326,7 @@ def mark_plan_merged(plan_path: Path, ref: str, note: Optional[str] = None, acto
                             model=None, kind=None, brief=None, after=None)
     try:
         doc = chief_plan.load(plan_path)
-        if not any(f"{row['repo']}{row['ref']}".lower() == ref.lower() for row in doc["queue"]):
+        if not any(f"{row['repo']}{row['ref']}".lower() == ref.lower() for row in chief_plan.all_rows(doc)):
             return None
         chief_plan.update(plan_path, plan_cli._set_mutation(ns, events))
     except (ValueError, OSError) as exc:

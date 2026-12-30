@@ -107,10 +107,10 @@ def test_the_watch_pushes_a_session_that_newly_needs_you_but_not_on_its_first_be
 def test_the_watch_pushes_an_unanswered_question_and_a_newly_merged_row():
     watch = Watch()
     plan = {"state": "ok", "answered": [], "waiting_on_roberto": [{"id": "q1", "ref": "#7", "question": "ship it?"}],  # term-name-exempt: the plan format's own field name
-            "queue": [{"repo": "app", "ref": "#7", "status": "merged", "title": "done"}]}
+            "history": [{"repo": "app", "ref": "#7", "status": "merged", "title": "done"}]}
     first = watch.plan_events(plan)
     assert [(kind, key) for kind, key, _, _ in first] == [(web_push.KIND_CHIEF_QUESTION, "q1")]
-    plan["queue"].append({"repo": "app", "ref": "#8", "status": "merged", "title": "next"})
+    plan["history"].append({"repo": "app", "ref": "#8", "status": "merged", "title": "next"})
     second = watch.plan_events(plan)
     assert (web_push.KIND_LANE_MERGED, "app#8") in [(kind, key) for kind, key, _, _ in second]
 

@@ -96,7 +96,7 @@ class AutopilotCase(StubbedLauncherCase):
         return code, out.getvalue()
 
     def _row_status(self) -> str:
-        return chief_plan.load(self.plan)["queue"][0]["status"]
+        return chief_plan.all_rows(chief_plan.load(self.plan))[0]["status"]
 
     def _journal(self) -> list:
         path = self.state / "chief-journal.jsonl"

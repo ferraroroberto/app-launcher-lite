@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import chief_plan_dismiss
 from chief_plan import (
+    HISTORY,
     LANE_STATUSES,
     QUEUE_STATUSES,
     NothingWaiting,
@@ -23,12 +24,14 @@ from chief_plan import (
     add_item,
     add_question,
     add_waiting,
+    all_rows,
     clear_waiting,
     drop_lane,
     load,
     move_item,
     plan_file,
     prune_plan_file,
+    queued_position,
     remove_item,
     set_item,
     set_lane,
@@ -40,8 +43,19 @@ from chief import group_repos, journal
 
 
 def _summary(doc: Dict[str, Any]) -> str:
-    return (f"PLAN=written lanes={len(doc['lanes'])} queue={len(doc['queue'])} "
-            f"waiting={len(doc['waiting_on_owner'])} updated_at={doc['updated_at']}")
+    queued = sum(row["status"] == QueueStatus.QUEUED for row in doc["queue"])
+    return (f"PLAN=written lanes={len(doc['lanes'])} rows={len(doc['queue'])} queued={queued} "
+            f"history={len(doc[HISTORY])} waiting={len(doc['waiting_on_owner'])} "
+            f"updated_at={doc['updated_at']}")
+
+
+def _position_line(doc: Dict[str, Any], ref: str) -> str:
+    """Where `ref` sits among the queued rows, the count under the Board's Queued heading."""
+    place, queued = queued_position(doc, ref)
+    if place is not None:
+        return f"POSITION={place} of {queued} queued"
+    row = next((r for r in all_rows(doc) if (r["repo"], r["ref"]) == split_ref(ref)), None)
+    return f"POSITION=none reason={row['status'] if row else 'not-on-the-plan'}"
 
 
 def render(doc: Dict[str, Any]) -> str:
@@ -97,7 +111,7 @@ def _lane_mutation(args: argparse.Namespace, events: List[JournalEvent]) -> Call
 def _set_mutation(args: argparse.Namespace, events: List[JournalEvent]) -> Callable[[Dict[str, Any]], None]:
     def mutate(doc: Dict[str, Any]) -> None:
         repo, local = split_ref(args.ref)
-        row = next((r for r in doc["queue"] if r["repo"] == repo and r["ref"] == local), None)
+        row = next((r for r in all_rows(doc) if r["repo"] == repo and r["ref"] == local), None)
         prior = row["status"] if row else None
         set_item(doc, args.ref, args.status, args.note, args.title, args.model, args.kind,
                  args.brief, args.after)  # raises for a ref that is not in the queue
@@ -222,6 +236,8 @@ def _run(args: argparse.Namespace) -> int:
     for kind, text, ref in events:
         journal.log_transition(journal.journal_for_plan(path), kind, text, ref)
     print(_summary(doc) + "".join(f" id={item}" for item in added))
+    if action in ("add", "move"):
+        print(_position_line(doc, args.ref))
     for line in unknown:
         print(line)
     return 0
@@ -291,14 +307,14 @@ def add_cli(parser: argparse.ArgumentParser) -> None:
     set_p.add_argument("--brief", default=None, help=_BRIEF_HELP)
     set_p.add_argument("--after", default=None, help=_AFTER_HELP)
 
-    move = acts.add_parser("move", help="move a queued item to a 1-based position")
+    move = acts.add_parser("move", help="move an item to a 1-based position in the queue")
     move.add_argument("ref")
     move.add_argument("--to", type=int, required=True)
 
     rm = acts.add_parser("remove", help="drop an item from the queue")
     rm.add_argument("ref")
 
-    prune = acts.add_parser("prune", help="drop every queue row with a status (default merged)")
+    prune = acts.add_parser("prune", help="drop every row with a status, from the history too (default merged)")
     prune.add_argument("--status", action="append", choices=QUEUE_STATUSES, default=None,
                        help="status to drop; repeat to widen (default: merged)")
 

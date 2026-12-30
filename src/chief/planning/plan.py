@@ -4,7 +4,7 @@ The chief records its lanes, its queue and what waits on the owner in
 ``chief-plan.json`` in the Copilot state folder (format v1, written only through
 the ``chief_ops.py plan`` helper under ``copilot/``). This module is the app's reader,
 and it is tolerant by contract: unknown fields are dropped, a missing file or
-a plan with no queue rows, lanes or questions is ``empty``, and anything it cannot trust is ``unreadable`` —
+a plan with no rows, lanes or questions is ``empty``, and anything it cannot trust is ``unreadable`` —
 never an exception, never an error toast. Status values pass through
 unvalidated; the card shows an unknown one as a neutral chip.
 
@@ -33,6 +33,10 @@ a string reads as blank. A queue row may also carry ``trigger`` (``label`` | ``c
 So are a held row's ``reason`` (why), ``clears`` (the condition that releases it)
 and ``live`` (that condition's state as of the last plan write, starting with
 ``unknown`` when it could not be read).
+
+Finished rows (merged or closed) are read as ``history``, never as ``queue``. A
+file no writer has touched since the split still holds them in ``queue``, so the
+row's status decides, not the list it sits in.
 """
 
 from __future__ import annotations
@@ -55,7 +59,7 @@ from typing import (
 )
 from urllib.parse import urlsplit
 
-from src.chief.planning.queue_status import QueueStatus
+from src.chief.planning.queue_status import FINISHED, QueueStatus, queue_status
 from src.clients import gitlab
 from src.clients.glab_signin import host_name
 
@@ -230,6 +234,18 @@ def _current_names(data: Dict[str, Any]) -> Dict[str, Any]:
     return data
 
 
+def _split_finished(data: Dict[str, Any]) -> Dict[str, Any]:
+    """The plan with its finished rows in ``history`` and every other row in ``queue``."""
+    listed = [
+        row for name in ("history", "queue")
+        for row in (data[name] if isinstance(data.get(name), list) else [])
+        if isinstance(row, dict)
+    ]
+    data["history"] = [row for row in listed if queue_status(row) in FINISHED]
+    data["queue"] = [row for row in listed if queue_status(row) not in FINISHED]
+    return data
+
+
 def _load_plan(path: Path) -> Dict[str, Any] | str:
     """The plan document as a dict, or the state ``"empty"`` / ``"unreadable"``.
 
@@ -252,7 +268,7 @@ def _load_plan(path: Path) -> Dict[str, Any] | str:
     if not isinstance(data, dict) or data.get("version") != SUPPORTED_VERSION:
         logger.warning("⚠️ chief plan has an unsupported shape or version")
         return "unreadable"
-    return _current_names(data)
+    return _split_finished(_current_names(data))
 
 
 def read_chief_plan(
@@ -264,21 +280,22 @@ def read_chief_plan(
     question, queue-row and lane refs to links; without an owner they stay
     plain text. ``member_of`` limits the plan to the group's repos.
 
-    ``empty``: no file, or no queue rows, lanes or questions. ``unreadable``: see
+    ``empty``: no file, or no queue rows, finished rows, lanes or questions. ``unreadable``: see
     :func:`_load_plan`.
     """
     data = _load_plan(path)
     if isinstance(data, str):
         return {"state": data}
     queue = _in_group(_rows(data.get("queue"), _QUEUE_FIELDS), "ref", member_of)
+    history = _in_group(_rows(data.get("history"), _QUEUE_FIELDS), "ref", member_of)
     lanes = _in_group(_rows(data.get("lanes"), _LANE_FIELDS), "item", member_of)
     link = ref_linker(github_owner, gitlab_host)
     waiting = _questions_in_group(_waiting(data.get("waiting_on_owner"), link), member_of)
     # A chief with nothing queued is exactly when it asks what to work on, so
     # a question or a lane alone keeps the plan readable.
-    if not (queue or lanes or waiting):
+    if not (queue or history or lanes or waiting):
         return {"state": "empty"}
-    for row in queue:
+    for row in [*queue, *history]:
         row["ref_url"] = link(row["ref"], row["repo"])
     for lane in lanes:
         lane["ref_url"] = link(lane["item"], lane["repo"])
@@ -287,6 +304,7 @@ def read_chief_plan(
         "updated_at": _text(data.get("updated_at")),
         "lanes": lanes,
         "queue": queue,
+        "history": history,
         "waiting_on_owner": waiting,
     }
 

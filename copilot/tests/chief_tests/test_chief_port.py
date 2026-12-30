@@ -151,6 +151,60 @@ class ChiefOpsTests(unittest.TestCase):
                  (self.state / "chief-journal.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(kinds, ["filed", "dispatched", "asked", "merged"])
 
+    def _queue(self, *refs: str) -> None:
+        for ref in refs:
+            self.assertEqual(_run("plan", "add", ref, f"title {ref}")[0], 0)
+
+    def _plan(self) -> dict:
+        return json.loads((self.state / "chief-plan.json").read_text(encoding="utf-8"))
+
+    def test_add_and_move_print_the_place_among_queued_rows_only(self) -> None:
+        self._queue("app#1", "app#2", "app#3")
+        self.assertEqual(_run("plan", "set", "app#1", "--status", "merged")[0], 0)
+        self.assertEqual(_run("plan", "set", "app#2", "--status", "building")[0], 0)
+        out = _run("plan", "add", "app#4", "t")[1]
+        self.assertIn("rows=3 queued=2 history=1", out)
+        self.assertNotIn("queue=", out)
+        self.assertIn("POSITION=2 of 2 queued", out)
+        self.assertIn("POSITION=1 of 2 queued", _run("plan", "move", "app#4", "--to", "1")[1])
+        self.assertIn("POSITION=none reason=building", _run("plan", "move", "app#2", "--to", "1")[1])
+
+    def test_an_older_file_is_split_on_its_first_write_with_no_row_lost(self) -> None:
+        statuses = ["merged", "queued", "closed", "building", "merged", "queued"]
+        rows = [{"repo": "app", "ref": f"#{n}", "title": f"t{n}", "status": status, "note": f"n{n}"}
+                for n, status in enumerate(statuses, start=1)]
+        path = self.state / "chief-plan.json"
+        path.write_text(json.dumps({"version": 1, "updated_at": "2026-09-26T14:40:00Z", "lanes": [],
+                                    "queue": rows, "waiting_on_owner": []}), encoding="utf-8")
+        self.assertEqual(_run("plan", "lane", "app", "building")[0], 0)
+        plan = self._plan()
+        self.assertEqual(plan["queue"], [rows[1], rows[3], rows[5]])
+        self.assertEqual(plan["history"], [rows[0], rows[2], rows[4]])
+
+    def test_a_finished_row_is_refused_a_second_add_and_can_be_reopened(self) -> None:
+        self._queue("app#1", "app#2")
+        self.assertEqual(_run("plan", "set", "app#1", "--status", "closed")[0], 0)
+        self.assertEqual([row["ref"] for row in self._plan()["history"]], ["#1"])
+        for argv, said in ((["add", "app#1", "again"], "plan set app#1 --status queued"),
+                           (["add", "app#3", "t", "--children", "app#1"], "already on the plan"),
+                           (["move", "app#1", "--to", "1"], "no place in the queue")):
+            code, _out, err = _run("plan", *argv)
+            self.assertEqual(code, 2, argv)
+            self.assertIn(said, err)
+        self.assertEqual(_run("plan", "set", "app#1", "--status", "queued")[0], 0)
+        plan = self._plan()
+        self.assertEqual(([row["ref"] for row in plan["queue"]], plan["history"]), (["#2", "#1"], []))
+
+    def test_a_blocker_in_history_clears_after_with_no_forge_read(self) -> None:
+        from chief import drain
+
+        for status in ("merged", "closed"):
+            row = {"repo": "app", "ref": "#1", "title": "t", "status": status}
+            doc = {"lanes": [], "queue": [], "history": [row]}
+            with mock.patch.object(launcher, "fetch_issue_state", side_effect=AssertionError("forge read")):
+                self.assertIsNone(drain.unmet_after("app#1", doc, set()))
+            self.assertIn("app#1", drain.plan_refs(doc))
+
     def test_note_appends_then_skips_a_duplicate(self) -> None:
         self.assertEqual(_run("note", "shipped", "--ref", "fleet-config-lite#9")[1].strip(),
                          "NOTE=appended kind=note ref=fleet-config-lite#9")

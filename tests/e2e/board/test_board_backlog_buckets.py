@@ -47,6 +47,10 @@ _PLAN_FILE = {
         {"repo": "app-launcher", "ref": "#18", "title": "Owner row without the label",
          "status": "parked", "kind": "owner"},
     ],
+    "history": [
+        {"repo": "app-launcher", "ref": "#1", "title": "Shipped", "status": "merged"},
+        {"repo": "app-launcher", "ref": "#2", "title": "Not planned after all", "status": "closed"},
+    ],
 }
 
 
@@ -133,7 +137,8 @@ def test_backlog_buckets_count_fold_and_name_the_plan_groups(
     plan_body = authed_page.locator("#boardChiefPlan .board-plan-body")
     expect(plan_body).to_have_attribute("data-state", "ok")
     expect(plan_body.locator(".board-plan-heading")).to_have_text(
-        ["Lanes (1)", "Queued (1)", "Blocked (2)", "Umbrellas (1)"])
+        ["Lanes (1)", "Queued (1)", "Blocked (2)", "Umbrellas (1)", "Closed (2)"])
+    expect(plan_body.locator(".board-clear")).to_have_text("Clear merged (1)")
 
     # Folded, the lane says how much is in no plan instead of its count.
     expect(authed_page.locator(f"{LANE} .board-lane-exception")).to_have_text("2 not planned")
