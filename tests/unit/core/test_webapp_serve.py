@@ -5,11 +5,14 @@ scaffold's vendored copy; these pin how this app runs it."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 import types
+from pathlib import Path
 
 import pytest
 from hypercorn.protocol.h2 import H2Protocol
+from packaging.requirements import Requirement
 
 from app.webapp import event_loop, serve
 from app.webapp.event_loop import LOOP_FACTORY, selector_loop_factory
@@ -231,14 +234,11 @@ async def _abandoned_h2_responses_that_finished(clients: int) -> int:
             pass
 
 
-async def _unanswered_h2_requests(total: int, batch: int) -> list:
-    """Serve over h2c with the launch config and send ``total`` requests on one
-    connection, ``batch`` in flight at a time; the streams that never got an answer."""
+@contextlib.asynccontextmanager
+async def _ok_h2_server():
+    """A two-byte answer served over h2c with the launch config; yields its port."""
     import socket
 
-    import h2.config
-    import h2.connection
-    import h2.events
     from hypercorn.asyncio import serve as hypercorn_serve
 
     async def app(scope, receive, send):
@@ -256,12 +256,29 @@ async def _unanswered_h2_requests(total: int, batch: int) -> list:
     try:
         for _ in range(100):
             try:
-                reader, writer = await asyncio.open_connection("127.0.0.1", port)
+                _, writer = await asyncio.open_connection("127.0.0.1", port)
                 break
             except OSError:
                 await asyncio.sleep(0.05)
         else:
             raise AssertionError("hypercorn never listened")
+        writer.close()
+        yield port
+    finally:
+        # No cancel: a graceful stop is bounded, where 0.19 hangs a cancelled one.
+        stop.set()
+        await asyncio.wait({server}, timeout=10)
+
+
+async def _unanswered_h2_requests(total: int, batch: int) -> list:
+    """Serve over h2c with the launch config and send ``total`` requests on one
+    connection, ``batch`` in flight at a time; the streams that never got an answer."""
+    import h2.config
+    import h2.connection
+    import h2.events
+
+    async with _ok_h2_server() as port:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
         conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
         conn.initiate_connection()
         sent = 0
@@ -289,13 +306,6 @@ async def _unanswered_h2_requests(total: int, batch: int) -> list:
                 writer.write(conn.data_to_send())
         writer.close()
         return []
-    finally:
-        stop.set()
-        server.cancel()
-        try:
-            await server
-        except BaseException:
-            pass
 
 
 def test_every_request_on_a_long_lived_h2_connection_is_answered():
@@ -316,3 +326,43 @@ def test_a_response_whose_h2_client_vanished_still_finishes(monkeypatch):
     monkeypatch.setattr(H2Protocol, "handle", H2Protocol.handle)
     serve.release_h2_streams_on_disconnect()
     assert asyncio.run(_abandoned_h2_responses_that_finished(3)) == 3
+
+
+async def _h2_connections_left_open(clients: int) -> int:
+    """Let each client get its answer and close the socket with no GOAWAY;
+    count the server connections still running 2 s later."""
+    import h2.config
+    import h2.connection
+
+    def open_connections() -> int:
+        return sum(getattr(t.get_coro(), "__qualname__", "") == "H2Protocol.send_task"
+                   for t in asyncio.all_tasks())
+
+    async with _ok_h2_server() as port:
+        for _ in range(clients):
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
+            conn.initiate_connection()
+            conn.send_headers(1, [(":method", "GET"), (":path", "/"),
+                                  (":scheme", "http"), (":authority", "t")], end_stream=True)
+            writer.write(conn.data_to_send())
+            await writer.drain()
+            assert await reader.read(65_536)
+            writer.close()
+        deadline = asyncio.get_running_loop().time() + 2
+        while open_connections() and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.05)
+        return open_connections()
+
+
+def test_an_h2_connection_ends_when_its_client_just_closes():
+    """A dropped phone or closed tab sends no GOAWAY; each one must not leave a
+    connection running on the server."""
+    assert asyncio.run(_h2_connections_left_open(3)) == 0
+
+
+def test_requirements_keep_out_the_hypercorn_that_leaks_h2_connections():
+    """A fresh install takes the newest release the line allows."""
+    lines = (Path(__file__).parents[3] / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    spec = next(Requirement(line).specifier for line in lines if line.startswith("hypercorn"))
+    assert spec.contains("0.18.0") and not spec.contains("0.19.1")
