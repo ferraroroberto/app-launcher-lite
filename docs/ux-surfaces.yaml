@@ -951,7 +951,7 @@ surfaces:
       - the terminal host and its composer
       - a status strip
     does:
-      - Back closes the overlay
+      - Back closes the overlay and returns to the tab it was opened from, which its label names (Back to Team), with that tab scrolled where it was; after a link straight to a session it goes to Code
       - the toggle swaps Terminal and Chat without reconnecting
       - the title and the model chip follow the session while the overlay is open, in either mode
     states:
@@ -1944,7 +1944,7 @@ surfaces:
     reach:
       - the kebab of a row under Live now
     holds:
-      - Open on Code and Rename
+      - Open and Rename
     links:
       - to: terminal.rename-dialog
         via: Rename

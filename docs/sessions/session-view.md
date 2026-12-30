@@ -29,7 +29,7 @@ Another fleet app links to a Copilot conversation as `https://<launcher>/#resume
 
 ## The shared bar and menu
 
-The bar carries ‹ back, the title, an icon-only **Terminal ⇄ Chat** toggle and the **⋮** menu:
+The bar carries ‹ back (labelled *Back to Team*, *Back to Board* and so on: it returns to the tab the view was opened from, scrolled where it was, and to Code after a link straight to a session), the title, an icon-only **Terminal ⇄ Chat** toggle and the **⋮** menu:
 
 - **Rename · Copy link · Stop and kill** — always.
 - **Hide steps** (or **Show steps**) and **Hide automatic** (or **Show automatic**) — while Chat shows.
