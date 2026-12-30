@@ -25,7 +25,7 @@ from tests.e2e.fixtures.sessions import auth_headers
 from tests.e2e.fixtures.ui import open_row_menu
 from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, wait_until
 from tests.e2e.team_os._github_skills import walk_github_skills
-from tests.e2e.team_os._history import walk_history
+from tests.e2e.team_os._history import SWIPE, walk_history
 from tests.e2e.team_os._two_sources import walk_two_sources
 
 pytestmark = pytest.mark.smoke
@@ -83,7 +83,8 @@ def _mock_sessions(page: Page, team_os_dir: str) -> tuple:
     """One live session in the sessions list and in Live now; returns Live now's answer and the renames."""
     plan = _live_plan(team_os_dir)
     page.route(re.compile(r".*/api/claude-code/sessions$"), _json({"sessions": [plan]}))
-    live = {"available": True, "sessions": [{**plan, "state": "running", "age_seconds": 90}]}
+    live = {"available": True, "sessions": [{**plan, "state": "running", "age_seconds": 90,
+                                              "pin": None, "pin_unknown": False}]}
     page.route(re.compile(r".*/api/team-os/live$"), lambda route: route.fulfill(json=live))
     renames: list = []
 
@@ -93,6 +94,42 @@ def _mock_sessions(page: Page, team_os_dir: str) -> tuple:
 
     page.route(re.compile(r".*/api/claude-code/sessions/s-plan/rename$"), _rename)
     return live, renames
+
+
+_LIVE_ROWS = "#teamOsRunningList li.teamos-session-item"
+
+
+def _live_row_swipes(page: Page, live: dict) -> None:
+    """Left pins the saved conversation or says why it can't; right stops the session."""
+    pins: list = []
+    stops: list = []
+    row = live["sessions"][0]
+
+    def _pin(route: Route) -> None:
+        pins.append(route.request.post_data_json)
+        row["pin"] = {**row["pin"], "pinned": pins[-1]["pinned"]}
+        route.fulfill(json={"ok": True})
+
+    def _stop(route: Route) -> None:
+        stops.append(route.request.url.rsplit("/", 2)[1])
+        route.fulfill(json={"ok": True})
+
+    page.route(re.compile(r".*/api/team-os/sources/.+/conversations/pin$"), _pin)
+    page.route(re.compile(r".*/api/claude-code/sessions/s-plan/stop$"), _stop)
+    name = page.locator("#teamOsRunningList .swipe-pane--trailing")
+
+    # Nothing saved yet: the pane says so and a full swipe commits nothing.
+    assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, -330]) == {"side": "trailing", "label": "Not saved yet"}
+    page.locator("#teamOsLiveHead").click()
+    row.update(pin={"source": "team-os", "skill": "weekly-plan", "file": "trip.md", "pinned": False},
+               pin_unknown=False)
+    page.locator("#tabTeamOS").click()
+    expect(name).to_have_text("Pin")
+    assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, -330]) == {"side": "trailing", "label": "Pin"}
+    wait_until(page, lambda: pins == [{"file": "trip.md", "pinned": True}], "the swiped pin")
+    expect(name).to_have_text("Unpin")
+    assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, 330]) == {"side": "leading", "label": "Stop"}
+    wait_until(page, lambda: stops == ["s-plan"], "the swiped stop")
 
 
 def _walk_live_now(page: Page, live: dict, renames: list, running) -> None:
@@ -106,6 +143,7 @@ def _walk_live_now(page: Page, live: dict, renames: list, running) -> None:
     live["available"] = True
     page.locator("#tabTeamOS").click()
     expect(page.locator("#teamOsLiveUnknown")).to_be_hidden()
+    _live_row_swipes(page, live)
     group.locator(".action-row-kebab").click()
     surface(page, "team.live-menu")
     open_row_menu(page).locator("[data-item=teamos-live-rename]").click()
@@ -115,10 +153,44 @@ def _walk_live_now(page: Page, live: dict, renames: list, running) -> None:
     field.press("Enter")
     expect(page.locator("#sessionRenameDialog")).to_be_hidden()
     assert renames == [{"title": "Friday plan"}], renames
-    # A tap on the running session opens it on the Code tab.
-    running.locator(".action-row-main").click()
-    expect(page.locator("#tabClaude")).to_have_attribute("aria-selected", "true")
+    _back_returns_to_the_opener(page, running)
+
+
+def _back_to(page: Page, name: str, tab: str) -> None:
+    back = page.locator("#terminalBack")
     expect(page.locator("#terminalOverlay")).to_be_visible(timeout=OVERLAY_OPEN_MS)
+    expect(back).to_have_attribute("aria-label", f"Back to {name}")
+    back.click()
+    expect(page.locator("#terminalOverlay")).to_be_hidden()
+    expect(page.locator(tab)).to_have_attribute("aria-selected", "true")
+
+
+def _back_returns_to_the_opener(page: Page, running) -> None:
+    """#1585, on the desktop window and the phone: Team comes back scrolled where it
+    was, Code as itself, and a link straight to a session goes to Code although the
+    page restored the Team tab."""
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"], "height": 260})
+    # The wide layout scrolls main.app, a phone the document.
+    position = "window.scrollY + document.querySelector('main.app').scrollTop"
+    row = running.locator(".action-row-main")
+    page.evaluate("() => { window.scrollTo(0, 60); document.querySelector('main.app').scrollTop = 60; }")
+    scrolled = page.evaluate(position)
+    assert scrolled > 0
+    row.evaluate("e => e.click()")  # a pointer click may scroll the row first
+    _back_to(page, "Team", "#tabTeamOS")
+    page.wait_for_function(f"y => Math.abs({position} - y) < 2", arg=scrolled)
+    page.set_viewport_size(size)
+
+    page.locator("#tabClaude").click()
+    page.locator('#sessionsList li[data-session-id="s-plan"] .action-row-main').click()
+    _back_to(page, "Code", "#tabClaude")
+
+    page.locator("#tabTeamOS").click()
+    origin = page.url.split("?")[0]
+    page.goto(f"{origin}?session=s-plan", wait_until="domcontentloaded")
+    _back_to(page, "Code", "#tabClaude")
+    page.locator("#tabTeamOS").click()
 
 
 def _expect_pins_and_running(page: Page, rows):
@@ -164,6 +236,7 @@ def _switch_detached_on(page: Page) -> None:
     page.keyboard.press("Escape")
 
 
+@pytest.mark.iphone
 def test_team_os_lists_skills_launches_with_the_picked_model_and_reads_files(
     authed_page: Page, base_url: str, auth_token: str, tmp_path: Path
 ) -> None:

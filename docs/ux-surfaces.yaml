@@ -947,11 +947,11 @@ surfaces:
       - a session row, a project launch, the Board drawer's Terminal or Chat, a ?session= link
       - a #resume/<conversation-id> link from another app, which opens the live session on that Copilot conversation or launches its project resumed on it; an unknown id, a busy conversation or a folder that is no Coding project gets a toast instead
     holds:
-      - a bar with Back, the session title (the Code icon, or the crown for the chief, then the words, in the place and type of the Code tab's header title), the model chip, the context ring, the Terminal and Chat toggle and the session menu; on a phone the title has its own row above the rest, one line, ellipsized when long
+      - a bar with Back, the session title (the Code icon, or the crown for the chief, then the words, in the type of the Code tab's header title), the model chip, the context ring, the Terminal and Chat toggle and the session menu, centred on one line when docked beside the list; on a phone the title has its own row above the rest, where the header title was, one line, ellipsized when long
       - the terminal host and its composer
       - a status strip
     does:
-      - Back closes the overlay
+      - Back closes the overlay and returns to the tab it was opened from, which its label names (Back to Team), with that tab scrolled where it was; after a link straight to a session it goes to Code
       - the toggle swaps Terminal and Chat without reconnecting
       - the title and the model chip follow the session while the overlay is open, in either mode
     states:
@@ -1925,7 +1925,9 @@ surfaces:
       - one row per live session, newest first, with its name (else the skill and the first words of its request), running or waiting, the age of that state, a status mark and a kebab
     does:
       - a row opens that session on the Code tab
+      - on a touch screen a swipe right stops the session and a swipe left pins or unpins its saved conversation
     states:
+      - "Pin is disabled with the reason Not saved yet until the conversation is captured, or Not checked when that can't be read"
       - hidden while nothing runs
       - "session host unreadable: Couldn’t check for running sessions"
     links:
@@ -1944,7 +1946,7 @@ surfaces:
     reach:
       - the kebab of a row under Live now
     holds:
-      - Open on Code and Rename
+      - Open and Rename
     links:
       - to: terminal.rename-dialog
         via: Rename

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src import board
 from src.clients import session as session_client
 from src.team_os import history, live_state, titles
 from src.team_os.live_state import state_of
@@ -400,3 +401,24 @@ class TestNamesAndLiveNow:
     def test_live_with_the_host_down_is_unknown_not_empty(self):
         self.host["down"] = True
         assert self.client.get("/api/team-os/live").json() == {"available": False, "sessions": []}
+
+    def test_a_live_row_names_the_saved_conversation_the_list_pins(self, monkeypatch):
+        """Live now's Pin: the capture the session is on, by the entry the list reads."""
+        update_webapp_config(team_os_dir=self.folder)
+        state = {"available": True, "rows": []}
+        monkeypatch.setattr(board, "read_sessions_state", lambda _path: state)
+        self._session("s-saved", f"--resume {SID}", started_at=2)
+        self._session("s-new", f"--session-id {OTHER_SID}", started_at=1)
+
+        def _live():
+            rows = self.client.get("/api/team-os/live").json()["sessions"]
+            return [(row["pin"], row["pin_unknown"]) for row in rows]
+
+        pin, unsaved = _live()
+        assert unsaved == (None, False)
+        assert (pin[0]["skill"], pin[0]["file"], pin[0]["pinned"]) == ("journal-daily", self.CAPTURE, False)
+        url = f"/api/team-os/sources/{pin[0]['source']}/skills/{pin[0]['skill']}/conversations/pin"
+        assert self.client.post(url, json={"file": pin[0]["file"], "pinned": True}).status_code == 200
+        assert self._row()["pinned"] is True and _live()[0][0]["pinned"] is True
+        state["available"] = False
+        assert _live()[1] == (None, True), "no hook state: not saved yet cannot be said"

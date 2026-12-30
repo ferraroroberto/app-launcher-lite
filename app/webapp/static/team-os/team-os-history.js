@@ -3,7 +3,7 @@
  * for its live session and a kebab; the pinned ones are grouped on top and the
  * last one read or resumed is filled. On a touch screen a row swipes right to
  * Resume (Stop while it runs) and left to Pin; both are also the kebab's first
- * two items. The list
+ * two items; a Live now row swipes the same Stop and Pin. The list
  * is the server's reading of the skill's conversations/ folder
  * (app/webapp/routers/settings/team_os.py); this file only draws it and asks
  * for the next read.
@@ -128,11 +128,15 @@ function stopTargets(c) {
   return liveState(c) === 'running' ? (c.live_sessions || []) : [];
 }
 
-// Stop them the way the Code tab does. The full records are read first: the
-// chief guard is decided from a session's label.
-async function stopRow(c) {
+function stopRow(c) {
   const ids = stopTargets(c);
   select(c);
+  return stopSessionIds(ids);
+}
+
+// Stop them the way the Code tab does. The full records are read first: the
+// chief guard is decided from a session's label.
+export async function stopSessionIds(ids) {
   let sessions;
   try {
     sessions = (await jsonApi('/api/claude-code/sessions')).sessions || [];
@@ -148,11 +152,15 @@ async function stopRow(c) {
   await readList();
 }
 
-async function togglePin(c) {
+function togglePin(c) {
+  return toggleConvoPin({ source: shown.source, skill: shown.id, file: c.file, pinned: c.pinned });
+}
+
+export async function toggleConvoPin(c) {
   const pinned = !c.pinned;
   try {
-    await jsonApi('/api/team-os/sources/' + encodeURIComponent(shown.source) + '/skills/'
-      + encodeURIComponent(shown.id) + '/conversations/pin', {
+    await jsonApi('/api/team-os/sources/' + encodeURIComponent(c.source) + '/skills/'
+      + encodeURIComponent(c.skill) + '/conversations/pin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ file: c.file, pinned: pinned }),
@@ -352,7 +360,7 @@ function buildSheet() {
   d.dataset.surface = 'team.history-sheet';
   d.id = 'teamOsHistory';
   d.setAttribute('aria-labelledby', 'teamOsHistoryTitle');
-  d.innerHTML = SHEET;
+  d.innerHTML = SHEET; // security-exempt: SHEET is literals and icon markup, no data
   document.body.appendChild(d);
   const parts = {
     dialog: d,

@@ -7,6 +7,10 @@ conversation is captured. It returns what the sessions list already does (names,
 no transcript content). ``available: false`` means the host could not be asked,
 never "nothing runs".
 
+Each row also carries ``pin``: the saved conversation the session is on now
+(``{source, skill, file, pinned}``), ``null`` while no capture names it.
+``pin_unknown`` says that could not be established.
+
 A rename of one of these sessions is also its conversation's title
 (:func:`title_from_session`). One renamed before its Copilot session id is known
 waits, and :func:`tick_forever` settles it once the id is.
@@ -19,7 +23,7 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, Request
 
@@ -27,7 +31,8 @@ from app.webapp.route_pools import MISC_FILES, SESSION_HOST, run_on
 from src import board
 from src.clients import session as session_client
 from src.team_os import live_state, titles
-from src.team_os.sources import resolve_sources
+from src.team_os.session_capture import saved_captures
+from src.team_os.sources import resolve_sources, skill_key
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
@@ -78,6 +83,27 @@ def title_from_session(cfg: WebappConfig, sessions: List[Dict[str, Any]], sessio
         titles.wait(session_id, title)
 
 
+def _pins(cfg: WebappConfig, sessions: List[Dict[str, Any]]) -> Optional[Dict[str, Dict[str, Any]]]:
+    """Each session's saved conversation by launcher session id, or ``None``: not known."""
+    try:
+        on_now = live_state.current_conversations(cfg, sessions)
+        saved = saved_captures(cfg, set(on_now.values()))
+    except (OSError, ValueError) as exc:
+        logger.warning("⚠️ team os live list: saved conversations not known (%s)", exc.__class__.__name__)
+        return None
+    first = resolve_sources(cfg)[0]
+    pins: Dict[str, Dict[str, Any]] = {}
+    for session_id, sid in on_now.items():
+        if sid not in saved:
+            continue
+        source, skill_id, path = saved[sid]
+        # The entry the pin endpoint writes and the history list reads.
+        entry = f"{skill_key(source, first, skill_id)}/{path.name}"
+        pins[session_id] = {"source": source.id, "skill": skill_id, "file": path.name,
+                            "pinned": entry in cfg.team_os_conversation_pins}
+    return pins
+
+
 def _live_rows(cfg: WebappConfig, sessions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """One row per Team OS session, newest first, with its Board card's status."""
     mine = [s for s in sessions if s.get("alive", True)]
@@ -85,19 +111,27 @@ def _live_rows(cfg: WebappConfig, sessions: List[Dict[str, Any]]) -> List[Dict[s
     if not mine:
         return []
     cards: Dict[str, Dict[str, Any]] = {}
+    complete = False
     try:
         state = board.read_sessions_state(Path(cfg.sessions_state_file))
         # Merged over every session: the claim walk needs the whole set.
         cards = {str(c.get("session_id")): c for c in board.merge_sessions(sessions, state["rows"])}
+        complete = bool(state["available"])
     except (OSError, ValueError) as exc:
         logger.warning("⚠️ team os live list: session status not readable (%s)", exc.__class__.__name__)
+    pins = _pins(cfg, sessions)
     rows = []
     for sess in mine:
-        card = cards.get(str(sess.get("session_id"))) or {}
+        session_id = str(sess.get("session_id"))
+        card = cards.get(session_id) or {}
+        pin = (pins or {}).get(session_id)
         rows.append({
             **{key: sess.get(key) for key in _ROW_KEYS},
             "state": live_state.state_of([card.get("status")]).value,
             "age_seconds": card.get("age_seconds"),
+            "pin": pin,
+            # Without the hook state a session may be on a conversation its flags don't name.
+            "pin_unknown": pin is None and (pins is None or not complete),
         })
     rows.sort(key=lambda r: str(r.get("started_at") or ""), reverse=True)
     return rows

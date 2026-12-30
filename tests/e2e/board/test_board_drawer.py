@@ -243,6 +243,12 @@ def test_board_drawer_chat_opens_chat_mode_for_the_same_session(
     expect(authed_page.locator("#toast")).to_have_text(re.compile("Copilot web link copied"))
     assert authed_page.evaluate("() => window.__copied") == [link]
 
+    # #1585: Back returns to the Board, though a wide window docked on Code.
+    back = authed_page.locator("#terminalBack")
+    expect(back).to_have_attribute("aria-label", "Back to Board")
+    back.click()
+    expect(authed_page.locator("#tabBoard")).to_have_attribute("aria-selected", "true")
+
 
 def test_board_drawer_survives_a_board_poll_mid_interaction(
     authed_page: Page, base_url: str
