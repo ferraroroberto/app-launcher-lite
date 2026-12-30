@@ -4,14 +4,6 @@
 
 import assert from 'node:assert/strict';
 
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const stub = () => new Proxy(function () {}, {
-  get: (t, p) => (p === Symbol.toPrimitive ? () => '' : stub()),
-  apply: () => stub(),
-});
-globalThis.document = stub();
-globalThis.window = stub();
-
 const { contextTier } = await import('../../../app/webapp/static/shared/format.js');
 
 assert.equal(contextTier(29), 'good');
