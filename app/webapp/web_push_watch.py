@@ -119,7 +119,7 @@ class Watch:
                 "Board: the chief asks", f"{ref}: {text}" if ref else text,
             ))
         merged = {
-            _row_key(row): row for row in plan.get("queue") or []
+            _row_key(row): row for row in plan.get("history") or []
             if row.get("status") == QueueStatus.MERGED
         }
         if self._merged is not None:

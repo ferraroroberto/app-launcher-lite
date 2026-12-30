@@ -36,6 +36,10 @@ class QueueStatus(StrEnum):
     WAITING_OWNER = "waiting-owner"
 
 
+#: A finished row, which the writer keeps in the plan's ``history`` list.
+FINISHED = frozenset({QueueStatus.MERGED, QueueStatus.CLOSED})
+
+
 def queue_status(row: Optional[Mapping[str, Any]]) -> Optional[QueueStatus]:
     """The row's status; ``None`` for no row, no status or a value outside the set."""
     if not row:

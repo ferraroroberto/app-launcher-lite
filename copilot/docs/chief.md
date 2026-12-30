@@ -19,6 +19,7 @@ chief-ops plan lane <repo> building|gate|idle|waiting [--item "#N" | --item skil
 chief-ops plan ask "<question>" --ref <repo>#<N> --option "Label::why" ...
 chief-ops plan unwait <id>       # UNWAIT=none id=<id> (exit 0) when nothing waits under it
 chief-ops plan dismiss <id> --updated-at <version>  # the Board's Remove question; DISMISS=ok|stale|none
+chief-ops plan move <repo>#<N> --to <pos>
 chief-ops plan prune             # drop merged rows
 chief-ops note "<one line>" [--kind K] [--ref <repo>#<N>]
 chief-ops inbox [--count]     # claim pending mailbox events
@@ -57,6 +58,10 @@ At a worker cap of 0 the cap rail refuses every `dispatch`, except one carrying 
 A lane carries an issue (`--item "#N"`) or a skill run with no issue behind it (`--item skill:<name>`, a lowercase name such as `skill:upstream-sync`); `chief_plan.py` refuses any other item. The Board's plan card shows a skill lane's item as the skill's name, with no issue link. The chief opens such a lane with `open <repo> --message-file <path>`, the file holding the skill command, and records it with `plan lane <repo> building --item skill:<name> --session <sid>`. A lane runs Lite's bundled skills (`issue-start`, `issue-yolo`, `issue-finish`, `issue-add`, `e2e`, `quick`) on any machine, and another skill only where the Copilot home holds `skills/<name>/SKILL.md`.
 
 The plan holds only the work of the launcher's `gitlab_group`: `plan add` (and each `--children` ref), a new `plan lane`, and `plan ask`/`wait` naming a repo are refused, with nothing written, when the repo is not a live project of that group (`chief/group_repos.py`, one `glab` read of the group's project list). When the list cannot be read the row is written and `GROUP=unknown repo=<repo> reason=<why>` follows the summary line.
+
+`plan add` and `plan move` end with `POSITION=<n> of <queued> queued`: the row's place among the rows whose status is `queued`, the count under the Board's Queued heading. A row that is not queued prints `POSITION=none reason=<status>`. The summary line names each count: `rows=` (everything in `queue`), `queued=` and `history=`.
+
+The plan file keeps finished rows apart. A row whose status becomes `merged` or `closed` (its issue was closed as not planned) leaves `queue` for the optional top-level `history` list, oldest first and with the same fields, in the same write; a ref is in one of the two lists, never both. An older file is split when it is loaded and stored that way by its next write, under the plan lock, with every row kept. `after` and `blocked-by` conditions, drain's in-plan check, `plan set`, `plan remove` and `plan prune` read both lists. `plan add` refuses a ref that is in `history`; `plan set <ref> --status queued` puts a reopened issue back at the end of the queue.
 
 `plan unwait <id>` that matches no waiting item writes nothing and prints `UNWAIT=none id=<id>` with exit 0. An instruction typed into the chief's terminal is not a Board answer, so there is nothing to clear and the no-op must not read as a failed call. An index out of range is still refused with exit 2.
 

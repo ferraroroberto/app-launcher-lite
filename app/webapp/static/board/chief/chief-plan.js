@@ -138,11 +138,18 @@ function planBucketGroup(opts) {
   });
 }
 
+// The plan's finished rows; the reader keeps them apart from the queue.
+function closedGroup(finished) {
+  return planBucketGroup({
+    bucket: CLOSED, track: 'board.plan-closed-fold', rows: finished, setAside: true,
+  });
+}
+
 // The queue's rows under the Backlog's bucket names, one row per issue, so
 // each group's count is that bucket's count among planned issues: Queued,
 // Blocked and Umbrellas equal the Backlog's, and Waiting on you here is the
 // planned part of the Backlog's. Queued shows even when empty, unfiltered.
-function bucketedQueue(planned, index, filter) {
+function bucketedQueue(planned, finished, index, filter) {
   const groups = groupPlanRows(planned, index);
   const rows = function (key) { return groups[key] || []; };
   const nodes = [];
@@ -168,14 +175,14 @@ function bucketedQueue(planned, index, filter) {
       cls: 'board-plan-parked', setAside: true }),
     planBucketGroup({ bucket: NOT_LOADED, track: 'board.plan-not-loaded-fold', rows: rows(NOT_LOADED) }),
     planBucketGroup({ bucket: 'other', track: 'board.plan-other-fold', rows: other, setAside: true }),
-    planBucketGroup({ bucket: CLOSED, track: 'board.plan-closed-fold', rows: rows(CLOSED), setAside: true }),
+    closedGroup(rows(CLOSED).concat(finished)),
   ].forEach(function (node) { if (node) nodes.push(node); });
   return nodes;
 }
 
 // Before the first GitLab fetch the Backlog has no buckets to read, so the
 // queue splits by the plan's own status, and says so.
-function unbucketedQueue(planned, filter) {
+function unbucketedQueue(planned, finished, filter) {
   const queue = planned.filter(function (q) { return !isParked(q); });
   const parked = planned.filter(isParked);
   const nodes = [];
@@ -198,6 +205,8 @@ function unbucketedQueue(planned, filter) {
       defaultOpen: onDesktop,
     }));
   }
+  const closed = closedGroup(finished);
+  if (closed) nodes.push(closed);
   return nodes;
 }
 
@@ -270,7 +279,7 @@ function groupChips(row) {
 // The reasons again as text under the plan's age: a phone has no hover to read
 // a chip's title with.
 function groupWhyLines(plan, filter) {
-  const rows = [].concat(plan.waiting_on_owner || [], plan.lanes || [], plan.queue || []);
+  const rows = [].concat(plan.waiting_on_owner || [], plan.lanes || [], plan.queue || [], plan.history || []);
   const whys = rows.filter(function (r) { return planRowShown(r, filter); }).map(groupWhy);
   return Array.from(new Set(whys.filter(Boolean))).map(function (text) {
     return planLine('board-plan-group-why', text);
@@ -566,7 +575,9 @@ export function renderChiefPlan(body, liveRead) {
     // Unfiltered, the Queued heading shows even when empty, as it always has;
     // a filter that empties it hides it, as the columns do.
     const planned = (plan.queue || []).filter(function (q) { return planRowShown(q, filter); });
-    nodes.push.apply(nodes, index ? bucketedQueue(planned, index, filter) : unbucketedQueue(planned, filter));
+    const finished = (plan.history || []).filter(function (q) { return planRowShown(q, filter); });
+    nodes.push.apply(nodes, index ? bucketedQueue(planned, finished, index, filter)
+      : unbucketedQueue(planned, finished, filter));
     const merged = mergedCount(plan);
     if (merged) nodes.push(clearMergedButton(merged));
   }

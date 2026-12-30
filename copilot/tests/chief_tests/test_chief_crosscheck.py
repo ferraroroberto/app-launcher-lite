@@ -34,7 +34,7 @@ class UnknownVerifierAutopilotTests(AutopilotCase):
         self.assertEqual(code, 0, out)
         self.assertIn("action=closed", out)
         self.assertEqual([path for path, _ in self.stub.posts], [STOP])
-        row = chief_plan.load(self.plan)["queue"][0]
+        row = chief_plan.load(self.plan)["history"][0]
         self.assertEqual(row["status"], "merged")
         self.assertIn("verifier unknown (glab timed out); merge request merged, issue closed", row["note"])
 
@@ -79,7 +79,7 @@ class CrosscheckTests(AutopilotCase):
         self.assertIn("CROSSCHECK=merged ref=demo#7", out)
         self.assertLess(out.index("STOPPED=lane-1"), out.index("PLAN=merged"))
         self.assertEqual([path for path, _ in self.stub.posts], [STOP])
-        row = chief_plan.load(self.plan)["queue"][0]
+        row = chief_plan.load(self.plan)["history"][0]
         self.assertEqual(row["status"], "merged")
         self.assertIn("verifier unknown (glab timed out)", row["note"])
         self.assertEqual(self._waiting(), [])

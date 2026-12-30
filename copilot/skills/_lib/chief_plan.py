@@ -50,11 +50,15 @@ class QueueStatus(enum.StrEnum):
     BUILDING = "building"                # a lane is working it
     GATE = "gate"                        # a lane holds the verification gate
     MERGED = "merged"                    # shipped; prune_items drops it
+    CLOSED = "closed"                    # its issue was closed as not planned
     PARKED = "parked"                    # deliberately not dispatched; needs a kind
     WAITING_OWNER = "waiting-owner"      # blocked on a plan ask answer
 
 
 QUEUE_STATUSES = tuple(status.value for status in QueueStatus)
+# A row with one of these is finished: it lives in `history`, so `queue` holds only live work.
+FINAL = (QueueStatus.MERGED.value, QueueStatus.CLOSED.value)
+HISTORY = "history"
 # Why a row is `parked`. Only `owner` rows are the owner's to act on, and they
 # ride the `needs-owner` label into the Board's "Waiting for start".
 PARKED_KINDS = ("owner", "umbrella", "blocked-by")
@@ -103,7 +107,7 @@ def plan_file() -> Path:
 
 def empty_plan() -> Dict[str, Any]:
     return {"version": VERSION, "updated_at": "", "lanes": [], "queue": [],
-            "waiting_on_owner": []}
+            "waiting_on_owner": [], HISTORY: []}
 
 
 # ---- validation --------------------------------------------------------------
@@ -151,14 +155,14 @@ def _check_model(errors: List[str], where: str, row: Dict[str, Any]) -> None:
 def validate(doc: Any) -> List[str]:
     """Every reason `doc` is not a v1 plan this writer may publish; empty = valid."""
     errors: List[str] = []
-    if not _check_fields(errors, "plan", doc, TOP_FIELDS, TOP_FIELDS):
+    if not _check_fields(errors, "plan", doc, TOP_FIELDS | {HISTORY}, TOP_FIELDS):
         return errors
     if doc.get("version") != VERSION:
         errors.append(f"version: must be {VERSION}")
     stamp = doc.get("updated_at")
     if not isinstance(stamp, str) or not _ISO_Z.fullmatch(stamp):
         errors.append("updated_at: must be a UTC timestamp like 2026-09-26T14:40:00Z")
-    for key in ("lanes", "queue", "waiting_on_owner"):
+    for key in ("lanes", "queue", "waiting_on_owner", HISTORY):
         if key in doc and not isinstance(doc[key], list):
             errors.append(f"{key}: must be a list")
     if errors:
@@ -182,9 +186,10 @@ def validate(doc: Any) -> List[str]:
             errors.append(f"{where}.item: must be #N, skill:<name> or empty")
         _check_model(errors, where, lane)
 
+    # One ref is on the plan once, whichever list holds it.
     seen = set()
-    for i, row in enumerate(doc["queue"]):
-        where = f"queue[{i}]"
+    listed = [(f"{name}[{i}]", row) for name in ("queue", HISTORY) for i, row in enumerate(doc.get(name, []))]
+    for where, row in listed:
         if not _check_fields(errors, where, row, QUEUE_FIELDS,
                              {"repo", "ref", "title", "status"}):
             continue
@@ -204,6 +209,8 @@ def validate(doc: Any) -> List[str]:
         _check_model(errors, where, row)
         _check_kind(errors, where, row)
         _check_dispatch_fields(errors, where, row)
+        if where.startswith(HISTORY) and row.get("status") not in FINAL:
+            errors.append(f"{where}.status: must be one of {', '.join(FINAL)}")
 
     ids: set = set()
     for i, row in enumerate(doc["waiting_on_owner"]):
@@ -331,8 +338,30 @@ def upgrade_names(doc: Any) -> Any:
     return doc
 
 
+def all_rows(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Every row the plan holds, live ones first: what "is this ref in the plan" must read."""
+    return [*doc["queue"], *doc.get(HISTORY, [])]
+
+
+def split_finished(doc: Dict[str, Any]) -> None:
+    """Put each row in the list its status belongs to. A row that is no longer finished goes to the
+    end of the queue; the order within each list is kept."""
+    queue, past = doc["queue"], doc.get(HISTORY, [])
+    doc["queue"] = [row for row in queue if row["status"] not in FINAL] + [
+        row for row in past if row["status"] not in FINAL]
+    doc[HISTORY] = [row for row in past if row["status"] in FINAL] + [
+        row for row in queue if row["status"] in FINAL]
+
+
+def queued_position(doc: Dict[str, Any], ref: str) -> Tuple[Optional[int], int]:
+    """`(1-based place among the queued rows, queued rows)`; the place is None for any other row."""
+    queued = [(row["repo"], row["ref"]) for row in doc["queue"] if row["status"] == QueueStatus.QUEUED]
+    key = split_ref(ref)
+    return (queued.index(key) + 1 if key in queued else None), len(queued)
+
+
 def load(path: Path) -> Dict[str, Any]:
-    """The current plan; a missing file is the empty plan.
+    """The current plan, finished rows in `history`; a missing file is the empty plan.
 
     Raises ValueError for a file that exists but is not a valid v1 plan -- the
     writer refuses to build on it rather than overwrite it silently.
@@ -349,6 +378,7 @@ def load(path: Path) -> Dict[str, Any]:
     if problems:
         raise ValueError(f"{path.name} is not a valid v1 plan ({problems[0]}); "
                          "`plan clear` resets it")
+    split_finished(doc)
     return doc
 
 
@@ -368,6 +398,7 @@ def update(
     with state_lock(path):
         doc = empty_plan() if reset else load(path)
         mutate(doc)
+        split_finished(doc)
         doc["updated_at"] = _iso_z(now or _now())
         problems = validate(doc)
         if problems:
@@ -386,11 +417,13 @@ def split_ref(ref: str) -> Tuple[str, str]:
     return match.group(1), match.group(2)
 
 
-def _index(doc: Dict[str, Any], ref: str) -> int:
+def _locate(doc: Dict[str, Any], ref: str) -> Tuple[List[Dict[str, Any]], int]:
+    """The list holding `ref`, the queue or the history, and its index there."""
     repo, local = split_ref(ref)
-    for i, row in enumerate(doc["queue"]):
-        if row["repo"] == repo and row["ref"] == local:
-            return i
+    for rows in (doc["queue"], doc.get(HISTORY, [])):
+        for i, row in enumerate(rows):
+            if row["repo"] == repo and row["ref"] == local:
+                return rows, i
     raise ValueError(f"{ref} is not in the queue")
 
 
@@ -558,15 +591,15 @@ def _child_refs(doc: Dict[str, Any], parent: str, children: str) -> List[str]:
         refs.append(f"{repo}{local}")
     if not refs:
         raise ValueError("--children needs at least one <repo>#<N>")
-    queued = {f"{row['repo']}{row['ref']}".lower() for row in doc["queue"]}
+    planned = {f"{row['repo']}{row['ref']}".lower() for row in all_rows(doc)}
     seen: Set[str] = set()
     for child in refs:
         if child.lower() == parent.lower():
             raise ValueError(f"{child} cannot be a child of itself")
         if child.lower() in seen:
             raise ValueError(f"{child} is named twice in --children")
-        if child.lower() in queued:
-            raise ValueError(f"{child} is already in the queue")
+        if child.lower() in planned:
+            raise ValueError(f"{child} is already on the plan")
         seen.add(child.lower())
     return refs
 
@@ -584,6 +617,10 @@ def add_item(doc: Dict[str, Any], ref: str, title: str, status: str = QueueStatu
     and model. Then `chief_ops.py drain` finds the next item with no judgment of its own.
     """
     repo, local = split_ref(ref)
+    past = next((row for row in doc.get(HISTORY, []) if (row["repo"], row["ref"]) == (repo, local)), None)
+    if past is not None:
+        raise ValueError(f"{repo}{local} is {past['status']} in the plan's history; "
+                         f"`plan set {repo}{local} --status queued` puts it back")
     if status == QueueStatus.WAITING_OWNER:
         _require_question(doc, ref)
     child_refs = _child_refs(doc, f"{repo}{local}", children) if children is not None else []
@@ -621,7 +658,8 @@ def set_item(doc: Dict[str, Any], ref: str, status: Optional[str] = None,
     """
     if all(value is None for value in (status, note, title, model, kind, brief, after)):
         raise ValueError("nothing to set: pass --status, --note, --title, --model, --kind, --brief or --after")
-    row = doc["queue"][_index(doc, ref)]
+    rows, index = _locate(doc, ref)
+    row = rows[index]
     if status == QueueStatus.WAITING_OWNER:
         _require_question(doc, ref)
     if status == QueueStatus.PARKED or kind or (status is not None and row["status"] == QueueStatus.PARKED):
@@ -646,13 +684,17 @@ def _position(at: int, slots: int) -> int:
 
 
 def move_item(doc: Dict[str, Any], ref: str, to: int) -> None:
-    """Move an item to 1-based position `to`."""
-    row = doc["queue"].pop(_index(doc, ref))
+    """Move an item to 1-based position `to` in the queue; a finished row has no place there."""
+    rows, index = _locate(doc, ref)
+    if rows is not doc["queue"]:
+        raise ValueError(f"{ref} is {rows[index]['status']}, so it has no place in the queue")
+    row = rows.pop(index)
     doc["queue"].insert(_position(to, len(doc["queue"]) + 1), row)
 
 
 def remove_item(doc: Dict[str, Any], ref: str) -> None:
-    doc["queue"].pop(_index(doc, ref))
+    rows, index = _locate(doc, ref)
+    rows.pop(index)
 
 
 def blocked_rows(doc: Dict[str, Any]) -> List[Tuple[str, str]]:
@@ -672,7 +714,7 @@ def requeue_unblocked(doc: Dict[str, Any], ready: Sequence[Tuple[str, str]]) -> 
 
 
 def prune_items(doc: Dict[str, Any], statuses: Sequence[str] = (QueueStatus.MERGED,)) -> int:
-    """Drop every queue row whose status is in `statuses`; returns how many went.
+    """Drop every row, finished ones included, whose status is in `statuses`; returns how many went.
 
     Lanes and waiting items are never touched: a lane's `item` is only a `#N`
     or `skill:<name>` pointer, and a question outlives the row it was asked about.
@@ -680,10 +722,10 @@ def prune_items(doc: Dict[str, Any], statuses: Sequence[str] = (QueueStatus.MERG
     unknown = sorted(set(statuses) - set(QUEUE_STATUSES))
     if unknown:
         raise ValueError(f"unknown status {unknown[0]!r}; use one of {', '.join(QUEUE_STATUSES)}")
-    kept = [row for row in doc["queue"] if row["status"] not in statuses]
-    pruned = len(doc["queue"]) - len(kept)
-    doc["queue"][:] = kept
-    return pruned
+    before = len(all_rows(doc))
+    for rows in (doc["queue"], doc.get(HISTORY, [])):
+        rows[:] = [row for row in rows if row["status"] not in statuses]
+    return before - len(all_rows(doc))
 
 
 def prune_plan_file(path: Path, statuses: Sequence[str] = (QueueStatus.MERGED,)) -> int:

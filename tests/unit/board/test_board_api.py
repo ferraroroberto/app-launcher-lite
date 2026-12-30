@@ -82,6 +82,27 @@ _PLAN_V1 = {
 }
 
 
+@pytest.mark.parametrize("stored", ["history", "queue"])
+def test_finished_plan_rows_read_as_history_from_either_list(tmp_path: Path, stored: str):
+    """A file no writer has touched since the split still holds finished rows in `queue`."""
+    f = tmp_path / "chief-plan.json"
+    done = [{"repo": "app", "ref": "#1", "title": "a", "status": "merged"},
+            {"repo": "app", "ref": "#2", "title": "b", "status": "closed"}]
+    live = {"repo": "app", "ref": "#3", "title": "c", "status": "queued"}
+    doc = {"version": 1, "updated_at": "", "lanes": [], "queue": [live], "waiting_on_owner": []}
+    doc[stored] = done + doc.get(stored, [])
+    f.write_text(json.dumps(doc), encoding="utf-8")
+    plan = chief_plan.read_chief_plan(f, "octo")
+    assert [r["ref"] for r in plan["history"]] == ["#1", "#2"]
+    assert plan["history"][0]["ref_url"].endswith("/octo/app/-/issues/1")
+    assert [r["ref"] for r in plan["queue"]] == ["#3"]
+    assert [r["ref"] for r in chief_plan.read_plan_index(f)["queue"]] == ["#3"]
+
+    # Only finished rows left: still a plan, so the card can show and clear them.
+    f.write_text(json.dumps({**doc, "queue": [], "history": done}), encoding="utf-8")
+    assert chief_plan.read_chief_plan(f)["state"] == "ok"
+
+
 def test_chief_plan_reader_is_tolerant(tmp_path: Path):
     """Format v1 read by contract: unknown fields dropped, a non-row skipped,
     an unknown status passed through for the neutral chip; missing or an
@@ -112,6 +133,7 @@ def test_chief_plan_reader_is_tolerant(tmp_path: Path):
             "recommendation": "", "id": "", "question": "Remember the last tab?", "options": [],
             "multi": False, "ref_url": "", "asked_at": "",
         }],
+        "history": [],
     }
 
     f.write_text(json.dumps({"version": 1, "queue": [], "lanes": [], "waiting_on_owner": []}), encoding="utf-8")
