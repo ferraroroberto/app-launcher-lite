@@ -39,10 +39,11 @@ RENDER_BLOCKING_BYTES = 70 * 1024
 # component folders' group names lengthen every vendored URL, about 250 bytes; a page header's
 # tappable parts are about 2 KB: the vendored renderer's buttons and where each part lands; the
 # Sessions rows' CPU ring is about 1.6 KB: its drawing, its styles, the header ring and the
-# processes sheet's markup, the sheet's code loading on the first tap). The cap keeps about 0.5 KB of headroom: the page's asset
+# processes sheet's markup, the sheet's code loading on the first tap; the Board's Send to queue sheet and its checkbox
+# styles are about 0.4 KB). The cap keeps about 0.5 KB of headroom: the page's asset
 # version stamps change with every commit and move the gzipped total by up to
 # about 60 bytes either way, so a tighter cap fails on commits that add nothing.
-FIRST_LOAD_BYTES = 157 * 1024 + 512
+FIRST_LOAD_BYTES = 158 * 1024
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal/terminal.js",
