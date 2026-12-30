@@ -110,7 +110,9 @@ export function renderHomeHead() {
       target: function () { openWaitingSessions(stalled); }, track: 'code.head-stalled',
       label: 'Open ' + stalled.length + ' stalled on the Board' });
   }
-  renderFittedHeadStatus(els.homeHeadStatus, exceptions, plural(shown.length, 'session', 'sessions'));
+  // No count before there is one: "0 sessions" is a live read's answer.
+  renderFittedHeadStatus(els.homeHeadStatus, exceptions,
+    state.sessionsReadAt ? plural(shown.length, 'session', 'sessions') : '');
   renderOtherHeads();
   renderBoardBadge();
 }
