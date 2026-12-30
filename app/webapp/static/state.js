@@ -258,6 +258,7 @@ export const els = {
   chatNote: document.getElementById('chatNote'),
   contextRing: document.getElementById('contextRing'),
   contextRingLabel: document.getElementById('contextRingLabel'),
+  laneHeaderRing: document.getElementById('laneHeaderRing'),
   sessionMode: document.getElementById('sessionMode'),
   sessionModeTerminal: document.getElementById('sessionModeTerminal'),
   sessionModeChat: document.getElementById('sessionModeChat'),
@@ -281,6 +282,15 @@ export const els = {
 
   // Background tasks sheet
   // Links sheet (links/links-sheet.js)
+  // Lane processes sheet (sessions/lane-load.js)
+  laneSheet: document.getElementById('laneSheet'),
+  laneClose: document.getElementById('laneClose'),
+  laneName: document.getElementById('laneName'),
+  laneSummary: document.getElementById('laneSummary'),
+  laneState: document.getElementById('laneState'),
+  laneRows: document.getElementById('laneRows'),
+  laneMore: document.getElementById('laneMore'),
+  laneOpen: document.getElementById('laneOpen'),
   linksSheet: document.getElementById('linksSheet'),
   linksClose: document.getElementById('linksClose'),
   linksDone: document.getElementById('linksDone'),

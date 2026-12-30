@@ -131,6 +131,7 @@ export function sessionMarkState(status, chief) {
 const MARKS = {
   running: { label: 'Running' },
   waiting: { label: 'Waiting for you' },
+  idle: { label: 'Idle', glyph: 'pause' },
   stopping: { label: 'Stopping' },
   unknown: { label: 'Couldn’t check for a running session', glyph: 'circle-help' },
 };
