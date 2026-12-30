@@ -110,12 +110,13 @@ export function fmtCredits(value, digits) {
   return value >= 100 ? String(Math.round(value)) : value.toFixed(1);
 }
 
-// Color tier for a usage percentage — same 60/80 thresholds as fleet-config's
-// statusline-command.ps1, so every surface agrees on what counts as "close".
-export function usageTier(pct) {
+// Colour tier for a context-window percentage, shared by every surface that
+// colours context. Low on purpose: a window is already heavy well before it is
+// close to full. Usage meters are not context and do not use it.
+export function contextTier(pct) {
   if (pct == null || isNaN(pct)) return 'muted';
-  if (pct >= 80) return 'danger';
-  if (pct >= 60) return 'warn';
+  if (pct > 50) return 'danger';
+  if (pct > 30) return 'warn';
   return 'good';
 }
 
