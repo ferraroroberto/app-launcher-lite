@@ -17,7 +17,7 @@
  */
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
-import { openSessionOverlay } from '../shell/lazy-views.js';
+import { forgetSessionOrigin, openSessionOverlay } from '../shell/lazy-views.js';
 import { fetchSessions, listedRow } from '../sessions/sessions.js';
 import { usage } from '../shell/usage.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
@@ -60,6 +60,7 @@ async function launchResumed(link, found, t0) {
   });
   if (!body || !body.session) throw new Error('The launch returned no session');
   openSessionOverlay(body.session);
+  forgetSessionOrigin();
   fetchSessions().catch(function () {});
   usage.track('resume-link.launched');
   console.info('[resume-link] launched ' + link.id.slice(0, 8) + ': overlay open in ' + elapsed(t0) + ' ms');
@@ -86,6 +87,7 @@ export async function openResumeLink(link) {
       // The list's own row when it has one (it carries the fields the
       // overlay's mode pick reads); else the session-host row the server sent.
       openSessionOverlay(listedRow(found.live_sid) || found.session);
+      forgetSessionOrigin();
       usage.track('resume-link.live');
       console.info('[resume-link] live ' + link.id.slice(0, 8) + ': overlay open in ' + elapsed(t0) + ' ms');
     } else if (found.busy) {

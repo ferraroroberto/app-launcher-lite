@@ -1,6 +1,6 @@
 /* Live now: one row per session running in a Team OS folder, above the skills,
  * read from the session host so a session shows before its conversation is
- * captured. A tap opens it on the Code tab; its kebab renames it, the same
+ * captured. A tap opens its session view; its kebab renames it, the same
  * rename as everywhere else, which also titles its conversation. A host that
  * cannot be asked is said, never drawn as nothing running.
  */
@@ -13,7 +13,6 @@ import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { avatar } from '../widgets/glance.js';
 import { fmtDuration } from '../shared/format.js';
 import { fetchSessions, openSession, openSessionRename, teamOsSessionTitle } from '../sessions/sessions.js';
-import { setTab } from '../tabs.js';
 import { liveMark } from './team-os-history.js';
 
 const POLL_MS = 5000;
@@ -34,7 +33,6 @@ function sessionOf(s) {
 }
 
 function openLive(s) {
-  setTab('claude');
   fetchSessions().catch(function () {});
   openSession(sessionOf(s));
 }
@@ -67,7 +65,7 @@ function liveRow(s) {
     ].filter(Boolean).join(' · '),
     metaSplit: true,
     avatar: monogram(s.name),
-    label: 'Open ' + title + ' on Code',
+    label: 'Open ' + title,
     onMain: open,
     trailing: mark,
     kebabClass: 'teamos-menu-anchor',
@@ -77,7 +75,7 @@ function liveRow(s) {
   const menuEl = menu.attach(s.session_id, row.kebab, [
     {
       dataset: { item: 'teamos-live-open', track: 'team-os.live-open' },
-      glyph: 'messages-square', label: 'Open on Code', onTap: open,
+      glyph: 'messages-square', label: 'Open', onTap: open,
     },
     {
       dataset: { item: 'teamos-live-rename', track: 'team-os.live-rename' },
@@ -105,7 +103,8 @@ const draw = onlyChanged(paint, function (body) {
 });
 
 async function read() {
-  if (state.tab !== 'teamos' || !els.teamOsRunning) return;
+  // Idle under the session view, which covers the group on a phone.
+  if (state.tab !== 'teamos' || state.sessionView || !els.teamOsRunning) return;
   try {
     const body = await jsonApi('/api/team-os/live');
     draw({ available: body.available === true, sessions: body.sessions || [] });

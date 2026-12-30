@@ -115,10 +115,44 @@ def _walk_live_now(page: Page, live: dict, renames: list, running) -> None:
     field.press("Enter")
     expect(page.locator("#sessionRenameDialog")).to_be_hidden()
     assert renames == [{"title": "Friday plan"}], renames
-    # A tap on the running session opens it on the Code tab.
-    running.locator(".action-row-main").click()
-    expect(page.locator("#tabClaude")).to_have_attribute("aria-selected", "true")
+    _back_returns_to_the_opener(page, running)
+
+
+def _back_to(page: Page, name: str, tab: str) -> None:
+    back = page.locator("#terminalBack")
     expect(page.locator("#terminalOverlay")).to_be_visible(timeout=OVERLAY_OPEN_MS)
+    expect(back).to_have_attribute("aria-label", f"Back to {name}")
+    back.click()
+    expect(page.locator("#terminalOverlay")).to_be_hidden()
+    expect(page.locator(tab)).to_have_attribute("aria-selected", "true")
+
+
+def _back_returns_to_the_opener(page: Page, running) -> None:
+    """#1585, on the desktop window and the phone: Team comes back scrolled where it
+    was, Code as itself, and a link straight to a session goes to Code although the
+    page restored the Team tab."""
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"], "height": 260})
+    # The wide layout scrolls main.app, a phone the document.
+    position = "window.scrollY + document.querySelector('main.app').scrollTop"
+    row = running.locator(".action-row-main")
+    row.evaluate("e => e.scrollIntoView({block: 'center'})")
+    scrolled = page.evaluate(position)
+    assert scrolled > 0
+    row.evaluate("e => e.click()")  # a pointer click may scroll the row first
+    _back_to(page, "Team", "#tabTeamOS")
+    page.wait_for_function(f"y => Math.abs({position} - y) < 2", arg=scrolled)
+    page.set_viewport_size(size)
+
+    page.locator("#tabClaude").click()
+    page.locator('#sessionsList li[data-session-id="s-plan"] .action-row-main').click()
+    _back_to(page, "Code", "#tabClaude")
+
+    page.locator("#tabTeamOS").click()
+    origin = page.url.split("?")[0]
+    page.goto(f"{origin}?session=s-plan", wait_until="domcontentloaded")
+    _back_to(page, "Code", "#tabClaude")
+    page.locator("#tabTeamOS").click()
 
 
 def _expect_pins_and_running(page: Page, rows):

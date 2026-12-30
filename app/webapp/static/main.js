@@ -13,7 +13,7 @@ import { fetchConfig, wireClaudeOptions } from './settings/claude-options.js';
 import { fetchSessions, listedRow, wireSessions } from './sessions/sessions.js';
 import { fetchSystemLoad, wireSystemLoad } from './shell/system-load.js';
 import { fetchAgents } from './apps/apps-reads.js';
-import { adoptApps, adoptBoard, fetchApps, fetchBoard, fetchJobs, fetchListeners, fetchRunningApps, fetchSkills, markMirrorWindowEarly, openBoardCard, openScreenWindow, openTerminal, prefetchViews, refreshGitStatus, renderBoard, startSessionViews, wireViewOpeners } from './shell/lazy-views.js';
+import { adoptApps, adoptBoard, fetchApps, fetchBoard, fetchJobs, fetchListeners, fetchRunningApps, fetchSkills, forgetSessionOrigin, markMirrorWindowEarly, openBoardCard, openScreenWindow, openTerminal, prefetchViews, refreshGitStatus, renderBoard, startSessionViews, wireViewOpeners } from './shell/lazy-views.js';
 import { fetchWebauthnStatus, wireWebauthn, writeTerminalToken } from './shell/webauthn.js';
 import { isWideLayout } from './shell/layout.js';
 import { openDesktopColumns } from './board/board-columns.js';
@@ -255,6 +255,7 @@ async function boot() {
   if (deepLinkSid) {
     await Promise.all([lists, status, webauthn]);
     openTerminal(listedRow(deepLinkSid) || { session_id: deepLinkSid, name: deepLinkSid });
+    forgetSessionOrigin();
   }
   // safe() never rejects, so neither does this: boot() resolves once every
   // boot fetch has settled.

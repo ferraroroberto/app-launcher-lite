@@ -300,6 +300,10 @@ export function closeSessionOverlay() {
   if (views) views.overlay.closeSessionOverlay();
 }
 
+export function forgetSessionOrigin() {
+  return use(sessionViews, function (v) { return v.overlay.forgetSessionOrigin(); });
+}
+
 export function openLinks(session) {
   return use(sessionViews, function (v) { return v.links.openLinks(session); });
 }

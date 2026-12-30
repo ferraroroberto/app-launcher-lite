@@ -73,6 +73,7 @@ import { ensureTerminalToken } from '../shell/webauthn.js';
 // Mode routing. Circular with this module by design (same shape as
 // sessions.js ↔ terminal.js): nothing here runs at import time.
 import {
+  backFromSessionOverlay,
   closeSessionOverlay,
   inChatMode,
   kickViewRefresh,
@@ -884,7 +885,7 @@ export function wireTerminal() {
     applyTermTheme();
   }).catch(function () { /* built-ins stand */ });
   // ‹ Back closes the whole overlay, whichever pane is showing.
-  els.terminalBack.addEventListener('click', closeSessionOverlay);
+  els.terminalBack.addEventListener('click', backFromSessionOverlay);
   wireSessionModeToggle();
   // ⋮ session menu + the Latest pill — terminal-bar.js. Stop and
   // kill live in the menu, not as an in-bar ✕.
