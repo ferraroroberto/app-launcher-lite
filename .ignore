@@ -65,6 +65,7 @@
 /src/installer_declaration.py
 /src/installer_inplace.py
 /src/installer_migrate.py
+/src/package_sync/_vendored/bump.py
 /src/ports_scan.py
 /src/team_mirror/_vendored/personal_data_ratchet.py
 /src/team_mirror/_vendored/ratchet_baseline.py
