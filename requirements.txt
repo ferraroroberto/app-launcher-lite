@@ -29,7 +29,9 @@ resvg-py>=0.3.0
 # Webapp
 fastapi>=0.110
 uvicorn[standard]>=0.27
-hypercorn>=0.18
+# Capped below 0.19: 0.19.x keeps an HTTP/2 connection open forever when its
+# client closes the socket without a GOAWAY (tests/unit/core/test_webapp_serve.py).
+hypercorn>=0.18,<0.19
 # Multipart form parsing — image uploads to the interactive terminal
 python-multipart>=0.0.9
 
