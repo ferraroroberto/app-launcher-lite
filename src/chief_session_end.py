@@ -166,6 +166,7 @@ def retract_if_stopped(inbox: Path, sid: str, published: Path) -> bool:
     if not chief_stopped(inbox, sid):
         return False
     try:
+        # security-exempt: the event publish() itself wrote into the app's own inbox
         published.unlink()
     except FileNotFoundError:
         pass  # the sweep or a reader took it
@@ -236,6 +237,7 @@ def publish(inbox: Path, event: Dict[str, Any], now_ms: Optional[int] = None) ->
         runtime_files.replace(tmp, final)
     except BaseException:
         try:
+            # security-exempt: the temp file this call made in the app's own inbox
             tmp.unlink()
         except OSError:
             pass
