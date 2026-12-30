@@ -1846,7 +1846,7 @@ surfaces:
     reach:
       - a job row's tap
     holds:
-      - the job's name, schedule and latest runs with their output
+      - the job's name, schedule and recent runs as one-line rows, each with its output
       - a run that started more than 15 minutes after its fire says how long it waited, and behind which job
       - Run now
     links:

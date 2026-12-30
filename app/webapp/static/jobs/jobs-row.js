@@ -294,7 +294,6 @@ function describeLastRun(job) {
   } else {
     bits.push('never run');
   }
-  if (job.stuck) bits.push(icon('triangle-alert') + ' stuck');
   return bits.join(' · ');
 }
 
@@ -320,8 +319,7 @@ function detailRow(label, value) {
   key.textContent = label;
   const val = document.createElement('span');
   val.className = 'job-detail-value';
-  if (typeof value === 'string') val.innerHTML = value;
-  else val.appendChild(value);
+  val.textContent = value;
   row.append(key, val);
   return row;
 }
@@ -341,11 +339,6 @@ export function renderJobDetails(job) {
 
   const stats = job.stats || {};
   const successRate = stats.success_rate_30d;
-  const kept = [];
-  if (Number.isFinite(job.run_count)) kept.push(job.run_count + ' kept');
-  if (Number.isFinite(job.pinned_count) && job.pinned_count > 0) {
-    kept.push(job.pinned_count + ' pinned');
-  }
 
   const rows = [
     detailRow('Type', job.target_kind || '?'),
@@ -356,9 +349,14 @@ export function renderJobDetails(job) {
     detailRow('Duration', describeDuration(job)),
     detailRow('Success', successRate != null && Number.isFinite(successRate)
       ? Math.round(successRate * 100) + '% over 30 days' : null),
-    detailRow('Runs', kept.length ? kept.join(' · ') : null),
+    detailRow('Runs', Number.isFinite(job.run_count) ? job.run_count + ' kept' : null),
     detailRow('Last run', describeLastRun(job)),
   ];
+  if (job.stuck) {
+    const glyph = document.createElement('span');
+    glyph.innerHTML = icon('triangle-alert');
+    rows[rows.length - 1].lastChild.append(' · ', glyph, ' stuck');
+  }
 
   // The situational flags, kept as chips: each is a fact, not a measurement.
   const flags = document.createElement('div');
