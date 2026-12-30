@@ -25,7 +25,7 @@
 
 import { els, state } from '../state.js';
 import { jsonApi, sessionRoute } from '../api.js';
-import { fmtCredits, usageTier } from '../shared/format.js';
+import { contextTier, fmtCredits } from '../shared/format.js';
 import { bindLongPressHint } from '../widgets/long-press-hint.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 
@@ -77,14 +77,14 @@ function num(value) {
   return typeof value === 'number' && isFinite(value) ? value : null;
 }
 
-// Fill `ring`'s arc to `percent` and give it the 60/80 tier every other usage
-// figure in the app has. An open sub-agent's ring (subagent-view.js) shares it.
+// Fill `ring`'s arc to `percent` and give it the context colour tier. An open
+// sub-agent's ring (subagent-view.js) shares it.
 export function drawArc(ring, percent) {
   const filled = percent == null ? 0 : Math.max(0, Math.min(100, percent));
   const dash = (RING_LENGTH * filled / 100).toFixed(2);
   ring.querySelector('.context-ring-fill')
     .setAttribute('stroke-dasharray', dash + ' ' + RING_LENGTH.toFixed(2));
-  const tier = percent == null ? '' : usageTier(percent);
+  const tier = percent == null ? '' : contextTier(percent);
   ring.dataset.tier = tier === 'warn' || tier === 'danger' ? tier : 'normal';
 }
 
