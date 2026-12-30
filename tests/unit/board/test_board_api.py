@@ -448,6 +448,13 @@ def test_api_board_survives_session_host_down(webapp_client, caplog):
     assert any("readable again" in r.getMessage() for r in caplog.records)
 
 
+def test_build_board_puts_failing_jobs_and_pipelines_above_open_mrs():
+    """#1535: a failing job or red pipeline is read first, so it sits above the MRs."""
+    github = {"prs": [{"kind": "pr"}], "ci": {"projects": {"demo": {"state": forge.CI_RED}}}}
+    kinds = [c["kind"] for c in board.build_board([], github, [{"kind": "job"}])["other"]]
+    assert kinds == ["job", "ci", "pr"]
+
+
 def test_api_refresh_endpoint_fills_cache(webapp_client, monkeypatch):
     client, app, _overrides = webapp_client
     fake = _FakeGh()

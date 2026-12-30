@@ -7,8 +7,8 @@
  * Your turn (stalled/awaiting-decision/awaiting-input sessions — a split
  * of the old undifferentiated needs-you, sharpened by a
  * tool-pending carve-out — then the owner checks, board/owner/owner-checks.js),
- * MRs and jobs (open MRs + failed/unconfirmed/stuck
- * jobs), Done today (closed issues today). Each lane
+ * MRs and jobs (failed/unconfirmed/stuck jobs and red
+ * pipelines, then open MRs), Done today (closed issues today). Each lane
  * is a collapsible section card like every other tab's — stacked on
  * the phone, side by side on the desktop grid — with its count in the
  * summary, or a folded lane's exception ("1 failing").
