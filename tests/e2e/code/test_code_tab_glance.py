@@ -25,7 +25,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e.board.test_board_nav_badge import _session
-from tests.e2e.fixtures.waits import stable_eval
+from tests.e2e.fixtures.waits import stable_eval, wait_until
 
 pytestmark = pytest.mark.smoke
 
@@ -60,9 +60,49 @@ def _row(page: Page, sid: str):
     return page.locator(f'#sessionsList li[data-session-id="{sid}"]')
 
 
+def _assert_loading_and_failed_before_none(page: Page, base_url: str) -> None:
+    """A held read and a failed one are not "no sessions" (#1594)."""
+    _mock(page, [])
+    held: list = []
+    answer = {"status": 500, "body": "boom"}
+
+    def read(route) -> None:
+        # The first read is held; every later one gets the current answer.
+        if not held:
+            held.append(route)
+        else:
+            route.fulfill(content_type="application/json", **answer)
+
+    pattern = re.compile(r".*/api/claude-code/sessions$")
+    page.route(pattern, read)
+    page.goto(f"{base_url}/", wait_until="domcontentloaded")
+
+    state = page.locator("#sessionsState")
+    empty = page.locator("#sessionsEmpty")
+    wait_until(page, lambda: held, "the first session read")
+    expect(state).to_have_text("Reading sessions…")
+    expect(empty).to_be_hidden()
+    head = page.locator("#homeHeadStatus")
+    expect(head).to_have_text("")
+
+    held[0].fulfill(**answer)
+    expect(state).to_contain_text("Could not load the sessions.")
+    expect(empty).to_be_hidden()
+    expect(head).to_have_text("")
+
+    answer.update(status=200, body=_json.dumps({"sessions": []}))
+    state.get_by_role("button", name="Retry").click()
+    expect(empty).to_be_visible()
+    expect(state).to_be_hidden()
+    expect(head).to_have_text("0 sessions")
+    page.unroute(pattern, read)
+
+
 def test_rows_carry_the_boards_chips_and_the_header_falls_back_to_the_plain_count(
     authed_page: Page, base_url: str
 ) -> None:
+    _assert_loading_and_failed_before_none(authed_page, base_url)
+
     sessions = [_CHIEF, _WAITING, _STALLED, _WORKING, _UNKNOWN]
     usage = dict(_USAGE_AHEAD)
     _mock(authed_page, sessions, usage)

@@ -102,6 +102,7 @@ export const state = {
   sheetJob: null,    // job_id whose sheet is open (the inline accordion before)
   selectedRun: null, // { jobId, runId } — which run's log is in the sheet
   sessions: [],
+  sessionsReadAt: 0,   // when the last list landed; 0 until one has
   // Board tab: the /api/board payload, null until the
   // tab's first fetch. The 5 s poll self-gates on the tab being visible;
   // GitLab data inside it comes from the server-side glab cache and is only
@@ -445,6 +446,7 @@ export const els = {
   projectsSummaryMeta: document.getElementById('projectsSummaryMeta'),
   sessionsList: document.getElementById('sessionsList'),
   sessionsEmpty: document.getElementById('sessionsEmpty'),
+  sessionsState: document.getElementById('sessionsState'),
   appsList: document.getElementById('appsList'),
   appsFilterInput: document.getElementById('appsFilterInput'),
   appsFilterEmpty: document.getElementById('appsFilterEmpty'),

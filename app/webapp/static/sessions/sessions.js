@@ -37,6 +37,7 @@ import { fmtCredits, fmtDuration } from '../shared/format.js';
 import { SubmitState, submitState } from '../chat/submit-state.js';
 import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
+import { failedFetchState, setAsyncState } from '../widgets/async-state.js';
 import {
   attentionChip, chip, sessionMarkState, sessionRowMeta, sessionStatusParts, statusMark,
 } from '../widgets/glance.js';
@@ -239,7 +240,8 @@ export function renderSessions() {
   const host = els.sessionsList;
   const rows = document.createDocumentFragment();
   const shown = state.sessions;
-  els.sessionsEmpty.hidden = shown.length !== 0;
+  // "None" is a live read's answer.
+  els.sessionsEmpty.hidden = !state.sessionsReadAt || shown.length !== 0;
   renderHomeHead();
   // A row under a finger, or resting open, stays; the next poll draws.
   if (swipeInProgress(host)) return;
@@ -611,6 +613,8 @@ async function readSessions() {
   try {
     const body = await jsonApi('/api/claude-code/sessions');
     state.sessions = body.sessions || [];
+    state.sessionsReadAt = Date.now();
+    setAsyncState(els.sessionsState, 'ready');
     // A stopped row has left: forget its mark.
     stopping.forEach(function (id) {
       if (!listedRow(id)) stopping.delete(id);
@@ -623,7 +627,15 @@ async function readSessions() {
   } catch (exc) {
     // Sessions polling is best-effort — don't spam toasts.
     logPollFailure('sessions fetch failed', exc);
+    failedFetchState(els.sessionsState, state.sessionsReadAt > 0, state.sessionsReadAt,
+      'the sessions', retrySessions);
   }
+}
+
+// Only a tap says "reading" again: a poll would rebuild the Retry button.
+function retrySessions() {
+  setAsyncState(els.sessionsState, 'loading', { message: 'Reading sessions…' });
+  fetchSessions.fresh();
 }
 
 // --------------------------------------------------- rename dialog
