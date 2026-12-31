@@ -25,10 +25,11 @@ import re
 from typing import Dict, List
 
 MAX_RESPONSE_BYTES = 100 * 1024
-# The page and its one stylesheet block the first paint (about 68 KB together, gzipped,
-# with the stylesheet's whitespace squeezed). The cap keeps about 2 KB of headroom: another
-# zlib build gzips the same bytes a few dozen larger, and 85 bytes of headroom let a Mac fail it.
-RENDER_BLOCKING_BYTES = 70 * 1024
+# The page and its one stylesheet block the first paint (about 70 KB together, gzipped,
+# with the stylesheet's whitespace squeezed; the vendored fleet scrollbar rules are among
+# them). The cap keeps about 0.7 KB of headroom: another zlib build gzips the same bytes a
+# few dozen larger, and 85 bytes of headroom let a Mac fail it.
+RENDER_BLOCKING_BYTES = 71 * 1024
 # Page, stylesheet, main.js's static graph and the Code tab's code (about 157 KB
 # now: the page carries every Settings sheet's markup, each new sheet or group adds
 # some (the Notifications group is about 250 bytes, the folder view's dialog,
