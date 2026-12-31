@@ -12,6 +12,11 @@ the Copilot month from ``/api/copilot-usage`` (bar, pace tick, percent,
 reset date and pace words in their tone), and an unreadable plan figure
 reads "unknown" with its reason, never 0%, while this machine's line stays.
 
+A name too long for its box ends in "…" in the Sessions list and the session
+header and can still be read whole: a mouse gets a popover on hover, a touch
+screen a toast on tap, and a tap elsewhere on the row still opens the session.
+A name that fits shows nothing extra.
+
 Hermetic: the session list and the usage read are route-mocked before
 ``goto()`` (#510), with fictional sessions and numbers.
 """
@@ -24,7 +29,9 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._geometry import apply_matrix_leg
 from tests.e2e.board.test_board_nav_badge import _session
+from tests.e2e.fixtures.ui import stub_session_mirror
 from tests.e2e.fixtures.waits import stable_eval, wait_until
 
 pytestmark = pytest.mark.smoke
@@ -43,6 +50,11 @@ _USAGE_AHEAD = {**_USAGE, "state": "ok", "used_credits": 180.0, "today_credits":
                 "used_pct": 60.0, "reason": ""}
 _USAGE_UNKNOWN = {**_USAGE, "state": "unknown", "used_credits": None, "today_credits": 2.0,
                   "used_pct": None, "reason": "the Copilot CLI has not cached your plan on this machine"}
+
+
+_LONG = ("demo#52 Data model: real links between companies, offers, contacts, "
+         "interviews and every follow-up that is still waiting for an answer")
+_CLIPPED = "el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'"
 
 
 def _mock(page: Page, sessions: list[dict], usage: dict = _USAGE_AHEAD) -> None:
@@ -156,9 +168,58 @@ def test_rows_carry_the_boards_chips_and_the_header_falls_back_to_the_plain_coun
     expect(head).not_to_contain_text("dirty")
 
 
+def _assert_a_shortened_name_reads_whole(page: Page, base_url: str, sessions: list[dict],
+                                         touch: bool) -> None:
+    sessions[:] = [_session("s-long", "claude_turn", "working", manual_title=_LONG),
+                   _session("s-short", "claude_turn", "working", manual_title="demo#1 short")]
+    stub_session_mirror(page)
+    page.goto(f"{base_url}/", wait_until="domcontentloaded")
+    apply_matrix_leg(page, 390 if touch else 1000, "light")
+
+    name = _row(page, "s-long").locator(".name")
+    short = _row(page, "s-short").locator(".name")
+    popover, toast = page.locator(".name-popover"), page.locator("#toast")
+    overlay = page.locator("#terminalOverlay")
+    expect(name).to_have_text(_LONG)
+    assert stable_eval(name, _CLIPPED), "the long name must end in an ellipsis"
+    expect(page.get_by_role("button", name=f"Open {_LONG}")).to_have_count(1)
+
+    def reveal(target) -> None:
+        if touch:
+            target.tap()
+            expect(toast).to_have_text(_LONG)
+            expect(popover).to_be_hidden()
+        else:
+            target.hover()
+            expect(popover).to_be_visible()
+            expect(popover).to_have_text(_LONG)
+            page.mouse.move(0, 0)
+            expect(popover).to_be_hidden()
+
+    reveal(name)
+    expect(overlay).to_be_hidden()
+
+    if not touch:
+        short.hover()
+        expect(popover).to_be_hidden()
+    short.click()  # a name that fits is part of the row
+    expect(overlay).to_be_visible()
+    page.locator("#terminalBack").click()
+    expect(overlay).to_be_hidden()
+
+    _row(page, "s-long").locator(".session-open").click(position={"x": 4, "y": 4})
+    expect(overlay).to_be_visible()
+    header = page.locator("#terminalTitle .terminal-title-text")
+    expect(header).to_have_text(_LONG)
+    assert stable_eval(header, _CLIPPED), "the header name must end in an ellipsis"
+    if touch:
+        page.evaluate("() => { document.getElementById('toast').hidden = true; }")
+    reveal(header)
+
+
 @pytest.mark.iphone
 def test_header_exceptions_and_a_stopped_chief_row_fit_at_390px(
-    authed_page: Page, base_url: str
+    authed_page: Page, base_url: str, browser_name: str
 ) -> None:
     """The header rule's two parts fit the phone's header line uncut, in their
     compact form beside the CPU reading, which never hides. With no chief
@@ -187,3 +248,6 @@ def test_header_exceptions_and_a_stopped_chief_row_fit_at_390px(
       return parts.filter(p => p.scrollWidth > p.clientWidth).map(p => p.textContent);
     }""")
     assert cut == [], f"the stopped chief row cuts {cut} at 390px"
+
+    _assert_a_shortened_name_reads_whole(
+        authed_page, base_url, sessions, touch=browser_name == "webkit")

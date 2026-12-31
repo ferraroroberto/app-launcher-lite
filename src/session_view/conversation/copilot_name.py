@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-from src import board, runtime_files
+from src import agents, board, runtime_files
 from src.session_view.reading import transcript_locate
 
 logger = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ def name_session(
     sid = str(session.get("session_id") or "")[:8]
     if session.get("agent") != "copilot":
         return NOT_COPILOT
-    clean = _CONTROL_RE.sub(" ", title).strip()
+    clean = agents.short_session_name(_CONTROL_RE.sub(" ", title))
     if not clean:
         return NO_TITLE
     row_sid = board.state_sid_for_session(live, state_rows, str(session.get("session_id") or ""))

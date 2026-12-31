@@ -61,6 +61,14 @@ def test_other_agents_and_unmatched_sessions_keep_the_launcher_title_only(webapp
     assert yaml.read_text(encoding="utf-8") == before
 
 
+def test_copilot_gets_the_short_form_of_a_long_name(webapp_client, store, monkeypatch):
+    _yaml, project = store
+    written = []
+    monkeypatch.setattr(copilot_name, "write_name", lambda _path, name: written.append(name) or True)
+    assert _rename(webapp_client, _session(project), "x" * 70) == "named"
+    assert written == ["x" * 57 + "..."]
+
+
 def test_a_store_write_error_never_fails_the_rename(webapp_client, store, monkeypatch):
     _yaml, project = store
     def _boom(*_a):
