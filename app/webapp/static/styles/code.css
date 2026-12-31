@@ -215,7 +215,13 @@ button.lane-share::before { content: ""; position: absolute; inset: 0 0 0 -16px;
    so it never takes a tap from the context ring beside it. */
 .lane-share-slot { display: flex; flex: none; align-self: center; }
 .lane-share-slot[hidden] { display: none; }
-.lane-share-slot > .lane-share { min-width: 44px; min-height: 44px; text-align: center; }
+.lane-share-slot > .lane-share {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
 .lane-share-slot > button.lane-share::before { inset: 0; }
 .lane-sheet-head { display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .lane-sheet-name { font-weight: 600; overflow-wrap: anywhere; }

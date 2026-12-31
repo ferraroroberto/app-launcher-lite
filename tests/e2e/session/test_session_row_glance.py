@@ -406,6 +406,11 @@ def _check_header_share(authed_page: Page, row, json_route) -> None:
     authed_page.locator("#sessionModeChat").click()
     expect(header).to_have_text("\u2013")
     expect(header).to_have_attribute("aria-label", "CPU unknown")
+    # The dash sits on the middle of its box, as a button's figure does.
+    off = header.evaluate("""el => { const r = document.createRange(); r.selectNodeContents(el);
+      const text = r.getBoundingClientRect(), box = el.getBoundingClientRect();
+      return text.top + text.height / 2 - (box.top + box.height / 2); }""")
+    assert abs(off) <= 1, off
     authed_page.locator("#terminalBack").click()
     expect(authed_page.locator("#terminalOverlay")).to_be_hidden()
 
