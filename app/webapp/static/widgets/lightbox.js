@@ -18,6 +18,7 @@
 import { els } from '../state.js';
 import { apiFailToast, toast, writeClipboard, writeClipboardRich } from '../api.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
+import { offerReload } from '../shell/stale-chunk.js';
 
 export function openImageLightbox(url, alt) {
   if (!url || !els.imageLightbox) return;
