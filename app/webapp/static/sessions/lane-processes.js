@@ -1,5 +1,5 @@
-/* The processes behind a session row's CPU ring: the sheet a tap on the ring
- * opens (GET .../load), read while it is open. Loaded on that first tap.
+/* The processes behind a session row's CPU percentage: the sheet a tap on
+ * it opens (GET .../load), read while it is open. Loaded on that first tap.
  */
 
 import { els } from '../state.js';

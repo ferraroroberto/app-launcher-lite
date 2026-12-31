@@ -7,6 +7,9 @@ host started, and names it by the launcher session id.
 unreachable or whose sample is not ``ok``, a lane that is not listed and an
 unread figure all give ``None``, never zero.
 
+:func:`machine` passes on the hub's totals for the whole machine by owner,
+from the latest sample, unsmoothed.
+
 The figure is the mean of the samples of the last :data:`SMOOTH_SECONDS`.
 ``hot`` turns on above :data:`HOT_ABOVE` and off only below
 :data:`COOL_BELOW`, so a lane hovering at the line does not flicker.
@@ -45,6 +48,12 @@ _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _MAX_PROCESSES = 40
 # The window a process's CPU time is compared over.
 _CPU_WINDOW_SECONDS = 0.5
+# The hub's owner types, as the launcher groups them. An unknown owner and CPU
+# no process was read for are "other": neither is a lane, Job or app.
+_OWNER_GROUPS = (
+    ("lane", ("lane",)), ("job", ("job",)), ("app", ("app",)),
+    ("other", ("other", "unknown", "unseen")), ("idle", ("idle",)),
+)
 
 _lock = threading.Lock()
 _lanes: Optional[Dict[str, Any]] = None
@@ -152,6 +161,38 @@ def readings(
         if reading is not None:
             out[sid] = reading
     return out
+
+
+def _percent_of(entry: Any) -> Optional[float]:
+    value = entry.get("cpu_percent") if isinstance(entry, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return max(0.0, min(100.0, float(value)))
+
+
+def machine(base_url: str, now: Optional[float] = None) -> Dict[str, Any]:
+    """The machine's CPU and its split by owner, from the hub's totals. Blocking.
+
+    ``state`` is ``ok`` or ``unknown``; an incomplete answer is ``unknown`` as a
+    whole, so a missing owner never reads as zero.
+    """
+    unknown = {"state": "unknown", "percent": None, "owners": None}
+    if not base_url or not _is_local(base_url):
+        return unknown
+    body = _read_lanes(base_url, time.monotonic() if now is None else now)
+    if body is None:
+        return unknown
+    owners = body.get("owners")
+    total = _percent_of(body.get("machine"))
+    if not isinstance(owners, dict) or total is None:
+        return unknown
+    split: List[Dict[str, Any]] = []
+    for group, kinds in _OWNER_GROUPS:
+        parts = [_percent_of(owners.get(kind)) for kind in kinds]
+        if any(part is None for part in parts):
+            return unknown
+        split.append({"id": group, "percent": round(sum(parts), 1)})
+    return {"state": "ok", "percent": round(total), "owners": split}
 
 
 def _lane_processes(sid: str) -> List[psutil.Process]:

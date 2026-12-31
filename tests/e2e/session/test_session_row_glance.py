@@ -23,6 +23,7 @@ import time
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.e2e._surface import surface
 from tests.e2e.fixtures.waits import stable_eval, wait_until
 
 pytestmark = pytest.mark.smoke
@@ -203,7 +204,7 @@ def test_code_rows_and_board_cards_share_the_session_row(
 
     authed_page.locator("#tabClaude").click()
     _check_marks_swipes_and_hover(authed_page, base_url)
-    _check_cpu_ring(authed_page, base_url)
+    _check_cpu_figures(authed_page, base_url)
 
 
 # Each row's status, and the mark it must draw (None: no mark).
@@ -297,47 +298,103 @@ _PROCESSES = {"load": _LOAD, "state": "ok", "total": 1, "processes": [
     {"pid": 11, "name": "python.exe", "entry": "pytest", "cpu_percent": 22.0, "memory_mb": 900}]}
 
 
-def _check_cpu_ring(authed_page: Page, base_url: str) -> None:
-    """The ring replaces the spinner only where there is a reading, stays clear
-    of the text and the kebab, and opens the processes instead of the session."""
+# A row's mark against its own row and text: where its centre sits, and the room
+# between the text column's end and what the trailing pair draws.
+_MARK_GEOMETRY = """el => Array.from(el.querySelectorAll('li.session-item, li.chief-stopped-row'), li => {
+  const box = (e) => e.getBoundingClientRect();
+  const mark = li.querySelector('.teamos-live, .chief-verb');
+  const share = li.querySelector('.lane-share');
+  const m = box(mark), row = box(li);
+  const main = li.querySelector('.action-row-main');
+  const textEnd = box(main).right - parseFloat(getComputedStyle(main).paddingRight);
+  const drawn = box(mark.querySelector('svg') || mark);
+  return {x: Math.round(m.left + m.width / 2),
+          y: Math.round(m.top + m.height / 2 - (row.top + row.height / 2)),
+          gap: (share ? box(share) : drawn).left - textEnd,
+          share: share ? Math.round(box(share).right) : null,
+          kebab: box(li.querySelector('.session-kebab')).left - m.right};
+})"""
+
+_TOTALS = {"state": "ok", "percent": 56, "owners": [
+    {"id": "lane", "percent": 22.0}, {"id": "job", "percent": 0.4}, {"id": "app", "percent": 21.0},
+    {"id": "other", "percent": 12.6}, {"id": "idle", "percent": 44.0}]}
+
+
+def _check_cpu_figures(authed_page: Page, base_url: str) -> None:
+    """Every row has a plain figure (a dash when unknown) beside its status mark,
+    in one column clear of the text; a known one opens the processes instead of
+    the session. The CPU fold under the rows follows."""
     sessions = [
         {**_SESSIONS[1], "session_id": "m-ring", "board_status": "working", "load": _LOAD},
         {**_SESSIONS[1], "session_id": "m-blind", "board_status": "working", "load": None},
     ]
+    body = {"sessions": sessions, "cpu": _TOTALS}
 
-    def json_route(pattern: str, body: dict) -> None:
+    def json_route(pattern: str, payload: dict) -> None:
         authed_page.route(re.compile(pattern), lambda route: route.fulfill(
-            status=200, content_type="application/json", body=_json.dumps(body)))
-    json_route(r".*/api/claude-code/sessions$", {"sessions": sessions})
+            status=200, content_type="application/json", body=_json.dumps(payload)))
+    json_route(r".*/api/claude-code/sessions$", body)
     json_route(r".*/api/claude-code/sessions/m-ring/load$", _PROCESSES)
     authed_page.goto(f"{base_url}/", wait_until="domcontentloaded")
 
     row = authed_page.locator('#sessionsList li[data-session-id="m-ring"]')
-    ring = row.locator("button.lane-ring")
-    expect(ring).to_have_text("30")
-    expect(ring).to_have_attribute("data-hot", "true")
-    expect(ring).to_have_attribute(
-        "title", "30% of machine · 4.8 of 16 cores · 3.2 GB RAM")
-    expect(ring).to_have_attribute("aria-label", re.compile("high CPU.*Show processes"))
+    share = row.locator("button.lane-share")
+    expect(share).to_have_text("30%")
+    expect(share).to_have_attribute("title", "30% of machine · 4.8 of 16 cores · 3.2 GB RAM")
+    expect(share).to_have_attribute("aria-label", re.compile("Show processes"))
+    expect(row.locator('.teamos-live[data-live="running"]')).to_have_count(1)
+    expect(authed_page.locator("#sessionsList .lane-ring")).to_have_count(0)
     blind = authed_page.locator('#sessionsList li[data-session-id="m-blind"]')
-    expect(blind.locator('.teamos-live[data-live="running"]')).to_have_count(1)
-    expect(blind.locator(".lane-ring")).to_have_count(0)
+    expect(blind.locator(".lane-share")).to_have_text("\u2013")
+    expect(blind.locator(".lane-share")).to_have_attribute("aria-label", "CPU unknown")
 
-    gaps = stable_eval(row, """el => {
-      const box = (s) => el.querySelector(s).getBoundingClientRect();
-      return {text: box('.lane-ring-dial').left - box('.action-row-title').right,
-              kebab: box('.session-kebab').left - box('.lane-ring').right};
-    }""")
-    # --space-sm clear of the text, --space-xs of the kebab.
-    assert gaps["text"] >= 8 and gaps["kebab"] >= 4, gaps
-    centres = stable_eval(authed_page.locator("#sessionsList"), """list =>
-      [...list.querySelectorAll('.lane-ring, .teamos-live')].map(m => {
-        const r = m.getBoundingClientRect(); return r.left + r.width / 2;
-      })""")
-    assert max(centres) - min(centres) <= 0.5, centres
+    for width in (1280, 390):
+        authed_page.set_viewport_size({"width": width, "height": 844})
+        marks = stable_eval(authed_page.locator("#sessionsList"), _MARK_GEOMETRY)
+        # The stopped chief's Start is a row's mark too.
+        assert len(marks) == len(sessions) + 1, marks
+        assert len({mark["x"] for mark in marks}) == 1, (width, marks)
+        assert all(abs(mark["y"]) <= 1 for mark in marks), (width, marks)
+        # 8px is --space-sm.
+        assert all(mark["gap"] >= 8 and mark["kebab"] >= 0 for mark in marks), (width, marks)
+        assert len({mark["share"] for mark in marks if mark["share"]}) == 1, (width, marks)
 
-    ring.click()
+    share.click()
     sheet = authed_page.locator("#laneSheet")
     expect(sheet.locator("#laneRows li")).to_contain_text("python.exe · pytest")
     expect(sheet.locator("#laneRows li")).to_contain_text("CPU 22% · 900 MB RAM")
     expect(authed_page.locator("#terminalOverlay")).to_be_hidden()
+    authed_page.locator("#laneClose").click()
+
+    _check_cpu_fold(authed_page, body)
+
+
+def _check_cpu_fold(authed_page: Page, body: dict) -> None:
+    """Folded by default with the total on show; open, the owners, in both themes
+    at phone width; unknown is never 0%."""
+    fold = authed_page.locator(".sessions-card #cpuFold")
+    rows = fold.locator("li.cpu-owner")
+    expect(fold.locator("#cpuFoldLine")).to_have_text("56% of this PC")
+    expect(rows.first).to_be_hidden()
+    assert fold.evaluate("el => el.previousElementSibling.id === 'sessionsEmpty'")
+
+    fold.locator("summary").click()
+    expect(rows).to_have_text(["Lanes22%", "Jobs<1%", "Apps21%", "Other13%", "Idle44%"])
+    bar = fold.locator("#cpuBar")
+    for theme in ("light", "dark"):
+        authed_page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
+        expect(bar).to_be_visible()
+        widths = bar.evaluate("el => Array.from(el.children, c => c.getBoundingClientRect().width"
+                              " / el.getBoundingClientRect().width * 100)")
+        assert widths == pytest.approx([22.0, 0.4, 21.0, 12.6], abs=0.5), (theme, widths)
+        # Every part is painted and none is the bare (idle) track.
+        fills = bar.evaluate("el => [el, ...el.children].map(c => getComputedStyle(c).backgroundColor)")
+        assert len(set(fills)) == len(fills), (theme, fills)
+        assert authed_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    surface(authed_page, "code.sessions-cpu")
+
+    body["cpu"] = {"state": "unknown", "percent": None, "owners": None}
+    authed_page.reload(wait_until="domcontentloaded")
+    expect(fold.locator("#cpuFoldLine")).to_have_text("unknown")
+    expect(rows).to_have_count(0)
+    expect(bar).to_be_hidden()

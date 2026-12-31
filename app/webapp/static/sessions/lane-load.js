@@ -1,12 +1,13 @@
-/* A session's share of the machine: the CPU ring and the processes behind it.
+/* A session's share of the machine: its CPU figure and the processes behind it.
  *
  * The reading (`load` on a sessions row and on GET .../context) is the server's:
  * the hub-lite's lane figures, smoothed, with `hot` already decided. A session with
- * no `load` is unknown and gets no ring, never a 0%.
+ * no `load` is unknown, never 0%.
  *
- * The ring stands where a working row's spinner would: its arc is the share of
- * all the machine's cores, its number says it, and a hot lane's arc is also
- * thicker. A tap opens the lane's processes (lane-processes.js, loaded then).
+ * A Sessions row shows the share as a plain percentage; a tap on it opens the
+ * lane's processes (lane-processes.js, loaded then). The session
+ * view's header draws it as a ring: its arc is the share of all the machine's
+ * cores, and a hot lane's arc is also thicker.
  */
 
 import { apiFailToast } from '../api.js';
@@ -57,23 +58,30 @@ function ringMarkup() {
     '</svg><span class="lane-ring-number"></span></span>';
 }
 
-// The ring that replaces a working row's mark; a button of its own, so a tap
-// on it never opens the session.
-export function laneRing(s, openSession, title) {
-  const ring = document.createElement('button');
-  ring.type = 'button';
-  ring.className = 'lane-ring';
-  ring.dataset.track = 'sessions.lane-ring';
-  ring.innerHTML = ringMarkup();
-  paintRing(ring, s.load);
-  ring.title = loadText(s.load);
-  ring.setAttribute('aria-label', 'Working' + (s.load.hot ? ', high CPU' : '') + '. ' +
-    loadText(s.load) + '. Show processes');
-  ring.addEventListener('click', function () {
+// A Sessions row's plain figure. A known one is a button that opens the lane's
+// processes; an unknown one is a dash, never a 0%, and a tap on it is a tap on
+// the row.
+export function laneShare(s, openSession, title) {
+  const el = document.createElement(s.load ? 'button' : 'span');
+  el.className = 'lane-share';
+  if (!s.load) {
+    el.textContent = '\u2013';
+    el.title = loadText(null);
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', 'CPU unknown');
+    el.addEventListener('click', function () { openSession(s); });
+    return el;
+  }
+  el.type = 'button';
+  el.dataset.track = 'sessions.lane-ring';
+  el.textContent = s.load.percent + '%';
+  el.title = loadText(s.load);
+  el.setAttribute('aria-label', 'CPU ' + loadText(s.load) + '. Show processes');
+  el.addEventListener('click', function () {
     import('./lane-processes.js').catch(offerReload).then(function (m) { m.openLaneProcesses(s, openSession, title); },
       function (exc) { apiFailToast('Could not show the processes', exc); });
   });
-  return ring;
+  return el;
 }
 
 // The chat / terminal header's ring: shown when there is a reading.
