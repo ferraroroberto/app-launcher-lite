@@ -132,6 +132,8 @@ def _stage(name: str) -> str:
     ("start_here", _GUIDE, 0, ["STAGE-PASSED"]),
 ])
 def test_stage_verdict(tmp_path, monkeypatch, name: str, files: dict[str, str], code: int, expected: list[str]) -> None:
+    # The sweep's tier: a per-change run leaves some checks unjudged, so their findings could not fail a stage.
+    monkeypatch.setenv("FLEET_RATCHET_TIER", "weekly")
     # Only a case that writes terms.toml has a list: never this machine's own.
     monkeypatch.setenv("PERSONAL_DATA_TERMS", str(tmp_path / "terms.toml"))
     if name == "personal_data":  # the list may not be committable, and the harness names a user path
