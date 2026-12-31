@@ -13,9 +13,9 @@ reset date and pace words in their tone), and an unreadable plan figure
 reads "unknown" with its reason, never 0%, while this machine's line stays.
 
 A name too long for its box ends in "…" in the Sessions list and the session
-header and can still be read whole: a mouse gets a popover on hover, a touch
-screen a toast on tap, and a tap elsewhere on the row still opens the session.
-A name that fits shows nothing extra.
+header, and a mouse reads it whole in a popover on hover. A tap or click on the
+row, its name included, always opens the session; a touch screen has no
+tap-to-reveal. A name that fits shows nothing extra.
 
 Hermetic: the session list and the usage read are route-mocked before
 ``goto()`` (#510), with fictional sessions and numbers.
@@ -168,7 +168,7 @@ def test_rows_carry_the_boards_chips_and_the_header_falls_back_to_the_plain_coun
     expect(head).not_to_contain_text("dirty")
 
 
-def _assert_a_shortened_name_reads_whole(page: Page, base_url: str, sessions: list[dict],
+def _assert_a_shortened_name_still_opens(page: Page, base_url: str, sessions: list[dict],
                                          touch: bool) -> None:
     sessions[:] = [_session("s-long", "claude_turn", "working", manual_title=_LONG),
                    _session("s-short", "claude_turn", "working", manual_title="demo#1 short")]
@@ -184,37 +184,37 @@ def _assert_a_shortened_name_reads_whole(page: Page, base_url: str, sessions: li
     assert stable_eval(name, _CLIPPED), "the long name must end in an ellipsis"
     expect(page.get_by_role("button", name=f"Open {_LONG}")).to_have_count(1)
 
-    def reveal(target) -> None:
-        if touch:
-            target.tap()
-            expect(toast).to_have_text(_LONG)
-            expect(popover).to_be_hidden()
-        else:
-            target.hover()
-            expect(popover).to_be_visible()
-            expect(popover).to_have_text(_LONG)
-            page.mouse.move(0, 0)
-            expect(popover).to_be_hidden()
+    def hover_reveals(target) -> None:
+        target.hover()
+        expect(popover).to_be_visible()
+        expect(popover).to_have_text(_LONG)
+        page.mouse.move(0, 0)
+        expect(popover).to_be_hidden()
 
-    reveal(name)
-    expect(overlay).to_be_hidden()
-
-    if not touch:
+    if touch:
+        name.tap()  # one tap on the shortened name itself opens the session
+    else:
+        hover_reveals(name)
+        expect(overlay).to_be_hidden()
         short.hover()
         expect(popover).to_be_hidden()
-    short.click()  # a name that fits is part of the row
+        name.click()
     expect(overlay).to_be_visible()
-    page.locator("#terminalBack").click()
-    expect(overlay).to_be_hidden()
-
-    _row(page, "s-long").locator(".session-open").click(position={"x": 4, "y": 4})
-    expect(overlay).to_be_visible()
+    expect(toast).not_to_contain_text(_LONG)
     header = page.locator("#terminalTitle .terminal-title-text")
     expect(header).to_have_text(_LONG)
     assert stable_eval(header, _CLIPPED), "the header name must end in an ellipsis"
     if touch:
-        page.evaluate("() => { document.getElementById('toast').hidden = true; }")
-    reveal(header)
+        header.tap()
+        expect(toast).not_to_contain_text(_LONG)
+        expect(popover).to_be_hidden()
+    else:
+        hover_reveals(header)
+    page.locator("#terminalBack").click()
+    expect(overlay).to_be_hidden()
+
+    short.click()  # a name that fits opens the row too
+    expect(overlay).to_be_visible()
 
 
 @pytest.mark.iphone
@@ -249,5 +249,5 @@ def test_header_exceptions_and_a_stopped_chief_row_fit_at_390px(
     }""")
     assert cut == [], f"the stopped chief row cuts {cut} at 390px"
 
-    _assert_a_shortened_name_reads_whole(
+    _assert_a_shortened_name_still_opens(
         authed_page, base_url, sessions, touch=browser_name == "webkit")
