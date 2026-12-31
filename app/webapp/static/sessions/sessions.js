@@ -39,7 +39,7 @@ import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action
 import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { failedFetchState, setAsyncState } from '../widgets/async-state.js';
 import {
-  attentionChip, chip, sessionMarkState, sessionRowMeta, sessionStatusParts, statusMark,
+  attentionChip, chip, sessionAttention, sessionMarkState, sessionRowMeta, sessionStatusParts, statusMark,
 } from '../widgets/glance.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { laneRing } from './lane-load.js';
@@ -335,8 +335,12 @@ function sessionMeta(s, isChief, remote) {
   // the placement is unknown.
   // The chief is out of the Board's lanes, so its row never claims it needs you.
   const attention = isOffBoard(s) ? null : attentionChip(s);
-  if (attention) chips.push(attention);
-  if (isCompactQuitting(s)) chips.push(chip('compacting…', 'neutral', 'session-compacting'));
+  // While Compact and quit waits, its chip stands in for "needs you": the owner
+  // has just answered this row, and two chips squeeze the folder name out on a
+  // phone. "stalled" still shows.
+  const compacting = isCompactQuitting(s);
+  if (attention && !(compacting && sessionAttention(s) === 'needs-you')) chips.push(attention);
+  if (compacting) chips.push(chip('compacting…', 'neutral', 'session-compacting'));
   if (s.alive === false && !stopping.has(s.session_id)) {
     chips.push(chip('down', 'danger', 'session-down'));
   }
