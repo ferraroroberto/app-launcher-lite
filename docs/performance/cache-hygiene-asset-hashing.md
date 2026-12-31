@@ -41,9 +41,9 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   (about 2 KB gzipped), so the budget keeps headroom on a zlib build that gzips
   larger than this host's. `tests/api/webapp/test_first_load_budget.py`
   holds every first-load response under 100 KB on the wire, the page plus its
-  stylesheet under 70 KB, and the whole first load of a Code-first boot (page,
+  stylesheet under 71 KB, and the whole first load of a Code-first boot (page,
   stylesheet, every module `main.js` reaches statically and the Code tab's
-  code) under 140 KB.
+  code) under 158 KB.
 - The views a tap opens load on that tap, not with the page
   (`app/webapp/static/shell/lazy-views.js`): Chat, the terminal, the changes overlay,
   Links, Screen, Progress, the Jobs, Team OS and Board tabs, the Settings
