@@ -110,3 +110,25 @@ def test_processes_are_this_sessions_agent_tree_busiest_first(monkeypatch: pytes
     assert [p["pid"] for p in got["processes"]] == [2, 1]
     assert got["processes"][0]["name"] == "git" and got["total"] == 2
     assert lane_load.processes("gamma") == {"state": "unknown", "processes": None}
+
+
+_OWNERS = {"lane": 20.0, "job": 1.0, "app": 30.0, "other": 2.0, "unknown": 0.5, "unseen": 6.5, "idle": 40.0}
+
+
+@pytest.mark.parametrize("missing", [None, "idle", "unseen", "machine"])
+def test_the_machine_split_is_the_hubs_totals_or_wholly_unknown(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    lane_load.reset()
+    owners = {k: {"cpu_percent": v} for k, v in _OWNERS.items() if k != missing}
+    body = {"reading": "ok", "ts": 1.0, "lanes": [], "owners": owners,
+            "machine": None if missing == "machine" else {"cpu_percent": 60.0}}
+    monkeypatch.setattr(lane_load.hub_lanes, "lanes", lambda base: body)
+    got = lane_load.machine(HUB, now=0.0)
+    lane_load.reset()
+    if missing:
+        assert got == {"state": "unknown", "percent": None, "owners": None}
+    else:
+        assert got["state"] == "ok" and got["percent"] == 60
+        assert [(o["id"], o["percent"]) for o in got["owners"]] == [
+            ("lane", 20.0), ("job", 1.0), ("app", 30.0), ("other", 9.0), ("idle", 40.0)]

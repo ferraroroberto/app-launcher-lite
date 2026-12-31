@@ -325,6 +325,7 @@ Both bypass cooldown and the mutex queue, and dry-run records never anchor a coo
 | --- | --- | --- |
 | `GET /api/jobs` | bearer | list jobs with `schedule_chip`, `target_kind`, `next_run`, `next_run_epoch` / `next_run_iso`, `last_run`, `running`, `run_count`, `pinned_count`, `coverage`, `script_missing`, `rerun_safe` |
 | `GET /api/jobs/agenda?days=7` | bearer | upcoming fires over `days` (1..14): `{occurrences, frequent, days, generated_epoch}` |
+| `GET /api/jobs/running` | bearer | running Jobs' root processes, for the hub to attribute CPU by process tree: `{jobs: [{job_id, run_id, pid, pid_create_time}], unconfirmed}`. A finished run or a reused pid is left out; `unconfirmed` counts running runs whose process could not be checked |
 | `POST /api/jobs` | bearer | create |
 | `PUT /api/jobs/<id>` | bearer | edit (re-syncs schtasks) |
 | `DELETE /api/jobs/<id>` | bearer | remove the row and its schtasks entries |

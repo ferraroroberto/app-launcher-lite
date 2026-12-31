@@ -45,10 +45,11 @@ RENDER_BLOCKING_BYTES = 71 * 1024
 # item groups, is about 1.3 KB; the reload prompt a failed lazy import raises
 # (shell/stale-chunk.js), which must already be loaded when a chunk cannot be,
 # is about 1.1 KB; showing a shortened session name whole (widgets/name-reveal.js, which the
-# Sessions rows attach as they draw, and its popover's style) is about 1.1 KB). The cap keeps about 0.5 KB of headroom: the page's asset
+# Sessions rows attach as they draw, and its popover's style) is about 1.1 KB; the Sessions
+# card's CPU fold, its markup, styles and renderer, with each row's plain figure, is about 1.2 KB). The cap keeps about 0.5 KB of headroom: the page's asset
 # version stamps change with every commit and move the gzipped total by up to
 # about 60 bytes either way, so a tighter cap fails on commits that add nothing.
-FIRST_LOAD_BYTES = 161 * 1024 + 512
+FIRST_LOAD_BYTES = 162 * 1024 + 768
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal/terminal.js",

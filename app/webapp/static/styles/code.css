@@ -146,14 +146,73 @@
   color: var(--muted);
 }
 
-/* A working row's CPU ring, where the spinner stood (sessions/lane-load.js).
-   Grey on the context ring's solid faint track; only the arc turns
-   --attention, and thickens, when the lane is hot. Every mark of a session row
-   takes the ring's box, so dot, pause, ring and a stopped chief's Start share one
-   centre line; the text
-   keeps at least --space-sm clear of it, and the ring of the kebab. */
-.session-item .teamos-live,
-.session-item .lane-ring { width: 28px; height: 28px; margin: 0 var(--space-sm) 0 0; }
+/* The Sessions card's folded CPU section (sessions/cpu-section.js): a summary
+   that always shows, then what is behind it. */
+.card.action-list > .collapse-body > .next-start { margin-inline: 0; border-top: 1px solid var(--line); }
+.next-start[hidden] { display: none; }
+.next-start-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row-lg);
+  padding: 8px 14px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+}
+.next-start-summary::-webkit-details-marker { display: none; }
+.next-start-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.next-start-text > .overline { margin: 0; }
+.next-start-line { font-size: var(--font-body-sm); line-height: 1.4; }
+.next-start-chevron { display: inline-flex; flex: none; transition: transform 0.15s; }
+.next-start-chevron .icon { width: var(--icon-inline); height: var(--icon-inline); }
+.next-start[open] > .next-start-summary .next-start-chevron { transform: rotate(90deg); }
+.next-start-empty { margin: 0; padding: 0 14px 12px; font-size: var(--font-body-sm); color: var(--muted); }
+
+/* A Sessions row's trailing pair: the plain CPU figure, then the status mark in
+   a 28px slot, so figures and marks each share one centre line. */
+.session-trail { display: flex; flex: none; align-items: center; gap: 4px; }
+.session-mark-slot { display: flex; flex: none; justify-content: center; width: 28px; }
+#sessionsList .teamos-live { width: 28px; }
+/* The stopped chief's Start stands on the mark's line: its 44px target reaches
+   back over the row, never over the kebab. */
+#sessionsList .chief-verb { width: 28px; }
+#sessionsList .chief-verb::before { inset: 0 0 0 -16px; }
+.lane-share {
+  position: relative;
+  flex: none;
+  min-width: 4ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--font-body-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+button.lane-share { min-height: 44px; cursor: pointer; }
+button.lane-share::before { content: ""; position: absolute; inset: 0 0 0 -16px; }
+
+/* The folded CPU section: one bar of the whole machine by owner, then the same
+   figures as rows. Idle is the bare track. */
+.cpu-bar { display: flex; height: 8px; margin: 0 14px 10px; overflow: hidden; border-radius: var(--radius-pill); background: var(--line); }
+.cpu-bar[hidden] { display: none; }
+.cpu-bar > span { flex: none; height: 100%; }
+.cpu-owners { margin: 0; padding: 0 14px; list-style: none; }
+.cpu-owners:not(:empty) { padding-bottom: 8px; }
+.cpu-owner { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: var(--font-body-sm); }
+.cpu-owner-key { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.cpu-owner-name { flex: 1; min-width: 0; }
+.cpu-owner-share { font-variant-numeric: tabular-nums; }
+:is(.cpu-bar, .cpu-owners) [data-owner="lane"] { background: var(--accent); }
+:is(.cpu-bar, .cpu-owners) [data-owner="job"] { background: var(--success); }
+:is(.cpu-bar, .cpu-owners) [data-owner="app"] { background: var(--attention); }
+:is(.cpu-bar, .cpu-owners) [data-owner="other"] { background: var(--muted); }
+:is(.cpu-bar, .cpu-owners) [data-owner="idle"] { background: var(--line); }
+
+/* The session view header's CPU ring: grey on the context ring's hairline track;
+   only the arc turns --attention, and thickens, when the lane is hot. */
 .lane-ring {
   position: relative;
   flex: none;
@@ -164,9 +223,6 @@
   color: var(--fg);
   font: inherit;
 }
-button.lane-ring { cursor: pointer; }
-/* 44px target, reaching back over the row, never over the kebab. */
-button.lane-ring::before { content: ""; position: absolute; inset: -8px 0 -8px -16px; }
 .lane-ring[hidden] { display: none; }
 .lane-ring-dial { display: grid; place-items: center; width: 28px; height: 28px; }
 .lane-ring-dial > * { grid-area: 1 / 1; }

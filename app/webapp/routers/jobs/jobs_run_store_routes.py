@@ -1,9 +1,9 @@
-"""Artifacts and live output for Jobs-tab run records."""
+"""Artifacts, live output and running processes of Jobs-tab run records."""
 
 from __future__ import annotations
 
 import asyncio
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException, WebSocket
 from fastapi.responses import FileResponse
@@ -12,6 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.webapp.route_pools import JOBS_FILES, run_on
 from app.webapp.routers._helpers import known_run_dir
 from src import jobs as jobs_mod
+from src.jobs.run.running import running_job_roots
 from src.middleware import (
     NO_CREDENTIAL_DETAIL,
     credential_required,
@@ -21,6 +22,12 @@ from src.middleware import (
 from src.middleware.credentials import ws_ticket
 
 router = APIRouter()
+
+
+@router.get("/api/jobs/running")
+async def get_running_jobs() -> Dict[str, Any]:
+    """Root pid and create time of each running Job (see ``src.jobs.run.running``)."""
+    return await run_on(JOBS_FILES, running_job_roots)
 
 
 @router.get("/api/jobs/{job_id}/runs/{run_id}/artifacts/{filename:path}")

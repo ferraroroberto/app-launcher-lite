@@ -43,7 +43,8 @@ import {
   attentionChip, chip, sessionAttention, sessionMarkState, sessionRowMeta, sessionStatusParts, statusMark,
 } from '../widgets/glance.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
-import { laneRing } from './lane-load.js';
+import { laneShare } from './lane-load.js';
+import { renderCpu } from './cpu-section.js';
 import { compactQuitItem, isCompactQuitting, toastCompactFailures } from './compact-quit.js';
 import { swipeInProgress } from '../widgets/swipe-row.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
@@ -279,7 +280,7 @@ function sessionRow(s) {
     metaNode: sessionMeta(s, isChief, remote),
     label: 'Open ' + title,
     onMain: function () { openSession(s); },
-    trailing: sessionMark(s, isChief, remote),
+    trailing: sessionTrail(s, isChief, remote, title),
     kebabClass: 'session-kebab',
     kebabLabel: 'Session actions',
     swipe: {
@@ -315,13 +316,24 @@ function sessionRow(s) {
   return row.li;
 }
 
-// The mark before the kebab. A sent Stop outranks the status, and a detached
-// row has no mark. A working row with a CPU reading shows the lane's ring,
-// which opens its processes; a tap on any other mark is a tap on the row.
+// What stands before the kebab: the CPU figure, then the status mark. The mark's
+// slot stays when a row has none, so the figures share one column.
+function sessionTrail(s, isChief, remote, title) {
+  const trail = document.createElement('span');
+  trail.className = 'session-trail';
+  const slot = document.createElement('span');
+  slot.className = 'session-mark-slot';
+  const mark = sessionMark(s, isChief, remote);
+  if (mark) slot.appendChild(mark);
+  trail.append(laneShare(s, openSession, title), slot);
+  return trail;
+}
+
+// A sent Stop outranks the status, and a detached row has no mark. A tap on the
+// mark is a tap on the row.
 function sessionMark(s, isChief, remote) {
   let state = stopping.has(s.session_id) ? 'stopping' : '';
   if (!state && !remote) state = sessionMarkState(s.board_status, isChief) || 'idle';
-  if (state === 'running' && s.load) return laneRing(s, openSession, sessionTitle(s)); // state-literal-exempt: status-mark.js's own vocabulary
   const mark = statusMark(state);
   if (mark) mark.addEventListener('click', function () { openSession(s); });
   return mark;
@@ -640,11 +652,14 @@ async function readSessions() {
     state.chiefQuestions = typeof body.chief_questions === 'number' ? body.chief_questions : null;
     state.ownerChecks = typeof body.owner_checks === 'number' ? body.owner_checks : null;
     renderSessions();
+    renderCpu(body.cpu);
     renderTeamOsRunning();
     toastCompactFailures();
   } catch (exc) {
     // Sessions polling is best-effort — don't spam toasts.
     logPollFailure('sessions fetch failed', exc);
+    // An old figure would pass for the machine's load now.
+    renderCpu(null);
     failedFetchState(els.sessionsState, state.sessionsReadAt > 0, state.sessionsReadAt,
       'the sessions', retrySessions);
   }
