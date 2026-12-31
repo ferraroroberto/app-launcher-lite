@@ -91,6 +91,7 @@ def http_port_free(host: str, http_port: int) -> Optional[str]:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.bind((host, http_port))
     except OSError as exc:
+        # security-exempt: a bind error that only reaches the server log
         return str(exc)
     return None
 

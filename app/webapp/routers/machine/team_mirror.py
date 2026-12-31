@@ -149,7 +149,7 @@ async def test_access(request: Request) -> Any:
     try:
         problem = await run_on(OUTBOUND, probe)
     except snapshot.SnapshotError as exc:
-        problem = str(exc)
+        problem = redact(exc)
     return {"ok": problem is None, "error": problem}
 
 

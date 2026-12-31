@@ -54,6 +54,7 @@ from src.chief.planning import answers as chief_answers
 from src.clients import gitlab as forge
 from src.clients import session as session_client
 from src.middleware import is_pc_itself
+from src.safe_files.safe_redact import redact
 from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ def _apply(cfg: WebappConfig, ans: Dict[str, Any]) -> Dict[str, Any]:
         owner_checks.answer(cfg.fleet_config_dir, ans, comment=comment)
     except (owner_checks.OwnerCheckError, forge.GlabError, OSError) as exc:
         logger.warning("⚠️ owner check %s: %s not applied: %s", ans["ref"], ans["answer"], exc)
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "error": redact(exc)}
     return {"ok": True}
 
 

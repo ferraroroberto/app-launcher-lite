@@ -15,6 +15,7 @@ from typing import Any, Dict, Tuple
 import requests
 
 from src.clients import _loopback_http, speech_audio
+from src.safe_files.safe_redact import redact
 
 logger = logging.getLogger(__name__)
 
@@ -277,12 +278,12 @@ def check_connection(base_url: str, model: str, api_key: str) -> Dict[str, str]:
         transcribe(base_url, model, api_key, "probe.wav", speech_audio.silent_wav(),
                    "audio/wav", timeout=_PROBE_TRANSCRIBE_TIMEOUT)
     except AudioRefusedError as exc:
-        return {"state": STATE_REFUSES_AUDIO, "detail": f"{exc} It was sent a 16 kHz mono WAV, the most portable shape."}
+        return {"state": STATE_REFUSES_AUDIO, "detail": f"{redact(exc)} It was sent a 16 kHz mono WAV, the most portable shape."}
     except SpeechError as exc:
         if exc.status in (401, 403):
-            return {"state": STATE_REFUSED, "detail": str(exc)}
+            return {"state": STATE_REFUSED, "detail": redact(exc)}
         logger.warning("⚠️ speech transcription probe failed: %s", exc)
         if server["state"] == STATE_REACHABLE:
-            return {"state": STATE_REACHABLE, "detail": f"{server['detail']} Transcription not confirmed: {exc}"}
-        return {"state": STATE_UNKNOWN, "detail": str(exc)}
+            return {"state": STATE_REACHABLE, "detail": f"{server['detail']} Transcription not confirmed: {redact(exc)}"}
+        return {"state": STATE_UNKNOWN, "detail": redact(exc)}
     return {"state": STATE_TRANSCRIBES, "detail": "A short test recording was transcribed."}
