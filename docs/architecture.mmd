@@ -64,6 +64,7 @@ conversation: src/session_view/reading/subagents.py)"]
       R_CONVLINK["conversation_link/ — /api/claude-code/resolve-conversation/{id}\nthe #resume/<id> deep link: the conversation's project + the live session on it"]
       R_REPODIFF["session_repo_diff/ — /api/claude-code/sessions/{sid}/repo-changes\nthe session checkout's git diff, read-only (Show repo diff)"]
       R_SESSLOAD["session_load.py — /api/claude-code/sessions/{sid}/load\nthe session's CPU share (from the hub-lite) and its processes\n(src/monitoring/lane_load.py)"]
+      R_COMPACTQUIT["session_compact_quit.py — /api/claude-code/sessions/{sid}/compact-and-quit\n/compact, wait for the event log's session.compaction_complete, stop (app/webapp/compact_quit.py)"]
       R_SCREEN["session_screen.py — reads the PTY screen, types keys\n+ session_folder_trust.py (answers Copilot's folder-trust prompt)\n+ session_answer.py (answers Copilot's ask_user form)\n+ session_plan_review.py (approves or refines a plan-mode lane's plan)\n+ session_permission.py (allows or denies a lane's tool-permission prompt)\n+ session_restart.py (Restart: stop, then resume the same conversation)
 + the model chip's switch (refuses at once, stores a job, types it in the background)"]
       R_DESKTOP["desktop_screen.py — /api/screen/*, the PC desktop, passkey-gated"]

@@ -31,7 +31,7 @@ import {
 import { openRepoDiff, openSessionChanges } from '../changes/changes-overlay.js';
 import { openLinks } from '../links/links-sheet.js';
 import { openSubagents } from '../subagents/subagents-sheet.js';
-import { hasLinks, hasTranscriptReader } from '../sessions/session-modes.js';
+import { hasLinks, hasTranscriptReader, runsCompact } from '../sessions/session-modes.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { createLatestPill } from '../composer/latest-pill.js';
 import { refreshTerminalTitle, setTerminalTitleText } from './terminal-mirror.js';
@@ -85,16 +85,10 @@ function readsTranscript(s) {
   return !!s && hasTranscriptReader(s);
 }
 
-// Agents whose composer runs /compact when it arrives as a message; any other
-// agent would take it as a prompt. Probed live on Copilot CLI 1.0.114: idle, and
-// mid-turn (it ran once the turn ended). An absent agent field reads as Copilot.
-const COMPACT_AGENTS = ['copilot'];
-
 // Whether ⋮ Compact applies: an agent known to run /compact, whose input route
 // is open (a detached agent never probed for console input is not).
 function canCompact(s) {
-  if (!s || detachedSendRefused(s)) return false;
-  return COMPACT_AGENTS.indexOf(String(s.agent || 'copilot').toLowerCase()) !== -1;
+  return runsCompact(s) && !detachedSendRefused(s);
 }
 
 // Show repo diff: git's view of the whole checkout the session runs in, so it
