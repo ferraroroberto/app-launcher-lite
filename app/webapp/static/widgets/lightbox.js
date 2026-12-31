@@ -117,7 +117,7 @@ const MD_PREVIEW_CHARS = 4000;
 // The Markdown renderer and its Mermaid pass draw only a Markdown file someone
 // opens, so they load with the first one, not with the page.
 function markdownKit() {
-  return Promise.all([import('./markdown.js'), import('../shared/mermaid-render.js')])
+  return Promise.all([import('./markdown.js'), import('../shared/mermaid-render.js')]).catch(offerReload)
     .then(function (m) { return { renderMarkdown: m[0].renderMarkdown, renderMermaidIn: m[1].renderMermaidIn }; });
 }
 

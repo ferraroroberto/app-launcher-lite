@@ -20,6 +20,7 @@
 
 import { state } from '../state.js';
 import { opensInPcWindow, toast } from '../api.js';
+import { offerReload } from './stale-chunk.js';
 import { fetchSessions } from '../sessions/sessions.js';
 import { readApps } from '../apps/apps-reads.js';
 import { wireUsageMenu } from '../progress/usage-menu.js';
@@ -74,7 +75,7 @@ function group(load, adoptWire) {
 // they were part of the first load.
 // The views of bundles/session-views.js; the composer kit below is its other half.
 function loadSessionModules() {
-  return import('../bundles/session-views.js');
+  return import('../bundles/session-views.js').catch(offerReload);
 }
 
 const sessionViews = group(function () {
@@ -90,7 +91,7 @@ const sessionViews = group(function () {
 });
 
 const screenView = group(function () {
-  return import('../bundles/tab-views.js').then(function (b) {
+  return import('../bundles/tab-views.js').catch(offerReload).then(function (b) {
     const m = b.screen;
     m.wireScreenView();
     return m;
@@ -101,7 +102,7 @@ const screenView = group(function () {
 // it); until then nothing reads or polls jobs. A search typed before it
 // landed runs once it has.
 const jobsTab = group(function () {
-  return import('../bundles/tab-views.js').then(function (b) {
+  return import('../bundles/tab-views.js').catch(offerReload).then(function (b) {
     const m = b.jobs;
     m.wireJobs();
     const search = document.getElementById('jobsSearchInput');
@@ -121,7 +122,7 @@ function wireBoardModule(m) {
   return m;
 }
 const boardTab = group(function () {
-  return import('../board/board.js').then(wireBoardModule);
+  return import('../board/board.js').catch(offerReload).then(wireBoardModule);
 }, wireBoardModule);
 
 // The Code and Apps tabs' drawing: the project list, its toolbar and git
@@ -139,7 +140,7 @@ const appsView = group(function () {
     import('../apps/apps.js'),
     import('../apps/apps-coding.js'),
     import('../apps/apps-listeners.js'),
-  ]).then(function (m) {
+  ]).catch(offerReload).then(function (m) {
     return wireAppsModules({ apps: m[0], coding: m[1], listeners: m[2] });
   });
 }, wireAppsModules);
@@ -148,7 +149,7 @@ const appsView = group(function () {
 // load, so a sheet opened later gates Done on it as before.
 let lastChiefRun;
 const answerSheet = group(function () {
-  return import('../bundles/board-views.js').then(function (b) {
+  return import('../bundles/board-views.js').catch(offerReload).then(function (b) {
     const m = b.answers;
     m.wireChiefAnswers();
     if (lastChiefRun !== undefined) m.syncChiefAnswers(lastChiefRun);
@@ -159,18 +160,18 @@ const answerSheet = group(function () {
 // A Board card's drill-down drawer loads with the first card opened, or once
 // the phone goes idle, never with the Board: its lanes draw without it.
 const boardDrawer = group(function () {
-  return import('../bundles/board-views.js').then(function (b) { return b.drawer; });
+  return import('../bundles/board-views.js').catch(offerReload).then(function (b) { return b.drawer; });
 });
 
 // The note sheet a Chief's plan row opens.
 const planNoteSheet = group(function () {
-  return import('../bundles/board-views.js').then(function (b) { return b.planNote; });
+  return import('../bundles/board-views.js').catch(offerReload).then(function (b) { return b.planNote; });
 });
 
 // The Board's "Since you last looked" card: it draws after its own read, so
 // its code loads with the Board's first read, not before the lanes draw.
 const journalCard = group(function () {
-  return import('../bundles/board-views.js').then(function (b) {
+  return import('../bundles/board-views.js').catch(offerReload).then(function (b) {
     const m = b.journal;
     m.wireJournal();
     return m;
@@ -179,7 +180,7 @@ const journalCard = group(function () {
 
 // The Apps tab's rename and scan dialogs: only a tap opens either.
 const appsDialogs = group(function () {
-  return import('../apps/apps-dialogs.js').then(function (m) {
+  return import('../apps/apps-dialogs.js').catch(offerReload).then(function (m) {
     m.wireRenameDialog();
     m.wireScanDialog();
     return m;
@@ -204,7 +205,7 @@ const composerKit = group(function () {
 // reads (the token count, the documents list, the data structure, the lid switch), whose own tab
 // listeners were not yet attached when the visit began.
 const settingsPane = group(function () {
-  return import('../bundles/settings-views.js').then(function (m) {
+  return import('../bundles/settings-views.js').catch(offerReload).then(function (m) {
     // Bound before the pane counts as loaded, so a held tap on the Password
     // row finds its listener. Binding reads the password state, so it waits
     // for a visible page.
@@ -255,7 +256,7 @@ const settingsPane = group(function () {
 // boot that reopens on it loads it from the boot's skills read. A filter
 // typed before it landed is replayed, as Jobs' search is.
 const teamOsTab = group(function () {
-  return import('../bundles/tab-views.js').then(function (b) {
+  return import('../bundles/tab-views.js').catch(offerReload).then(function (b) {
     const m = b.teamOs;
     m.wireTeamOs();
     const filter = document.getElementById('teamOsFilterInput');
@@ -265,7 +266,7 @@ const teamOsTab = group(function () {
 });
 
 const progressSheet = group(function () {
-  return import('../bundles/tab-views.js').then(function (b) {
+  return import('../bundles/tab-views.js').catch(offerReload).then(function (b) {
     const m = b.progress;
     m.wireProgressSheet();
     return m;
@@ -280,6 +281,7 @@ function use(get, fn) {
   if (ready) return Promise.resolve(fn(ready));
   return get().then(fn, function (exc) {
     console.warn('lazy-views: a view failed to load', exc);
+    if (exc && exc.reloadOffered) return;
     toast('Could not load this view. Check the connection and try again.', 'error');
   });
 }

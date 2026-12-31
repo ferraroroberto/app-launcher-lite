@@ -13,6 +13,7 @@ import { ensureTerminalToken } from '../shell/webauthn.js';
 import { ACTION_ROW_MENU } from '../widgets/action-rows.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { chip } from '../widgets/glance.js';
+import { offerReload } from '../shell/stale-chunk.js';
 import { canSaveAsPlaybook, saveAsPlaybook } from './playbooks/playbooks.js';
 
 // The row's meta-line chips: "no proof" when a UI PR shipped without a report,
@@ -37,7 +38,7 @@ export async function openProof(card, btn) {
     }
     // Named as the store names it; the viewer's Download saves it under that name.
     // The viewer's code loads with the first report opened, not with the lanes.
-    const [text, viewer] = await Promise.all([res.text(), import('../widgets/lightbox.js')]);
+    const [text, viewer] = await Promise.all([res.text(), import('../widgets/lightbox.js').catch(offerReload)]);
     viewer.openTextPreview(card.repo + '-' + card.proof_pr + '.html', text, 'html', btn);
   } catch (exc) {
     apiFailToast('Could not open the proof report', exc);

@@ -19,6 +19,7 @@ import { el } from '../../widgets/dom-utils.js';
 import { createRowMenu } from '../../_vendored/controls/row-menu/row-menu.js';
 import { terminalJsonApi } from '../../shell/webauthn.js';
 import { agoFromSeconds } from '../../shared/format.js';
+import { offerReload } from '../../shell/stale-chunk.js';
 
 const PLAYBOOKS_POLL_MS = 30 * 1000;
 const NAME_MAX = 60;
@@ -86,7 +87,7 @@ async function view(p, trigger) {
     // The viewer's code loads with the first playbook opened, not with the lanes.
     const [full, viewer] = await Promise.all([
       terminalJsonApi('/api/board/playbooks/' + encodeURIComponent(p.id)),
-      import('../../widgets/lightbox.js'),
+      import('../../widgets/lightbox.js').catch(offerReload),
     ]);
     viewer.openTextPreview(full.name + '.md', full.text, 'markdown', trigger);
   } catch (exc) {
