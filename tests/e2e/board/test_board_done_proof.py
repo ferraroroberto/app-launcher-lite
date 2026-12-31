@@ -165,6 +165,13 @@ def _check_answered_earlier_row(page: Page) -> None:
     expect(earlier.locator("li.board-item")).to_have_count(0)
 
 
+def _resize(page: Page, width: int, height: int) -> None:
+    """Resize, then wait two frames: the lane grid refits from a ResizeObserver,
+    so a read taken sooner can see the previous width's column count."""
+    page.set_viewport_size({"width": width, "height": height})
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+
 def _check_tap_target(button: Locator) -> None:
     """The row's kebab is a real 44px square."""
     # The Board re-renders its rows on every poll: read the box off the live node.
@@ -248,15 +255,15 @@ def test_done_rows_show_proof_no_proof_or_nothing_and_the_judges_verdict(
     expect(viewer).not_to_be_visible()
     # The title keeps a readable stretch of its one line beside the kebab.
     for width in (390, 1440):
-        authed_page.set_viewport_size({"width": width, "height": 844})
+        _resize(authed_page, width, 844)
         title = stable_eval(with_report, "li => li.querySelector('.action-row-title').clientWidth")
         assert title >= 160, f"title is {title}px wide at {width}px"
     # The desktop grid's column is narrow: the meta line is whole there too.
-    authed_page.set_viewport_size({"width": 1280, "height": 900})
+    _resize(authed_page, 1280, 900)
     if authed_page.evaluate("matchMedia('(min-width: 1100px) and (pointer: fine)').matches"):
         cut = stable_eval(without.locator(".action-row-meta-text"), "el => el.scrollWidth - el.clientWidth")
         assert cut <= 0, f"the meta line is cut by {cut}px on the desktop grid"
-    authed_page.set_viewport_size({"width": 390, "height": 844})
+    _resize(authed_page, 390, 844)
     _check_verdicts(authed_page, payload)
     # Through every repaint since, once per card, the earlier day's one included.
     assert sent("board.verdict-shown") == ["board.verdict-shown"] * 5
