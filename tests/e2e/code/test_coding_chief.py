@@ -158,6 +158,7 @@ def test_a_running_chiefs_kebab_restarts_it_and_a_worker_has_neither_item(
     expect(open_row_menu(authed_page).locator("[data-item=chief-settings-btn]")).to_be_visible()
     expect(open_row_menu(authed_page).locator("[data-item=chief-resume-btn]")).to_have_count(0)
     expect(items.last).to_have_attribute("data-item", "action-stop-close")
+    expect(open_row_menu(authed_page).locator("[data-item=session-compact-quit-btn]")).to_have_count(0)
 
     # The worker's menu has neither.
     authed_page.keyboard.press("Escape")

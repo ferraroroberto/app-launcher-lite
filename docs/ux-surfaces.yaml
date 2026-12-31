@@ -523,20 +523,16 @@ surfaces:
     reach:
       - a session row's kebab
     holds:
-      - Terminal and Chat
-      - Links
-      - Open in new window
-      - Copy path
-      - Rename
-      - Copy link
-      - Restart, for a live full-control session of an agent that can resume
-      - Stop, in the danger tone
-      - for the running chief, Restart and Chief settings
+      - three blocks with a divider between each
+      - first block, Terminal and Chat, Links, Open in new window
+      - second block, Rename, Copy path and Copy link, Restart for a live full-control session of an agent that can resume, and for the running chief its Restart and Chief settings
+      - last block, Compact and quit on a full-control Copilot session other than the chief's, then Stop in the danger tone
     does:
       - Terminal and Chat open the overlay in that mode
       - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
       - Restart asks for confirmation, then stops the session and starts it again on the same conversation, folder and name; a refusal toasts its reason and leaves the session running
       - Stop asks for confirmation, then kills the session
+      - Compact and quit sends /compact, marks the row compacting until the compaction is recorded, then quits the session; a compaction that fails or does not finish in ten minutes leaves it running and a toast says why
     links:
       - to: terminal.links-sheet
         via: Links

@@ -10,7 +10,7 @@ Contents: [Opening a session](#opening-a-session) · [The shared bar and menu](#
 
 The Coding tab's Sessions card lists running sessions on the Team OS conversation row: the title and one line of `folder · model · status · age · up uptime`. The model is the short name the session runs now (absent when unknown); the status word and last-activity age are the Board's own. Chips appear only for exceptions: the Board's `needs you` or `stalled`, a red `down`, and `detached`. The row shows no avatar and nothing about which agent runs it. Before the ⋮ menu sits a status mark with no legend (its words are the tooltip and accessible name): a spinner while the agent's turn is in flight, a blue dot when the turn ended and it waits for you, a red dot from a Stop until the row leaves, a question mark when the status cannot be read, and nothing for an idle or detached session (the chief's `standing by` is idle). On a touch screen a row swipes right to Stop and left to Copy link; with a mouse the whole row highlights on hover.
 
-The row's ⋮ menu offers **⌨ Terminal** (full-control rows only), **💬 Chat**, **✏️ Rename**, **🔗 Copy link** ([which link](#copy-link)), **↺ Restart** ([what it does](#restarting-a-session)) and **✕ Stop and kill**. Tapping the menu never opens the session. **Tapping the row** opens the view in the mode it was last viewed in:
+The row's ⋮ menu offers **⌨ Terminal** (full-control rows only), **💬 Chat**, **✏️ Rename**, **🔗 Copy link** ([which link](#copy-link)), **↺ Restart** ([what it does](#restarting-a-session)), **⇊ Compact and quit** ([what it does](#compact-and-quit)) and **✕ Stop and kill**, in three blocks with a divider between each (open, manage, end). Tapping the menu never opens the session. **Tapping the row** opens the view in the mode it was last viewed in:
 
 - A session never opened before starts in Chat, or in Terminal when **Settings › Sessions › Open in Chat** is off (`open_sessions_in_chat`, on by default). On a desktop browser, Terminal is in the page, or in the PC window with **Open in a new window** on (`open_sessions_in_window`, off by default); the row's ⋮ menu has **Open in new window** on demand, desktop browser only.
 - A detached row opens in Chat.
@@ -41,6 +41,12 @@ The bar carries ‹ back (labelled *Back to Team*, *Back to Board* and so on: it
 - **Compact** — in either mode, for a Copilot session whose input route is open. It sends `/compact` through the same `/input` path as Chat's Send and toasts the host's verdict (*Compact: Sent…*). Verified on Copilot CLI 1.0.114: a bare `/compact` runs on an idle session, and sent while a turn is running it waits and runs when the turn ends. A `/compact <focus>` is not probed, so the item never sends one.
 
 The phone's floating tab bar hides while the session view is open.
+
+## Compact and quit
+
+**Compact and quit**, on a full-control Copilot session other than the chief's, sends `/compact`, waits for it to finish and then stops the session through the ordinary stop path. The row reads `compacting…` meanwhile. The wait runs on the server, so a locked phone does not drop the quit.
+
+The finish is the `session.compaction_complete` event with `trigger` `manual` in the session's event log. A compaction that does not succeed, or records nothing within ten minutes, leaves the session running and a toast says why; so does a webapp restart during the wait. Nothing is sent when no single event log matches the session, or while it waits on a question, permission or plan dialog, which the typed Enter would answer.
 
 ## Copy link
 

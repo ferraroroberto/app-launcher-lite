@@ -2,8 +2,8 @@
  *
  * A row is the Team OS conversation row (actionRow): one tap into the session
  * overlay, a title over one meta line, a status mark, then a kebab (⋮) opening
- * the row's floating action menu (Terminal · Chat · Rename · Stop). On a touch
- * screen it swipes right to Stop and left to Copy link.
+ * the row's floating action menu (Terminal · Chat · Rename · Compact and quit ·
+ * Stop). On a touch screen it swipes right to Stop and left to Copy link.
  *
  * No disclosure chevron: in the kebab's place it would leave the row's
  * actions reachable only through the overlay.
@@ -43,6 +43,7 @@ import {
 } from '../widgets/glance.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { laneRing } from './lane-load.js';
+import { compactQuitItem, isCompactQuitting, toastCompactFailures } from './compact-quit.js';
 import { swipeInProgress } from '../widgets/swipe-row.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
@@ -335,6 +336,7 @@ function sessionMeta(s, isChief, remote) {
   // The chief is out of the Board's lanes, so its row never claims it needs you.
   const attention = isOffBoard(s) ? null : attentionChip(s);
   if (attention) chips.push(attention);
+  if (isCompactQuitting(s)) chips.push(chip('compacting…', 'neutral', 'session-compacting'));
   if (s.alive === false && !stopping.has(s.session_id)) {
     chips.push(chip('down', 'danger', 'session-down'));
   }
@@ -406,9 +408,9 @@ export function copySessionLink(s) {
   );
 }
 
-// The row menu's items, in order, Stop last.
+// The row menu's items in three blocks: open, manage, end (Stop last).
 function sessionMenuItems(s, kebab, isChief, remote) {
-  const items = [
+  const open = [
     {
       dataset: { item: 'session-terminal-btn' }, glyph: 'terminal',
       label: 'Terminal', ariaLabel: 'Open terminal',
@@ -433,6 +435,12 @@ function sessionMenuItems(s, kebab, isChief, remote) {
       hidden: remote || !isDesktopClient(),
       onTap: function () { openWindowFromMenu(s); },
     },
+  ];
+  const manage = [
+    {
+      glyph: 'pencil', label: 'Rename', ariaLabel: 'Rename session',
+      onTap: function () { openSessionRename(s); },
+    },
     {
       dataset: { item: 'session-copy-path-btn' }, glyph: 'copy',
       label: 'Copy path', ariaLabel: 'Copy the project path',
@@ -440,29 +448,32 @@ function sessionMenuItems(s, kebab, isChief, remote) {
       onTap: function () { copyProjectPath(s.project_dir); },
     },
     {
-      glyph: 'pencil', label: 'Rename', ariaLabel: 'Rename session',
-      onTap: function () { openSessionRename(s); },
-    },
-    {
       dataset: { item: 'session-copy-link-btn', track: 'sessions.copy-link' },
       glyph: 'link', label: 'Copy link', ariaLabel: 'Copy session link',
       onTap: function () { copySessionLink(s); },
     },
+    {
+      dataset: { item: 'session-restart-btn', track: 'sessions.restart' }, glyph: 'rotate-ccw',
+      label: 'Restart', ariaLabel: 'Restart session on the same conversation',
+      hidden: !canRestart(s),
+      onTap: function () { restartSession(s); },
+    },
   ];
-  items.push({
-    dataset: { item: 'session-restart-btn', track: 'sessions.restart' }, glyph: 'rotate-ccw',
-    label: 'Restart', ariaLabel: 'Restart session on the same conversation',
-    hidden: !canRestart(s),
-    onTap: function () { restartSession(s); },
-  });
-  // The chief's own controls sit before Stop, which stays last.
-  if (isChief) Array.prototype.push.apply(items, chiefMenuItems(kebab, s.alive !== false));
-  items.push({
-    dataset: { item: 'action-stop-close' }, glyph: 'x', danger: true,
-    label: 'Stop', ariaLabel: 'Stop and kill session',
-    onTap: function () { stopSession(s); },
-  });
-  return items;
+  // The chief's own controls close the manage block.
+  if (isChief) Array.prototype.push.apply(manage, chiefMenuItems(kebab, s.alive !== false));
+  const end = [
+    compactQuitItem(s, isChief, remote),
+    {
+      dataset: { item: 'action-stop-close' }, glyph: 'x', danger: true,
+      label: 'Stop', ariaLabel: 'Stop and kill session',
+      onTap: function () { stopSession(s); },
+    },
+  ];
+  return inGroup('open', open).concat(inGroup('manage', manage), inGroup('end', end));
+}
+
+function inGroup(group, items) {
+  return items.map(function (item) { return Object.assign({ group: group }, item); });
 }
 
 // The row menu's Open in new window. With the server's window mirroring
@@ -624,6 +635,7 @@ async function readSessions() {
     state.ownerChecks = typeof body.owner_checks === 'number' ? body.owner_checks : null;
     renderSessions();
     renderTeamOsRunning();
+    toastCompactFailures();
   } catch (exc) {
     // Sessions polling is best-effort — don't spam toasts.
     logPollFailure('sessions fetch failed', exc);

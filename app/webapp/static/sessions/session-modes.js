@@ -40,6 +40,15 @@ export function canRestart(s) {
     RESTARTABLE_AGENTS.indexOf(agent) !== -1;
 }
 
+// Agents whose composer runs /compact when it arrives as a message; any other
+// agent would take it as a prompt. Probed live on Copilot CLI 1.0.114: idle, and
+// mid-turn (it ran once the turn ended). An absent agent field reads as Copilot.
+const COMPACT_AGENTS = ['copilot'];
+
+export function runsCompact(s) {
+  return !!s && COMPACT_AGENTS.indexOf(String(s.agent || 'copilot').toLowerCase()) !== -1;
+}
+
 export function terminalAvailable(s) {
   return !!s && s.kind !== 'remote';
 }
