@@ -486,7 +486,7 @@ Mint the token in **Settings → API tokens**, scoped to exactly this job. Deck 
 
 ## Verification
 
-The pre-ship gate (`C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -File scripts/verify-before-ship.ps1`) runs the unit and API suites for jobs plus the e2e Jobs-tab smoke check. Every `schtasks` call is mocked at the runner seam (`src.jobs._run_schtasks`), so tests never touch the real Task Scheduler.
+The pre-ship gate (`C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -File scripts/verify-before-ship.ps1`) runs the unit and API suites for jobs plus the e2e Jobs-tab smoke check. The non-e2e suites never invoke the real Task Scheduler: `tests/conftest.py` replaces the one spawn under `_run_schtasks` (`src.jobs.schedule.schtasks._popen`), so a query a test does not mock reads as a machine with no `schtasks`.
 
 Live check after a restart of `:8465`:
 

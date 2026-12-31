@@ -100,6 +100,7 @@ _live_state_guard.install()
 # to LAUNCHER_VERIFY_PROGRESS_LOG when the pre-ship gate sets it. Re-exported so
 # pytest registers the hooks from this conftest; the summary is written from
 # `pytest_sessionfinish` below.
+from src.jobs.schedule import schtasks as jobs_schtasks  # noqa: E402
 from tests import _progress_log  # noqa: E402
 from tests._credential_hygiene import pytest_runtest_makereport  # noqa: E402,F401
 from tests._progress_log import (  # noqa: E402,F401
@@ -282,6 +283,16 @@ def _no_machine_config_json(request, tmp_path_factory, monkeypatch):
 
     absent = tmp_path_factory.getbasetemp() / "no-machine-config" / "config.json"
     monkeypatch.setattr(app_config, "DEFAULT_CONFIG_PATH", absent)
+
+
+def _no_schtasks(argv, **_kwargs):
+    raise FileNotFoundError("tests never run the real schtasks")
+
+
+# Installed at import, not per test: a jobs tick on a thread that outlives its
+# test must find the fake too. Every call reads as "no Task Scheduler on this
+# host". A test that needs a real process sets `_popen` back itself.
+jobs_schtasks._popen = _no_schtasks
 
 
 @pytest.fixture(autouse=True)
