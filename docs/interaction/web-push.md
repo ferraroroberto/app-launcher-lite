@@ -9,7 +9,7 @@ Settings › Notifications › **This device**. The browser asks for permission,
 | Switch | Default | Sent when | A tap opens |
 |---|---|---|---|
 | Chief questions | on | the chief's plan gains a question nobody has answered | the Chief's plan card |
-| Your session needs you | on | a session card lands in Your turn (stalled, awaiting a decision, awaiting input) | that session's card |
+| Your session needs you | on | a session card lands in Your turn (stalled, awaiting a decision, awaiting input, or a chief with unread mail) | that session's card |
 | Job or pipeline failed | on | a Job run fails or is not confirmed, or a project's default-branch pipeline turns failed (once per pipeline) | the MRs and Jobs lane |
 | Lane merged | off | a chief queue row turns `merged` | the Chief's plan card |
 

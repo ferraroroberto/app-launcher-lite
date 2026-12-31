@@ -307,11 +307,12 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
     # Per-card transcript reads — unbounded in session count and re-run every
     # 5s while the Board is open, so it goes off the loop like the five
     # inputs above.
+    chief_unread = await steps.run("chief_mailbox_unread", chief_doorbell.unread_mailbox_age, cfg)
     session_cards = await steps.run(
         "merge_sessions",
-        board.merge_sessions,
-        live, state["rows"],
-        active_issue_repos=board.active_issue_repos(active_issues["rows"], claim_states),
+        board.overlaid_cards,
+        live, state["rows"], active_issues["rows"], claim_states,
+        chief_unread_seconds=chief_unread,
     )
     # A session opened from a Board card copies the same link as one opened
     # from the Coding tab, which reads ``web_url``. Same bounded reads, off
@@ -322,8 +323,6 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
     managed = await steps.run("read_chief_managed", board_lane.managed_lanes, Path(cfg.chief_managed_file))
     await steps.run("annotate_lane_steer", lane_steer.annotate_board, session_cards, managed, state["rows"])
     await steps.run("annotate_card_summary", _annotate_summaries, session_cards, state, active_issues, github)
-    board.mark_chief_mailbox_unread(session_cards, await steps.run(
-        "chief_mailbox_unread", chief_doorbell.unread_mailbox_age, cfg))
     columns = board.build_board(session_cards, github, job_cards)
     columns["done"] = await steps.run(
         "annotate_proof", proof_judge.annotate, columns["done"], cfg.projects_dir)

@@ -31,10 +31,12 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from app.webapp import chief_doorbell
 from app.webapp.route_pools import BOARD_FILES, SESSION_HOST, run_on
 from app.webapp.routers.board.board_chief import _reconcile_chief_labels
 from app.webapp.routers.board.board_spawn import read_live_sessions
 from src import board, web_push
+from src.board.live import active_issue_claims
 from src.chief.planning import answers as chief_answers
 from src.chief.planning.queue_status import QueueStatus
 from src.clients import gitlab as forge
@@ -141,7 +143,9 @@ class Watch:
         for card in cards:
             sid = card.get("session_id") or card.get("state_sid")
             if sid:
-                current[f"{sid}:{card.get('status')}"] = card
+                # A chief is here for its unread mail, whatever its status does meanwhile.
+                reason = "mailbox" if "mailbox_unread_seconds" in card else card.get("status")
+                current[f"{sid}:{reason}"] = card
         first = self._your_turn is None
         fresh = [] if first else sorted(set(current) - (self._your_turn or set()))
         self._your_turn = set(current)
@@ -151,7 +155,8 @@ class Watch:
             sid = str(card.get("session_id") or card.get("state_sid"))
             name = card.get("manual_title") or card.get("shared_name") or card.get("name") or card.get("project") or "session"
             summary = card.get("summary") or {}
-            need = summary.get("needs") or summary.get("text") or str(card.get("status") or "").replace("-", " ")
+            status = "mailbox unread" if "mailbox_unread_seconds" in card else str(card.get("status") or "").replace("-", " ")
+            need = summary.get("needs") or summary.get("text") or status
             events.append((sid, "Board: your session needs you", f"{name}: {need}"))
         return events
 
@@ -163,7 +168,16 @@ def _your_turn_cards(cfg: Any) -> Optional[List[Dict[str, Any]]]:
         return None
     state = board.read_sessions_state(Path(cfg.sessions_state_file))
     live = _reconcile_chief_labels(live, state["rows"], cfg.fleet_config_dir)
-    cards = board.merge_sessions(live, state["rows"])
+    active = board.read_active_issues(Path(cfg.sessions_state_file).with_name("active-issues.json"))
+    claim_states = active_issue_claims.classify_claims(
+        active["rows"],
+        live_session_ids=board._live_launcher_session_ids(live),
+        fleet_config_dir=Path(cfg.fleet_config_dir),
+    )
+    cards = board.overlaid_cards(
+        live, state["rows"], active["rows"], claim_states,
+        chief_unread_seconds=chief_doorbell.unread_mailbox_age(cfg),
+    )
     return board.build_board(cards, {}, [])["your_turn"]
 
 
