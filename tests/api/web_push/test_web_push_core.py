@@ -140,6 +140,36 @@ async def test_a_beat_pushes_the_chiefs_question_from_the_configured_plan_file(m
     assert sent == [(web_push.KIND_CHIEF_QUESTION, "q1", "Board: the chief asks", "#7: ship it?", "/?board=chief")]
 
 
+async def test_a_beat_pushes_a_session_that_newly_lands_in_your_turn(monkeypatch, tmp_path):
+    """Only the session-host read is faked, so the watch's real join runs."""
+    from app.webapp import web_push_watch
+
+    sent = []
+    live = []
+    monkeypatch.setattr(web_push, "subscribers_for", lambda kind: kind == web_push.KIND_NEEDS_YOU)
+    monkeypatch.setattr(web_push, "flush_held", lambda: 0)
+    monkeypatch.setattr(web_push, "notify", lambda *args, **kwargs: sent.append(args))
+    monkeypatch.setattr(web_push_watch, "read_live_sessions", lambda port: (list(live), None))
+    # A lane stopped on a question: Copilot's event log is what puts it in Your turn.
+    events = tmp_path / "events.jsonl"
+    asking = {"type": "tool.execution_start", "data": {"toolCallId": "c1", "toolName": "ask_user"}}
+    events.write_text(json.dumps(asking), encoding="utf-8")
+    stopped = {
+        "status": "needs-you", "launcher_session_id": "s1", "transcript_path": str(events),
+        "updated_at": datetime.now().astimezone().isoformat(),
+    }
+    state_file = tmp_path / "sessions.json"
+    state_file.write_text(json.dumps({"t1": stopped}), encoding="utf-8")
+    cfg = WebappConfig(sessions_state_file=str(state_file))
+    watch = Watch()
+    await web_push_watch.tick_once(cfg, watch)  # baseline
+    live.append({"session_id": "s1", "name": "build", "kind": "pty", "alive": True})
+    await web_push_watch.tick_once(cfg, watch)
+    assert [(kind, title, url) for kind, _, title, _, url in sent] == [
+        (web_push.KIND_NEEDS_YOU, "Board: your session needs you", "/?board=s1"),
+    ]
+
+
 def _ci(stamp, **projects):
     """A forge snapshot's ``ci`` block: each project is ``(state, pipeline_id)``."""
     return {"fetched_at": stamp, "projects": {
