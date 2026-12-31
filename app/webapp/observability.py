@@ -140,7 +140,8 @@ def ensure_doorbell_log_handler(target: logging.Logger) -> None:
 def ensure_chief_events_log_handler() -> None:
     """Send the mailbox events the webapp publishes for the chief (job
     failed, cap raised, script missing, a lane's missed turn end) and their
-    skip reasons, and the lane marks a Board dispatch writes, to
+    skip reasons, the lane marks a Board dispatch writes, and what the web
+    push watch found, to
     ``webapp/chief-events.log`` at INFO, from the webapp and the Job executor
     alike. Those loggers have no file handler of their own, so under
     ``pythonw`` their INFO lines would vanish, and Save diagnostics could not
@@ -150,6 +151,7 @@ def ensure_chief_events_log_handler() -> None:
         logging.getLogger("src.chief"),
         logging.getLogger("src.chief_session_end"),
         logging.getLogger("app.webapp.routers.board.board_chief"),
+        logging.getLogger("app.webapp.web_push_watch"),
         fmt="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 

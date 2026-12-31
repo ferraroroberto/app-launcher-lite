@@ -162,7 +162,7 @@ def _your_turn_cards(cfg: Any) -> Optional[List[Dict[str, Any]]]:
     if error is not None:
         return None
     state = board.read_sessions_state(Path(cfg.sessions_state_file))
-    live = _reconcile_chief_labels(live, state["rows"])
+    live = _reconcile_chief_labels(live, state["rows"], cfg.fleet_config_dir)
     cards = board.merge_sessions(live, state["rows"])
     return board.build_board(cards, {}, [])["your_turn"]
 
@@ -189,7 +189,10 @@ async def tick_once(cfg: Any, watch: Watch) -> None:
     if web_push.subscribers_for(web_push.KIND_NEEDS_YOU):
         cards = await run_on(SESSION_HOST, _your_turn_cards, cfg)
         if cards is not None:
-            for sid, title, body in watch.your_turn_events(cards):
+            events = watch.your_turn_events(cards)
+            if events:
+                logger.info("ℹ️ web push watch: %d session(s) newly in Your turn", len(events))
+            for sid, title, body in events:
                 # Each landing in Your turn is its own event: the watch already
                 # pushes only on the change, so the key needs only to be new.
                 key = f"{sid}:{time.time_ns()}"
