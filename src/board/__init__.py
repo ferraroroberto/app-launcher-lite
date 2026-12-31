@@ -330,6 +330,29 @@ def build_board(
     }
 
 
+def overlaid_cards(
+    live: List[Dict[str, Any]],
+    state_rows: Dict[str, Dict[str, Any]],
+    active_issue_rows: Dict[str, Any],
+    claim_states: Dict[str, str],
+    *,
+    chief_unread_seconds: Optional[float] = None,
+    now: Optional[datetime] = None,
+) -> List[Dict[str, Any]]:
+    """The session cards :func:`build_board` routes into columns.
+
+    Every caller that decides who is in Your turn (the Board, the Coding tab's
+    rows, the web push watch) joins through here, so they get the same inputs:
+    the open issue workflows and the chief's unread mailbox.
+    """
+    cards = merge_sessions(
+        live, state_rows, now=now,
+        active_issue_repos=active_issue_repos(active_issue_rows, claim_states),
+    )
+    mark_chief_mailbox_unread(cards, chief_unread_seconds)
+    return cards
+
+
 def session_board_columns(
     live: List[Dict[str, Any]],
     state_rows: Dict[str, Dict[str, Any]],
@@ -347,7 +370,7 @@ def session_board_columns(
     The Coding tab's rows carry the Board's status vocabulary ("needs you",
     "stalled") without polling ``/api/board``: its own sessions poll asks this
     instead, which runs the same claim walk, status split and column routing
-    as ``GET /api/board`` (:func:`merge_sessions` then :func:`build_board`), so
+    as ``GET /api/board`` (:func:`overlaid_cards` then :func:`build_board`), so
     a session can never be "Your turn" on one tab and quiet on the other.
 
     A session absent from the result has no known column; callers show no
@@ -360,11 +383,10 @@ def session_board_columns(
         live_session_ids=_live_launcher_session_ids(live),
         fleet_config_dir=fleet_config_dir,
     )
-    cards = merge_sessions(
-        live, state_rows, now=now,
-        active_issue_repos=active_issue_repos(active_issue_rows, claim_states),
+    cards = overlaid_cards(
+        live, state_rows, active_issue_rows, claim_states,
+        chief_unread_seconds=chief_unread_seconds, now=now,
     )
-    mark_chief_mailbox_unread(cards, chief_unread_seconds)
     columns = build_board(cards, {}, [])
     out: Dict[str, Dict[str, Any]] = {}
     for column in ("claude_turn", "your_turn"):

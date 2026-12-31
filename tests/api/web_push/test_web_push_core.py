@@ -170,6 +170,58 @@ async def test_a_beat_pushes_a_session_that_newly_lands_in_your_turn(monkeypatch
     ]
 
 
+async def _your_turn_beats(monkeypatch, tmp_path, session, row):
+    """Baseline beat with no session, then two with it; the pushes sent. Only
+    the session-host read is faked, so the watch's real join runs."""
+    from app.webapp import web_push_watch
+
+    sent = []
+    live = []
+    monkeypatch.setattr(web_push, "subscribers_for", lambda kind: kind == web_push.KIND_NEEDS_YOU)
+    monkeypatch.setattr(web_push, "flush_held", lambda: 0)
+    monkeypatch.setattr(web_push, "notify", lambda *args, **kwargs: sent.append(args))
+    monkeypatch.setattr(web_push_watch, "read_live_sessions", lambda port: (list(live), None))
+    state_file = tmp_path / "sessions.json"
+    state_file.write_text(json.dumps({"t1": row}), encoding="utf-8")
+    cfg = WebappConfig(sessions_state_file=str(state_file))
+    watch = Watch()
+    await web_push_watch.tick_once(cfg, watch)  # baseline
+    live.append(session)
+    await web_push_watch.tick_once(cfg, watch)
+    await web_push_watch.tick_once(cfg, watch)
+    return [(title, body, url) for _, _, title, body, url in sent]
+
+
+async def test_a_finished_session_in_a_repo_with_an_open_issue_pushes_once(monkeypatch, tmp_path):
+    now = datetime.now().astimezone().isoformat()
+    events = tmp_path / "events.jsonl"
+    events.write_text(json.dumps({"type": "assistant.turn_end", "data": {}}), encoding="utf-8")
+    row = {"status": "needs-you", "launcher_session_id": "s1", "transcript_path": str(events), "updated_at": now}
+    claim = {"repo": "app", "number": 7, "branch": "fix/7", "started_at": now}
+    (tmp_path / "active-issues.json").write_text(json.dumps({"app#7": claim}), encoding="utf-8")
+    session = {"session_id": "s1", "name": "build", "kind": "pty", "alive": True, "project_dir": "E:/x/app"}
+    sent = await _your_turn_beats(monkeypatch, tmp_path, session, row)
+    assert sent == [("Board: your session needs you", "build: awaiting input", "/?board=s1")]
+
+
+async def test_a_chief_with_an_overdue_unread_mailbox_pushes_once(monkeypatch, tmp_path):
+    from app.webapp import chief_doorbell
+
+    monkeypatch.setattr(chief_doorbell, "unread_mailbox_age", lambda cfg: 900.0)
+    row = {"status": "idle", "launcher_session_id": "s1", "updated_at": datetime.now().astimezone().isoformat()}
+    session = {"session_id": "s1", "name": "chief", "kind": "pty", "label": "chief", "alive": True}
+    sent = await _your_turn_beats(monkeypatch, tmp_path, session, row)
+    assert sent == [("Board: your session needs you", "chief: mailbox unread", "/?board=s1")]
+
+
+def test_a_chiefs_unread_mailbox_is_not_pushed_again_when_its_status_changes():
+    watch = Watch()
+    watch.your_turn_events([])
+    card = {"session_id": "s1", "status": "idle", "name": "chief", "mailbox_unread_seconds": 900}
+    assert len(watch.your_turn_events([card])) == 1
+    assert watch.your_turn_events([{**card, "status": "working", "mailbox_unread_seconds": 930}]) == []
+
+
 def _ci(stamp, **projects):
     """A forge snapshot's ``ci`` block: each project is ``(state, pipeline_id)``."""
     return {"fetched_at": stamp, "projects": {
