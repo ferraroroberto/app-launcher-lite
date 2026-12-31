@@ -76,7 +76,7 @@ import {
   wireDispatch,
 } from './board-dispatch.js';
 import { renderBoardHead } from './board-head.js';
-import { openOwnerAnswersAt, renderChiefPlan } from './chief/chief-plan.js';
+import { chiefRunState, openOwnerAnswersAt, renderChiefPlan } from './chief/chief-plan.js';
 import { ownerNeedsCount, renderOwnerChecks } from './owner/owner-checks.js';
 import { doneEarlierLoaded, renderDoneEarlier } from './done-earlier.js';
 import { attachDoneMenu, endDoneMenuRender, hasDoneActions, proofGapChips } from './proof-chip.js';
@@ -98,6 +98,9 @@ import {
   bucketChipEls, bucketNodes, hasBuckets, notPlannedCount,
 } from './backlog-buckets.js';
 import { sizeLaneGrid, watchLaneGrid } from './lane-grid.js';
+import {
+  holdQueueFocus, isSelecting, pickRow, queueMenuItem, syncQueuePicks, syncQueueSheet, wireQueueSend,
+} from './queue-send.js';
 
 // `glab` marks where a column's cards come from: 'all' columns are
 // GitLab-only, so before the cache is loaded their count is unknown, never
@@ -378,6 +381,7 @@ function stampEl(text) {
 }
 
 function renderIssueCard(card) {
+  if (card.bucket === 'not_planned' && isSelecting()) return pickRow(card, bucketChipEls(card));
   // Claim owner liveness: a dead claim is a provably gone lane — not in
   // progress, startable again; an unknown one keeps the in-progress lock but
   // says the owner could not be verified.
@@ -427,6 +431,7 @@ function renderIssueCard(card) {
     (claimUnverified ? ' (owner unverified)' : '');
   const kebab = row.kebab;
   const menuEl = issueMenu.attach(card.repo + '#' + card.number, kebab, [
+    queueMenuItem(card),
     {
       dataset: { item: 'board-issue-yolo' }, glyph: 'zap',
       label: 'YOLO (start and ship)', ariaLabel: 'YOLO issue #' + card.number + ' (start and ship)',
@@ -819,10 +824,14 @@ export function renderBoard() {
 
   revealDrawerSection(visible, expandedCard);
   const owner = renderOwnerChecks(body, openOwnerAnswersAt);
+  syncQueuePicks(visible.backlog);
+  syncQueueSheet(chiefRunState(body, liveRead));
+  const refocusQueue = holdQueueFocus();
   COLUMNS.forEach(function (col) {
     renderLane(col, visible[col.key], openItem, body, ghLoaded, liveRead,
       col.key === 'your_turn' ? owner : 0);
   });
+  refocusQueue();
   renderDigest(body, liveRead);
   sizeLaneGrid(els.boardColumns);
 
@@ -970,6 +979,7 @@ export function wireBoard() {
   els.tabBoard.addEventListener('click', openBoardTab);
   wireDispatch();
   wirePlaybooks();
+  wireQueueSend();
   watchLaneGrid(els.boardColumns);
   wireFoldAll(els.boardFoldAll, els.boardColumns);
   els.boardRefresh.addEventListener('click', function () { refreshGithub(els.boardRefresh); });
