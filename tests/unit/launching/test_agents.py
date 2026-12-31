@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src import agents
+from src import agents, session_host
 
 
 class TestRegistry:
@@ -67,12 +67,10 @@ class TestNativeSessionNameFlags:
     def test_shell_unsafe_title_skips_native_name(self):
         assert agents.native_session_name_flags_for("copilot", "name & command") == ""
 
-    def test_native_name_matches_launcher_title_cap(self):
-        expected = "x" * 60
-        assert (
-            agents.native_session_name_flags_for("copilot", "x" * 70)
-            == f'--name "{expected}"'
-        )
+    def test_a_long_native_name_is_shortened_and_the_session_host_takes_it(self):
+        flags = agents.native_session_name_flags_for("copilot", "x" * 70)
+        assert flags == f'--name "{"x" * 57}..."'
+        session_host._validate_flags(flags)  # raises if the mark is not allowed
 
 
 class TestIsInstalled:

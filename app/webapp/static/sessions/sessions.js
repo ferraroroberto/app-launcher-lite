@@ -34,6 +34,7 @@ import {
   CHIEF_KILL_CONFIRM, CHIEF_RESTART_CONFIRM, SESSION_RESTART_CONFIRM, isChiefSession, isOffBoard,
 } from '../shared/session-kinds.js';
 import { fmtCredits, fmtDuration } from '../shared/format.js';
+import { revealClippedName } from '../widgets/name-reveal.js';
 import { SubmitState, submitState } from '../chat/submit-state.js';
 import { SensitiveOutcome, runSensitiveAction } from '../shared/sensitive-action.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
@@ -302,6 +303,7 @@ function sessionRow(s) {
   }
   // `.name`: the hook every row test reads the title through.
   row.title.classList.add('name');
+  revealClippedName(row.title);
   row.main.classList.add('session-open');
   row.main.dataset.track = 'sessions.open';
   row.main.dataset.kind = remote ? 'remote' : 'pty';

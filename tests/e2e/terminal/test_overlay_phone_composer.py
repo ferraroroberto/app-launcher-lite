@@ -156,9 +156,10 @@ def _open_by_row(page: Page, base_url: str, sid: str) -> None:
     # would classify this loopback open as a PC mirror window (#241), not the
     # phone overlay this test measures.
     page.goto(base_url, wait_until="domcontentloaded")
+    # The row's left padding: a tap on a shortened name shows it whole instead of opening.
     page.locator(
         f'#sessionsList li.session-item[data-session-id="{sid}"] .session-open'
-    ).click()
+    ).click(position={"x": 4, "y": 4})
     page.wait_for_selector("#terminalOverlay:not([hidden])", timeout=OVERLAY_OPEN_MS)
 
 
