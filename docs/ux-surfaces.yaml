@@ -546,11 +546,12 @@ surfaces:
       none: "the figure needs a CPU reading from the hub, which a synthetic instance has none of"
     reach:
       - the CPU percentage on a session's row in Code › Sessions
+      - the CPU percentage in an open session's header
     holds:
       - the session's title and its share of the machine, cores used and memory
       - its processes, busiest first, each with its CPU share, memory and process id
     does:
-      - Open session opens that session's view; the header ✕ closes
+      - Open session opens that session's view (Done, when it is already the one on screen); the header ✕ closes
     states:
       - "loading: Reading processes…"
       - "empty: No processes in this lane"
@@ -1005,7 +1006,7 @@ surfaces:
       - a session row, a project launch, the Board drawer's Terminal or Chat, a ?session= link
       - a #resume/<conversation-id> link from another app, which opens the live session on that Copilot conversation or launches its project resumed on it; an unknown id, a busy conversation or a folder that is no Coding project gets a toast instead
     holds:
-      - a bar with Back, the session title (the Code icon, or the crown for the chief, then the words, in the type of the Code tab's header title), the model chip, the context ring, a grey CPU ring when the reading is known, the Terminal and Chat toggle and the session menu, centred on one line when docked beside the list; on a phone the title has its own row above the rest, where the header title was, one line, ellipsized when long
+      - a bar with Back, the session title (the Code icon, or the crown for the chief, then the words, in the type of the Code tab's header title), the model chip, the context ring, the session's CPU as a plain percentage (a dash when unknown; a known one opens its processes; on a phone at the right end of the title's row), the Terminal and Chat toggle and the session menu, centred on one line when docked beside the list; on a phone the title has its own row above the rest, where the header title was, one line, ellipsized when long
       - the terminal host and its composer
       - a status strip
     does:

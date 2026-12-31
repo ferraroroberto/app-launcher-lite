@@ -1,8 +1,8 @@
-/* The processes behind a session row's CPU percentage: the sheet a tap on
- * it opens (GET .../load), read while it is open. Loaded on that first tap.
+/* The processes behind a CPU percentage (a session row's, or the session
+ * view header's): the sheet a tap on it opens (GET .../load), read while it is open. Loaded on that first tap.
  */
 
-import { els } from '../state.js';
+import { els, state } from '../state.js';
 import { jsonApi, sessionRoute } from '../api.js';
 import { setAsyncState } from '../widgets/async-state.js';
 import { actionRow } from '../widgets/action-rows.js';
@@ -56,13 +56,18 @@ async function read(target) {
   render(data || { state: 'unknown', load: null });
 }
 
+// Whether the session view is already showing this session.
+function onScreen(session) {
+  return !!state.sessionView && state.sessionView.session.session_id === session.session_id;
+}
+
 function wire() {
   wired = true;
   els.laneClose.addEventListener('click', function () { els.laneSheet.close(); });
   els.laneOpen.addEventListener('click', function () {
     const target = view;
     els.laneSheet.close();
-    if (target) target.open(target.session);
+    if (target && !onScreen(target.session)) target.open(target.session);
   });
   els.laneSheet.addEventListener('close', function () {
     if (view && view.poll) view.poll.stop();
@@ -76,6 +81,7 @@ export function openLaneProcesses(s, open, title) {
   if (!wired) wire();
   const target = view = { session: s, open: open, poll: null };
   els.laneName.textContent = title;
+  els.laneOpen.textContent = onScreen(s) ? 'Done' : 'Open session';
   els.laneSummary.textContent = loadText(s.load);
   els.laneRows.replaceChildren();
   els.laneMore.hidden = true;

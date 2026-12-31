@@ -169,6 +169,14 @@ body.session-fullscreen .tabs {
     flex: 1 1 0;
     justify-content: flex-end;
   }
+  /* The controls fill their row, so the CPU figure ends the title's row. */
+  #terminalOverlay .terminal-bar { position: relative; }
+  #terminalOverlay .terminal-title { padding-right: 54px; }
+  #terminalOverlay .lane-share-slot {
+    position: absolute;
+    top: calc((var(--row-md) - 44px) / 2);
+    right: 10px;
+  }
 }
 .term-btn:not(.icon-button) {
   background: var(--card-2);

@@ -44,7 +44,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._surface import surface
-from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS
+from tests.e2e.fixtures.waits import OVERLAY_OPEN_MS, wait_until
 from tests.e2e.session import _resume_link_flow
 
 pytestmark = [pytest.mark.smoke, pytest.mark.unbundled]
@@ -134,14 +134,14 @@ def _mock_transcript(page: Page, sid: str, calls: list) -> None:
     page.route(re.compile(r".*/api/claude-code/sessions/" + re.escape(sid) + r"/transcript(\?.*)?$"), _handler)
 
 
-def _mock_context_unknown(page: Page, calls: list) -> None:
+def _mock_context_unknown(page: Page, calls: list, reason: str = "not_reported") -> None:
     """The context ring's route (#1223) answering with no number — the
     statusline shows no ``%c`` (early in a session, right after /compact)."""
     def _handler(route):
         calls.append(route.request.url)
         route.fulfill(
             status=200, content_type="application/json",
-            body=_json.dumps({"available": True, "percent": None, "reason": "not_showing"}),
+            body=_json.dumps({"available": True, "percent": None, "reason": reason}),
         )
 
     page.route(re.compile(r".*/api/claude-code/sessions/[^/]+/context$"), _handler)
@@ -340,7 +340,7 @@ def test_detached_session_opens_in_chat_with_terminal_off(
     _mock_git_status(authed_page)
     _mock_sessions_list(authed_page, [detached])
     _mock_transcript(authed_page, _DETACHED_SID, calls)
-    _mock_context_unknown(authed_page, context_calls)
+    _mock_context_unknown(authed_page, context_calls, "detached")
     _resume_link_flow.install(authed_page, detached, _transcript_body, resolves, launches)
     authed_page.goto(_resume_link_flow.boot_url(base_url), wait_until="domcontentloaded")
     _resume_link_flow.check_boot(authed_page, resolves)
@@ -366,11 +366,12 @@ def test_detached_session_opens_in_chat_with_terminal_off(
     expect(authed_page.locator("#toast")).to_contain_text("Detached session — no terminal")
     expect(overlay).to_have_attribute("data-mode", "chat")
     # A detached session has no screen to read its context off: the ring says
-    # so and its route is never even asked.
+    # so. Its route is still asked, for the CPU figure.
     expect(authed_page.locator("#contextRing")).to_have_attribute(
         "title", "Context use unknown: a detached session has no terminal to read")
     expect(authed_page.locator("#contextRingLabel")).to_have_text("–")
-    assert context_calls == [], f"the ring polled a detached session: {context_calls}"
+    wait_until(authed_page, lambda: context_calls, what="the detached session to be read")
+    expect(authed_page.locator("#laneHeaderShare .lane-share")).to_have_text("\u2013")
     # The row keeps its own action menu behind the kebab, and shows no
     # chevron and no gear (#1025).
     authed_page.locator("#terminalBack").click()

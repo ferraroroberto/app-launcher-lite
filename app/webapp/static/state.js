@@ -259,7 +259,7 @@ export const els = {
   chatNote: document.getElementById('chatNote'),
   contextRing: document.getElementById('contextRing'),
   contextRingLabel: document.getElementById('contextRingLabel'),
-  laneHeaderRing: document.getElementById('laneHeaderRing'),
+  laneHeaderShare: document.getElementById('laneHeaderShare'),
   sessionMode: document.getElementById('sessionMode'),
   sessionModeTerminal: document.getElementById('sessionModeTerminal'),
   sessionModeChat: document.getElementById('sessionModeChat'),

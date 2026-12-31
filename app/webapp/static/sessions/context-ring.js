@@ -14,12 +14,13 @@
  * The ring is never hidden: the chat sits beside it, and a missing ring says
  * nothing. An unknown value is an empty muted ring labelled "–", and its
  * title says why; a value the screen no longer shows is drawn faded
- * (data-state: ready | stale | empty, the design system's words). A detached session has no screen to
- * read and is never asked.
+ * (data-state: ready | stale | empty, the design system's words). A detached
+ * session has no screen to read, and the answer says so.
  *
  * The same read carries the session's CPU and memory (`load`): the sheet
- * lists them after the context figure, the ring's tooltip says them, and a
- * grey CPU ring follows this one (lane-load.js).
+ * lists them after the context figure, the ring's tooltip says them, and the
+ * CPU share follows the ring as a plain percentage: the element a Sessions row
+ * draws (lane-load.js).
  *
  * Polled on its own route, never the transcript, so a window sitting on
  * Terminal still fetches no chat: once on open and on every mode
@@ -30,7 +31,8 @@
 import { els, state } from '../state.js';
 import { jsonApi, sessionRoute } from '../api.js';
 import { contextTier, fmtCredits } from '../shared/format.js';
-import { cpuText, loadToastText, memoryText, renderHeaderRing } from './lane-load.js';
+import { cpuText, loadToastText, memoryText, renderHeaderShare } from './lane-load.js';
+import { sessionTitle } from './sessions.js';
 import { bindLongPressHint } from '../widgets/long-press-hint.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 
@@ -72,10 +74,8 @@ function ringAllowed(s) {
   return !!s && s.kind !== 'remote';
 }
 
-// The session the ring should be asking about right now, or null.
-function ringTarget() {
-  const s = viewSession();
-  return ringAllowed(s) ? s.session_id : null;
+function paintShare(s, load) {
+  renderHeaderShare(els.laneHeaderShare, s, load, s ? sessionTitle(s) : '');
 }
 
 function num(value) {
@@ -125,7 +125,6 @@ function render(reading) {
   if (load) label += ', ' + loadToastText(load);
   btn.title = label;
   btn.setAttribute('aria-label', label);
-  renderHeaderRing(els.laneHeaderRing, load);
 }
 
 function dropPoll() {
@@ -141,7 +140,8 @@ async function readContext(sid) {
   } catch (_) {
     body = null;
   }
-  if (sid !== pollSid || sid !== ringTarget()) return;   // the overlay moved on meanwhile
+  const s = viewSession();
+  if (sid !== pollSid || !s || s.session_id !== sid) return;   // the overlay moved on meanwhile
   if (!body) {
     // A failed request says nothing new: what was read stays, as last seen.
     render(num(drawn.percent) == null ? { why: UNREADABLE } : Object.assign({}, drawn, { stale: true }));
@@ -155,28 +155,26 @@ async function readContext(sid) {
     why: UNKNOWN_WHY[body.reason],
     load: body.load,
   });
+  paintShare(s, body.load);
   // A session that is gone won't come back: stop asking until it is reopened.
   if (body.reason === 'session_not_found') dropPoll();
 }
 
-// Called whenever the answer to "should the ring be polling, and for which
-// session?" may have changed: open, mode switch, close.
+// Called whenever the answer to "which session, if any?" may have changed:
+// open, mode switch, close. Every session is read, for its CPU figure.
 export function syncContextRing() {
-  const sid = ringTarget();
+  const s = viewSession();
+  const sid = s ? s.session_id : null;
   if (sid !== pollSid) {
     dropPoll();
-    render({});
+    render(s && !ringAllowed(s) ? { why: UNKNOWN_WHY.detached } : {});
+    // The row's own reading until the first answer lands.
+    paintShare(s, s && s.load);
     if (sid) {
       pollSid = sid;
-      // A session that stops having a screen to read while it is open (it
-      // turned into a detached one) is asked nothing more.
-      poll = startPoll(function () { return readContext(sid); }, CONTEXT_POLL_MS, {
-        activeWhile: function () { return ringTarget() === sid; },
-      });
+      poll = startPoll(function () { return readContext(sid); }, CONTEXT_POLL_MS);
     }
   }
-  const s = viewSession();
-  if (s && !ringAllowed(s)) render({ why: UNKNOWN_WHY.detached });
   if (poll) poll.kick();
 }
 
