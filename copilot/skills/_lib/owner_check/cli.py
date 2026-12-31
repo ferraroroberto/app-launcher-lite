@@ -102,6 +102,7 @@ def _finish_refusal(args: argparse.Namespace) -> Optional[str]:
     try:
         args.gaps = [rule.parse_gap(text) for text in args.gap]
     except ValueError as exc:
+        # security-exempt: refusal of the caller's own argument, printed to their terminal
         return str(exc)
     return None
 

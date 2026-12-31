@@ -21,6 +21,7 @@ from src.clients.gh_cli import GhError
 from src.clients.glab_cli import GlabError
 from src.package_sync.pins import pinned, version
 from src.package_sync.repos import PinnedRepo
+from src.safe_files.safe_redact import redact
 from src.scanner import git_status, origin_url
 from src.team_mirror import forge
 
@@ -123,7 +124,7 @@ def drop_waiting(remote: forge.Remote, branch: str) -> str:
                 return f"GitLab reads the earlier !{number} as {state}"
         gitlab_mrs.delete_branch(remote.path, branch, remote.host)
     except (GlabError, KeyError, TypeError, ValueError) as exc:
-        return str(exc)
+        return redact(exc)
     for number in numbers:
         try:
             gitlab_mrs.comment_mr(remote.path, number, "replaced by a new move to the same version", remote.host)

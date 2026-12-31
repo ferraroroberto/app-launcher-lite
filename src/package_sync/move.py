@@ -48,6 +48,7 @@ from src.package_sync.origin import base_of, catch_up
 from src.package_sync.pins import bump_kind, pin_spec, repin
 from src.package_sync.repos import PinnedRepo
 from src.package_sync.superseded import drop_waiting
+from src.safe_files.safe_redact import redact
 from src.subprocess_flags import NO_WINDOW
 from src.team_mirror import forge
 
@@ -238,7 +239,7 @@ def _advance(repo: Path, base: str, ref: str) -> str:
         _git(repo, ["checkout", base], "return to the base")
         _git(repo, ["merge", "--ff-only", ref], "fast-forward the base")
     except _StepError as exc:
-        return str(exc)
+        return redact(exc)
     return ""
 
 
