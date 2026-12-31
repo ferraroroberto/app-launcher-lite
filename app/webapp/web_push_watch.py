@@ -109,7 +109,7 @@ class Watch:
             return []
         events: List[Tuple[str, str, str, str]] = []
         answered = set(plan.get("answered") or [])
-        for index, item in enumerate(plan.get("waiting_on_roberto") or []):  # term-name-exempt: the plan format's own field name
+        for index, item in enumerate(plan.get("waiting_on_owner") or []):
             if chief_answers.item_key(item, index) in answered:
                 continue
             ref = item.get("ref") or ""
@@ -175,8 +175,12 @@ async def tick_once(cfg: Any, watch: Watch) -> None:
     )
     plan_file = Path(cfg.chief_plan_file)
     if plan_kinds and watch.plan_changed(plan_file):
-        plan = await run_on(BOARD_FILES, chief_answers.read_plan_with_answers, plan_file, cfg.github_owner)
-        for kind, key, title, body in watch.plan_events(plan):
+        plan = await run_on(
+            BOARD_FILES, chief_answers.read_plan_with_answers, plan_file, cfg.gitlab_group, cfg.gitlab_host,
+        )
+        events = watch.plan_events(plan)
+        logger.info("ℹ️ web push watch: plan %s, %d event(s)", plan["state"], len(events))
+        for kind, key, title, body in events:
             await run_on(BOARD_FILES, web_push.notify, kind, key, title, body, "/?board=chief")
     if web_push.subscribers_for(web_push.KIND_FAILED):
         # A memory read of the Board's own forge refresh: no pipeline call is made here.

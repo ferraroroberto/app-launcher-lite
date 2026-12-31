@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +14,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from app.webapp.web_push_watch import Watch
 from src import instance_role, notifications, safe_outbound, web_push
+from src.chief.planning.plan import read_chief_plan
 from src.web_push import crypto
+from src.webapp_config import WebappConfig
 
 NOON = datetime(2026, 1, 5, 12, 0)
 MIDNIGHT = datetime(2026, 1, 5, 23, 45)
@@ -104,15 +107,37 @@ def test_the_watch_pushes_a_session_that_newly_needs_you_but_not_on_its_first_be
     assert [(sid, body) for sid, _, body in fresh] == [("s2", "docs: a decision")]
 
 
-def test_the_watch_pushes_an_unanswered_question_and_a_newly_merged_row():
+def _write_plan(path, *merged):
+    """A plan file as the chief writes it: one question, ``merged`` finished rows."""
+    path.write_text(json.dumps({
+        "version": 1, "lanes": [], "queue": [],
+        "waiting_on_owner": [{"id": "q1", "ref": "#7", "question": "ship it?"}],
+        "history": [{"repo": "app", "ref": ref, "status": "merged", "title": "done"} for ref in merged],
+    }), encoding="utf-8")
+
+
+def test_the_watch_pushes_an_unanswered_question_and_a_newly_merged_row(tmp_path):
     watch = Watch()
-    plan = {"state": "ok", "answered": [], "waiting_on_roberto": [{"id": "q1", "ref": "#7", "question": "ship it?"}],  # term-name-exempt: the plan format's own field name
-            "history": [{"repo": "app", "ref": "#7", "status": "merged", "title": "done"}]}
-    first = watch.plan_events(plan)
+    plan_file = tmp_path / "chief-plan.json"
+    _write_plan(plan_file, "#7")
+    first = watch.plan_events(read_chief_plan(plan_file))
     assert [(kind, key) for kind, key, _, _ in first] == [(web_push.KIND_CHIEF_QUESTION, "q1")]
-    plan["history"].append({"repo": "app", "ref": "#8", "status": "merged", "title": "next"})
-    second = watch.plan_events(plan)
+    _write_plan(plan_file, "#7", "#8")
+    second = watch.plan_events(read_chief_plan(plan_file))
     assert (web_push.KIND_LANE_MERGED, "app#8") in [(kind, key) for kind, key, _, _ in second]
+
+
+async def test_a_beat_pushes_the_chiefs_question_from_the_configured_plan_file(monkeypatch, tmp_path):
+    from app.webapp import web_push_watch
+
+    sent = []
+    monkeypatch.setattr(web_push, "subscribers_for", lambda kind: kind == web_push.KIND_CHIEF_QUESTION)
+    monkeypatch.setattr(web_push, "flush_held", lambda: 0)
+    monkeypatch.setattr(web_push, "notify", lambda *args, **kwargs: sent.append(args))
+    plan_file = tmp_path / "chief-plan.json"
+    _write_plan(plan_file)
+    await web_push_watch.tick_once(WebappConfig(chief_plan_file=str(plan_file)), Watch())
+    assert sent == [(web_push.KIND_CHIEF_QUESTION, "q1", "Board: the chief asks", "#7: ship it?", "/?board=chief")]
 
 
 def _ci(stamp, **projects):
