@@ -192,7 +192,7 @@
   text-align: right;
 }
 button.lane-share { min-height: 44px; cursor: pointer; }
-button.lane-share::before { content: ""; position: absolute; inset: 0 0 0 -10px; }
+button.lane-share::before { content: ""; position: absolute; inset: 0 0 0 -16px; }
 
 /* The folded CPU section: one bar of the whole machine by owner, then the same
    figures as rows. Idle is the bare track. */
