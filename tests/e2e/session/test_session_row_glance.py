@@ -24,6 +24,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e._surface import surface
+from tests.e2e.fixtures.ui import open_session_row, stub_session_mirror
 from tests.e2e.fixtures.waits import stable_eval, wait_until
 
 pytestmark = pytest.mark.smoke
@@ -323,7 +324,8 @@ _TOTALS = {"state": "ok", "percent": 56, "owners": [
 def _check_cpu_figures(authed_page: Page, base_url: str) -> None:
     """Every row has a plain figure (a dash when unknown) beside its status mark,
     in one column clear of the text; a known one opens the processes instead of
-    the session. The CPU fold under the rows follows."""
+    the session, whose header shows the same figure. The CPU fold under the rows
+    follows."""
     sessions = [
         {**_SESSIONS[1], "session_id": "m-ring", "board_status": "working", "load": _LOAD},
         {**_SESSIONS[1], "session_id": "m-blind", "board_status": "working", "load": None},
@@ -343,7 +345,6 @@ def _check_cpu_figures(authed_page: Page, base_url: str) -> None:
     expect(share).to_have_attribute("title", "30% of machine · 4.8 of 16 cores · 3.2 GB RAM")
     expect(share).to_have_attribute("aria-label", re.compile("Show processes"))
     expect(row.locator('.teamos-live[data-live="running"]')).to_have_count(1)
-    expect(authed_page.locator("#sessionsList .lane-ring")).to_have_count(0)
     blind = authed_page.locator('#sessionsList li[data-session-id="m-blind"]')
     expect(blind.locator(".lane-share")).to_have_text("\u2013")
     expect(blind.locator(".lane-share")).to_have_attribute("aria-label", "CPU unknown")
@@ -366,7 +367,47 @@ def _check_cpu_figures(authed_page: Page, base_url: str) -> None:
     expect(authed_page.locator("#terminalOverlay")).to_be_hidden()
     authed_page.locator("#laneClose").click()
 
+    _check_header_share(authed_page, row, json_route)
     _check_cpu_fold(authed_page, body)
+
+
+def _check_header_share(authed_page: Page, row, json_route) -> None:
+    """The open session's header shows the row's figure, on a desktop and a
+    phone, in both views; a tap opens the processes over the session."""
+    context = {"percent": 22, "stale": False, "reason": None, "load": _LOAD}
+    json_route(r".*/api/claude-code/sessions/m-ring/context$", context)
+    stub_session_mirror(authed_page)
+    open_session_row(authed_page, row)
+    header = authed_page.locator("#laneHeaderShare .lane-share")
+    for width in (1280, 390):
+        authed_page.set_viewport_size({"width": width, "height": 844})
+        for mode in ("chat", "terminal"):
+            authed_page.locator(f"#sessionMode{mode.title()}").click()
+            expect(header).to_have_text("30%")
+            expect(authed_page.locator("#contextRing")).to_be_visible()
+            # The bar's controls never run into each other to make room for it.
+            back, ring, figure, title = (authed_page.locator(s).bounding_box() for s in (
+                "#terminalBack", "#contextRing", "#laneHeaderShare", "#terminalTitle"))
+            if width == 390:
+                assert figure["y"] + figure["height"] <= back["y"] + 1, (figure, back)
+                assert figure["y"] >= title["y"] - 1, (figure, title)
+            else:
+                assert ring["x"] + ring["width"] <= figure["x"] + 1, (ring, figure)
+    header.click()
+    sheet = authed_page.locator("#laneSheet")
+    expect(sheet.locator("#laneRows li")).to_contain_text("python.exe · pytest")
+    expect(authed_page.locator("#laneOpen")).to_have_text("Done")
+    authed_page.locator("#laneOpen").click()
+    expect(sheet).to_be_hidden()
+    expect(authed_page.locator("#terminalOverlay")).to_be_visible()
+
+    # A reading that goes away is a dash, never a 0% or a kept figure.
+    del context["load"]
+    authed_page.locator("#sessionModeChat").click()
+    expect(header).to_have_text("\u2013")
+    expect(header).to_have_attribute("aria-label", "CPU unknown")
+    authed_page.locator("#terminalBack").click()
+    expect(authed_page.locator("#terminalOverlay")).to_be_hidden()
 
 
 def _check_cpu_fold(authed_page: Page, body: dict) -> None:
