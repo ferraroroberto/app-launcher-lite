@@ -218,6 +218,7 @@ surfaces:
     root: data-surface
     reach:
       - appears by itself when the server reports a build other than the one the page booted on
+      - appears at once when a part of the page loaded on first use fails to load from such a build
     holds:
       - the text New version available
       - Reload

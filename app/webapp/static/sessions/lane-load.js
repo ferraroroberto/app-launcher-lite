@@ -9,6 +9,9 @@
  * thicker. A tap opens the lane's processes (lane-processes.js, loaded then).
  */
 
+import { apiFailToast } from '../api.js';
+import { offerReload } from '../shell/stale-chunk.js';
+
 const RADIUS = 10.5;
 const LENGTH = 2 * Math.PI * RADIUS;
 
@@ -67,7 +70,8 @@ export function laneRing(s, openSession, title) {
   ring.setAttribute('aria-label', 'Working' + (s.load.hot ? ', high CPU' : '') + '. ' +
     loadText(s.load) + '. Show processes');
   ring.addEventListener('click', function () {
-    import('./lane-processes.js').then(function (m) { m.openLaneProcesses(s, openSession, title); });
+    import('./lane-processes.js').catch(offerReload).then(function (m) { m.openLaneProcesses(s, openSession, title); },
+      function (exc) { apiFailToast('Could not show the processes', exc); });
   });
   return ring;
 }

@@ -30,7 +30,7 @@ MAX_RESPONSE_BYTES = 100 * 1024
 # them). The cap keeps about 0.7 KB of headroom: another zlib build gzips the same bytes a
 # few dozen larger, and 85 bytes of headroom let a Mac fail it.
 RENDER_BLOCKING_BYTES = 71 * 1024
-# Page, stylesheet, main.js's static graph and the Code tab's code (about 159 KB
+# Page, stylesheet, main.js's static graph and the Code tab's code (about 160 KB
 # now: the page carries every Settings sheet's markup, each new sheet or group adds
 # some (the Notifications group is about 250 bytes, the folder view's dialog,
 # icon and styles about 1 KB), and the vendored components grow with the
@@ -42,10 +42,12 @@ RENDER_BLOCKING_BYTES = 71 * 1024
 # Sessions rows' CPU ring is about 1.6 KB: its drawing, its styles, the header ring and the
 # processes sheet's markup, the sheet's code loading on the first tap; the Board's Send to queue sheet and its checkbox
 # styles are about 0.4 KB; the session menu's Compact and quit, with the vendored row menu's
-# item groups, is about 1.3 KB). The cap keeps about 0.5 KB of headroom: the page's asset
+# item groups, is about 1.3 KB; the reload prompt a failed lazy import raises
+# (shell/stale-chunk.js), which must already be loaded when a chunk cannot be,
+# is about 1.1 KB). The cap keeps about 0.5 KB of headroom: the page's asset
 # version stamps change with every commit and move the gzipped total by up to
 # about 60 bytes either way, so a tighter cap fails on commits that add nothing.
-FIRST_LOAD_BYTES = 159 * 1024 + 512
+FIRST_LOAD_BYTES = 160 * 1024 + 640
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal/terminal.js",

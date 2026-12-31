@@ -9,6 +9,7 @@
  */
 
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
+import { offerReload } from '../shell/stale-chunk.js';
 
 export function wireUsageMenu(openHistory) {
   const kebab = document.getElementById('codingUsageKebab');
@@ -20,7 +21,8 @@ export function wireUsageMenu(openHistory) {
       dataset: { item: 'usage-details-btn', track: 'coding.usage-details' },
       glyph: 'gauge', label: 'Usage details',
       onTap: function () {
-        import('../bundles/after-list.js').then(function (b) { b.copilotUsage.openUsageSheet(); })
+        import('../bundles/after-list.js').catch(offerReload)
+          .then(function (b) { b.copilotUsage.openUsageSheet(); })
           .catch(function (exc) { console.warn('usage details did not load', exc); });
       },
     },

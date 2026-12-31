@@ -117,7 +117,11 @@ from src.middleware.security_headers import SecurityHeadersMiddleware
 from src.middleware.unreadable_config import guard_unreadable_config
 from src.monitoring import stall_watch
 from src.static_bundles.js_bundle import BUNDLE_DIR as JS_BUNDLE_DIR
-from src.static_bundles.js_bundle import BundleError, build_js_bundle
+from src.static_bundles.js_bundle import (
+    BundleError,
+    build_js_bundle,
+    read_previous_js_bundle,
+)
 from src.static_versioning import (
     compute_asset_hashes,
     fleet_hash_of,
@@ -255,8 +259,14 @@ def _load_js_bundle(app: FastAPI, asset_hashes: Dict[str, str]) -> Optional[thre
         return None
     fleet = app.state.asset_fleet_hash
 
-    def _serve_js_bundle(name: str) -> Response:
+    app.state.js_bundle_previous = None
+
+    def _serve_js_bundle(name: str, v: str = "") -> Response:
         bundle = getattr(app.state, "js_bundle", None)
+        # A page opened on the previous build asks under that build's stamp.
+        previous = app.state.js_bundle_previous
+        if previous is not None and v == previous[0]:
+            bundle = previous[1]
         if bundle is None or name not in bundle.files:
             return Response(status_code=404)
         body, media_type = bundle.files[name]
@@ -266,8 +276,11 @@ def _load_js_bundle(app: FastAPI, asset_hashes: Dict[str, str]) -> Optional[thre
 
     def _build() -> None:
         started = time.perf_counter()
+        cache_root = PROJECT_ROOT / "webapp" / JS_BUNDLE_DIR
         try:
-            bundle = build_js_bundle(STATIC_DIR, PROJECT_ROOT / "webapp" / JS_BUNDLE_DIR, fleet)
+            # Read before the build, so an open page is served while it runs.
+            app.state.js_bundle_previous = read_previous_js_bundle(STATIC_DIR, cache_root, fleet)
+            bundle = build_js_bundle(STATIC_DIR, cache_root, fleet)
         except (BundleError, OSError, ValueError) as exc:
             _log.warning("⚠️ could not bundle the ES modules; serving them separately: %s", exc)
             return

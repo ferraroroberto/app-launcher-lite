@@ -23,6 +23,7 @@ import { icon } from '../_vendored/shell/icons/icons.js';
 import { fetchApps, launchApp, renderApps } from './apps.js';
 import { openSettingsAt } from '../tabs.js';
 import { canPull, fetchAll, pullProject, syncAll, wireGitSync } from './git-sync.js';
+import { offerReload } from '../shell/stale-chunk.js';
 
 const ISSUES_LABEL = 'GitLab issues';
 const VSCODE_BUTTON_LABEL = 'Visual Studio Code';
@@ -370,7 +371,8 @@ function lazyCard(id, name, load, wire) {
   const first = function () {
     if (!card.open) return;
     card.removeEventListener('toggle', first);
-    load().then(function (m) { m[wire](card); }, function (exc) { apiFailToast('Could not load ' + name, exc); });
+    load().catch(offerReload)
+      .then(function (m) { m[wire](card); }, function (exc) { apiFailToast('Could not load ' + name, exc); });
   };
   card.addEventListener('toggle', first);
 }

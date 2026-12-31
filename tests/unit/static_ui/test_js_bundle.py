@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import threading
 import time
@@ -16,6 +17,7 @@ from fastapi.testclient import TestClient
 from app.webapp import server as server_mod
 from app.webapp.module_preload import expand_preloads
 from app.webapp.routers.misc import _bundle_closure
+from src.static_bundles import js_bundle
 from src.static_bundles.js_bundle import (
     BUNDLE_DIR,
     BundleError,
@@ -117,7 +119,41 @@ def test_a_restart_on_the_same_sources_reads_the_cache(tmp_path: Path) -> None:
     assert len(calls) == 1
     build_js_bundle(tmp_path / "static", tmp_path / "cache", "feedf00d", run=_fake_esbuild(calls))
     assert len(calls) == 2
-    assert sorted(p.name for p in (tmp_path / "cache").iterdir()) == [bundle_key("feedf00d")]
+
+
+def test_the_sweep_keeps_exactly_the_current_and_the_previous_build(tmp_path: Path) -> None:
+    static, cache = _tree(tmp_path), tmp_path / "cache"
+
+    def build(fleet: str, at: int) -> None:
+        build_js_bundle(static, cache, fleet, run=_fake_esbuild([]))
+        # Explicit times: builds this close together can share a clock tick.
+        os.utime(cache / bundle_key(fleet) / ".complete", (at, at))
+
+    def kept() -> set:
+        return {p.name for p in cache.iterdir()}
+
+    build("aaaaaaaa", 1000)
+    build("bbbbbbbb", 2000)
+    assert kept() == {bundle_key("aaaaaaaa"), bundle_key("bbbbbbbb")}
+    # Going back to a kept build makes it the newest, so the other one is "previous".
+    build("aaaaaaaa", 3000)
+    other = cache / f"{bundle_key('dddddddd')}.tmp-1-x"
+    other.mkdir()
+    build("cccccccc", 4000)
+    assert kept() == {bundle_key("aaaaaaaa"), bundle_key("cccccccc"), other.name}
+
+    stamp, previous = js_bundle.read_previous_js_bundle(static, cache, "cccccccc")
+    assert stamp == "aaaaaaaa"
+    # Stamped as its own build: an open page's modules stay single instances.
+    assert b'"./chunk-AAAA.js?v=aaaaaaaa"' in previous.files["lazy-BBBB.js"][0]
+
+
+def test_a_previous_build_that_does_not_name_its_hash_is_not_served(tmp_path: Path) -> None:
+    static, cache = _tree(tmp_path), tmp_path / "cache"
+    assert js_bundle.read_previous_js_bundle(static, cache, _FLEET) is None
+    build_js_bundle(static, cache, "feedf00d", run=_fake_esbuild([]))
+    (cache / bundle_key("feedf00d") / ".complete").write_text(bundle_key("feedf00d"), encoding="utf-8")
+    assert js_bundle.read_previous_js_bundle(static, cache, _FLEET) is None
 
 
 def test_a_failed_build_leaves_no_cache(tmp_path: Path) -> None:
@@ -131,10 +167,12 @@ def test_a_failed_build_leaves_no_cache(tmp_path: Path) -> None:
     assert build_js_bundle(tmp_path, tmp_path / "none", _FLEET, run=broken) is None  # no entry
 
 
-def _app_with_loader(monkeypatch: pytest.MonkeyPatch, build: Callable[..., Optional[JsBundle]]
+def _app_with_loader(monkeypatch: pytest.MonkeyPatch, build: Callable[..., Optional[JsBundle]],
+                     previous: Optional[Tuple[str, JsBundle]] = None
                      ) -> Tuple[FastAPI, Dict[str, str], threading.Thread]:
     """A bare app whose bundle loader runs ``build`` in place of esbuild; returns its build thread."""
     monkeypatch.setattr(server_mod, "build_js_bundle", build)
+    monkeypatch.setattr(server_mod, "read_previous_js_bundle", lambda *args: previous)
     app = FastAPI()
     app.state.asset_fleet_hash = _FLEET
     app.state.js_bundle = None
@@ -180,6 +218,31 @@ def test_the_server_serves_the_bundle_once_the_warm_up_finishes(
     assert client.get(f"/static/{BUNDLE_DIR}/nope.js").status_code == 404
 
 
+def test_the_previous_build_is_served_under_its_own_stamp_even_while_building(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    release = threading.Event()
+    old = JsBundle({"old-CCCC.js": (b"old", "text/javascript")}, {}, {})
+
+    def slow(*args: object) -> JsBundle:
+        release.wait(timeout=10)
+        return JsBundle({"main.js": (b"new", "text/javascript")}, {"main.js": "main.js"}, {})
+
+    app, _, thread = _app_with_loader(monkeypatch, slow, previous=("feedf00d", old))
+    client = TestClient(app)
+    base = f"/static/{BUNDLE_DIR}"
+    try:
+        deadline = time.monotonic() + 5
+        while app.state.js_bundle_previous is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert client.get(f"{base}/old-CCCC.js?v=feedf00d").content == b"old"
+    finally:
+        release.set()
+    thread.join(timeout=5)
+    assert client.get(f"{base}/old-CCCC.js?v=feedf00d").content == b"old"
+    assert client.get(f"{base}/main.js?v={_FLEET}").content == b"new"
+    assert client.get(f"{base}/old-CCCC.js?v=deadbeef").status_code == 404
+
+
 def test_a_request_before_the_build_lands_gets_404_then_the_bundle(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The route exists from the start and reads the bundle live, so a request that arrives first is safe."""
@@ -213,6 +276,7 @@ def test_healthz_answers_before_a_slow_bundle_build_finishes(
 
     monkeypatch.setattr(server_mod, "_load_js_bundle", _REAL_LOAD_JS_BUNDLE)
     monkeypatch.setattr(server_mod, "build_js_bundle", slow)
+    monkeypatch.setattr(server_mod, "read_previous_js_bundle", lambda *args: None)
     started = time.perf_counter()
     app = server_mod.create_app()
     client = TestClient(app)

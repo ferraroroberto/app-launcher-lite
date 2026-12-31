@@ -27,6 +27,7 @@ import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 import { exchangeState } from './exchange-state.js';
+import { offerReload } from '../shell/stale-chunk.js';
 import { isChiefCard } from './board-dispatch.js';
 import { markLooked } from './journal-look.js';
 import { fetchBoard, noteBoardEdit, renderBoard, sessionLabel } from './board.js';
@@ -335,7 +336,7 @@ async function loadExchange(card, el) {
   try {
     const [body, md] = await Promise.all([
       terminalJsonApi('/api/board/sessions/' + encodeURIComponent(card.session_id) + '/exchange'),
-      import('../widgets/markdown.js'),
+      import('../widgets/markdown.js').catch(offerReload),
     ]);
     const renderMarkdown = md.renderMarkdown;
     // The chief's drawer re-reads on a poll: an unchanged exchange is left
