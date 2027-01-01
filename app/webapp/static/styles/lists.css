@@ -23,8 +23,11 @@
    disclosure body, and the contract asks that host's side padding at zero
    too; the body's other children (toolbar, filter, empty states) keep the
    disclosure's 14px inset (disclosure.bodyPadding). */
-.card.action-list > .collapse-body { padding-inline: 0; }
+.card.action-list > .collapse-body { padding-inline: 0; padding-bottom: 0; }
 .card.action-list > .collapse-body > :not(.action-rows) { margin-inline: 14px; }
+/* A row that ends the card sits on its edge, no taller than the others;
+   anything else that ends it keeps the disclosure's bottom inset. */
+.card.action-list > .collapse-body > :not(.action-rows, .drill-row, .next-start:not([open])):not(:has(~ :not([hidden], :empty))) { margin-bottom: 14px; }
 /* The foldable sections inside an action-list card: a 44px heading row with
    the row count beside the name and the chevron pinned right. */
 .list-fold > summary {
