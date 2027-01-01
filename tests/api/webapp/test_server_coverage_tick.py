@@ -180,7 +180,8 @@ class TestLifespanGate:
                     "src.desktop.prevent_lock", "app.webapp.worktree_sweep",
                     "app.webapp.supervisor",
                     "app.webapp.routers.settings.team_os_live",
-                    "app.webapp.web_push_watch"):
+                    "app.webapp.web_push_watch",
+                    "app.webapp.package_go_live"):
                 self.doorbell_ticks.append(task)
                 self.canonical_modules.append(module)
             elif coro.__qualname__ == "resume_answer_jobs":
@@ -357,12 +358,13 @@ class TestLifespanGate:
         await self._run_lifespan(_app(), monkeypatch)
         assert reconcile_ticks() == []
 
-    async def test_the_prevent_lock_loop_is_canonical_only(self, monkeypatch):
-        """It moves the real pointer, so a gate webapp never runs it."""
+    @pytest.mark.parametrize("loop", ["src.desktop.prevent_lock", "app.webapp.package_go_live"])
+    async def test_a_loop_that_acts_on_the_real_box_is_canonical_only(self, monkeypatch, loop):
+        """One moves the real pointer, one restarts apps, so a gate webapp runs neither."""
         monkeypatch.delenv(SESSION_HOST_PORT_ENV, raising=False)
 
         def lock_ticks():
-            return [m for m in self.canonical_modules if m == "src.desktop.prevent_lock"]
+            return [m for m in self.canonical_modules if m == loop]
 
         monkeypatch.setattr(
             instance_role, "canonical_instance",

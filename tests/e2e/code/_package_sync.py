@@ -37,7 +37,10 @@ _ROWS = [
     _behind("epsilon-box", "fleet-ratchets"),
     {"id": "gamma-lab", "name": "gamma-lab", "package": "fleet-ratchets", "pinned": "1.1.0", "latest": "1.1.0",
      "state": "current", "part": "", "settings_error": None, "source_error": None,
-     "revert_to": None, "mr": {"state": "none"}, "forge": "gitlab"},
+     "revert_to": None, "mr": {"state": "none"}, "forge": "gitlab",
+     # Pinned on the latest release, its app still on the one before: never "up to date".
+     "live": {"state": "behind", "pin": "1.1.0", "installed": "1.0.0", "served": "abc1234", "running": True,
+              "why": "1.0.0 is installed, 1.1.0 is pinned"}},
 ]
 # Repos from other sources: listed as state, never counted as a move.
 _STATE_ROWS = [
@@ -119,7 +122,7 @@ def _check_refresh_toast(page: Page, card, answer) -> None:
     for reply, said in (
         (lambda route: route.fulfill(status=500, content_type="application/json", body='{"detail": "no network"}'),
          "Refresh failed: no network"),
-        (answer({"packages": _PACKAGES, "repos": _ROWS, "run": _IDLE}), "Refreshed: 5 behind"),
+        (answer({"packages": _PACKAGES, "repos": _ROWS, "run": _IDLE}), "Refreshed: 1 not confirmed live, 5 behind"),
     ):
         button.click()
         expect(toast).to_have_text("Refreshing state…")
@@ -325,7 +328,11 @@ def check_package_sync(page: Page) -> None:
     # Sync all's sheet is open: its row for the package source leads here.
     _check_releases(page, card, answer)
     expect(card.locator("#packageSyncList .action-row-meta").first).to_have_text("1.0.0 · fleet-helpersbehind: 1.0.0 to 1.1.0")
-    expect(card.locator("#packageSyncOut .action-row-meta")).to_have_text("up to date · 1.1.0 · fleet-ratchets")
+    expect(card.locator("#packageSyncOut .action-row-meta")).to_contain_text(
+        "not live: 1.0.0 is installed, 1.1.0 is pinned, app serves abc1234")
+    expect(card.locator("#packageSyncOut")).to_contain_text("installed 1.0.0, pinned 1.1.0")
+    expect(card.locator("#packageSyncOut")).not_to_contain_text("up to date")
+    expect(card.get_by_role("switch", name="Go live automatically")).to_have_attribute("aria-checked", "true")
     expect(card.locator("#packageSyncInHead")).to_have_text("In this update · 5 package moves")
     expect(card.locator("#packageSyncSources")).to_have_text("fleet-helpers: latest 1.1.0fleet-ratchets: latest 1.1.0")
     expect(card.locator("#packageSyncGo")).to_have_text("Update 5")

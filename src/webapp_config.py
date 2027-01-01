@@ -341,6 +341,9 @@ class WebappConfig:
     # One chief-mailbox event per failed Job run; on by default, written only
     # while a chief is live.
     chief_job_failures: bool = True
+    # A merged runtime package bump goes live on its own: pull, install, the repo's
+    # own restart (src/package_sync/golive.py). The Packages card turns it off.
+    package_go_live: bool = True
     # The chief's queue triggers (src.chief.lanes.triggers): events the drain may turn
     # into a queued plan row. Each is off by default, because each queues work
     # nobody asked for.

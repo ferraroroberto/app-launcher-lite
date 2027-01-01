@@ -142,6 +142,8 @@
   "release_checkout": "",
   "release_source_remote": "origin",
   "release_second_remote": "",
+  "_comment_package_go_live": "A merged runtime package bump in a GitLab repo is pulled, installed and restarted on its own (the Packages card's Go live automatically switch). true by default. Detail: docs/jobs/package-sync.md.",
+  "package_go_live": true,
   "claude_show_local_window": true,
   "desktop_browser": "chrome",
   "mirror_browser": "chrome",
