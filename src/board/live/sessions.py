@@ -28,7 +28,7 @@ from src._log_once import log_once
 from src.agents import agent_of
 from src.board.cards import card_status, card_summary
 from src.board.live.active_issue_claims import CLAIM_DEAD
-from src.board.live.copilot_status import copilot_waiting_status
+from src.board.live.copilot_status import copilot_waiting_status, status_row
 from src.board.live.state import STATE_STALE_AFTER, age_seconds, parse_iso, utc_now
 from src.board.live.transcript import (
     _ExchangeTail,
@@ -492,11 +492,12 @@ def _live_card(
     """The card for one live session and the state row it claimed, if any."""
     project_dir = sess.get("project_dir")
     project = (row or {}).get("project") or Path(str(project_dir or "")).name
-    anchor = (parse_iso(row.get("updated_at")) if row else None) or (
+    said = status_row(sess, row)
+    anchor = (parse_iso(said.get("updated_at")) if said else None) or (
         parse_iso(sess.get("started_at"))
     )
     status, anchor = derive_card_status(
-        row, anchor, now=now, project=project, active_repos=active_repos,
+        said, anchor, now=now, project=project, active_repos=active_repos,
         live_title=sess.get("live_title"),
         last_output_at=sess.get("last_output_at"),
     )
@@ -504,7 +505,7 @@ def _live_card(
     # hook, so the card would sit as ``unknown``: a human has to look, so it is
     # a decision, named by ``folder_trust`` (the folder's name, "" otherwise).
     trust = folder_trust.pending_for_session(sess)
-    if trust is not None or _parked_on_prompt(sess, row, status):
+    if trust is not None or _parked_on_prompt(sess, said, status):
         status = card_status.AWAITING_DECISION
     return {
         "session_id": sess.get("session_id"),

@@ -32,11 +32,12 @@ import sys
 import tempfile
 import time
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterator, Optional
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -50,7 +51,12 @@ import lite_ports  # noqa: E402
 STATE_FILENAME = "sessions-state.json"
 
 _PRUNE_AFTER = timedelta(hours=24)
-_REPLACE_ATTEMPTS = 3  # os.replace can hit a transient PermissionError under a concurrent Windows reader
+# A concurrent reader or replace on Windows fails the file's open or os.replace with a
+# transient PermissionError. Ten tries wait under 3 s, inside the hook's 10 s timeout.
+_IO_ATTEMPTS = 10
+# Lanes that stop together queue here. Past this the event is written unlocked: a
+# possible lost update beats a certain one.
+_LOCK_WAIT_S = 4.0
 
 
 class SessionStatus(str, Enum):
@@ -131,20 +137,64 @@ def _parse_updated_at(row: Any) -> Optional[datetime]:
         return None
 
 
-def _read_rows(path: Path) -> Dict[str, Any]:
-    """Current rows, or {} on a missing/corrupt file — the writer self-heals."""
+def _try_lock(handle: Any) -> bool:
+    """One non-blocking try for the exclusive lock; the OS drops it when this process ends."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+@contextmanager
+def _rows_lock(path: Path) -> Iterator[None]:
+    """Serialize one read-modify-write of the rows across every session's hook.
+
+    Without it two sessions stopping together each write back the rows they
+    read, and the slower one erases the other's: a chief whose row is gone
+    reads ``unknown`` on the Board. The webapp's reconcile pass
+    (``src/board/live/state_reconcile.py``) takes the same lock file.
+    """
+    # runtime-write-exempt: the lock beside the rows, in Lite's state folder, never a code folder
+    with open(path.with_name(path.name + ".lock"), "a+b") as handle:
+        deadline = time.monotonic() + _LOCK_WAIT_S
+        while not _try_lock(handle):
+            if time.monotonic() >= deadline:
+                _lib.note_decision(path.parent, "session_state", "rows lock busy, event written unlocked")
+                break
+            time.sleep(0.02)
+        yield
+
+
+def _read_rows(path: Path) -> Optional[Dict[str, Any]]:
+    """Current rows, {} for a missing or corrupt file (the writer self-heals), or
+    ``None`` when the file is there and cannot be read: writing then would erase
+    every other session's row."""
+    for attempt in range(_IO_ATTEMPTS):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            return {}
+        except OSError:
+            time.sleep(0.05 * (attempt + 1))
+            continue
+        return data if isinstance(data, dict) else {}
+    return None
 
 
 def _write_rows(path: Path, rows: Dict[str, Any]) -> None:
     """Atomic tmp+replace write, retried because a concurrent reader on Windows
     can hold the target and fail ``os.replace`` with a transient PermissionError."""
     payload = json.dumps(rows, indent=2, sort_keys=True)
-    for attempt in range(_REPLACE_ATTEMPTS):
+    for attempt in range(_IO_ATTEMPTS):
         tmp_name: Optional[str] = None
         try:
             fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
@@ -159,6 +209,7 @@ def _write_rows(path: Path, rows: Dict[str, Any]) -> None:
                 except OSError:
                     pass
             time.sleep(0.05 * (attempt + 1))
+    _lib.note_decision(path.parent, "session_state", "rows not written, the file stayed in use")
 
 
 def _new_row(payload: Dict[str, Any], status: SessionStatus, existing: Any) -> Dict[str, Any]:
@@ -195,8 +246,21 @@ def apply_event(payload: Dict[str, Any], event: str) -> None:
     if not isinstance(session_id, str) or not session_id:
         return
 
+    if next_transition(None, event) is None:
+        return
     path = state_file()
+    # runtime-write-exempt: Lite's state folder under the Copilot home (state_dir()), never a code folder
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _rows_lock(path):
+        _apply_locked(path, payload, session_id, event)
+
+
+def _apply_locked(path: Path, payload: Dict[str, Any], session_id: str, event: str) -> None:
+    """The read-modify-write of :func:`apply_event`, with the rows lock held."""
     rows = _read_rows(path)
+    if rows is None:
+        _lib.note_decision(path.parent, "session_state", f"{event} dropped, the rows could not be read")
+        return
     existing = rows.get(session_id)
     transition = next_transition(_stored_status(existing), event)
     if transition is None:
@@ -208,8 +272,6 @@ def apply_event(payload: Dict[str, Any], event: str) -> None:
             _write_rows(path, rows)
         return
 
-    # runtime-write-exempt: Lite's state folder under the Copilot home (state_dir()), never a code folder
-    path.parent.mkdir(parents=True, exist_ok=True)
     if transition.effect is Effect.REFRESH:
         # Refresh the heartbeat only; keep the stronger status.
         row = dict(existing)

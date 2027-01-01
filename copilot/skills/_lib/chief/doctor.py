@@ -398,6 +398,23 @@ class Doctor:
         return [reachable, Check("mailbox", "doorbell", PASS if agree else FAIL,
                                  {"setting": setting, "wake": said.group(1)})]
 
+    def check_last_ring(self) -> Check:
+        """The doorbell's newest decision and its age: why waiting mail did or did not ring."""
+        try:
+            trail = launcher._request(self.base_url, "/api/lane-wake-trail?minutes=60")
+        except (urllib.error.URLError, ValueError, TimeoutError, OSError) as exc:
+            return Check("mailbox", "last-ring", UNKNOWN, {"reason": type(exc).__name__})
+        if not isinstance(trail, dict) or "doorbell" not in trail:
+            return Check("mailbox", "last-ring", UNKNOWN, {"reason": "the launcher does not report it"})
+        last = trail["doorbell"]
+        if not last:
+            return Check("mailbox", "last-ring", PASS, {"decision": "none since the launcher started"})
+        detail = {"decision": last["decision"], "age_s": str(last["age_seconds"]),
+                  "mail_waiting": "yes" if last["waiting"] else "no"}
+        if last.get("why"):
+            detail["why"] = last["why"]
+        return Check("mailbox", "last-ring", FAIL if last["decision"] == "failed" else PASS, detail)
+
     # --- logs ---------------------------------------------------------------------------------
 
     def check_logs(self) -> Tuple[List[Check], List[doctor_logs.Group]]:
@@ -428,6 +445,7 @@ class Doctor:
         checks += self.check_verbs()
         checks.append(self.check_mailbox())
         checks += self.check_doorbell()
+        checks.append(self.check_last_ring())
         log_checks, groups = self.check_logs()
         return checks + log_checks, groups
 

@@ -1,8 +1,9 @@
 """How a chief ring's outcome reads in ``chief-doorbell.log``, and back out of it.
 
-The doorbell (``app/webapp/chief_doorbell.py``) writes one line per ring; the lane
-wake trail and the health light read those lines. The words both sides rely on, and
-the plain reason a failed ring carries, are declared here so they cannot drift.
+The doorbell (``app/webapp/chief_doorbell.py``) writes one line per ring and one per
+skip reason; the lane wake trail and the health light read those lines. The words both
+sides rely on, and the plain reason a failed or skipped ring carries, are declared here
+so they cannot drift.
 """
 
 from __future__ import annotations
@@ -15,6 +16,11 @@ from src.clients.session import INPUT_DEFERRED
 
 RANG = re.compile(r"chief (?:doorbell|fallback) rang, (?:submit confirmed|chief started a turn)")
 RING_LOST = re.compile(r"chief (?:doorbell|fallback) ring (?:not delivered|failed)")
+_SKIPPED = re.compile(r"chief doorbell skip: (?P<reason>.*?)(?: \(idle=.*)?$")
+_FALLBACK_SKIP = "fallback "
+_NOT_IDLE = re.compile(r"chief not idle \((?P<status>[^)]*)\)")
+#: Steps on the way to a ring or after one: they say nothing about why mail waits.
+PASSING_SKIPS = frozenset({"debouncing", "backing off after ring", "mailbox empty"})
 _WHY = re.compile(r" why=\[(?P<why>[^\]]*)\]")
 _AFTER = re.compile(r" after=(?P<seconds>\d+)s ")
 #: A line that carries no ``why``: the host never confirms a line this short, so
@@ -68,6 +74,24 @@ def read_why(line: str) -> Optional[str]:
     if found := _WHY.search(line):
         return found["why"]
     return NOT_SETTLED if _UNSETTLED in line else None
+
+
+def skip_reason(line: str) -> Optional[str]:
+    """The doorbell's own skip reason on a log line; ``None`` for any other line, the
+    fallback ring's skips among them."""
+    found = _SKIPPED.search(line)
+    if found is None or found["reason"].startswith(_FALLBACK_SKIP):
+        return None
+    return found["reason"]
+
+
+def plain_skip(reason: str) -> str:
+    """A skip reason as the Board and the trail word it."""
+    if reason == "off":
+        return "the doorbell is off"
+    if found := _NOT_IDLE.fullmatch(reason):
+        return f"chief read as {found['status']}"
+    return reason
 
 
 def sent_at(at: datetime, line: str) -> datetime:

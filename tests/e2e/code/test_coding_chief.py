@@ -132,7 +132,8 @@ def test_a_running_chiefs_kebab_restarts_it_and_a_worker_has_neither_item(
     Restart is a graceful stop-then-resume of the same conversation, never the
     session-host restart; with nothing resumable it degrades to a fresh spawn
     and the toast says so. The worker's row has neither item."""
-    _mock_sessions(authed_page, [_CHIEF_SESSION, _WORKER_SESSION])
+    held = {"decision": "skipped", "why": "chief read as working", "age_seconds": 180, "waiting": True}
+    _mock_sessions(authed_page, [{**_CHIEF_SESSION, "doorbell_held": held}, _WORKER_SESSION])
     captured: dict = {}
     outcome = {"resumed": True, "resume_fallback_reason": ""}
 
@@ -150,6 +151,7 @@ def test_a_running_chiefs_kebab_restarts_it_and_a_worker_has_neither_item(
     worker_row = authed_page.locator('#sessionsList li[data-session-id="s-work"]')
     expect(chief_row).to_have_class(re.compile(r"session-item-chief"))
     expect(worker_row).not_to_have_class(re.compile(r"session-item-chief"))
+    expect(chief_row).to_contain_text("no ring 3m: chief read as working")
     expect(authed_page.locator("#codingChiefStart")).to_have_count(0)
 
     chief_row.locator(".session-kebab").click()

@@ -61,7 +61,7 @@ import { runBusy } from '../_vendored/controls/button/busy.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { brandIconEl } from '../widgets/dom-utils.js';
-import { isOffBoard } from '../shared/session-kinds.js';
+import { appendHeldRing, isOffBoard } from '../shared/session-kinds.js';
 import { singleFlight } from '../shared/poll.js';
 import { agoText, fmtCardStamp, fmtDuration } from '../shared/format.js';
 import { avatar, chip, sessionStatusMeta, sessionStatusParts } from '../widgets/glance.js';
@@ -237,6 +237,7 @@ function renderSessionCard(card, openItem) {
     trailing: trust ? trust.button : mergeRequestLink(card),
   });
   appendSummary(row, card);
+  appendHeldRing(row, card);
   // `board-card*` stay as the hooks the poll's tests have always used.
   row.main.classList.add('board-card', 'board-card-session');
   row.title.classList.add('board-card-title');

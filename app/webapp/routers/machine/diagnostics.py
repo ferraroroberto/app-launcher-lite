@@ -23,6 +23,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.webapp import chief_doorbell
 from app.webapp.route_pools import APP_PROBES, MISC_FILES, run_on
 from src import diagnostics_bundle, request_timing
 from src import performance_health as performance_health_module
@@ -123,10 +124,13 @@ async def list_heal_incidents() -> Dict[str, Any]:
 async def lane_wake_trail(request: Request, minutes: int = 60) -> Dict[str, Any]:
     """Each chief-managed lane of the last ``minutes`` with why it last sat idle.
 
-    Token-gated like the incidents: lane names, times and verdicts, no log text.
+    ``doorbell`` is the chief doorbell's newest decision, ``None`` before its first one
+    (``chief_ops.py doctor`` reads it). Token-gated like the incidents: lane names, times
+    and verdicts, no log text.
     """
     _require_window(minutes)
-    return await run_on(MISC_FILES, wake_trail.build_from_config, request.app.state.webapp_config, minutes)
+    trail = await run_on(MISC_FILES, wake_trail.build_from_config, request.app.state.webapp_config, minutes)
+    return {**trail, "doorbell": chief_doorbell.last_decision()}
 
 
 @router.post("/api/diagnostics")

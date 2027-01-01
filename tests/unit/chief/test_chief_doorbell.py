@@ -823,3 +823,99 @@ class TestMissedWake:
         assert [bell.unread_alarm(old), bell.unread_alarm(old)] == [True, False]
         bell.unread_alarm(_obs(pending=0))
         assert bell.unread_alarm(old) is True
+
+
+# --- A Copilot chief whose hook row cannot say whether it is idle ---------
+
+
+_TURN = [
+    {"type": "user.message", "data": {}, "timestamp": "2026-11-23T20:44:00.000Z"},
+    {"type": "assistant.turn_start", "data": {"turnId": "0"}, "timestamp": "2026-11-23T20:44:01.000Z"},
+    {"type": "assistant.message", "data": {"content": "done"}, "timestamp": "2026-11-23T20:44:02.000Z"},
+    {"type": "assistant.turn_end", "data": {"turnId": "0"}, "timestamp": "2026-11-23T20:44:03.000Z"},
+]
+_STOP = {"type": "hook.start", "data": {"hookType": "agentStop", "input": {}}, "timestamp": "2026-11-23T20:44:04.000Z"}
+_RULE = "─" * 40
+_EMPTY_PROMPT = ["● Done.", "", _RULE, "❯", _RULE, "GPT-6 Luna · Medium"]
+_DIALOG = ["● Allow this?", "❯ 1. Yes", "  2. No", "enter to select"]
+
+
+class TestACopilotChiefWithNoRow:
+    """The hook row can be missing (lost, or pruned after a quiet day): the chief's card
+    then read ``unknown`` and a pending event never rang it."""
+
+    def _chief(self, tmp_path, monkeypatch, *, events=None, screen=None, quiet_s=21):
+        cfg, _ = _setup(tmp_path, monkeypatch, chief_extra={
+            "agent": "copilot", "last_output_at": datetime.now(timezone.utc).timestamp() - quiet_s})
+        Path(cfg.sessions_state_file).write_text("{}", encoding="utf-8")
+        log = None
+        if events is not None:
+            log = tmp_path / "events.jsonl"
+            log.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        monkeypatch.setattr(bell_mod.copilot_session, "event_log", lambda sess, fresh=False: log)
+        monkeypatch.setattr(bell_mod.capture_screen, "read_screen", lambda path, rows, cols: screen)
+        return cfg
+
+    async def _rang_after(self, cfg):
+        """Seconds of ticks until the ring, or ``None`` within half a minute."""
+        clock, bell, skips, sent = _Clock(), Doorbell(), _SkipLog(), []
+
+        def send(port, sid, data, submit=True):
+            sent.append((sid, data))
+            return {"delivered": True, "submit_state": "confirmed"}
+
+        for _ in range(10):
+            await tick_once(cfg, bell, skips, now=clock, send_fn=send, record_fn=lambda *a, **k: True)
+            if sent:
+                assert sent == [(CHIEF_SID, DOORBELL_LINE)]
+                return clock.t
+            clock.t += 3.0
+        return None
+
+    async def test_its_event_log_says_idle_and_the_event_rings_within_seconds(self, tmp_path, monkeypatch):
+        cfg = self._chief(tmp_path, monkeypatch, events=[*_TURN, _STOP])
+        assert (await observe(cfg)).status == "idle-finished"
+        assert await self._rang_after(cfg) <= 6.0
+
+    async def test_its_event_log_says_a_turn_is_running(self, tmp_path, monkeypatch):
+        cfg = self._chief(tmp_path, monkeypatch, events=_TURN[:3], screen=_EMPTY_PROMPT)
+        assert (await observe(cfg)).status == "working"
+        assert await self._rang_after(cfg) is None
+
+    async def test_with_no_log_an_empty_prompt_on_a_quiet_screen_rings(self, tmp_path, monkeypatch):
+        cfg = self._chief(tmp_path, monkeypatch, screen=_EMPTY_PROMPT)
+        assert (await observe(cfg)).status == "unknown"
+        assert await self._rang_after(cfg) <= 6.0
+
+    @pytest.mark.parametrize(("screen", "quiet_s", "why"), [
+        (_DIALOG, 600, "chief status unknown, its screen not at an empty prompt"),
+        (None, 600, "chief status unknown, its screen unreadable"),
+        (_EMPTY_PROMPT, 1, "chief status unknown"),
+    ])
+    async def test_with_no_log_anything_else_holds_and_says_why(
+        self, tmp_path, monkeypatch, screen, quiet_s, why
+    ):
+        cfg = self._chief(tmp_path, monkeypatch, screen=screen, quiet_s=quiet_s)
+        assert await self._rang_after(cfg) is None
+        held = bell_mod.held_ring(cfg)
+        assert (held["decision"], held["why"]) == ("skipped", why)
+
+
+class TestLastDecision:
+    async def test_a_held_ring_keeps_its_reason_until_the_mail_is_read(self, monkeypatch):
+        monkeypatch.setattr(bell_mod, "_last", None)
+        cfg = _cfg()
+        assert bell_mod.last_decision() is None
+        await _run_ticks(cfg, _obs(status="working", output_age=0.0))
+        held = bell_mod.held_ring(cfg)
+        assert (held["decision"], held["why"], held["waiting"]) == ("skipped", "chief read as working", True)
+        assert bell_mod.held_ring(_cfg(chief_doorbell=False)) is None
+        await _run_ticks(cfg, _obs(pending=0))
+        assert bell_mod.held_ring(cfg) is None
+        assert bell_mod.last_decision()["why"] == "chief read as working"
+
+    async def test_a_ring_that_lands_is_not_a_held_one(self, monkeypatch):
+        monkeypatch.setattr(bell_mod, "_last", None)
+        await _run_ticks(_cfg(), _obs())
+        assert bell_mod.last_decision()["decision"] == "rang"
+        assert bell_mod.held_ring(_cfg()) is None

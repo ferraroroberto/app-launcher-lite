@@ -14,7 +14,9 @@ its terminal (:data:`DOORBELL_LINE`):
   the dialog, not the composer. A ``working`` label whose terminal has been
   silent for :data:`STALE_WORKING_SECONDS` is also idle: the label is known to
   stick, and the measured output age is the evidence, never
-  the label alone;
+  the label alone. An ``unknown`` status is no evidence either way, so it rings only
+  on a second witness: the chief's own screen shows an empty prompt and has been
+  quiet for :data:`UNKNOWN_QUIET_SECONDS`;
 * its composer is **clean**: the session-host's ``composer_dirty`` is
   ``False``. ``None`` (unknown, or a session-host too old to send it) never
   rings;
@@ -62,7 +64,8 @@ queued row can start (:mod:`src.chief.lanes.startable`).
 Breadcrumbs go to ``webapp/chief-doorbell.log``: every ring and its delivery
 verdict, and every skip reason when it changes, repeated every
 :data:`SKIP_REPEAT_SECONDS` while it holds (a 3 s tick logging each skip would
-be ~29k lines a day).
+be ~29k lines a day). The last decision is also kept in memory
+(:func:`last_decision`), for the chief's row and ``chief_ops.py doctor``.
 """
 
 from __future__ import annotations
@@ -87,7 +90,7 @@ from app.webapp.route_pools import (
 from app.webapp.routers import misc
 from app.webapp.routers.board import board_chief
 from app.webapp.routers.board.board_spawn import read_live_sessions
-from src import board
+from src import audit, board
 from src.board.cards import card_status
 from src.chief.autopilot import AutopilotCheck, autopilot_mode
 from src.chief.lanes import fallback_wake, ring_log, startable
@@ -95,11 +98,13 @@ from src.chief.lanes import timings as chief_timings
 from src.chief.planning import plan as chief_plan
 from src.chief_session_end import read_registry
 from src.clients import session as session_client
+from src.session_view.conversation import copilot_session
 from src.session_view.reading.automatic_turns import (
     DOORBELL_LINE,
     ORIGIN_DOORBELL,
     record_injected,
 )
+from src.session_view.screen import capture_screen
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +117,10 @@ BACKOFF_SECONDS = float(chief_timings.default("chief_rering_seconds"))
 #: label, not a busy chief: a real turn repaints its spinner many times a
 #: second, so ten quiet minutes is two orders past any honest pause.
 STALE_WORKING_SECONDS = 600.0
+
+#: How long an ``unknown`` chief's terminal must be quiet before its screen is believed:
+#: a running turn repaints many times a second.
+UNKNOWN_QUIET_SECONDS = 5.0
 
 #: How long a typed line has to start the chief's turn, and how often to look.
 #: Copilot's own prompt hook moves the status 3 to 7 s after the Enter.
@@ -288,11 +297,16 @@ class Observation:
     blocked: Optional[str] = None
     #: Seconds the oldest pending event has waited; ``None`` when unknown.
     oldest_age: Optional[float] = None
+    #: For an ``unknown`` status only: whether the chief's screen shows an empty prompt.
+    at_prompt: Optional[bool] = None
 
     @property
     def idle(self) -> Optional[bool]:
         if self.status is None:
             return None
+        if self.status == card_status.UNKNOWN:
+            quiet = self.output_age is not None and self.output_age >= UNKNOWN_QUIET_SECONDS
+            return True if self.at_prompt and quiet else None
         if self.status == "working" and self.output_age is not None:
             return self.output_age >= STALE_WORKING_SECONDS
         return self.status in IDLE_STATUSES
@@ -302,7 +316,7 @@ class Observation:
         oldest = "-" if self.oldest_age is None else f"{self.oldest_age:.0f}s"
         return (
             f"idle={self.idle} status={self.status} dirty={self.dirty} "
-            f"output_age={age} pending={self.pending} oldest={oldest} "
+            f"output_age={age} at_prompt={self.at_prompt} pending={self.pending} oldest={oldest} "
             f"chief={(self.chief_sid or '-')[:8]}"
         )
 
@@ -314,6 +328,16 @@ def _output_age(stamp: Any, now_epoch: float) -> Optional[float]:
     if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or stamp <= 0:
         return None
     return max(0.0, now_epoch - float(stamp))
+
+
+def _at_empty_prompt(chief: Dict[str, Any]) -> Optional[bool]:
+    """Whether the chief's screen shows Copilot's empty prompt, with no dialog, menu, typed
+    text or running turn; ``None`` when the screen cannot be read."""
+    lines = capture_screen.read_screen(
+        audit.transcript_path(str(chief.get("session_id") or "")),
+        int(chief.get("rows") or 40), int(chief.get("cols") or 120),
+    )
+    return None if not lines else copilot_session.switch_refusal(lines) is None
 
 
 def autopilot_hold(cfg: Any, autopilot: Optional[AutopilotCheck], now_ms: int) -> Optional[Hold]:
@@ -376,9 +400,13 @@ async def observe_chief(
         if str(card.get("session_id") or "") == sid:
             status = str(card.get("status") or "") or None
             break
+    at_prompt = None
+    if status == card_status.UNKNOWN:
+        at_prompt = await run_on(SESSION_FILES, _at_empty_prompt, chief)
     return Observation(
         pending=pending,
         chief_sid=sid,
+        at_prompt=at_prompt,
         status=status,
         dirty=dirty,
         output_age=_output_age(chief.get("last_output_at"), time.time()),
@@ -428,7 +456,10 @@ class Doorbell:
                 # later idle with pending events is a new condition.
                 self._last_ring = None
                 return f"chief not idle ({obs.status})"
-            return "chief status unknown"
+            if obs.status is None or obs.at_prompt:
+                return "chief status unknown"
+            screen = "its screen unreadable" if obs.at_prompt is None else "its screen not at an empty prompt"
+            return f"chief status unknown, {screen}"
         if obs.dirty is not False:
             self._eligible_since = None
             return "composer dirty" if obs.dirty else "composer unknown"
@@ -463,6 +494,54 @@ class _SkipLog:
         self._last = None
 
 
+@dataclass
+class _LastDecision:
+    """The doorbell's newest decision that says something about waiting mail."""
+
+    decision: str
+    why: Optional[str]
+    since: float
+    waiting: bool
+
+
+_last: Optional[_LastDecision] = None
+
+
+def _remember(decision: str, why: Optional[str] = None) -> None:
+    """Keep ``decision`` (``rang``, ``failed`` or ``skipped``), dated from when it began."""
+    global _last
+    if _last is not None and _last.waiting and (_last.decision, _last.why) == (decision, why):
+        return
+    _last = _LastDecision(decision, why, time.time(), waiting=True)
+
+
+def _remember_skip(reason: str, obs: Optional[Observation]) -> None:
+    if obs is not None and obs.pending == 0 and _last is not None:
+        _last.waiting = False
+    if reason not in ring_log.PASSING_SKIPS:
+        _remember("skipped", ring_log.plain_skip(reason))
+
+
+def last_decision() -> Optional[Dict[str, Any]]:
+    """The newest decision with its age, or ``None`` when none was taken since the webapp
+    started. ``waiting`` is whether mail still waits behind it."""
+    if _last is None:
+        return None
+    return {
+        "decision": _last.decision, "why": _last.why,
+        "age_seconds": int(max(0.0, time.time() - _last.since)), "waiting": _last.waiting,
+    }
+
+
+def held_ring(cfg: Any) -> Optional[Dict[str, Any]]:
+    """:func:`last_decision` while the doorbell is on and holds back a ring for waiting mail,
+    else ``None``: what the chief's row shows."""
+    last = last_decision()
+    if last is None or not last["waiting"] or last["decision"] == "rang" or not doorbell_on(cfg):
+        return None
+    return last
+
+
 async def tick_once(
     cfg: Any,
     bell: Doorbell,
@@ -477,12 +556,14 @@ async def tick_once(
     tick_now = now()
     if cfg is None or not doorbell_on(cfg):
         skips.note("off", None, tick_now)
+        _remember_skip("off", None)
         return "off"
     try:
         obs = await observe_fn(cfg)
     except Exception as exc:  # noqa: BLE001 — a failed read is a skip, never a crash
         reason = f"observe failed: {exc}"
         skips.note(reason, None, tick_now)
+        _remember_skip(reason, None)
         return reason
     decision = bell.decide(obs, tick_now, rering_seconds(cfg))
     if bell.unread_alarm(obs, unread_alert_seconds(cfg)):
@@ -492,14 +573,23 @@ async def tick_once(
         )
     if decision != "ring":
         skips.note(decision, obs, tick_now)
+        _remember_skip(decision, obs)
         return decision
     skips.reset()
-    return await _ring(cfg, obs, send_fn, record_fn, "chief doorbell", "")
+    verdict = await _ring(cfg, obs, send_fn, record_fn, "chief doorbell", "")
+    _remember("rang" if verdict == "ring" else "failed", None if verdict == "ring" else verdict)
+    return verdict
 
 
 def _turn_started(before: Observation, after: Observation, elapsed: float) -> bool:
     """Whether ``after``, read ``elapsed`` seconds past the send, shows the chief took the line."""
-    if after.chief_sid != before.chief_sid or after.status not in TURN_STATUSES:
+    if after.chief_sid != before.chief_sid:
+        return False
+    if before.status == after.status == card_status.UNKNOWN:
+        # No status either side: the screen left its prompt and output ran past the line's echo.
+        ran = after.output_age is not None and elapsed - after.output_age >= TURN_OUTPUT_SECONDS
+        return after.at_prompt is False and ran
+    if after.status not in TURN_STATUSES:
         return False
     if before.status not in TURN_STATUSES:
         return True
