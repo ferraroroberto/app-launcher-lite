@@ -7,6 +7,7 @@ stand-in that prints the real one's ``PUBLISH=`` lines and writes to that file.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -14,7 +15,9 @@ import pytest
 
 from src.clients import glab_cli
 from src.package_sync import second_host, second_host_publish
-from src.package_sync.second_host import Target, releases
+from src.package_sync.pins import PACKAGES
+from src.package_sync.repos import PinnedRepo
+from src.package_sync.second_host import TagRef, Target, releases
 from src.progress.run_tracker import RunProgress
 from tests._git_helper import GIT_HEAVY, git
 from tests._package_sync_repos import isolate_git
@@ -160,7 +163,7 @@ def test_a_tag_at_another_commit_is_refused_and_not_moved(hosts):
     git(target.checkout, "push", "-q", "second", f"{elsewhere}:refs/tags/ratchets-v1.0.0")
     assert _state(target) == "different-commit"
     (result,) = _publish(target)["results"]
-    assert result["state"] == "refused" and "another commit" in result["detail"] and "never moved" in result["detail"]
+    assert result["state"] == "skipped" and "another commit" in result["detail"] and "never moves" in result["detail"]
     assert git(root / "second.git", "rev-parse", "ratchets-v1.0.0") == elsewhere
     assert not (root / "calls.txt").exists()
 
@@ -172,6 +175,59 @@ def test_a_publisher_that_does_not_confirm_is_never_published(hosts, mode, state
     (result,) = _publish(target)["results"]
     assert result["state"] == state
     assert len((root / "calls.txt").read_text().splitlines()) == calls
+
+
+def _as_git_2_18(monkeypatch):
+    """Refuse what git 2.18 refuses, in its own words; every other command runs on this computer's git."""
+    real = second_host.run_git_proc
+    refused = {("worktree", "-q"): "error: unknown switch `q'",
+               ("fetch", "--no-write-fetch-head"): "error: unknown option `no-write-fetch-head'"}
+
+    def run(repo, args, **kwargs):
+        for (command, option), said in refused.items():
+            if args[0] == command and option in args:
+                return subprocess.CompletedProcess(args, 129, "", said + "\n")
+        return real(repo, args, **kwargs)
+
+    monkeypatch.setattr(second_host, "run_git_proc", run)
+
+
+def test_a_publish_works_with_the_options_of_an_old_git(hosts, monkeypatch):
+    root, target = hosts
+    clone = root / "clone"
+    git(root, "clone", "-q", "--no-tags", str(root / "origin.git"), str(clone))
+    git(clone, "remote", "add", "second", str(root / "second.git"))
+    _as_git_2_18(monkeypatch)
+    (result,) = _publish(Target(clone, "origin", "second"))["results"]
+    assert result["state"] == "published", result["detail"]
+
+
+def test_only_the_latest_release_is_sent_unless_an_older_pin_is_picked(hosts):
+    root, target = hosts
+    _release(target.checkout, "1.1.0")
+    git(target.checkout, "push", "-q", "origin", "main", "ratchets-v1.1.0")
+    pinned = [PinnedRepo("app", "app", root / "app", PACKAGES[0], "1.0.0", "fleet-ratchets==1.0.0")]
+    assert [(r.version, r.latest) for r in releases(target, pinned, "")] == [("1.1.0", True), ("1.0.0", False)]
+
+    def send(*picked):
+        progress = RunProgress()
+        progress.begin()
+        second_host_publish.publish(target, pinned, "", progress, picked)
+        return [r["tag"] for r in progress.snapshot()["results"]]
+
+    assert send() == ["ratchets-v1.1.0"]
+    assert _second_tag(root) == "ratchets-v1.1.0"
+    assert send("ratchets-v1.0.0") == ["ratchets-v1.0.0"]
+    assert _second_tag(root).split() == ["ratchets-v1.0.0", "ratchets-v1.1.0"]
+
+
+def test_the_read_back_says_what_the_host_reports(hosts, monkeypatch):
+    root, target = hosts
+    real = second_host_publish.read_tags
+    monkeypatch.setattr(second_host_publish, "read_tags",
+                        lambda t, remote: {k: TagRef("0" * 40, "1" * 40) for k in real(t, remote)})
+    (result,) = _publish(target)["results"]
+    assert result["state"] == "failed" and "then lists the tag at another commit" in result["detail"]
 
 
 def test_the_registry_is_read_with_no_saved_token(monkeypatch, tmp_path):

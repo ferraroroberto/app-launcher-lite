@@ -8,8 +8,9 @@
                                                   both hosts again. ``run`` counts the running (or last) publish
 ``GET  /api/package-sync-releases/setup``      -> what Settings offers: the checkout, its remotes and glab's
                                                   sign-in (``src.package_sync.release_setup``)
-``POST /api/package-sync/publish-releases``    -> checks again, then pushes each missing tag and publishes its
-                                                  files; 409 while an update or another publish runs
+``POST /api/package-sync/publish-releases``    -> checks again, then pushes each missing tag and publishes the
+                                                  files of each package's latest release, or of the ``tags``
+                                                  the body names; 409 while an update or another publish runs
 
 The GET is token-gated; the POST is passkey-gated with the other ``/api/package-sync/`` writes
 (``src/middleware/routes.py``), because it pushes with this computer's git and ``glab`` sign-in.
@@ -20,9 +21,10 @@ from __future__ import annotations
 import logging
 from concurrent.futures import Future
 from pathlib import Path
-from typing import Any, Dict, Set
+from typing import Any, Dict, List, Optional, Set
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
 from app.webapp.route_pools import OUTBOUND, PACKAGE_SYNC, run_on
 from app.webapp.routers.machine import package_sync
@@ -48,9 +50,13 @@ def _check(cfg: WebappConfig, target: second_host.Target) -> Dict[str, Any]:
     return second_host.check(target, rows(cfg.projects_dir, cfg.projects_ignore), cfg.gitlab_host)
 
 
-def _publish(cfg: WebappConfig, target: second_host.Target) -> None:
+class PublishBody(BaseModel):
+    tags: List[str] = []  # older releases the owner picked; empty sends the latest ones
+
+
+def _publish(cfg: WebappConfig, target: second_host.Target, tags: List[str]) -> None:
     second_host_publish.publish(target, rows(cfg.projects_dir, cfg.projects_ignore), cfg.gitlab_host,
-                                second_host_publish.RUN)
+                                second_host_publish.RUN, tags)
 
 
 def _snapshot() -> Dict[str, Any]:
@@ -81,8 +87,8 @@ async def package_release_setup(request: Request) -> Dict[str, Any]:
 
 
 @router.post("/api/package-sync/publish-releases")
-async def publish_releases(request: Request) -> Dict[str, Any]:
-    """Send the second host every release tag and file it lacks, on a thread of its own."""
+async def publish_releases(request: Request, body: Optional[PublishBody] = None) -> Dict[str, Any]:
+    """Send the second host the release tags and files it lacks, on a thread of its own."""
     cfg: WebappConfig = request.app.state.webapp_config
     target = second_host.target_of(await run_on(OUTBOUND, release_target.detect, cfg))
     if target is None:
@@ -102,7 +108,7 @@ async def publish_releases(request: Request) -> Dict[str, Any]:
             logger.error("❌ packages: the publish stopped (%s)", future.exception())
             second_host_publish.RUN.finish(f"{type(future.exception()).__name__}: {future.exception()}")
 
-    future = PACKAGE_SYNC.submit(_publish, cfg, target)
+    future = PACKAGE_SYNC.submit(_publish, cfg, target, body.tags if body else [])
     _FLIGHT.add(future)
     future.add_done_callback(_done)
     logger.info("ℹ️ packages: publishing the releases %s lacks from %s", target.remote, Path(target.checkout).name)
