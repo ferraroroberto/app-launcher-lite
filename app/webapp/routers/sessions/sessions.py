@@ -147,15 +147,6 @@ def _lane_readings(cfg: WebappConfig, sessions: List[Dict[str, Any]]) -> Dict[st
         return {}
 
 
-def _machine_cpu(cfg: WebappConfig) -> Dict[str, Any]:
-    """The hub's whole-machine CPU split by owner, or ``unknown``."""
-    try:
-        return lane_load.machine(hub_endpoint.resolve(str(cfg.llm_hub_url or "")).url)
-    except Exception as exc:
-        logger.warning("⚠️ machine CPU unavailable: %s", exc.__class__.__name__)
-        return {"state": "unknown", "percent": None, "owners": None}
-
-
 @router.get("/api/claude-code/sessions")
 async def claude_sessions(request: Request) -> Dict[str, Any]:
     """List launcher-owned PTY sessions (public, token-gated).
@@ -186,9 +177,6 @@ async def claude_sessions(request: Request) -> Dict[str, Any]:
     ``load`` is the session's lane's CPU share and memory from the hub
     (``percent``, ``hot``, ``cores_used``, ``cores``, ``memory_mb``), smoothed;
     ``None`` is no reading, never zero.
-
-    ``cpu`` is the hub's whole-machine CPU split by owner (``state``,
-    ``percent``, ``owners``); ``unknown`` when the hub does not report it.
 
     ``composer_dirty`` / ``composer_dirty_since`` are the
     session-host's own, passed through; a session-host too old to send them
@@ -279,8 +267,7 @@ async def _build_sessions_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[
             sess["doorbell_held"] = held if board._is_chief_card(sess) else None
     questions = await steps.run("chief_questions", _chief_questions, cfg)
     owner = await steps.run("owner_checks", _owner_checks)
-    cpu = await steps.run("machine_cpu", _machine_cpu, cfg)
-    return {"sessions": sessions, "chief_questions": questions, "owner_checks": owner, "cpu": cpu}
+    return {"sessions": sessions, "chief_questions": questions, "owner_checks": owner}
 
 
 @router.post("/api/claude-code/sessions/{sid}/stop")

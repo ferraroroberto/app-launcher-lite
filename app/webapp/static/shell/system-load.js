@@ -2,14 +2,18 @@
  * on every tab, and "by what?" one tap away.
  *
  * Every pane's home-head carries a .cpu-reading button left of the theme
- * toggle. The number is the usage; its colour is the computer's health: muted
- * at rest, attention or danger when the CPU has averaged high for minutes
- * (the server's rule, src/system_load.py) or the hub's verdict on the machine
- * is "watch" or "act" (cpu-level.js takes the worse of the two). A short spike
- * never colours it. A reading the server could not take shows "–", never "0%".
+ * toggle. The number is the usage, the hub's whole-machine figure, which the
+ * Sessions card's CPU section draws from this same reading
+ * (sessions/cpu-section.js); its colour is the computer's health: muted at
+ * rest, attention or danger when the CPU has averaged high for minutes (the
+ * server's rule, src/system_load.py) or the hub's verdict on the machine is
+ * "watch" or "act" (cpu-level.js takes the worse of the two). A short spike
+ * never colours it. With no reading from the hub the number is "–", never "0%"
+ * and never the server's own sample, which supplies only the level, the memory
+ * and the process rows.
  *
  * One small poll for the whole page, never one per tab: the server answers
- * from its shared sampler's cached sample, and the poll skips while the
+ * from cached readings, and the poll skips while the
  * page is hidden. Coming back to the foreground reads once at once. While
  * the sampler is still taking its first sample, one short retry follows.
  *
@@ -33,6 +37,7 @@ import {
 import { copyText, jsonApi, logPollFailure } from '../api.js';
 import { el, sheetRow } from '../widgets/dom-utils.js';
 import { pctText } from '../shared/format.js';
+import { renderCpu } from '../sessions/cpu-section.js';
 import { launcherAnswered, launcherFailed, wireLauncherLight } from '../health/launcher-light.js';
 import { HEALTH_TONES, headerLevel } from './cpu-level.js';
 
@@ -54,8 +59,14 @@ let alertsBlock = null;
 let retryTimer = null;
 let warmingRetries = 0;
 
-function readingKnown(r) {
-  return !!(r && r.level !== 'unknown' && typeof r.cpu_percent === 'number');
+// The server's own sample: the level, memory and process rows.
+function sampleKnown(r) {
+  return !!(r && r.level !== 'unknown');
+}
+
+// The machine's CPU percent, from the hub; null when there is no reading.
+function machinePercent(r) {
+  return r && r.cpu && r.cpu.state === 'ok' ? r.cpu.percent : null;
 }
 
 // Why a reading is unknown, in words: each condition its own message.
@@ -80,10 +91,12 @@ function coresText(n) {
 const CPU_WORDS = { attention: ', high for 2 minutes', danger: ', very high for 5 minutes' };
 
 function renderReadings() {
-  const known = readingKnown(reading);
+  const percent = machinePercent(reading);
+  const known = percent !== null;
   const h = healthView();
-  const level = headerLevel(known ? reading.level : 'unknown', h.verdict);
-  const text = known ? pctText(reading.cpu_percent) : '–';
+  // A number whose sample is still warming is shown, uncoloured.
+  const level = headerLevel(known && sampleKnown(reading) ? reading.level : 'unknown', h.verdict);
+  const text = known ? pctText(percent) : '–';
   const verdict = HEALTH_TONES[h.verdict] ? HEALTH_WORDS[h.verdict].toLowerCase() : '';
   let label = known ? 'CPU ' + text + (CPU_WORDS[reading.level] || '') : 'CPU load unknown';
   if (verdict) label += '. PC health: ' + verdict + (h.reason ? ', ' + h.reason : '');
@@ -209,16 +222,23 @@ function renderSheet() {
   appendReadingRows(body);
 }
 
+// The sheet's CPU row: the hub's percent, or why there is none.
+function cpuRowText(r) {
+  const percent = machinePercent(r);
+  if (percent !== null) return r.cores ? pctText(percent) + ' of ' + r.cores + ' cores' : pctText(percent);
+  return r && r.cpu ? 'No reading from local-llm-hub' : unknownText(r);
+}
+
 function appendReadingRows(body) {
-  if (!readingKnown(reading)) {
-    body.appendChild(sheetRow('CPU', unknownText(reading), 'cpu'));
+  const r = reading;
+  const cpuRow = sheetRow('CPU', cpuRowText(r), 'cpu');
+  if (machinePercent(r) !== null && sampleKnown(r) && r.level !== 'normal') cpuRow.lastChild.dataset.tone = r.level;
+  body.appendChild(cpuRow);
+  if (!sampleKnown(r)) {
+    // No answer at all, or still the first one: the CPU row has said it.
+    if (r && r.cpu) body.appendChild(sheetRow('Processes', unknownText(r), 'top-none'));
     return;
   }
-  const r = reading;
-  const cpu = r.cores ? pctText(r.cpu_percent) + ' of ' + r.cores + ' cores' : pctText(r.cpu_percent);
-  const cpuRow = sheetRow('CPU', cpu, 'cpu');
-  if (r.level !== 'normal') cpuRow.lastChild.dataset.tone = r.level;
-  body.appendChild(cpuRow);
   const mem = r.memory;
   body.appendChild(sheetRow(
     'Memory',
@@ -290,11 +310,14 @@ export async function fetchSystemLoad() {
   } catch (exc) {
     reading = null;
     render();
+    // An old figure would pass for the machine's load now.
+    renderCpu(null);
     launcherFailed(exc);
     logPollFailure('system load poll failed', exc);
     return;
   }
   render();
+  renderCpu(reading && reading.cpu);
   const launcher = reading && reading.launcher;
   launcherAnswered(launcher);
   // The samplers' first answers land ~2 s after the first read wakes them:

@@ -330,12 +330,15 @@ def _check_cpu_figures(authed_page: Page, base_url: str) -> None:
         {**_SESSIONS[1], "session_id": "m-ring", "board_status": "working", "load": _LOAD},
         {**_SESSIONS[1], "session_id": "m-blind", "board_status": "working", "load": None},
     ]
-    body = {"sessions": sessions, "cpu": _TOTALS}
+    body = {"sessions": sessions}
+    # The header and the CPU fold are drawn from this one answer.
+    load = {"level": "normal", "reason": None, "cpu": _TOTALS, "top": [], "cores": 8}
 
     def json_route(pattern: str, payload: dict) -> None:
         authed_page.route(re.compile(pattern), lambda route: route.fulfill(
             status=200, content_type="application/json", body=_json.dumps(payload)))
     json_route(r".*/api/claude-code/sessions$", body)
+    json_route(r".*/api/system/load$", load)
     json_route(r".*/api/claude-code/sessions/m-ring/load$", _PROCESSES)
     authed_page.goto(f"{base_url}/", wait_until="domcontentloaded")
 
@@ -368,7 +371,7 @@ def _check_cpu_figures(authed_page: Page, base_url: str) -> None:
     authed_page.locator("#laneClose").click()
 
     _check_header_share(authed_page, row, json_route)
-    _check_cpu_fold(authed_page, body)
+    _check_cpu_fold(authed_page, load)
 
 
 def _check_header_share(authed_page: Page, row, json_route) -> None:
@@ -421,6 +424,8 @@ def _check_cpu_fold(authed_page: Page, body: dict) -> None:
     fold = authed_page.locator(".sessions-card #cpuFold")
     rows = fold.locator("li.cpu-owner")
     expect(fold.locator("#cpuFoldLine")).to_have_text("56% of this PC")
+    header = authed_page.locator("#paneClaude > .home-head .cpu-reading")
+    expect(header).to_have_text("56%")
     expect(rows.first).to_be_hidden()
     assert fold.evaluate("el => el.previousElementSibling.id === 'sessionsEmpty'")
 
@@ -442,5 +447,6 @@ def _check_cpu_fold(authed_page: Page, body: dict) -> None:
     body["cpu"] = {"state": "unknown", "percent": None, "owners": None}
     authed_page.reload(wait_until="domcontentloaded")
     expect(fold.locator("#cpuFoldLine")).to_have_text("unknown")
+    expect(header).to_have_text("\u2013")
     expect(rows).to_have_count(0)
     expect(bar).to_be_hidden()

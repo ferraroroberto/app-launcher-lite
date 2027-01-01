@@ -44,7 +44,6 @@ import {
 } from '../widgets/glance.js';
 import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { laneShare } from './lane-load.js';
-import { renderCpu } from './cpu-section.js';
 import { compactQuitItem, isCompactQuitting, toastCompactFailures } from './compact-quit.js';
 import { swipeInProgress } from '../_vendored/controls/action-row/swipe.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
@@ -654,14 +653,11 @@ async function readSessions() {
     state.chiefQuestions = typeof body.chief_questions === 'number' ? body.chief_questions : null;
     state.ownerChecks = typeof body.owner_checks === 'number' ? body.owner_checks : null;
     renderSessions();
-    renderCpu(body.cpu);
-    renderTeamOsRunning();
+      renderTeamOsRunning();
     toastCompactFailures();
   } catch (exc) {
     // Sessions polling is best-effort — don't spam toasts.
     logPollFailure('sessions fetch failed', exc);
-    // An old figure would pass for the machine's load now.
-    renderCpu(null);
     failedFetchState(els.sessionsState, state.sessionsReadAt > 0, state.sessionsReadAt,
       'the sessions', retrySessions);
   }
