@@ -86,3 +86,20 @@ def test_every_rendered_icon_reference_resolves_in_the_inline_sprite():
         f"{len(missing)} icon()/#i-NAME reference(s) have no <symbol> in "
         f"index.html's inline sprite, so they render blank: {', '.join(missing)}"
     )
+
+
+# async-state.js names its default glyphs in a map and a fallback, which the
+# reference scans above cannot see.
+_ASYNC_STATE_PATH = _STATIC_DIR / "widgets" / "async-state.js"
+
+
+def test_every_async_state_default_glyph_resolves_in_the_inline_sprite():
+    source = _ASYNC_STATE_PATH.read_text(encoding="utf-8")
+    glyph_map = re.search(r"const GLYPH = \{(.*?)\};", source, re.DOTALL)
+    assert glyph_map, "async-state.js no longer declares `const GLYPH = {...}`"
+    named = set(re.findall(r":\s*'([\w-]+)'", glyph_map.group(1)))
+    named |= set(re.findall(r"\|\|\s*'([\w-]+)',\s*'empty-state-icon'", source))
+    assert named, "no default glyph found in async-state.js"
+    inline = set(_SYMBOL_ID_RE.findall(_INDEX_PATH.read_text(encoding="utf-8")))
+    missing = sorted(named - inline)
+    assert not missing, f"async-state.js glyph(s) with no inline <symbol>: {', '.join(missing)}"
