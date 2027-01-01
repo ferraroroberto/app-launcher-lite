@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from src.clients import glab_cli
+from src.clients import gitlab_packages, glab_cli
 from src.package_sync import second_host, second_host_publish
 from src.package_sync.pins import PACKAGES
 from src.package_sync.repos import PinnedRepo
@@ -23,6 +23,7 @@ from tests._git_helper import GIT_HEAVY, git
 from tests._package_sync_repos import isolate_git
 
 pytestmark = GIT_HEAVY
+_REAL_FILE_DIGESTS = gitlab_packages.file_digests
 
 WHEEL, SDIST = "a" * 64, "b" * 64
 _PUBLISHER = '''
@@ -231,7 +232,7 @@ def test_the_read_back_says_what_the_host_reports(hosts, monkeypatch):
 
 
 def test_the_registry_is_read_with_no_saved_token(monkeypatch, tmp_path):
-    from src.clients import gitlab_packages, glab_signin
+    from src.clients import glab_signin
 
     seen = tmp_path / "seen.json"
     fake = tmp_path / "glab.py"
@@ -251,3 +252,19 @@ def test_the_registry_is_read_with_no_saved_token(monkeypatch, tmp_path):
 def test_a_clean_message_holds_no_credential():
     assert second_host.clean("fatal: 'https://me:secret@git.example.com/x.git' not found") == \
         "fatal: 'https://git.example.com/x.git' not found"
+
+
+@pytest.mark.parametrize("digests", [(None, None), (WHEEL, None)])
+def test_a_registry_that_omits_digests_is_unknown_and_nothing_is_sent(hosts, monkeypatch, digests):
+    root, target = hosts
+    git(target.checkout, "push", "-q", "second", "ratchets-v1.0.0")
+    fake = root / "glab.py"
+    fake.write_text(f"print({json.dumps([{'file_sha256': d} for d in digests])!r})\n", encoding="utf-8")
+    monkeypatch.setenv("LAUNCHER_GLAB_CMD", json.dumps([sys.executable, str(fake)]))
+    monkeypatch.setattr(second_host.gitlab_packages, "package_ids", lambda project, package, host: {"1.0.0": [7]})
+    monkeypatch.setattr(second_host.gitlab_packages, "file_digests", _REAL_FILE_DIGESTS)
+    (release,) = releases(target, [], "")
+    assert release.state == "unknown" and "omits file SHA-256" in release.why
+    (result,) = _publish(target)["results"]
+    assert result["state"] == "unknown"
+    assert not (root / "calls.txt").exists(), "the publisher is not run again"

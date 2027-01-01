@@ -6,6 +6,7 @@ the branch, the merge and the push all run for real on throwaway repos.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import List
 
@@ -170,7 +171,7 @@ def _served(repo: Path, name: str = "python.exe") -> preflight.ProcessRow:
     return preflight.ProcessRow(41, name, "", str(repo / ".venv" / "Scripts" / name))
 
 
-def test_a_gate_only_package_moves_under_a_served_app_and_reads_no_processes(tmp_path, installs):
+def test_a_gate_only_move_mods_under_a_served_app_and_reads_no_processes(tmp_path, installs):
     repo = make_repo(tmp_path, make_source(tmp_path))
 
     def unread():
@@ -416,8 +417,16 @@ def test_an_origin_that_cannot_be_fetched_skips_the_repo_as_unknown(tmp_path, in
     assert installs == []
 
 
-def test_a_refused_commit_leaves_the_checkout_as_it_was(tmp_path, installs):
-    """A commit hook or a missing git identity refuses the pin commit: nothing may stay behind."""
+def test_a_refused_commit_leaves_the_checkout_as_it_was(tmp_path, installs, monkeypatch):
+    """A commit hook or a missing git identity refuses the pin commit: nothing may stay behind, on an old git too."""
+    real = move_mod.run_git_proc
+
+    def no_restore(repo, args, **kwargs):
+        if args[0] == "restore":  # git older than 2.23 has no such command
+            return subprocess.CompletedProcess(args, 1, "", "git: 'restore' is not a git command.")
+        return real(repo, args, **kwargs)
+
+    monkeypatch.setattr(move_mod, "run_git_proc", no_restore)
     repo = make_repo(tmp_path, make_source(tmp_path))
     hook = repo / ".git" / "hooks" / "pre-commit"
     hook.write_text("#!/bin/sh\necho blocked >&2\nexit 1\n", encoding="utf-8", newline="\n")

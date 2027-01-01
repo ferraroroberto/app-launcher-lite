@@ -563,8 +563,8 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
 
 def _undo_pin(row: PinnedRepo, res: Result) -> None:
     """Put back a pin line that was never committed; left in place it would follow the checkout to the base."""
-    proc = run_git_proc(row.path, ["restore", "--source=HEAD", "--staged", "--worktree", "--",
-                                   row.settings.requirements], timeout=GIT_TIMEOUT_S)
+    # checkout, not restore: restore needs git 2.23.
+    proc = run_git_proc(row.path, ["checkout", "HEAD", "--", row.settings.requirements], timeout=GIT_TIMEOUT_S)
     if proc is None or proc.returncode != 0:
         res.reason += f"; {row.settings.requirements} could not be put back, so it still holds the new pin"
 

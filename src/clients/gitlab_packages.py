@@ -16,6 +16,9 @@ _TIMEOUT_S = 30
 _PAGE = 100
 #: A list longer than this is refused, never read in part: a part would report files as missing.
 _MAX_PAGES = 10
+#: A listed file the registry reports no SHA-256 for: uploaded without one, so it proves nothing either way.
+NO_DIGEST = ""
+OMITS_DIGESTS = "the GitLab package registry omits file SHA-256 digests"
 
 
 def _rows(path: str, host: str) -> List[Dict[str, Any]]:
@@ -47,7 +50,13 @@ def package_ids(project: str, package: str, host: str) -> Dict[str, List[int]]:
 
 
 def file_digests(project: str, ids: List[int], host: str) -> Set[str]:
-    """The SHA-256 of every file those packages hold."""
-    return {str(row["file_sha256"]) for package_id in ids
-            for row in _rows(f"projects/{quote(project, safe='')}/packages/{package_id}/package_files", host)
-            if row.get("file_sha256")}
+    """The SHA-256 of every file those packages hold; :data:`NO_DIGEST` stands for a file listed without one.
+
+    A list where no file has one raises :class:`~src.clients.glab_cli.GlabError`: it says nothing about
+    which files are there.
+    """
+    found = {str(row.get("file_sha256") or NO_DIGEST) for package_id in ids
+             for row in _rows(f"projects/{quote(project, safe='')}/packages/{package_id}/package_files", host)}
+    if found == {NO_DIGEST}:
+        raise glab_cli.GlabError(OMITS_DIGESTS)
+    return found
