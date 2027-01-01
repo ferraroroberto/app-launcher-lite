@@ -6,7 +6,7 @@ tracked text file, counts findings per file and rule against a committed
 baseline, and fails only when a count rises. A finding is reported as file,
 line and rule, never as the matched text: gate logs are copied and published.
 
-Pattern rules (docs/personal-data-ratchet.md), which need no setup:
+Pattern rules (docs/ratchets/safety/personal-data-ratchet.md), which need no setup:
 
   * `user-path` -- an absolute local user or checkout path: a drive letter
     followed by a users or projects root, or its POSIX form (`/home/<you>`,
@@ -16,6 +16,16 @@ Pattern rules (docs/personal-data-ratchet.md), which need no setup:
   * `handle-default` -- the owner's GitHub handle as a value in code or a
     config sample (not in a URL, an issue reference or a comment). The handle
     is the `origin` remote's owner plus the term list's `handles`;
+  * `internal-host` -- a host name only an internal network resolves
+    (`.internal`, `.lan`, `.local`, `.home.arpa`, `.corp`, `.intranet`), or a
+    private address or `*.ts.net` name in a config or shell file (in code it is the
+    port host ratchet's, which reads the same pattern). Warn-first: it fails once
+    `switch_on` names it;
+  * `national-id` -- a Spanish tax or identity number whose check character is right;
+  * `internal-value` -- a setting named for a resource or a person whose value looks
+    internal: a host, a project or instance name, a staff id. Warn-first;
+  * `live-operational-identifier-url` -- a link that joins a live meeting, poll or
+    quiz. A line that says `placeholder`, `synthetic` or `fixture` is not one;
   * `bare-exempt` -- a `<rule>-exempt` marker with no reason.
 
 Term rules read a machine-local term list that is never committed:
@@ -24,6 +34,8 @@ list is the file `PERSONAL_DATA_TERMS` names, else
 `~/.config/personal-data/terms.toml`, with one string list per rule:
 `names`, `handles`, `emails`, `domains`, `apps`. A rule with no terms to read
 is `unknown`, never a pass: the other rules still run, and the exit code is 3.
+`term-pattern` reads the optional key `patterns`, regular expressions for shapes
+that are private themselves; a list without the key has none.
 `handle-default` with only one of its two sources (no `handles` key to read, or
 no GitHub `origin`) is partly measured: what it finds counts, and a rewrite
 never lowers its baselined counts.
@@ -40,14 +52,15 @@ Opt-in, per adopter, in its own `.fleet.toml`:
     baseline = ".ratchets/personal-data.json"  # default
     rules    = [...]                           # default: all
     exclude  = ["vendor/**"]                   # globs; never scanned
-    switch_on = [...]                          # warn-first rules made to fail (none yet)
+    switch_on = ["internal-host", "internal-value"]  # warn-first rules made to fail
 
 Exit codes: 0 pass or not enabled; 1 a count rose, or the baseline is missing /
 a mode was refused; 2 bad configuration, term list, baseline or arguments;
 3 NOT CONFIRMED (a rule `unknown`, `git` unusable, a file that cannot be read,
 decoded or parsed) -- the gate fails on it. Modes: `check`, `--init`,
 `--update-baseline` (shrink only), `--update-baseline --allow-additions`
-(shows in review).
+(shows in review), and `--history [<revisions>]`, run by hand: the same rules
+over the lines past commits added, reported by commit, file and rule.
 
 Vendor-verbatim (manifest key `personal_data_ratchet`), stdlib-only.
 """
@@ -65,6 +78,7 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from types import ModuleType
@@ -95,17 +109,23 @@ TERM_KEYS: dict[str, str] = {
     "term-name": "names", "term-handle": "handles", "term-email": "emails",
     "term-domain": "domains", "term-app": "apps",
 }
-PATTERN_RULES: tuple[str, ...] = ("user-path", "personal-email", "handle-default")
-RULES: tuple[str, ...] = (*PATTERN_RULES, *TERM_KEYS, "bare-exempt")
+PATTERN_RULES: tuple[str, ...] = ("user-path", "personal-email", "handle-default", "internal-host", "national-id", "internal-value",
+                                 "live-operational-identifier-url")
+RULES: tuple[str, ...] = (*PATTERN_RULES, *TERM_KEYS, "term-pattern", "bare-exempt")
 MESSAGES: dict[str, str] = {
     "user-path": "an absolute local user or checkout path (placeholders: <root>, <you>, me, you, sample)",
     "personal-email": "an email address outside the reserved example domains",
     "handle-default": "the owner's GitHub handle used as a value",
+    "internal-host": "a host name or private address of an internal network",
+    "national-id": "a national tax or identity number",
+    "internal-value": "a setting whose value names an internal resource or a person",
+    "live-operational-identifier-url": "a link any reader can use to join a live meeting, poll or quiz",
     "term-name": "a name from the term list",
     "term-handle": "a handle from the term list",
     "term-email": "an email address from the term list",
     "term-domain": "a domain from the term list",
     "term-app": "an app name from the term list",
+    "term-pattern": "text a private pattern of the term list describes",
 }
 TERMS_ENV = "PERSONAL_DATA_TERMS"
 DEFAULT_TERMS = (".config", "personal-data", "terms.toml")  # under the home directory
@@ -121,20 +141,7 @@ LABEL = "personal data ratchet"
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "rules", "exclude", _baseline.SWITCH_ON}
-
-_PLACEHOLDERS = frozenset({"<root>", "<you>", "me", "you", "sample"})
-_PROJECT_ROOTS = r"(?:projects?|automation|code|dev|repos?|git|github|src|work|workspace)"
-_SEGMENT = r"([^\\/\s\"'`|:;,()\[\]{}*?]*(?:\{[^}\s]*\})?)"
-_AFTER_ROOT = r"(?![\w.\-])(?:[\\/]+" + _SEGMENT + r")?"
-# `<letter>:\Users\<name>` and `<letter>:\<projects root>`, with `\`, `\\` or `/` separators.
-_DRIVE_PATH = re.compile(
-    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+(?:(?P<users>(?i:users))|(?i:" + _PROJECT_ROOTS + r"))" + _AFTER_ROOT)
-# The same through a Git Bash or WSL mount (`/c/...`, `/mnt/e/...`).
-_MOUNT_PATH = re.compile(
-    r"(?<![\w.\-~}\]:])(?:/mnt)?/[a-z]/(?:(?P<users>(?i:users))|" + _PROJECT_ROOTS + r")" + _AFTER_ROOT)
-# `/home/<you>` and `/Users/<you>`; a URL path or `{base}/home/` is preceded by a character excluded here.
-_HOME_PATH = re.compile(r"(?<![\w.\-~}\]:>])/(?P<users>home|Users)/" + _SEGMENT)
+_CONFIG_KEYS = {"enabled", "baseline", "rules", "exclude", _baseline.SWITCH_ON, _baseline.MAY_BE_EMPTY}
 
 _EMAIL = re.compile(
     r"(?<![\w.+\-])([A-Za-z0-9][A-Za-z0-9._%+\-]*)@((?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,})"
@@ -142,13 +149,19 @@ _EMAIL = re.compile(
 _RESERVED_DOMAINS = ("example.com", "example.net", "example.org")
 _RESERVED_TLDS = ("example", "test", "invalid", "localhost")
 
+#: Where a private address counts here: the port host ratchet reads code, and a document's address is an example.
+_CONFIG_SUFFIXES = (".json", ".toml", ".yml", ".yaml", ".ini", ".cfg", ".conf", ".env", ".xml")
+#: Read like a config file for `internal-host`: a shell file sets a proxy or a server for what it starts.
+_SHELL_SUFFIXES = (".ps1", ".psm1", ".bat", ".cmd", ".sh")
+
 _ORIGIN_OWNER = re.compile(r"github\.com(?::\d+)?[:/]+([A-Za-z0-9\-]+)/")
 _URL_BEFORE = re.compile(r"(?:://|github\.com[:/]|githubusercontent\.com/)[^\s\"'`<>()]*$")
 _ISSUE_AFTER = re.compile(r"(?:/[\w.\-]+)?#\d")
 
+#: Where an unquoted word after `=` is code, not a value.
+_CODE_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts")
 #: Suffixes `handle-default` reads: code, and the config formats a value is assigned in.
-_VALUE_SUFFIXES = (".py", ".ps1", ".psm1", ".bat", ".cmd", ".sh", ".js", ".mjs", ".cjs", ".ts",
-                   ".json", ".toml", ".yml", ".yaml", ".ini", ".cfg", ".env")
+_VALUE_SUFFIXES = (*_CODE_SUFFIXES, *_SHELL_SUFFIXES, ".json", ".toml", ".yml", ".yaml", ".ini", ".cfg", ".env")
 _SAMPLE_MARKS = (".sample", ".example", ".template")
 _HASH = ("#",)
 _SLASH = ("//", "/*", "*")
@@ -195,12 +208,13 @@ class Terms:
 
     patterns: dict[str, re.Pattern[str]] = field(default_factory=dict)  # term rule -> pattern
     handle: re.Pattern[str] | None = None
+    shapes: tuple[re.Pattern[str], ...] = ()  # what `term-pattern` matches
     unknown: dict[str, str] = field(default_factory=dict)  # rule -> reason
     partial: dict[str, str] = field(default_factory=dict)  # rule -> why only some of its terms were read
 
     def redact(self, text: str) -> str:
         """`text` with every listed term masked, for anything about to be printed."""
-        for pattern in self.patterns.values():
+        for pattern in (*self.patterns.values(), *self.shapes):
             text = pattern.sub("***", text)
         return text
 
@@ -293,7 +307,7 @@ def read_term_list(path: Path) -> dict[str, tuple[str, ...]] | None:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError("the term list is not valid TOML") from exc
-    allowed = tuple(TERM_KEYS.values())
+    allowed = (*TERM_KEYS.values(), "patterns")
     if set(data) - set(allowed):
         raise ConfigError(f"the term list has a key other than: {', '.join(allowed)}")
     for key, value in data.items():
@@ -312,6 +326,19 @@ def _handle_pattern(handles: tuple[str, ...]) -> re.Pattern[str]:
     body = "|".join(re.escape(h) for h in sorted(handles, key=len, reverse=True))
     # A hyphen joins words only after a word character: shell's `${VAR:-handle}` default still counts.
     return re.compile(rf"(?<![\w.@])(?<!\w-)(?:{body})(?![\w\-@]|\.\w)", re.IGNORECASE)
+
+
+def _shapes(expressions: tuple[str, ...]) -> tuple[re.Pattern[str], ...]:
+    """The term list's own regular expressions, ignoring case. An error gives the entry's number, never its text."""
+    found = []
+    for number, expression in enumerate(expressions, 1):
+        try:
+            found.append(re.compile(expression, re.IGNORECASE))
+        except re.error as exc:
+            raise ConfigError(f"the term list's `patterns` entry {number} is not a valid regular expression") from exc
+        if found[-1].search(""):
+            raise ConfigError(f"the term list's `patterns` entry {number} matches an empty line")
+    return tuple(found)
 
 
 def origin_owner(root: Path) -> str | None:
@@ -350,7 +377,7 @@ def load_terms(root: Path) -> Terms:
             missing.append(unknown["term-handle"])
         if missing:
             partial["handle-default"] = " and ".join(missing)
-    return Terms(patterns, _handle_pattern(handles) if handles else None, unknown, partial)
+    return Terms(patterns, _handle_pattern(handles) if handles else None, _shapes((listed or {}).get("patterns", ())), unknown, partial)
 
 
 # ------------------------------------------------------------------- files
@@ -404,19 +431,6 @@ def read_text(root: Path, path: str) -> str | None:
 
 
 # ------------------------------------------------------------------- rules
-
-def _has_user_path(line: str) -> bool:
-    for pattern in (_DRIVE_PATH, _MOUNT_PATH, _HOME_PATH):
-        for match in pattern.finditer(line):
-            segment = (match.group(match.re.groups) or "").rstrip(".")
-            if segment.lower() in _PLACEHOLDERS:
-                continue
-            # Under a users root only a literal name is personal: `%USERNAME%`, `$USER`, `{user}` and `...`
-            # name nobody. A projects root is itself the checkout path, whatever follows it.
-            if match.group("users") is None or re.match(r"[\w<]", segment):
-                return True
-    return False
-
 
 def _has_personal_email(line: str) -> bool:
     for match in _EMAIL.finditer(line):
@@ -478,17 +492,21 @@ def prose_lines(lines: list[str], text: str, path: str, suffix: str) -> set[int]
     return prose
 
 
-def line_rules(line: str, terms: Terms, *, as_value: bool) -> list[str]:
-    """The rules one line breaks, at most once each, before exemptions."""
-    found = []
-    if _has_user_path(line):
-        found.append("user-path")
-    if "@" in line and _has_personal_email(line):
-        found.append("personal-email")
-    if as_value and terms.handle is not None and _has_handle(line, terms.handle):
-        found.append("handle-default")
-    found += [rule for rule, pattern in terms.patterns.items() if pattern.search(line)]
-    return found
+def line_rules(line: str, terms: Terms, *, as_value: bool, suffix: str) -> list[str]:
+    """The rules one line of a file with this suffix breaks, at most once each, before exemptions."""
+    in_config = suffix in _CONFIG_SUFFIXES
+    checks = {
+        "user-path": _baseline.has_user_path(line, in_config),
+        "personal-email": "@" in line and _has_personal_email(line),
+        "handle-default": as_value and terms.handle is not None and _has_handle(line, terms.handle),
+        "internal-host": _baseline.has_internal_host(line, in_config or suffix in _SHELL_SUFFIXES),
+        "national-id": _baseline.has_national_id(line),
+        "internal-value": suffix in _VALUE_SUFFIXES + _CONFIG_SUFFIXES and _baseline.has_internal_value(line, suffix in _CODE_SUFFIXES),
+        "live-operational-identifier-url": _baseline.has_live_link(line),
+        **{rule: pattern.search(line) is not None for rule, pattern in terms.patterns.items()},
+        "term-pattern": any(shape.search(line) for shape in terms.shapes),
+    }
+    return [rule for rule, broken in checks.items() if broken]
 
 
 def _exemptions(lines: list[str], index: int) -> dict[str, str]:
@@ -515,10 +533,11 @@ def scan_source(text: str, path: str, terms: Terms) -> FileScan:
     suffix = _value_suffix(path)
     prose = prose_lines(lines, text, path, suffix) if suffix is not None and terms.handle is not None else set()
     licence = _ROOT_LICENCE.match(path) is not None
+    kind = suffix or PurePosixPath(path).suffix.lower()
     result = FileScan()
     for index, line in enumerate(lines):
         number = index + 1
-        found = line_rules(line, terms, as_value=suffix is not None and number not in prose)
+        found = line_rules(line, terms, as_value=suffix is not None and number not in prose, suffix=kind)
         if not found:
             continue
         marks = _exemptions(lines, index)
@@ -551,9 +570,9 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], terms: Terms) 
     if any((root / path).resolve() == listed for path in files):
         raise ConfigError("the term list is a file git would commit -- move it outside the repository")
     tree = Tree()
+    files = [path for path in files if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "personal_data_ratchet").check(files)
     for path in files:
-        if not in_scope(path, cfg, vendored):
-            continue
         text = read_text(root, path)
         if text is None:
             tree.skipped += 1
@@ -565,6 +584,70 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], terms: Terms) 
         if hits:
             tree.found[path] = hits
     return tree
+
+
+# ----------------------------------------------------------------- history
+
+def _added_lines(root: Path, revisions: str) -> Iterator[tuple[str, str, str]]:
+    """(commit, path, line) for every line the commits of `revisions` added; raises `NotConfirmed` when git cannot say."""
+    cmd = ["git", "-C", str(root), "-c", "core.quotePath=false", "log", "-p", "--unified=0", "--no-ext-diff", "--no-textconv",
+           "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--format=%x00%H", revisions, "--"]
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                          creationflags=_NO_WINDOW, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}) as proc:
+        assert proc.stdout is not None
+        commit = path = ""
+        header = False
+        for raw in proc.stdout:  # split at the newline byte only: a bare carriage return is part of a line
+            line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            if line.startswith("\0"):
+                commit = line[1:]
+            elif line.startswith("diff --git "):
+                header, path = True, ""
+            elif header and line.startswith("+++ "):
+                path = line[4:].strip('"\t').removeprefix("b/")
+            elif line.startswith("@@ "):
+                header = False
+            elif not header and path and line.startswith("+"):
+                yield commit, path, line[1:]
+    if proc.returncode != 0:
+        raise NotConfirmed(f"git log exited {proc.returncode}")
+
+
+def scan_history(root: Path, cfg: Config, vendored: tuple[str, ...], terms: Terms, revisions: str) -> set[tuple[str, str, str]]:
+    """(commit, path, rule) for every rule a line added in `revisions` broke, its own exemption marker respected."""
+    def git(*args: str) -> str | None:
+        try:
+            proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, errors="replace",
+                                  stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, timeout=GIT_TIMEOUT_S,
+                                  env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return proc.stdout if proc.returncode == 0 else None
+
+    if gap := _baseline.history_gap(git, revisions):
+        raise NotConfirmed(gap)
+    found: set[tuple[str, str, str]] = set()
+    scope: dict[str, bool] = {}
+    for commit, path, line in _added_lines(root, revisions):
+        if not scope.setdefault(path, in_scope(path, cfg, vendored)):
+            continue
+        suffix = _value_suffix(path)
+        value = suffix is not None and not line.lstrip().lower().startswith(_COMMENT_OPENERS.get(suffix, ("\0",)))
+        hits = line_rules(line, terms, as_value=value, suffix=suffix or PurePosixPath(path).suffix.lower())
+        if hits and (marks := _exemptions([line], 0)) is not None:
+            found |= {(commit[:12], path, rule) for rule in hits if rule in cfg.rules and not marks.get(rule)}
+    return found
+
+
+def _history(root: Path, cfg: Config, vendored: tuple[str, ...], terms: Terms, revisions: str) -> int:
+    found = scan_history(root, cfg, vendored, terms, revisions)
+    for commit, path, rule in sorted(found, key=lambda hit: (hit[1], hit[2], hit[0])):
+        print(f"  {commit} {terms.redact(path)}: [{rule}]")
+    print(f"{LABEL}: history of {revisions}: {len(found)} hit(s) by commit, file and rule (values not shown)")
+    unknown = {rule: why for rule, why in terms.unknown.items() if rule in cfg.rules}
+    for rule, why in unknown.items():
+        print(f"  {rule}: unknown -- {why}")
+    return EXIT_RISE if found else EXIT_NOT_CONFIRMED if unknown else EXIT_PASS
 
 
 # ---------------------------------------------------------------- baseline
@@ -701,10 +784,15 @@ class Run:
 
 def _check(run: Run) -> int:
     added, gone = run.diff()
+    late = {rule for rule in run.cfg.rules if _baseline.deferred("personal_data_ratchet", rule)}
+    if late:
+        _baseline.report_deferred(LABEL, f"{', '.join(sorted(late))} is")
+        added = {path: kept for path, extra in added.items()
+                 if (kept := Counter({r: n for r, n in extra.items() if r not in late}))}
     if added:
         run.report_added(added)
         print("  Replace the value with a placeholder or move it to ignored machine-local config "
-              "(docs/personal-data-ratchet.md). A hit that must stay carries `<rule>-exempt: <reason>`; or "
+              "(docs/ratchets/safety/personal-data-ratchet.md). A hit that must stay carries `<rule>-exempt: <reason>`; or "
               "(reviewed) raise the baseline with `--update-baseline --allow-additions`.")
         run.report_context()
         return EXIT_RISE
@@ -745,7 +833,7 @@ def _load_baseline(baseline_path: Path, cfg: Config, init: bool) -> Counts | int
     return read_baseline(baseline_path)
 
 
-def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
+def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history: str | None = None) -> int:
     terms = Terms()  # nothing to mask until the list is read
     try:
         cfg, vendored = load_config(root)
@@ -755,6 +843,9 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
                 return EXIT_CONFIG
             print(f"{LABEL}: not enabled (no [personal_data_ratchet] enabled = true in .fleet.toml)")
             return EXIT_PASS
+        if history is not None:
+            terms = load_terms(root)
+            return _history(root, cfg, vendored, terms, history)
         baseline_path = _baseline.resolve(root, cfg.baseline, DEFAULT_BASELINE, LABEL)
         if baseline_path is None:
             return EXIT_CONFIG
@@ -781,13 +872,15 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--init", action="store_true", help="write the first baseline; never overwrites")
     mode.add_argument("--update-baseline", action="store_true", help="drop hits now gone (shrink only)")
+    mode.add_argument("--history", nargs="?", const="HEAD", metavar="REVISIONS",
+                      help="read the lines past commits added (default: all of HEAD's) instead of the files")
     parser.add_argument("--allow-additions", action="store_true",
                         help="with --update-baseline: also add hits (shows in review)")
     args = parser.parse_args(argv)
     if args.allow_additions and not args.update_baseline:
         parser.error("--allow-additions only applies with --update-baseline")
     return run(args.root.resolve(), init=args.init, update=args.update_baseline,
-               allow_additions=args.allow_additions)
+               allow_additions=args.allow_additions, history=args.history)
 
 
 if __name__ == "__main__":
