@@ -12,7 +12,7 @@ from src.subprocess_flags import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # The release asset's digest (`gh release view helpers-v1.5.0 --json assets`), not one taken from this file.
-RELEASE_SHA256 = "b4e1ce9e88ec06700aca5e83c67ae74c325b3f9ef23ad4eadf9738fcaea753ed"
+RELEASE_SHA256 = "b04eb7d4d5d47520f22fab51baada5cd95515a04b4e00e6d9e14c7175e53f674"
 
 
 def _pin() -> str:
