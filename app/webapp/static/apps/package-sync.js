@@ -338,7 +338,7 @@ function packageState(row) {
   return item;
 }
 
-// One line per repo, with every package it pins on it.
+// One row per repo: its name, then every package it pins under it.
 function appLine(rows) {
   const li = document.createElement('li');
   li.className = 'package-sync-app';

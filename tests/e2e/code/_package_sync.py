@@ -222,6 +222,10 @@ def _check_source_groups(card) -> None:
         "To clear: bump the pin to 1.1.0 (in the repo, then pull it)",
         "source: GitHub release · requirements.txt line 7 pins 1.1.0 · installed unknown: no .venv · nothing to clear"])
     expect(line.locator(".chip")).to_have_text(["Behind"])
+    # The name and the packages start at one edge, whatever the name's length.
+    lefts = line.evaluate("""li => ['.package-sync-app-name', '.package-sync-state'].map(
+        q => Math.round(li.querySelector(q).getBoundingClientRect().left))""")
+    assert lefts[0] == lefts[1], lefts
     expect(github.locator("button")).to_have_count(0)
     expect(card.locator('[data-fold="packages-other"] button')).to_have_count(0)
     github.locator("summary").click()
