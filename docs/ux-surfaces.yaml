@@ -767,6 +767,7 @@ surfaces:
       - the heading's count of GitLab package rows behind, or how far an update run is, in package moves
       - an Update button with the count of package moves it would make, and Refresh (check for new versions)
       - "a Package sources section: one line per known package with its latest release, why it could not be read, or that no project here uses it"
+      - "without a second git host in the settings, a line saying so with Set it up in Settings"
       - "with a second git host in the settings, a Releases on section: one row per release - in sync in plain words, or a missing tag, missing files, different commit or unknown chip with its reason - and its last publish result, with Publish to (the remote) and Check"
       - "three foldable groups by the forge of each project's origin, each heading with its project count: GitLab (open), GitHub (folded) and Other (folded); a group with no project has no heading"
       - in GitHub and Other, one line per project with each package it pins and its state - Up to date in plain words, or a Behind, Not pulled or Unknown pill - and no action
@@ -779,6 +780,7 @@ surfaces:
       - reads only while open; Refresh checks for new versions, and a toast says it is refreshing, then what it found or that it failed
       - Update opens the run sheet for a run that merges every pass whose release has a changelog entry, majors included
       - Revert asks first, then runs the same steps for that repo alone
+      - Set it up in Settings opens the Folders sheet at Release checkout
       - Check reads both hosts again; Publish asks once, then sends the missing tags and files and never moves an existing tag
       - a behind row's update button asks once, then moves only that package in only that repo and opens the run sheet; during a run it says one is already running
     links:
@@ -3205,6 +3207,7 @@ surfaces:
       - Skill sources with one row per source showing its skills folder and working folder, and a form to add one or edit the row being edited
       - Chat file folders with an Add action and one row per folder
       - the Open files anywhere on this computer switch, with what it never opens
+      - "Package releases: the release checkout (filled in when one on this computer holds the publisher), Source remote and Second remote picked from its git remotes, and glab's sign-in for the second remote's host as logged in, not logged in or unknown"
       - Done
     states:
       - a refused source names the field it is about, a missing folder or a repeated name, beside that field

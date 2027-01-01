@@ -5,6 +5,8 @@
                                                   ``missing-tag``, ``missing-files``, ``different-commit`` or
                                                   ``unknown``. A check is kept ten minutes; ``?refresh=1`` reads
                                                   both hosts again. ``run`` counts the running (or last) publish
+``GET  /api/package-sync-releases/setup``      -> what Settings offers: the checkout, its remotes and glab's
+                                                  sign-in (``src.package_sync.release_setup``)
 ``POST /api/package-sync/publish-releases``    -> checks again, then pushes each missing tag and publishes its
                                                   files; 409 while an update or another publish runs
 
@@ -23,7 +25,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.webapp.route_pools import OUTBOUND, PACKAGE_SYNC, run_on
 from app.webapp.routers.machine import package_sync
-from src.package_sync import second_host, second_host_publish
+from src.package_sync import release_setup, second_host, second_host_publish
 from src.package_sync.listing import rows
 from src.progress.run_tracker import idle_run
 from src.webapp_config import WebappConfig
@@ -61,6 +63,12 @@ async def package_releases(request: Request, refresh: bool = False) -> Dict[str,
         # A publish changes the answer as it goes and checks again at its end.
         body = _UNREAD if second_host_publish.running() else await run_on(OUTBOUND, _check, cfg, target)
     return {"configured": True, "remote": target.remote, **body, "run": _snapshot()}
+
+
+@router.get("/api/package-sync-releases/setup")
+async def package_release_setup(request: Request) -> Dict[str, Any]:
+    """The second host's settings with what they can be picked from, and whether glab is signed in."""
+    return await run_on(OUTBOUND, release_setup.setup, request.app.state.webapp_config)
 
 
 @router.post("/api/package-sync/publish-releases")

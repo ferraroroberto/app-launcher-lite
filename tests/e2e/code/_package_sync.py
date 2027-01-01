@@ -256,6 +256,36 @@ def _check_releases(page: Page, card, answer) -> None:
     expect(section.locator(".chip")).to_have_text(["different commit"])
     expect(section.get_by_role("button", name="Publish to second")).to_be_disabled()
     assert sent == [1]
+    _set_up_releases(page, section, answer, now)
+
+
+def _set_up_releases(page: Page, section, answer, now) -> None:
+    # With no second host the section says so and leads to Settings, where a remote is picked and saved.
+    now["body"] = {"configured": False, "remote": "", "error": None, "checked_at": None, "releases": [], "run": _IDLE}
+    page.evaluate("document.dispatchEvent(new CustomEvent('launcher:release-settings'))")
+    expect(section).to_contain_text("No second git host is set for releases.")
+    expect(section.get_by_role("button", name="Check")).to_have_count(0)
+    page.route("**/api/package-sync-releases/setup", answer({
+        "checkout": "", "suggested": "X:/release-source", "source": "origin", "second": "",
+        "remotes": ["origin", "second"], "glab": {"state": "unknown", "host": "git.example.com"}}))
+    saved = []
+
+    def config(route):
+        if route.request.method != "POST":
+            return route.fallback()
+        saved.append(route.request.post_data_json)
+        answer({"ok": True})(route)
+
+    page.route("**/api/config", config)
+    section.get_by_role("button", name="Set it up in Settings").click()
+    folders = page.locator("#foldersSheet")
+    expect(folders.locator("#releaseCheckout")).to_have_value("X:/release-source")
+    expect(folders.locator("#releaseGlab")).to_have_text("glab for git.example.com: unknown")
+    folders.locator("#releaseSecond").select_option("second")
+    expect(page.locator("#toast")).to_contain_text("Release settings saved.")
+    assert saved == [{"release_second_remote": "second", "release_checkout": "X:/release-source"}]
+    folders.locator("[data-sheet-close]").first.click()
+    page.evaluate("document.getElementById('paneSettings').close()")  # back to the Code tab
 
 
 def check_package_sync(page: Page) -> None:

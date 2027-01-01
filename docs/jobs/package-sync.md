@@ -45,7 +45,9 @@ With no `gate` set, a repo with `scripts/verify-before-ship.ps1` runs that. Any 
 
 ## A second git host
 
-When the package source's releases are made on one git host and a second host holds its own copy of the repo, that copy has neither the release tags nor the release files. Three settings in `config/webapp_config.json` ([config.md](../setup/config.md)) turn on the card's **Releases on** section: `release_checkout` (the package source's checkout on this computer), `release_source_remote` and `release_second_remote` (two git remotes of that checkout). The app reads them at start.
+When the package source's releases are made on one git host and a second host holds its own copy of the repo, that copy has neither the release tags nor the release files. Three settings in `config/webapp_config.json` ([config.md](../setup/config.md)) turn on the card's **Releases on** section: `release_checkout` (the package source's checkout on this computer), `release_source_remote` and `release_second_remote` (two git remotes of that checkout).
+
+Set them in **Settings > Folders > Package releases**; a save applies at once and is kept on this computer. The checkout field starts filled when exactly one checkout on this computer holds the publisher (`scripts/tools/ratchets_release.py`), and the two remotes are picked from its own `git remote` list, the source starting at `origin`. Beside them, **glab** reads logged in, not logged in or unknown for the second remote's host (the GitLab host before one is picked), from `glab auth status` on glab's own login; no token is read or stored. Publish runs the checkout's own script, so only the PC itself or a tailnet client, with the passkey where one is set, may save these three. While the checkout or the second remote is empty, the card says so and links to the setting.
 
 The section has one row for the latest release of each package and one for every version a listed project pins:
 

@@ -43,6 +43,7 @@ import { wireMirrorBrowser } from './mirror-browser.js';
 import { wirePhotoCompression } from './photo-compression.js';
 import { renderChiefExplainer } from './chief-explainer.js';
 import { renderSkillSources, wireSkillSources } from './skill-sources-settings.js';
+import { loadReleaseSetup, wireReleaseSettings } from './release-settings.js';
 
 // ------------------------------------------------------------ navigation
 // The open sheets, the shown one last.
@@ -65,6 +66,7 @@ export function showPath(ids) {
   stack.splice(0, stack.length, ...ids);
   const d = sheet(target);
   if (d && !d.open) d.showModal();
+  if (target === 'foldersSheet') loadReleaseSetup();
 }
 
 // A sheet with steps of its own (the document reader's followed links) takes
@@ -96,7 +98,9 @@ function closeSheets() {
 // Land on one Settings field or sheet (via tabs.js's
 // openSettingsAt): open the sheet that holds it, then scroll to and focus
 // the field. A sheet id opens just that sheet.
-export function revealSettingsField(el) {
+export function revealSettingsField(target) {
+  // An id is looked up here, once this module has built the fields it adds itself.
+  const el = typeof target === 'string' ? document.getElementById(target) : target;
   if (!el) return;
   const host = el.matches('dialog.settings-sheet') ? el : el.closest('dialog.settings-sheet');
   if (!host) {
@@ -643,6 +647,7 @@ export function wireSettingsSheets() {
   wireChief();
   wireMirrorBrowser();
   wirePhotoCompression();
+  wireReleaseSettings();
   document.addEventListener('launcher:tab', function (e) {
     if (e.detail && e.detail.tab === 'settings') renderSettingsValues();
   });

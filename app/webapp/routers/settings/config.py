@@ -376,6 +376,8 @@ _SWITCH_KEYS = (
 
 
 # The settings POST /api/config may change; any other body key is ignored.
+# Settings > Folders > Package releases: the checkout and two git remotes of the second git host.
+_RELEASE_KEYS = ("release_checkout", "release_source_remote", "release_second_remote")
 _PATCH_KEYS = frozenset({
     "projects_dir",
     "projects_ignore",
@@ -398,6 +400,7 @@ _PATCH_KEYS = frozenset({
     "gitlab_host",
     "gitlab_token_location",
     "mirror_term_list_path",
+    *_RELEASE_KEYS,
     "llm_hub_url",
     "speech_enabled",
     "email_enabled",
@@ -590,7 +593,10 @@ async def patch_config(request: Request) -> Any:
         if key in patch:
             patch[key] = str(patch[key] or "").strip()
     _checked_subagent_model(patch, cfg)
-    for key in ("mirror_term_list_path", "gitlab_token_location"):
+    for key in ("release_source_remote", "release_second_remote"):
+        if key in patch:
+            patch[key] = str(patch[key] or "").strip()
+    for key in ("mirror_term_list_path", "gitlab_token_location", "release_checkout"):
         # Explorer's "Copy as path" wraps the path in quotes. A path with nothing
         # behind it is saved as typed: its reader then names the problem.
         if key in patch:
@@ -616,6 +622,11 @@ async def patch_config(request: Request) -> Any:
             raise HTTPException(
                 status_code=400, detail=f"{key} must be true or false"
             )
+    # Publish runs the release checkout's own script, so naming it is the owner's to do.
+    if any(key in patch for key in _RELEASE_KEYS):
+        refusal = owner_setting_gate(request, "the release settings")
+        if refusal is not None:
+            return refusal
     if any(key in patch for key in PRIVATE_NETWORK_KEYS):
         refusal = private_network_switch_gate(request)
         if refusal is not None:

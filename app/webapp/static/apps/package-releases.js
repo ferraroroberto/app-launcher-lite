@@ -2,9 +2,9 @@
  * holds each package release, and the button that sends the ones it lacks.
  *
  * The server owns every rule (src/package_sync/second_host.py and
- * second_host_publish.py); this module shows its states and asks. The section
- * stays hidden while the settings name no second host. A publish goes on on the
- * server with the card closed.
+ * second_host_publish.py); this module shows its states and asks. While the
+ * settings name no second host the section says so and links to them. A publish
+ * goes on on the server with the card closed.
  */
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
@@ -15,6 +15,7 @@ import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
+import { openSettingsAt } from '../tabs.js';
 import { SEP } from './package-sync-sections.js';
 
 const PATH = '/api/package-sync-releases';
@@ -67,8 +68,16 @@ function releaseRow(release) {
 }
 
 function render() {
-  host.hidden = !body.configured;
-  if (!body.configured) return;
+  host.hidden = false;
+  const off = !body.configured;
+  ['title', 'toolbar', 'rows'].forEach(function (name) { part(name).hidden = off; });
+  if (off) {
+    setAsyncState(part('state'), 'empty', {
+      message: 'No second git host is set for releases.', action: 'Set it up in Settings',
+      onAction: function () { openSettingsAt('releaseCheckout'); },
+    });
+    return;
+  }
   const run = body.run;
   const button = part('publish');
   part('title').textContent = 'Releases on ' + body.remote;
@@ -184,7 +193,7 @@ export function offerCheck(result, li) {
 export function wireReleases(section) {
   host = section;
   // security-exempt: constant markup and the app's own icon(); no outside value
-  host.innerHTML = '<h3 data-part="title" class="overline"></h3><div class="card-toolbar">' +
+  host.innerHTML = '<h3 data-part="title" class="overline"></h3><div data-part="toolbar" class="card-toolbar">' +
     '<button data-part="publish" data-track="package-releases.publish" type="button" class="button-surface" disabled></button>' +
     '<button data-part="check" data-track="package-releases.check" type="button" class="button-surface git-refresh-btn">' +
     icon('refresh-cw') + ' Check</button></div>' +
@@ -196,4 +205,8 @@ export function wireReleases(section) {
   part('rows').style.marginInline = '-14px';
   part('publish').addEventListener('click', publish);
   part('check').addEventListener('click', check);
+  // A card already open shows what was just saved; one not loaded yet reads it on opening.
+  document.addEventListener('launcher:release-settings', function () {
+    if (!host.hidden) loadReleases(true);
+  });
 }

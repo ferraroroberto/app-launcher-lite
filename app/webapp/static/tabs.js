@@ -73,7 +73,7 @@ function onSettingsClosed(settings) {
 // gear opens the Chief sheet by its id.
 export function openSettingsAt(fieldId) {
   openSettings();
-  revealSettingsField(document.getElementById(fieldId));
+  revealSettingsField(fieldId);
 }
 
 export function wireTabs() {

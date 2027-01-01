@@ -137,7 +137,7 @@
   "mirror_term_list_path": "",
   "_comment_team_mirror_test_project": "The full https URL of the one private GitLab project the Team Mirror live check (scripts/team_mirror_live_check.py) may write to. Empty, the check refuses to run. Machine-local, never committed. Detail: docs/setup/team-mirror.md.",
   "team_mirror_test_project": "",
-  "_comment_release_checkout": "The Packages card's second git host. release_checkout is the full path of the checkout the fleet packages are released from, release_source_remote the git remote its releases are made on, release_second_remote the git remote that gets a copy of their tags and files. An empty release_checkout or release_second_remote hides the section. Sign-in stays with git and glab. Machine-local, never committed. Detail: docs/jobs/package-sync.md.",
+  "_comment_release_checkout": "The Packages card's second git host. release_checkout is the full path of the checkout the fleet packages are released from, release_source_remote the git remote its releases are made on, release_second_remote the git remote that gets a copy of their tags and files. With release_checkout or release_second_remote empty the card links to Settings > Folders, which sets all three. Sign-in stays with git and glab. Machine-local, never committed. Detail: docs/jobs/package-sync.md.",
   "release_checkout": "",
   "release_source_remote": "origin",
   "release_second_remote": "",
