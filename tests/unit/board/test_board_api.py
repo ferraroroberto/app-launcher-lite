@@ -125,7 +125,8 @@ def test_chief_plan_reader_is_tolerant(tmp_path: Path):
             {"repo": "automation", "ref": "#135", "title": "parking burst trial", "status": "someday",
              "note": "", "model": "", "trigger": "", "reason": "", "clears": "", "live": "", "ref_url": ""},
             {"repo": "automation", "ref": "#136", "title": "no model", "status": "queued",
-             "note": "", "model": "", "trigger": "", "reason": "", "clears": "", "live": "", "ref_url": ""},
+             "note": "", "model": "", "trigger": "", "reason": "", "clears": "", "live": "", "ref_url": "",
+             "no_brief": True},
         ],
         # An old text-only item reads as a free-text question (#1295).
         "waiting_on_owner": [{
@@ -143,6 +144,34 @@ def test_chief_plan_reader_is_tolerant(tmp_path: Path):
         assert chief_plan.read_chief_plan(f) == {"state": "unreadable"}, bad
     f.write_bytes(b"\xff\xfe not utf-8")
     assert chief_plan.read_chief_plan(f) == {"state": "unreadable"}
+
+
+def test_chief_plan_marks_only_a_queued_row_without_a_brief(tmp_path: Path):
+    """#1693: `queued` with no usable brief is flagged; a briefed row, every
+    other status and a row drain queued are not, and no brief path leaves."""
+    row = {"repo": "demo-app", "title": "t", "status": "queued"}
+    f = tmp_path / "chief-plan.json"
+    f.write_text(json.dumps({"version": 1, "queue": [
+        {**row, "ref": "#1"},
+        {**row, "ref": "#2", "brief": "  "},
+        {**row, "ref": "#3", "brief": 5},
+        {**row, "ref": "#4", "brief": "briefs/demo.md"},
+        {**row, "ref": "#5", "status": "parked"},
+        {**row, "ref": "#6", "status": "building"},
+        {**row, "ref": "#7"},
+    ]}), encoding="utf-8")
+    ledger = tmp_path / "chief-drain.json"
+
+    def flagged() -> list:
+        queue = chief_plan.read_chief_plan(f)["queue"]
+        assert not any("brief" in r for r in queue)
+        return [r["ref"] for r in queue if r.get("no_brief")]
+
+    assert flagged() == ["#1", "#2", "#3", "#7"]
+    ledger.write_text(json.dumps({"refs": {"demo-app#7": {}}}), encoding="utf-8")
+    assert flagged() == ["#1", "#2", "#3"]
+    ledger.write_text("not json", encoding="utf-8")
+    assert flagged() == ["#1", "#2", "#3", "#7"]
 
 
 def test_chief_plan_reader_passes_a_row_trigger_through_as_a_string(tmp_path: Path):
