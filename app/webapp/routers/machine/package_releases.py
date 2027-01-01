@@ -26,7 +26,12 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.webapp.route_pools import OUTBOUND, PACKAGE_SYNC, run_on
 from app.webapp.routers.machine import package_sync
-from src.package_sync import release_setup, release_target, second_host, second_host_publish
+from src.package_sync import (
+    release_setup,
+    release_target,
+    second_host,
+    second_host_publish,
+)
 from src.package_sync.listing import rows
 from src.progress.run_tracker import idle_run
 from src.webapp_config import WebappConfig
