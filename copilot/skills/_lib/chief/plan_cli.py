@@ -49,7 +49,7 @@ def _summary(doc: Dict[str, Any]) -> str:
             f"updated_at={doc['updated_at']}")
 
 
-def _position_line(doc: Dict[str, Any], ref: str) -> str:
+def position_line(doc: Dict[str, Any], ref: str) -> str:
     """Where `ref` sits among the queued rows, the count under the Board's Queued heading."""
     place, queued = queued_position(doc, ref)
     if place is not None:
@@ -89,7 +89,7 @@ def _ask(doc: Dict[str, Any], args: argparse.Namespace) -> str:
 JournalEvent = Tuple[str, str, Optional[str]]  # (kind, text, ref) for chief/journal.py
 
 
-def _row_ref(row: Dict[str, Any]) -> str:
+def row_ref(row: Dict[str, Any]) -> str:
     return f"{row['repo']}{row['ref']}"
 
 
@@ -119,10 +119,10 @@ def _set_mutation(args: argparse.Namespace, events: List[JournalEvent]) -> Calla
             return
         if row["status"] == QueueStatus.MERGED:
             detail = f" ({row['note']})" if row.get("note") else ""
-            events.append(("merged", f"merged: {row['title']}{detail}", _row_ref(row)))
+            events.append(("merged", f"merged: {row['title']}{detail}", row_ref(row)))
         elif row["status"] == QueueStatus.PARKED:
             why = row.get("blocked_by") or row.get("kind")
-            events.append(("parked", f"parked: {row['title']}" + (f" ({why})" if why else ""), _row_ref(row)))
+            events.append(("parked", f"parked: {row['title']}" + (f" ({why})" if why else ""), row_ref(row)))
     return mutate
 
 
@@ -204,9 +204,23 @@ def _check_group(args: argparse.Namespace, path: Path) -> List[str]:
     return unknown
 
 
+def _tail(path: Path, args: argparse.Namespace) -> int:
+    """`plan tail`: show, set or clear the anchor `queue` and `file-queue` place `back` rows before."""
+    from chief import file_queue  # it imports this module for `position_line`
+
+    if args.clear or args.refs:
+        refs = file_queue.write_tail(path, [] if args.clear else args.refs)
+    else:
+        refs = file_queue.read_tail(path)
+    print(f"PLAN_TAIL={' '.join(refs) or 'none'}")
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     path = Path(args.plan_file) if args.plan_file else plan_file()
     action = args.plan_action
+    if action == "tail":
+        return _tail(path, args)
     if action == "show":
         print(render(load(path)))
         return 0
@@ -237,7 +251,7 @@ def _run(args: argparse.Namespace) -> int:
         journal.log_transition(journal.journal_for_plan(path), kind, text, ref)
     print(_summary(doc) + "".join(f" id={item}" for item in added))
     if action in ("add", "move"):
-        print(_position_line(doc, args.ref))
+        print(position_line(doc, args.ref))
     for line in unknown:
         print(line)
     return 0
@@ -262,6 +276,12 @@ _BRIEF_HELP = "path to the lane brief file `drain` hands the lane; \"\" clears i
 _AFTER_HELP = ("conditions `drain` waits for, space-separated: <repo>#<N> (merged or closed) "
                "and no-lane:<repo>; \"\" clears it")
 _KIND_HELP = "why it is parked (needed with --status parked): owner | umbrella | 'blocked-by <repo>#<N>'"
+
+
+def _add_tail_parser(acts: argparse._SubParsersAction) -> None:
+    tail = acts.add_parser("tail", help="show or set the tail anchor: new back rows go before its first queued ref")
+    tail.add_argument("refs", nargs="*", help="<repo>#<N> ... (replaces the anchor)")
+    tail.add_argument("--clear", action="store_true")
 
 
 def add_cli(parser: argparse.ArgumentParser) -> None:
@@ -344,5 +364,6 @@ def add_cli(parser: argparse.ArgumentParser) -> None:
     dismiss.add_argument("key", help="the question's id")
     dismiss.add_argument("--updated-at", required=True, help="the plan version it was shown on")
 
+    _add_tail_parser(acts)
     acts.add_parser("clear", help="reset to an empty plan")
     parser.set_defaults(func=_run)

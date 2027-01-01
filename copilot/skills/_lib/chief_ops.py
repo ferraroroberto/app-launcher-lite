@@ -42,6 +42,15 @@ Subcommands
       (the Board's file button; no labels). Prints `FILED=<repo>#<N>` and `URL=`,
       `REFUSED=<reason>` for a 4xx or bad input, or `UNCONFIRMED=...` (exit 1) when
       the launcher may have filed it anyway: re-read the board, never retry blind.
+  queue <repo>#<N>... [--where back|front] [--model M] [--weight W] [--after COND]
+  file-queue <repo> --title T --body-file F --label TYPE --model M
+             [--brief-extra F] [--where back|front|only] [--weight W] [--after COND]
+      Brief, queue and place in one command (`chief/file_queue.py`). `queue` takes filed issues
+      (the Board's "Queue from the Board" message); `file-queue` files the GitLab issue first,
+      with its type label. Each row gets the standard brief (`chief-briefs/` in the state dir),
+      `after no-lane:<repo>` and one `QUEUED=... POSITION=` line. `front` keeps the order given
+      from position 1; `back` goes before the `plan tail` anchor, else to the end. A closed,
+      unread, record, out-of-group or already planned ref prints `QUEUE_REFUSED=` (exit 1).
   email inbox [--limit N] | open <id> [--out-dir D] | done <id> [--keep-copy --folder P]
       The owner's Outlook Inbox through folder-explorer's service API (`chief/lite_email.py`),
       read-only apart from `done`, which archives and only on the owner's ask for that mail. Each
@@ -91,7 +100,7 @@ Subcommands
   startable [--plan-file PATH]   whether any queued plan row could start now (the launcher
       fallback wake's read): `STARTABLE=yes|no|unknown`; writes nothing.
 
-  plan [--plan-file PATH] show|lane|drop-lane|add|set|move|remove|prune|wait|ask|unwait|clear ...
+  plan [--plan-file PATH] show|lane|drop-lane|add|set|move|remove|prune|wait|ask|unwait|tail|clear ...
       The chief's structured plan, `chief-plan.json` format v1 (`chief_plan.py`
       is its only writer; `chief/plan_cli.py` the argv). Each transition is
       journalled beside the plan file.
@@ -140,6 +149,7 @@ from chief import (  # noqa: E402
     autopilot,
     doctor,
     drain,
+    file_queue,
     journal,
     launcher,
     lite_commands,
@@ -171,6 +181,7 @@ def build_parser() -> argparse.ArgumentParser:
     lite_lanes.add_lane_parsers(sub)
     lite_open.add_parser(sub)
     lite_file.add_parser(sub)
+    file_queue.add_parser(sub)
     lite_email.add_parser(sub)
     lite_verify.add_parser(sub)
     lite_crosscheck.add_parser(sub)
