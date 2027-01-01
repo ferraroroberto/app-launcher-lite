@@ -59,6 +59,7 @@ from app.webapp.routers.machine import (
     copilot_usage,
     desktop_screen,
     diagnostics,
+    package_releases,
     package_sync,
     progress,
     team_mirror,
@@ -700,6 +701,7 @@ def _mount_routers(app: FastAPI) -> None:
     app.include_router(progress.router)
     app.include_router(team_mirror.router)
     app.include_router(package_sync.router)
+    app.include_router(package_releases.router)
     app.include_router(team_os.router)
     app.include_router(team_os_live.router)
     app.include_router(speech.router)

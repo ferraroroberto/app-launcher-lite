@@ -408,6 +408,12 @@ class WebappConfig:
     # The full URL of the one private GitLab project the live check
     # (`scripts/team_mirror_live_check.py`) may write to; empty, it refuses to run.
     team_mirror_test_project: str = ""
+    # The Packages card's second git host (`src.package_sync.second_host`): the
+    # package source's checkout, the git remote its releases are made on, and the
+    # remote they are copied to. Without a checkout and a second remote it is off.
+    release_checkout: str = ""
+    release_source_remote: str = "origin"
+    release_second_remote: str = ""
     # When true, launching a session from the phone also opens an
     # interactive terminal window for it on the PC (over loopback, so it
     # bypasses the Tailscale + passkey gate). Input works from both sides.

@@ -158,13 +158,25 @@ def run(
     args: Sequence[str], *, host: str = "", timeout: float, stdin_text: Optional[str] = None
 ) -> str:
     """Run ``glab <args>`` and return stdout; :class:`GlabError` on any failure."""
-    name = " ".join(args[:2])
     sign_in, configured = current_sign_in(host)
     if sign_in.problem:
+        name = " ".join(args[:2])
         logger.warning("⚠️ glab %s not run: %s", name, sign_in.detail)
         raise GlabError(f"glab {name}: {sign_in.detail}", kind=sign_in.problem)
+    return _run(args, glab_signin.child_env(sign_in, host, configured), timeout, stdin_text, sign_in.token)
+
+
+def run_own(args: Sequence[str], *, host: str, timeout: float) -> str:
+    """:func:`run` on glab's own login or this process's environment: no saved token is read or passed."""
+    return _run(args, {**os.environ, "GITLAB_HOST": host}, timeout)
+
+
+def _run(
+    args: Sequence[str], env: Dict[str, str], timeout: float, stdin_text: Optional[str] = None, token: str = ""
+) -> str:
+    name = " ".join(args[:2])
     try:
-        proc = _spawn(args, glab_signin.child_env(sign_in, host, configured), timeout, stdin_text)
+        proc = _spawn(args, env, timeout, stdin_text)
     except FileNotFoundError as exc:
         raise _failure(name, "glab is not installed or not on PATH", MISSING) from exc
     except subprocess.TimeoutExpired as exc:
@@ -173,7 +185,7 @@ def run(
     except (OSError, subprocess.SubprocessError) as exc:
         raise _failure(name, f"could not run ({type(exc).__name__})", FAILED) from exc
     if proc.returncode != 0:
-        detail = _error_detail(proc, sign_in.token)
+        detail = _error_detail(proc, token)
         logger.warning("⚠️ glab %s exited %s: %s", name, proc.returncode, detail)
         raise GlabError(f"glab {name} exited {proc.returncode}: {detail}")
     return proc.stdout

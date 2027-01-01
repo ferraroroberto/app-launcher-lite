@@ -57,7 +57,8 @@ def _mock(page: Page, calls: list, sync: dict) -> None:
             route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
         return handler
 
-    page.route("**/api/claude-code/pull/*", record({"outcome": "pulled", "commits": 2, "reason": ""}))
+    page.route("**/api/claude-code/pull/*", record({"name": "alpha-site", "outcome": "pulled", "commits": 2, "reason": "",
+                                                        "release_check": True}))
     page.route("**/api/apps/*/launch", record({"launched": "x"}))
 
     def sync_route(route):
@@ -128,7 +129,8 @@ def test_behind_chips_pull_first_gate_and_sync_all(authed_page: Page, base_url: 
     # The run ends: the toast carries the totals and opens the full report.
     row = {"restored": [], "kept_aside": []}
     sync["held"][0].fulfill(status=200, content_type="application/json", body=json.dumps({"results": [
-        {"id": "a", "name": "alpha-site", "outcome": "pulled", "reason": "", "commits": 3, **row},
+        {"id": "a", "name": "alpha-site", "outcome": "pulled", "reason": "", "commits": 3, **row,
+         "release_check": True},
         {"id": "b", "name": "beta-tools", "outcome": "up-to-date", "reason": "", "commits": 0, **row},
         {"id": "c", "name": "gamma-docs", "outcome": "skipped", "reason": "dirty", "commits": 0, **row},
         {"id": "d", "name": "delta-lab", "outcome": "failed", "reason": "index.lock exists", "commits": 0, **row},
@@ -141,8 +143,6 @@ def test_behind_chips_pull_first_gate_and_sync_all(authed_page: Page, base_url: 
     expect(summary.locator('li[data-summary="skipped"]')).to_contain_text("uncommitted changes (1)")
     expect(summary.locator('li[data-summary="failed"]')).to_contain_text("Failed1")
     expect(sheet.locator('li[data-outcome="failed"]')).to_contain_text("index.lock exists")
-    sheet.locator("#gitSyncDone").click()
-    expect(sheet).not_to_be_visible()
 
-    # The Packages card, on the same mocked Code tab.
+    # The Packages card, on the same mocked Code tab, opened from the synced package source's own row.
     check_package_sync(page)

@@ -40,10 +40,16 @@ export async function fetchAll() {
   return body;
 }
 
+// The package source's own sync offers to check its releases, from code that loads only then.
+function offer(r, li) {
+  if (r.release_check) import('./package-sync.js').then(function (m) { m.offerCheck(r, li); });
+}
+
 // Fast-forward one project. Resolves true only when it ends up current.
 export async function pullProject(a) {
   try {
     const r = await jsonApi('/api/claude-code/pull/' + encodeURIComponent(a.id), { method: 'POST' });
+    offer(r);
     if (r.outcome === 'pulled') {
       toast('Pulled ' + plural(r.commits, 'commit', 'commits') + ' into ' + a.name, 'good');
       return true;
@@ -110,6 +116,7 @@ function renderResults(host, results) {
     name.textContent = r.name;
     li.appendChild(name);
     li.appendChild((OUTCOME_CHIP[r.outcome] || OUTCOME_CHIP.skipped)(r));
+    offer(r, li);
     host.appendChild(li);
   });
 }
