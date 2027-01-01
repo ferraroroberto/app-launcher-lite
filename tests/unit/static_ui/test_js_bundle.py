@@ -121,6 +121,14 @@ def test_a_restart_on_the_same_sources_reads_the_cache(tmp_path: Path) -> None:
     assert len(calls) == 2
 
 
+def test_a_cache_without_its_metafile_is_rebuilt(tmp_path: Path) -> None:
+    calls = []
+    first = _build(tmp_path, calls)
+    (tmp_path / "cache" / bundle_key(_FLEET) / "meta.json").unlink()
+    assert build_js_bundle(tmp_path / "static", tmp_path / "cache", _FLEET, run=_fake_esbuild(calls)) == first
+    assert len(calls) == 2
+
+
 def test_the_sweep_keeps_exactly_the_current_and_the_previous_build(tmp_path: Path) -> None:
     static, cache = _tree(tmp_path), tmp_path / "cache"
 

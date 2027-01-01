@@ -561,7 +561,7 @@ def test_detached_chat_attach_uploads_inline_and_sends_the_path(
     _mock_input(authed_page, captured, [(200, _UNCONFIRMED_DETACHED)], sid=sid)
     authed_page.on(
         "request",
-        lambda req: uploads.append(req.url) if "/image" in req.url else None,
+        lambda req: uploads.append(req.url) if f"/api/claude-code/sessions/{sid}/image?" in req.url else None,
     )
 
     authed_page.goto(f"{base_url}/", wait_until="domcontentloaded")

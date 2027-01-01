@@ -114,8 +114,8 @@ iPhone PWA never serves a stale asset against fresh HTML, or vice versa.
   are minified for whitespace and syntax but keep their names, and source maps
   are served beside them. The build is cached under `webapp/js-bundle/` per
   fleet hash: any module edit rebuilds it on the next start, and a restart with
-  no edit reads the cache. A cached build counts only when it holds both its
-  completion marker and `main.js`; anything less is rebuilt. The build before
+  no edit reads the cache. A cached build counts only when it holds its
+  completion marker, `main.js` and `meta.json`; anything less is rebuilt. The build before
   the current one is kept too and served to requests that carry its `?v=`
   stamp, because a page left open across a restart still lazy-imports its
   chunks by their old names; a page further behind gets the build watch's
