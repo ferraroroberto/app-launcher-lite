@@ -67,6 +67,8 @@ function pickButton(release) {
   btn.dataset.track = 'package-releases.publish-one';
   btn.textContent = 'Publish';
   btn.setAttribute('aria-label', 'Publish ' + release.tag);
+  // The rows run to the card's edges, so the button takes the same inset as their text.
+  btn.style.marginInlineEnd = '10px';
   btn.disabled = publishing();
   btn.addEventListener('click', function () { publish([release], [release.tag]); });
   return btn;
