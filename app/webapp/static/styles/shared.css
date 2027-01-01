@@ -247,7 +247,7 @@ textarea.input-native { height: auto; }
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: var(--font-body);
+  font-size: var(--font-body-sm);
 }
 .row-control .model-combo-trigger::before { inset: 0; }
 .row-control > .model-combo::after { right: var(--settings-pad, 16px); }
