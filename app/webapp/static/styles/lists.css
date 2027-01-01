@@ -344,7 +344,8 @@
 /* Swipe actions on a row (swipe-row.js, action-rows.js `swipe`).
    The row's content is one opaque surface that slides over two panes; the
    track clips both, so the row's own kebab menu is never clipped. The
-   surface takes the row's inline padding and lets vertical pans through
+   surface takes the row's inline padding, draws the row's state fill
+   (`--row-fill`, the vendored action-row's) over its card, and lets vertical pans through
    (touch-action: pan-y), so scrolling the list is never blocked. */
 .action-row.has-swipe { padding: 0; }
 .swipe-track {
@@ -364,6 +365,7 @@
   align-items: center;
   padding: 0 4px;
   background: var(--card);
+  box-shadow: inset 0 0 0 100vmax var(--row-fill, transparent); /* shadow-layer-exempt: the row's fill, not a shadow */
   touch-action: pan-y;
   transition: transform 0.2s ease-out;
 }

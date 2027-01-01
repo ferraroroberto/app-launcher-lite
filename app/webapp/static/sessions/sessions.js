@@ -300,6 +300,7 @@ function sessionRow(s) {
   row.li.dataset.sessionId = s.session_id;
   // The session in the wide layout's docked view.
   if (state.sessionView && state.sessionView.session.session_id === s.session_id) {
+    row.li.classList.add('is-open');
     row.li.setAttribute('aria-current', 'true');
   }
   // `.name`: the hook every row test reads the title through.

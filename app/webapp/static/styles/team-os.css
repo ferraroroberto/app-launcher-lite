@@ -135,15 +135,6 @@
 @media (prefers-reduced-motion: reduce) {
   .teamos-live[data-live="running"]::before { animation: none; }
 }
-/* The last-read row: a rounded fill inset from the list's edge, its text
-   staying on the other rows' line. The meta takes the full text colour, since
-   muted falls under 4.5:1 on this fill. */
-.teamos-history-item.is-selected .swipe-track { margin-inline: 6px; border-radius: var(--radius-md); }
-.teamos-history-item.is-selected .swipe-surface { padding: 0; background: var(--line-muted); }
-.teamos-history-item.is-selected .action-row-main { padding-inline-start: 8px; }
-.teamos-history-item.is-selected .action-row-meta { color: var(--fg); }
-.teamos-history-item.is-selected,
-.teamos-history-item.is-selected + .action-row { border-top-color: transparent; }
 /* Why Resume can't run is a sentence: it takes the glyph's room in the pane. */
 .teamos-history-item .swipe-pane.is-disabled .icon { display: none; }
 .teamos-history-item .swipe-pane.is-disabled .swipe-pane-label {
@@ -153,18 +144,6 @@
   line-clamp: 4;
   overflow: hidden;
   line-height: 1.1;
-}
-/* Whole-row hover, pointer devices only: task-os's row hover (--card-2), on
-   the conversation rows and the Code tab's session rows. The last-read and
-   docked rows keep their own fill. */
-@media (hover: hover) and (pointer: fine) {
-  .teamos-history-item:not(.is-selected):hover .swipe-surface,
-  .session-item:not([aria-current="true"]):hover .swipe-surface,
-  .chief-stopped-row:hover { background: var(--card-2); }
-  /* Dark only: muted text falls under 4.5:1 on --card-2, so it steps toward
-     the full text colour there. */
-  /* tint-mix-exempt: a text colour, not a tinted fill */
-  :root[data-theme="dark"] :is(.teamos-history-item:not(.is-selected), .session-item:not([aria-current="true"]), .chief-stopped-row):hover .action-row-meta { color: color-mix(in srgb, var(--fg) 12%, var(--muted)); }
 }
 /* "Pinned" and "Recent" over the two halves of the list. */
 .teamos-history-subhead {

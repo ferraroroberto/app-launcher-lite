@@ -88,7 +88,10 @@ function appendRow(host, job) {
   const li = renderJobRow(job, rowHandlers);
   // The row whose job is in the docked detail pane keeps the accent-soft
   // tint (design.md master-detail).
-  if (state.sheetJob === job.id) li.setAttribute('aria-current', 'true');
+  if (state.sheetJob === job.id) {
+    li.classList.add('is-open');
+    li.setAttribute('aria-current', 'true');
+  }
   host.appendChild(li);
 }
 
