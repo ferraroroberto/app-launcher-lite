@@ -234,6 +234,13 @@ textarea.input-native { height: auto; }
 .row-control > .model-combo { position: static; min-width: 0; margin-left: auto; }
 .row-control .model-combo-trigger {
   position: static;
+  /* A block, right-aligned: a flex box cannot ellipsize a long model name. */
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  line-height: var(--hit-min);
   max-width: 100%;
   height: var(--hit-min);
   padding: 0 var(--space-lg) 0 0;
