@@ -1,0 +1,92 @@
+"""The package releases on a second git host: whether each is there, and sending the ones that are not.
+
+``GET  /api/package-sync-releases``            -> ``{configured, remote, error, checked_at, releases: [{package,
+                                                  version, tag, state, why}], run}``; ``state`` is ``in-sync``,
+                                                  ``missing-tag``, ``missing-files``, ``different-commit`` or
+                                                  ``unknown``. A check is kept ten minutes; ``?refresh=1`` reads
+                                                  both hosts again. ``run`` counts the running (or last) publish
+``POST /api/package-sync/publish-releases``    -> checks again, then pushes each missing tag and publishes its
+                                                  files; 409 while an update or another publish runs
+
+The GET is token-gated; the POST is passkey-gated with the other ``/api/package-sync/`` writes
+(``src/middleware/routes.py``), because it pushes with this computer's git and ``glab`` sign-in.
+"""
+
+from __future__ import annotations
+
+import logging
+from concurrent.futures import Future
+from pathlib import Path
+from typing import Any, Dict, Set
+
+from fastapi import APIRouter, HTTPException, Request
+
+from app.webapp.route_pools import OUTBOUND, PACKAGE_SYNC, run_on
+from app.webapp.routers.machine import package_sync
+from src.package_sync import second_host, second_host_publish
+from src.package_sync.listing import rows
+from src.progress.run_tracker import idle_run
+from src.webapp_config import WebappConfig
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+# The publish in flight, held so it is not collected while its thread works.
+_FLIGHT: Set["Future[Any]"] = set()
+_UNREAD: Dict[str, Any] = {"releases": [], "error": None, "checked_at": None}
+
+
+def _check(cfg: WebappConfig, target: second_host.Target) -> Dict[str, Any]:
+    return second_host.check(target, rows(cfg.projects_dir, cfg.projects_ignore), cfg.gitlab_host)
+
+
+def _publish(cfg: WebappConfig, target: second_host.Target) -> None:
+    second_host_publish.publish(target, rows(cfg.projects_dir, cfg.projects_ignore), cfg.gitlab_host,
+                                second_host_publish.RUN)
+
+
+def _snapshot() -> Dict[str, Any]:
+    return second_host_publish.RUN.snapshot() or idle_run()
+
+
+@router.get("/api/package-sync-releases")
+async def package_releases(request: Request, refresh: bool = False) -> Dict[str, Any]:
+    """Each release's state on the second host; ``configured`` is false when the settings name none."""
+    cfg: WebappConfig = request.app.state.webapp_config
+    target = second_host.target_of(cfg)
+    if target is None:
+        return {"configured": False, "remote": "", **_UNREAD, "run": _snapshot()}
+    body = None if refresh else second_host.kept(target)
+    if body is None:
+        # A publish changes the answer as it goes and checks again at its end.
+        body = _UNREAD if second_host_publish.running() else await run_on(OUTBOUND, _check, cfg, target)
+    return {"configured": True, "remote": target.remote, **body, "run": _snapshot()}
+
+
+@router.post("/api/package-sync/publish-releases")
+async def publish_releases(request: Request) -> Dict[str, Any]:
+    """Send the second host every release tag and file it lacks, on a thread of its own."""
+    cfg: WebappConfig = request.app.state.webapp_config
+    target = second_host.target_of(cfg)
+    if target is None:
+        raise HTTPException(status_code=409, detail="the settings name no second git host")
+    problem = await run_on(OUTBOUND, second_host.config_problem, target)
+    if problem:
+        raise HTTPException(status_code=409, detail=problem)
+    if second_host_publish.running():
+        raise HTTPException(status_code=409, detail=package_sync.PUBLISHING)
+    if package_sync.running():
+        raise HTTPException(status_code=409, detail=package_sync.BUSY)
+    second_host_publish.RUN.begin()
+
+    def _done(future: "Future[Any]") -> None:
+        _FLIGHT.discard(future)
+        if future.exception() is not None:
+            logger.error("❌ packages: the publish stopped (%s)", future.exception())
+            second_host_publish.RUN.finish(f"{type(future.exception()).__name__}: {future.exception()}")
+
+    future = PACKAGE_SYNC.submit(_publish, cfg, target)
+    _FLIGHT.add(future)
+    future.add_done_callback(_done)
+    logger.info("ℹ️ packages: publishing the releases %s lacks from %s", target.remote, Path(target.checkout).name)
+    return _snapshot()

@@ -20,7 +20,10 @@ import { hideToast } from '../_vendored/surfaces/toast/toast.js';
 import { openRestartSheet } from '../_vendored/shell/page-foot/restart-sheet.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { safeUrl } from '../_vendored/data/safe-link/safe-link.js';
+import { loadReleases, wireReleases } from './package-releases.js';
 import { SEP, keyOf, movable, planSections, runSections, tried } from './package-sync-sections.js';
+
+export { offerCheck } from './package-releases.js';
 
 const LIST_PATH = '/api/package-sync';
 // A run's count moves once a repo's gate ends, minutes apart; a second keeps the step current.
@@ -768,6 +771,7 @@ export function wirePackageSync(host) {
     'title="Check for new versions" aria-label="Refresh: check for new versions">' + icon('refresh-cw') + ' Refresh</button></div>' +
     '<div id="packageSyncState" class="empty-state" role="status" aria-live="polite" hidden></div>' +
     '<h3 id="packageSyncSourcesHead" class="overline" hidden>Package sources</h3><div id="packageSyncSources"></div>' +
+    '<section id="packageReleases" hidden></section>' +
     '<div id="packageSyncGroups" class="action-rows">' +
     '<details class="list-fold" data-fold="packages-gitlab" open hidden>' +
     '<summary data-track="coding.fold-packages-gitlab">GitLab <span class="collapse-count"></span></summary>' +
@@ -784,10 +788,12 @@ export function wirePackageSync(host) {
     '<ul class="card-list action-rows" aria-label="Other project packages"></ul></details></div>';
   el('packageSyncGo').addEventListener('click', onTap);
   el('packageSyncRefresh').addEventListener('click', refresh);
+  wireReleases(el('packageReleases'));
   let poll = null;
   function onToggle() {
     if (card.open && !poll) {
       load(false);
+      loadReleases(false);
       poll = startPoll(function () { return load(false); }, 5 * 60 * 1000, { activeWhile: function () { return card.open; } });
     } else if (!card.open && poll) {
       poll.stop();

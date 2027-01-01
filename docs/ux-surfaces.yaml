@@ -767,6 +767,7 @@ surfaces:
       - the heading's count of GitLab package rows behind, or how far an update run is, in package moves
       - an Update button with the count of package moves it would make, and Refresh (check for new versions)
       - "a Package sources section: one line per known package with its latest release, why it could not be read, or that no project here uses it"
+      - "with a second git host in the settings, a Releases on section: one row per release - in sync in plain words, or a missing tag, missing files, different commit or unknown chip with its reason - and its last publish result, with Publish to (the remote) and Check"
       - "three foldable groups by the forge of each project's origin, each heading with its project count: GitLab (open), GitHub (folded) and Other (folded); a group with no project has no heading"
       - in GitHub and Other, one line per project with each package it pins and its state - Up to date in plain words, or a Behind, Not pulled or Unknown pill - and no action
       - "in GitLab, the repo rows split into In this update (the moves planned, running or last made) and Not in this update (up to date, skipped or unknown, each saying why), each heading with its count"
@@ -778,12 +779,13 @@ surfaces:
       - reads only while open; Refresh checks for new versions, and a toast says it is refreshing, then what it found or that it failed
       - Update opens the run sheet for a run that merges every pass whose release has a changelog entry, majors included
       - Revert asks first, then runs the same steps for that repo alone
+      - Check reads both hosts again; Publish asks once, then sends the missing tags and files and never moves an existing tag
       - a behind row's update button asks once, then moves only that package in only that repo and opens the run sheet; during a run it says one is already running
     links:
       - to: code.package-sync-run
         via: Update, Revert, a row's update, or the Report on the totals toast
       - to: chrome.confirm-dialog
-        via: Revert, or a row's update
+        via: Revert, a row's update, or Publish
     walk:
       from: code.tab
       trigger: '#packageSyncCard > summary'

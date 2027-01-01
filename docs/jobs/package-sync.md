@@ -43,6 +43,26 @@ A pin line that names no release tag (a wheel committed in the repo) is not list
 
 With no `gate` set, a repo with `scripts/verify-before-ship.ps1` runs that. Any other runs `{python} -m fleet_ratchets.run_ratchets` for `fleet-ratchets`, and is skipped for `fleet-helpers`, which the ratchets do not exercise. A table that cannot be read leaves the row listed with the reason, and a run skips the repo: its gate and base branch would be guesses.
 
+## A second git host
+
+When the package source's releases are made on one git host and a second host holds its own copy of the repo, that copy has neither the release tags nor the release files. Three settings in `config/webapp_config.json` ([config.md](../setup/config.md)) turn on the card's **Releases on** section: `release_checkout` (the package source's checkout on this computer), `release_source_remote` and `release_second_remote` (two git remotes of that checkout). The app reads them at start.
+
+The section has one row for the latest release of each package and one for every version a listed project pins:
+
+| State | Meaning |
+|---|---|
+| in sync | the tag is on the second host at the same commit, and its registry holds every file with the SHA-256 the tag records |
+| missing tag | the second host has no such tag |
+| missing files | the tag is there, but a file is not, or has other bytes |
+| different commit | the second host's tag points at another commit |
+| unknown | it could not be established, with the reason: a host that did not answer, a tag that records no digests, or a host that is not GitLab |
+
+A check is kept for ten minutes; **Check** reads both hosts again. After the checkout is pulled, by its own pull button or **Sync all**, the page offers **Check releases**.
+
+**Publish to** the second remote asks once, checks again and then, for each release with a missing tag or files: fetches the tag from the source remote, pushes it where it is missing (never forced), and runs the checkout's own publisher (`ratchets_release.py --publish`) from a temporary worktree of that tag, a dry run first. That publisher runs no gate. It rebuilds the files, compares them with the digests the tag records, uploads what is missing and reads each file back. Each row shows its last result: only `published` means the host itself reports the recorded files. An existing tag that differs is refused and never moved: settle it on the second host by hand. A publish and an update never run at the same time.
+
+Sign-in stays with the tools: git's credential helper, and `glab`'s own login or the environment the app was started with. The token location in Settings > GitLab and `GITLAB_TOKEN` in `.env` are not used here, so sign `glab` in to that host (`glab auth login --hostname <host>`). The release checkout needs its own `.venv`.
+
 ## What a run does to one repo
 
 The repos run one at a time, in the repo's own checkout:

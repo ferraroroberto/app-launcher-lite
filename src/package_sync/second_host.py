@@ -1,0 +1,276 @@
+"""Whether a second git host holds the package source's releases: each tag and its files.
+
+The releases are made on one git remote of the package source's checkout (``release_source_remote``);
+a second remote (``release_second_remote``) holds its own copy. For the latest release of each
+package, and every version a listed project pins, this compares the tag on both remotes, then the
+files in the second host's GitLab package registry with the SHA-256 the release's tag records.
+What cannot be established is ``unknown`` with its reason, never ``in-sync``.
+
+Reading writes no ref: a tag object this checkout lacks is fetched into its object store alone.
+:mod:`src.package_sync.second_host_publish` sends what is missing.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+from src.clients import gitlab_packages, glab_cli
+from src.git_utils import run_git_proc
+from src.package_sync.origin import listed_pin
+from src.package_sync.pins import PACKAGES, Package, version
+from src.package_sync.repos import PinnedRepo
+from src.team_mirror import forge
+from src.webapp_config import WebappConfig
+
+logger = logging.getLogger(__name__)
+
+IN_SYNC, MISSING_TAG, MISSING_FILES, DIFFERENT_COMMIT, UNKNOWN = (
+    "in-sync", "missing-tag", "missing-files", "different-commit", "unknown")
+
+#: A network git call against one remote.
+NETWORK_TIMEOUT_S = 120
+#: How long a finished check is shown again; the Check button reads both hosts anew.
+CHECK_TTL_S = 10 * 60
+
+_REMOTE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
+_RECORD = re.compile(r"^(commit|wheel_sha256|sdist_sha256)=([0-9a-f]{40,64})\s*$", re.MULTILINE)
+#: The user part of a URL, which can hold a token.
+_URL_USER = re.compile(r"(?<=://)[^/@\s]+@")
+
+
+class HostError(RuntimeError):
+    """A step against one of the two hosts failed; the message is the one the page shows."""
+
+
+@dataclass(frozen=True)
+class Target:
+    checkout: Path
+    source: str  # the remote the releases are made on
+    remote: str  # the second host's remote
+
+
+@dataclass(frozen=True)
+class TagRef:
+    object: str  # what the ref names: the tag object of an annotated tag
+    commit: str  # the commit it leads to
+
+    @property
+    def annotated(self) -> bool:
+        return self.object != self.commit
+
+
+@dataclass(frozen=True)
+class Release:
+    package: Package
+    version: str
+    state: str
+    why: str = ""
+    source: Optional[TagRef] = None
+    there: Optional[TagRef] = None
+
+    @property
+    def tag(self) -> str:
+        return f"{self.package.tag_prefix}{self.version}"
+
+    def to_dict(self) -> Dict[str, str]:
+        return {"package": self.package.name, "version": self.version, "tag": self.tag,
+                "state": self.state, "why": self.why}
+
+
+def target_of(cfg: WebappConfig) -> Optional[Target]:
+    """The configured checkout and remotes; None when no second host is set."""
+    checkout, remote = cfg.release_checkout.strip(), cfg.release_second_remote.strip()
+    if not checkout or not remote:
+        return None
+    return Target(Path(checkout), cfg.release_source_remote.strip() or "origin", remote)
+
+
+def is_checkout(cfg: WebappConfig, folder: Path) -> bool:
+    """Whether ``folder`` is the checkout whose releases go to the second host."""
+    target = target_of(cfg)
+    if target is None:
+        return False
+    try:
+        return target.checkout.resolve() == folder.resolve()
+    except OSError:
+        return False
+
+
+def config_problem(target: Target) -> str:
+    """Why the settings cannot be used; empty when they can."""
+    for name in (target.source, target.remote):
+        if not _REMOTE_NAME.fullmatch(name):  # it reaches git as an argument
+            return "a release remote in the settings is not a git remote name"
+    if target.source == target.remote:
+        return "the two release remotes in the settings are the same"
+    if not (target.checkout / ".git").exists():
+        return "the release checkout in the settings is not a git checkout"
+    return ""
+
+
+def clean(text: str) -> str:
+    """``text`` without a token or the user part of a URL."""
+    return glab_cli.scrub(_URL_USER.sub("", text))
+
+
+def git(target: Target, args: Sequence[str], step: str) -> str:
+    """One git command in the checkout; :class:`HostError` naming ``step`` when it does not succeed."""
+    proc = run_git_proc(target.checkout, list(args), timeout=NETWORK_TIMEOUT_S, no_prompt=True)
+    if proc is None:
+        raise HostError(f"{step}: git did not finish")
+    if proc.returncode != 0:
+        lines = [line.strip() for line in (proc.stderr or proc.stdout or "").splitlines() if line.strip()]
+        said = next((x for x in lines if x.startswith(("!", "fatal:", "error:"))), lines[-1] if lines else "")
+        raise HostError(f"{step}: {clean(said) or 'exit ' + str(proc.returncode)}")
+    return proc.stdout
+
+
+def read_tags(target: Target, remote: str) -> Dict[str, TagRef]:
+    """Every release tag on ``remote``, by name."""
+    out = git(target, ["ls-remote", "--tags", remote, *(f"refs/tags/{p.tag_prefix}*" for p in PACKAGES)],
+              f"reading the tags on {remote}")
+    refs: Dict[str, str] = {}
+    for line in out.splitlines():
+        sha, _, ref = line.partition("\t")
+        refs[ref.strip().removeprefix("refs/tags/")] = sha.strip()
+    return {name: TagRef(sha, refs.get(f"{name}^{{}}", sha)) for name, sha in refs.items() if not name.endswith("^{}")}
+
+
+def _versions(package: Package, tags: Dict[str, TagRef]) -> List[str]:
+    """The versions of ``package`` among ``tags``, oldest first."""
+    found = []
+    for name in tags:
+        ver = name.removeprefix(package.tag_prefix)
+        if ver != name and re.fullmatch(r"\d+\.\d+\.\d+", ver):
+            found.append(ver)
+    return sorted(found, key=version)
+
+
+def _wanted(pinned: Sequence[PinnedRepo], tags: Dict[str, TagRef]) -> List[Tuple[Package, str]]:
+    """The releases to look at: each package's latest, and every version a listed project pins."""
+    wanted: List[Tuple[Package, str]] = []
+    for package in PACKAGES:
+        found: Set[str] = {listed_pin(row)[0] for row in pinned if row.package.name == package.name}
+        found.update(_versions(package, tags)[-1:])
+        wanted += [(package, v) for v in sorted(found, key=version, reverse=True)]
+    return wanted
+
+
+def _recorded(target: Target, tag: str, ref: TagRef) -> List[str]:
+    """The SHA-256 of each release file as the source host's tag records it; empty when it records none."""
+    if not ref.annotated:
+        return []
+    have = run_git_proc(target.checkout, ["cat-file", "-e", ref.object])
+    if have is None or have.returncode != 0:
+        git(target, ["fetch", "-q", "--no-tags", "--no-write-fetch-head", target.source, f"refs/tags/{tag}"],
+            "reading the release's tag")
+    record = dict(_RECORD.findall(git(target, ["cat-file", "tag", ref.object], "reading the release's tag")))
+    if record and record.get("commit") != ref.commit:
+        raise HostError("the release's tag records another commit than it points at")
+    return [record[key] for key in ("wheel_sha256", "sdist_sha256") if key in record]
+
+
+class _Registry:
+    """The second host's package registry, each package's versions listed once per check."""
+
+    def __init__(self, target: Target, gitlab_host: str) -> None:
+        url = git(target, ["remote", "get-url", target.remote], f"reading the remote {target.remote}").strip()
+        self._known = forge.source_of(url, gitlab_host) == forge.GITLAB
+        self._at = forge.remote_of(url)
+        self._ids: Dict[str, Dict[str, List[int]]] = {}
+
+    def digests(self, package: str, ver: str) -> Set[str]:
+        if not self._known:
+            raise HostError("release files can be checked only on gitlab.com or the GitLab host Settings names")
+        if package not in self._ids:
+            self._ids[package] = gitlab_packages.package_ids(self._at.path, package, self._at.host)
+        ids = self._ids[package].get(ver, [])
+        return gitlab_packages.file_digests(self._at.path, ids, self._at.host) if ids else set()
+
+
+def _judge(target: Target, package: Package, ver: str, ours: Dict[str, TagRef], theirs: Dict[str, TagRef],
+           registry: _Registry) -> Release:
+    tag = f"{package.tag_prefix}{ver}"
+    source, there = ours.get(tag), theirs.get(tag)
+
+    def at(state: str, why: str = "") -> Release:
+        return Release(package, ver, state, why, source, there)
+
+    if source is None:
+        return at(UNKNOWN, f"{target.source} has no such release tag")
+    if there is None:
+        return at(MISSING_TAG)
+    if there.commit != source.commit:
+        return at(DIFFERENT_COMMIT, f"the tag on {target.remote} points at another commit")
+    try:
+        recorded = _recorded(target, tag, source)
+        if not recorded:
+            return at(UNKNOWN, "the tag is there, but it records no file digests to check the files against")
+        found = registry.digests(package.name, ver)
+    except (HostError, glab_cli.GlabError) as exc:
+        return at(UNKNOWN, f"the tag is there, but its files could not be checked: {exc}")
+    left = [digest for digest in recorded if digest not in found]
+    if left:
+        return at(MISSING_FILES, f"{len(left)} of {len(recorded)} files are not there with the recorded SHA-256")
+    return at(IN_SYNC)
+
+
+def releases(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str) -> List[Release]:
+    """Each release's state on the second host, read now; :class:`HostError` when a host does not answer."""
+    problem = config_problem(target)
+    if problem:
+        raise HostError(problem)
+    ours, theirs = read_tags(target, target.source), read_tags(target, target.remote)
+    registry = _Registry(target, gitlab_host)
+    return [_judge(target, package, ver, ours, theirs, registry) for package, ver in _wanted(pinned, ours)]
+
+
+_lock = threading.Lock()
+_last: Optional[Tuple[float, Target, Dict[str, Any]]] = None
+_generation = 0
+
+
+def forget() -> None:
+    """Drop the kept check, and one still being read: the hosts may have changed under it."""
+    global _last, _generation
+    with _lock:
+        _last = None
+        _generation += 1
+
+
+def kept(target: Target) -> Optional[Dict[str, Any]]:
+    """The last check of this target while it is fresh enough to show; None when it must be read."""
+    with _lock:
+        if _last and _last[1] == target and time.monotonic() - _last[0] < CHECK_TTL_S:
+            return _last[2]
+    return None
+
+
+def check(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str) -> Dict[str, Any]:
+    """``{releases, error, checked_at}``, read now and kept for :func:`kept`.
+
+    When a host does not answer there is an ``error``, and each pinned release reads ``unknown``.
+    """
+    global _last
+    with _lock:
+        generation = _generation
+    error = ""
+    try:
+        found = releases(target, pinned, gitlab_host)
+    except HostError as exc:
+        error = str(exc)
+        logger.warning("⚠️ packages: the releases on the second host could not be checked (%s)", error)
+        found = [Release(package, ver, UNKNOWN, "not checked") for package, ver in _wanted(pinned, {})]
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    body = {"releases": [r.to_dict() for r in found], "error": error or None, "checked_at": stamp}
+    with _lock:
+        if generation == _generation:
+            _last = (time.monotonic(), target, body)
+    return body
