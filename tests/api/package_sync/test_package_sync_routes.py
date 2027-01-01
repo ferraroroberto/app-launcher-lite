@@ -11,8 +11,7 @@ from app.webapp.routers.machine import package_sync as router_mod
 from src.middleware.routes import terminal_guard_level
 from src.package_sync import listing as listing_mod
 from src.package_sync import move as move_mod
-from src.package_sync import release_setup
-from src.package_sync import second_host_publish
+from src.package_sync import release_setup, second_host_publish
 from src.webapp_config import load_webapp_config, update_webapp_config
 from tests._git_helper import GIT_HEAVY, git
 from tests._package_sync_repos import (
