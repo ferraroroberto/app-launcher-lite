@@ -24,8 +24,6 @@
 
 /* The Skills card's one line of controls: the filter takes what the model pill
    leaves. Both are one control: a 44px box with the control boundary on card. */
-/* The last row's swipe surface is opaque: it keeps the card's rounded corners. */
-.teamos-running-card li:last-child .swipe-track { border-radius: 0 0 var(--radius) var(--radius); }
 .teamos-live-head { margin: var(--space-sm) 14px var(--space-xs); }
 .teamos-live-unknown { color: var(--muted); margin: var(--space-xs) 14px var(--space-sm); }
 .teamos-controls { display: flex; align-items: center; gap: var(--space-sm); margin: 0 0 12px; }
@@ -103,47 +101,6 @@
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-}
-/* The status mark between a row's text and its kebab (glance.js statusMark()):
-   the conversation rows and the Code tab's session rows. */
-.teamos-live { flex: none; display: inline-grid; place-items: center; width: var(--icon-inline); height: var(--icon-inline); }
-.teamos-live[data-live="running"]::before {
-  content: "";
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--control-border);
-  border-top-color: var(--fg);
-  border-radius: 50%;
-  animation: button-busy-spin 0.8s linear infinite;
-}
-.teamos-live[data-live="waiting"]::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.teamos-live[data-live="stopping"]::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--danger);
-}
-.teamos-live[data-live="unknown"] { color: var(--muted); }
-@media (prefers-reduced-motion: reduce) {
-  .teamos-live[data-live="running"]::before { animation: none; }
-}
-/* Why Resume can't run is a sentence: it takes the glyph's room in the pane. */
-.teamos-history-item .swipe-pane.is-disabled .icon { display: none; }
-.teamos-history-item .swipe-pane.is-disabled .swipe-pane-label {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  overflow: hidden;
-  line-height: 1.1;
 }
 /* "Pinned" and "Recent" over the two halves of the list. */
 .teamos-history-subhead {

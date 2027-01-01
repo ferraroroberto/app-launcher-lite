@@ -46,7 +46,7 @@ import { ACTION_ROW_MENU, actionRow } from '../widgets/action-rows.js';
 import { laneShare } from './lane-load.js';
 import { renderCpu } from './cpu-section.js';
 import { compactQuitItem, isCompactQuitting, toastCompactFailures } from './compact-quit.js';
-import { swipeInProgress } from '../widgets/swipe-row.js';
+import { swipeInProgress } from '../_vendored/controls/action-row/swipe.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 // The chief row's Start, Resume and Restart share the Board's lifecycle
@@ -300,8 +300,8 @@ function sessionRow(s) {
   row.li.dataset.sessionId = s.session_id;
   // The session in the wide layout's docked view.
   if (state.sessionView && state.sessionView.session.session_id === s.session_id) {
-    row.li.classList.add('is-open');
     row.li.setAttribute('aria-current', 'true');
+    row.li.classList.add('is-selected');
   }
   // `.name`: the hook every row test reads the title through.
   row.title.classList.add('name');

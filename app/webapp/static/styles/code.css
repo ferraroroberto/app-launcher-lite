@@ -173,7 +173,8 @@
    a 28px slot, so figures and marks each share one centre line. */
 .session-trail { display: flex; flex: none; align-items: center; gap: 4px; }
 .session-mark-slot { display: flex; flex: none; justify-content: center; width: 28px; }
-#sessionsList .teamos-live { width: 28px; }
+/* The mark ends its slot, not the row: no end-of-row inset. */
+#sessionsList .action-row-status { width: 28px; margin-right: 0; }
 /* The stopped chief's Start stands on the mark's line: its 44px target reaches
    back over the row, never over the kebab. */
 #sessionsList .chief-verb { width: 28px; }

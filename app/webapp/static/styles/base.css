@@ -3,24 +3,17 @@
  */
 
 /* ============================================================ design tokens
-   Fleet design system (~/.claude/design.md + design.dark.md, canonical spec
-   ferraroroberto/fleet-config). Token
-   *names* are this app's; their *values* are the spec's. Light = :root,
-   dark = [data-theme="dark"] (stamped pre-paint by the index.html boot
-   script — localStorage override, prefers-color-scheme fallback). P3
-   wide-gamut (oklch) twins override the saturated tokens behind
-   @media (color-gamut: p3) below. */
+   The palette, type, spacing and radii come from the vendored tokens.css,
+   linked first; only this app's own names are here. Light = :root, dark =
+   [data-theme="dark"] (stamped pre-paint by the index.html boot script). */
 :root {
-  /* colors — neutrals */
-  --fg: #1f2328;             /* primary text */
-  /* colors — accent + status (status colors signal state only) */
+  --fg: var(--ink);          /* primary text */
   --attention-fg: var(--card); /* text on an attention fill, both themes: white here, near-black in dark */
   /* Status tints, the spec's one 16% mix: a badge, a banner, a destructive press. */
   --success-soft: color-mix(in srgb, var(--success) 16%, transparent);
   --attention-soft: color-mix(in srgb, var(--attention) 16%, transparent);
   --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
   --star: var(--tile-yellow); /* favorite-star gold */
-  /* The spec's tile fills. */
   --code-fg: var(--fg);      /* text inside a code/output inset */
   /* Unified-diff lines: the status tint behind the status text, and the
      accent for a hunk header. */
@@ -52,21 +45,16 @@
      one: the image viewer and the dimmed layer behind a dialog. */
   --lightbox-bg: rgba(0, 0, 0, 0.92); /* palette-role-exempt: lies over any page, in both themes */
   --lightbox-fg: #ffffff; /* palette-role-exempt: lies over any page, in both themes */
-  --dialog-scrim: rgba(0, 0, 0, 0.55); /* palette-role-exempt: lies over any page, in both themes */
   /* Vendored button.css's danger-tier token names — this app's
      equivalent status color is --danger, so alias rather than fork a second
-     red. Lazily re-resolves per theme same as the accent-soft trio above. */
+     red. Lazily re-resolves per theme same as the tints above. */
   --deficit: var(--danger);
   --deficit-soft: var(--danger-soft);
-  --deficit-border-soft: color-mix(in srgb, var(--danger) 24%, transparent);
   /* desktop placement (design.md layout.*): the centred column below
      the wide breakpoint, and the nav rail at and above it. The breakpoint
      itself is the literal (min-width: 1100px) and (pointer: fine) — a media
      query can't read a custom property. */
   --measure: var(--layout-measure); /* the name the vendored components read */
-  /* typography roles — system stack; the six sizes cover every text need
-     (nav labels keep the vendored nav-tabs.css's phone-validated 11px
-     default via --bottom-tabs-label) */
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   /* design.md code-listing: 13px, the one sanctioned off-scale size, for mono
      listings only -- a fenced block (.md-block) and a diff (.chg-diff) */
@@ -74,9 +62,6 @@
   /* Lucide chevron-down (the sprite's i-chevron-down) for a CSS-only caret:
      a pseudo-element cannot <use> a sprite symbol, so it masks this. */
   --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  /* home-head's toggles and the modal close are icon buttons: a glyph on
-     nothing at rest, so no fill in either theme. */
-  --close-bg: transparent;
   /* Vendored switch.css contract; its off-track
      is --control-border and its on-track is --accent-fill. */
   color-scheme: light;
@@ -91,7 +76,6 @@
 }
 
 [data-theme="dark"] {
-  --fg: #e6edf3;
   /* Depth on a near-black canvas comes from surface lightness, not shadow. */
   --toggle-knob: var(--ink);
   color-scheme: dark;

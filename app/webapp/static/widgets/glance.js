@@ -21,6 +21,7 @@
 
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { fmtDuration } from '../shared/format.js';
+import { isStatus, statusMark as sharedStatusMark } from '../_vendored/controls/action-row/status-mark.js';
 
 export const CHIP_TONES = ['neutral', 'accent', 'attention', 'danger'];
 
@@ -125,32 +126,27 @@ export function sessionMarkState(status, chief) {
 }
 
 // The status mark of the Team OS conversation rows and the Code tab's session
-// rows (styles/team-os.css `.teamos-live`). It has no legend, so its words are
-// its accessible name and tooltip.
-// A state with no glyph is drawn by its CSS.
-const MARKS = {
-  running: { label: 'Running' },
-  waiting: { label: 'Waiting for you' },
-  idle: { label: 'Idle', glyph: 'pause' },
-  stopping: { label: 'Stopping' },
-  unknown: { label: 'Couldn’t check for a running session', glyph: 'circle-help' },
-};
+// rows: the vendored one, plus the pause of a session at its prompt, which it
+// does not draw. An unknown names what could not be read.
+const MARK_WORDS = { unknown: 'Couldn’t check for a running session' };
+const APP_MARKS = { idle: { label: 'Idle', glyph: 'pause' } };
 
 export function isMarkState(state) {
-  return Object.prototype.hasOwnProperty.call(MARKS, state);
+  return Object.prototype.hasOwnProperty.call(APP_MARKS, state) || isStatus(state);
 }
 
-// The mark for one of the states above, or null for any other ('none', '').
+// The mark for one of those states, or null for any other ('none', '').
 export function statusMark(state) {
   if (!isMarkState(state)) return null;
-  const spec = MARKS[state];
+  const own = APP_MARKS[state];
+  if (!own) return sharedStatusMark(state, MARK_WORDS[state]);
   const mark = document.createElement('span');
-  mark.className = 'teamos-live';
-  mark.dataset.live = state;
+  mark.className = 'action-row-status';
+  mark.dataset.status = state;
   mark.setAttribute('role', 'img');
-  mark.setAttribute('aria-label', spec.label);
-  mark.title = spec.label;
-  if (spec.glyph) mark.innerHTML = icon(spec.glyph);
+  mark.setAttribute('aria-label', own.label);
+  mark.title = own.label;
+  mark.innerHTML = icon(own.glyph);
   return mark;
 }
 

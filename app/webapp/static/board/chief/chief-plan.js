@@ -19,6 +19,7 @@ import { allJobs, jobRows, shownJobs } from '../answer-jobs.js';
 import { CLOSED, NOT_LOADED, bucketIndex, bucketName, groupPlanRows } from '../plan-buckets.js';
 import { canDismiss, dismissQuestion } from '../question-dismiss.js';
 import { usage } from '../../shell/usage.js';
+import { swipeInProgress } from '../../_vendored/controls/action-row/swipe.js';
 
 // The fleet chief records its lanes, its queue and what waits on the owner in a
 // plan file (format v1, fleet-config's `chief_ops.py plan`); the server reads
@@ -522,6 +523,8 @@ export function renderChiefPlan(body, liveRead) {
   const sent = shownJobs(allJobs(body && body.answer_jobs));
   const sig = JSON.stringify([unread, plan, run, age, answered, filter, index, sent, onDesktop()]);
   if (host.dataset.sig === sig) return;
+  // A question under a finger, or resting open, stays; a later poll draws.
+  if (swipeInProgress(host)) return;
   host.dataset.sig = sig;
   host.dataset.state = plan.state;
   const nodes = sentGroup(sent);

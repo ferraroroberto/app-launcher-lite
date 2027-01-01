@@ -116,7 +116,7 @@ def _live_row_swipes(page: Page, live: dict) -> None:
 
     page.route(re.compile(r".*/api/team-os/sources/.+/conversations/pin$"), _pin)
     page.route(re.compile(r".*/api/claude-code/sessions/s-plan/stop$"), _stop)
-    name = page.locator("#teamOsRunningList .swipe-pane--trailing")
+    name = page.locator("#teamOsRunningList .action-row-swipe-pane[data-side=trailing]")
 
     # Nothing saved yet: the pane says so and a full swipe commits nothing.
     assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, -330]) == {"side": "trailing", "label": "Not saved yet"}
@@ -130,6 +130,12 @@ def _live_row_swipes(page: Page, live: dict) -> None:
     expect(name).to_have_text("Unpin")
     assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, 330]) == {"side": "leading", "label": "Stop"}
     wait_until(page, lambda: stops == ["s-plan"], "the swiped stop")
+    # A mouse never swipes: the kebab holds both actions (#1651).
+    page.locator("#teamOsRunningList .action-row-kebab").first.click()
+    menu = open_row_menu(page)
+    expect(menu.locator("[data-item=teamos-live-pin]")).to_contain_text("Unpin")
+    menu.locator("[data-item=teamos-live-stop]").click()
+    wait_until(page, lambda: stops == ["s-plan", "s-plan"], "the stop from the menu")
 
 
 def _walk_live_now(page: Page, live: dict, renames: list, running) -> None:
