@@ -20,6 +20,7 @@ import { runBusy } from '../_vendored/controls/button/busy.js';
 import { ensureTerminalToken, terminalJsonApi } from '../shell/webauthn.js';
 import { patchConfig, wireConfigSwitch } from './claude-options.js';
 import { setSwitch } from '../_vendored/controls/switch/switch.js';
+import { showNumberRow } from '../_vendored/controls/row-control/number-row.js';
 import { HUB_SOURCES } from './hub-settings.js';
 
 // The connection test's verdicts, strongest first: only `transcribes` proves a
@@ -70,8 +71,10 @@ export function renderSpeech(cfg) {
   }
   if (els.speechApiKeyClear) els.speechApiKeyClear.hidden = !s.api_key_set;
   if (els.speechKeepHours) {
-    if (s.keep_recordings_hours_max != null) els.speechKeepHours.max = s.keep_recordings_hours_max;
-    setValue(els.speechKeepHours, s.keep_recordings_hours != null ? String(s.keep_recordings_hours) : '');
+    if (s.keep_recordings_hours_max != null) els.speechKeepHours.dataset.max = s.keep_recordings_hours_max;
+    if (els.speechKeepHours !== document.activeElement) {
+      showNumberRow(els.speechKeepHours, s.keep_recordings_hours != null ? s.keep_recordings_hours : '');
+    }
   }
 }
 

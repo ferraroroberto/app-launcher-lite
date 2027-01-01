@@ -203,7 +203,7 @@ function renderFormMode() {
 function renderRow(preset) {
   const li = el('li', 'launch-preset-row');
   const text = el('div', 'launch-preset-text');
-  const name = el('input', 'input-native launch-preset-name');
+  const name = el('input', 'launch-preset-name');
   name.type = 'text';
   name.value = preset.name;
   name.maxLength = 40;
