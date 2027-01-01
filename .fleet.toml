@@ -206,8 +206,8 @@ safe-link = { src = "app/webapp/static/_vendored/data/safe-link", sha = "895aa12
 update_bot_bump = { src = "scripts/ratchets/update_bot/bump.py", sha = "9a575a48354f960244682a103b31447e5e367365", dest = "src/package_sync/_vendored/bump.py" }
 # Runtime copies for the Publish privacy scan, at the fleet-ratchets release requirements-gate.txt
 # pins: an update does not install the gate's package, so a runtime import of it can fail.
-personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", sha = "2f4d8ccd3ac3f3cfe2c37ee590c5e72d20a3aefb", dest = "src/team_mirror/_vendored/personal_data_ratchet.py" }
-ratchet_baseline = { src = "scripts/ratchets/ratchet_baseline.py", sha = "2f4d8ccd3ac3f3cfe2c37ee590c5e72d20a3aefb", dest = "src/team_mirror/_vendored/ratchet_baseline.py" }
+personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", sha = "0ca3ee603c625903d64e48e546453a17ca699893", dest = "src/team_mirror/_vendored/personal_data_ratchet.py" }
+ratchet_baseline = { src = "scripts/ratchets/ratchet_baseline.py", sha = "0ca3ee603c625903d64e48e546453a17ca699893", dest = "src/team_mirror/_vendored/ratchet_baseline.py" }
 surface_capture = { src = "tests/e2e/_surface.py", sha = "c52594aa8229d12e99c71e7553bb392eae65ec15", dest = "tests/e2e/_surface.py" }
 box_lock_gate = { src = "scripts/box_lock_gate.ps1", sha = "de5b351ecbc58f0908bc1cbdcdf76fd41f36005d", dest = "scripts/box_lock_gate.ps1" }
 synthetic_host = { src = "tests/host/_synthetic_host.py", sha = "160b54e2e0bcf76541d0a5f9bb4d6265dd493c31", dest = "tests/host/_synthetic_host.py" }
@@ -1059,6 +1059,14 @@ label = "session-host/launcher"
 [[e2e.rule]]
 tier = "full"
 path = "src/__init__.py"
+label = "session-host/launcher"
+[[e2e.rule]]
+tier = "full"
+path = "src/build_info.py"
+label = "session-host/launcher"
+[[e2e.rule]]
+tier = "full"
+path = "src/safe_files/safe_body.py"
 label = "session-host/launcher"
 [[e2e.rule]]
 tier = "full"

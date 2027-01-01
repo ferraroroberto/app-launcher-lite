@@ -49,6 +49,30 @@ _VISIBLE_CONSOLE_EXEMPT: Dict[str, str] = {
 #: under this name; ``test_vendored_verbatim_spawns_still_suppress_the_console``
 #: holds each to that, so the exemption can't hide a real regression.
 _VENDORED_VERBATIM_EXEMPT = {
+    "src/build_info.py": (
+        "Vendored byte for byte from project-scaffolding and declared in .fleet.toml [vendored]; "
+        "it derives the no-window flag locally."
+    ),
+    "src/self_restart.py": (
+        "Vendored byte for byte from project-scaffolding and declared in .fleet.toml [vendored]; "
+        "it derives the no-window flag locally."
+    ),
+    "src/self_update.py": (
+        "Vendored byte for byte from project-scaffolding and declared in .fleet.toml [vendored]; "
+        "it derives the no-window flag locally."
+    ),
+    "src/build_info.py": (
+        "Vendored byte for byte from project-scaffolding and declared in .fleet.toml [vendored]; "
+        "it derives the no-window flag locally."
+    ),
+    "src/self_restart.py": (
+        "Vendored byte for byte from project-scaffolding and declared in .fleet.toml [vendored]; "
+        "it derives the no-window flag locally."
+    ),
+    "src/self_update.py": (
+        "Vendored byte for byte from project-scaffolding and declared in .fleet.toml [vendored]; "
+        "it derives the no-window flag locally."
+    ),
     "scripts/classify_e2e.py": (
         "The scaffold's e2e classifier (#955), hash-verified by fleet-config's "
         "e2e_route.py bootstrap; it spawns git with creationflags=_NO_WINDOW."
