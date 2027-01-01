@@ -25,6 +25,7 @@ from starlette.types import Scope
 from app.webapp import (
     chief_doorbell,
     loop_lag,
+    package_go_live,
     perf_apply,
     supervisor,
     web_push_watch,
@@ -618,9 +619,10 @@ async def _lifespan(app: FastAPI):
         # Board and lands in the chief's mailbox. It never restarts the session
         # host. Canonical only: it writes the real chief inbox.
         tasks.append(asyncio.create_task(supervisor.tick_forever(app)))
-        # The Projects tiles' ahead/behind fetch round, and the Board events for subscribed
-        # phones (web push). Canonical only, so a gate webapp stays offline and silent.
-        tasks.extend(asyncio.create_task(loop) for loop in (claude_code.fetch_tick_forever(app), web_push_watch.tick_forever(app), team_os_live.tick_forever(app)))
+        # The Projects tiles' ahead/behind fetch round, the Board events for subscribed
+        # phones (web push) and merged runtime package bumps going live. Canonical only, so a
+        # gate or worktree webapp stays offline and never moves or restarts a real checkout.
+        tasks.extend(asyncio.create_task(loop) for loop in (claude_code.fetch_tick_forever(app), web_push_watch.tick_forever(app), team_os_live.tick_forever(app), package_go_live.tick_forever(app)))
         # One update check per process start (never on a timer); with the
         # Update automatically setting on it also pulls a checkout that is only
         # behind. It never restarts anything.
