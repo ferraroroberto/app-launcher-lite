@@ -6,7 +6,8 @@ package, and every version a listed project pins, this compares the tag on both 
 files in the second host's GitLab package registry with the SHA-256 the release's tag records.
 What cannot be established is ``unknown`` with its reason, never ``in-sync``.
 
-Reading writes no ref: a tag object this checkout lacks is fetched into its object store alone.
+Reading writes no ref: a tag object this checkout lacks is fetched with no destination. The git
+options used here and by the publish stay within git 2.18, which a managed computer may still run.
 :mod:`src.package_sync.second_host_publish` sends what is missing.
 """
 
@@ -74,14 +75,15 @@ class Release:
     why: str = ""
     source: Optional[TagRef] = None
     there: Optional[TagRef] = None
+    latest: bool = True  # only the latest release of a package is sent unasked
 
     @property
     def tag(self) -> str:
         return f"{self.package.tag_prefix}{self.version}"
 
-    def to_dict(self) -> Dict[str, str]:
+    def to_dict(self) -> Dict[str, Any]:
         return {"package": self.package.name, "version": self.version, "tag": self.tag,
-                "state": self.state, "why": self.why}
+                "state": self.state, "why": self.why, "latest": self.latest}
 
 
 def target_of(found: Detection) -> Optional[Target]:
@@ -151,13 +153,14 @@ def _versions(package: Package, tags: Dict[str, TagRef]) -> List[str]:
     return sorted(found, key=version)
 
 
-def _wanted(pinned: Sequence[PinnedRepo], tags: Dict[str, TagRef]) -> List[Tuple[Package, str]]:
-    """The releases to look at: each package's latest, and every version a listed project pins."""
-    wanted: List[Tuple[Package, str]] = []
+def _wanted(pinned: Sequence[PinnedRepo], tags: Dict[str, TagRef]) -> List[Tuple[Package, str, bool]]:
+    """The releases to look at: each package's latest (flagged so), and every version a listed project pins."""
+    wanted: List[Tuple[Package, str, bool]] = []
     for package in PACKAGES:
         found: Set[str] = {listed_pin(row)[0] for row in pinned if row.package.name == package.name}
-        found.update(_versions(package, tags)[-1:])
-        wanted += [(package, v) for v in sorted(found, key=version, reverse=True)]
+        latest = _versions(package, tags)[-1:]
+        found.update(latest)
+        wanted += [(package, v, v in latest) for v in sorted(found, key=version, reverse=True)]
     return wanted
 
 
@@ -167,7 +170,7 @@ def _recorded(target: Target, tag: str, ref: TagRef) -> List[str]:
         return []
     have = run_git_proc(target.checkout, ["cat-file", "-e", ref.object])
     if have is None or have.returncode != 0:
-        git(target, ["fetch", "-q", "--no-tags", "--no-write-fetch-head", target.source, f"refs/tags/{tag}"],
+        git(target, ["fetch", "-q", "--no-tags", target.source, f"refs/tags/{tag}"],
             "reading the release's tag")
     record = dict(_RECORD.findall(git(target, ["cat-file", "tag", ref.object], "reading the release's tag")))
     if record and record.get("commit") != ref.commit:
@@ -193,20 +196,21 @@ class _Registry:
         return gitlab_packages.file_digests(self._at.path, ids, self._at.host) if ids else set()
 
 
-def _judge(target: Target, package: Package, ver: str, ours: Dict[str, TagRef], theirs: Dict[str, TagRef],
+def _judge(target: Target, package: Package, ver: str, latest: bool, ours: Dict[str, TagRef], theirs: Dict[str, TagRef],
            registry: _Registry) -> Release:
     tag = f"{package.tag_prefix}{ver}"
     source, there = ours.get(tag), theirs.get(tag)
 
     def at(state: str, why: str = "") -> Release:
-        return Release(package, ver, state, why, source, there)
+        return Release(package, ver, state, why, source, there, latest)
 
     if source is None:
         return at(UNKNOWN, f"{target.source} has no such release tag")
     if there is None:
         return at(MISSING_TAG)
     if there.commit != source.commit:
-        return at(DIFFERENT_COMMIT, f"the tag on {target.remote} points at another commit")
+        return at(DIFFERENT_COMMIT, f"the tag on {target.remote} points at another commit; Publish skips it and "
+                                    "never moves it, so settle it there by hand")
     try:
         recorded = _recorded(target, tag, source)
         if not recorded:
@@ -227,7 +231,8 @@ def releases(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str) -> 
         raise HostError(problem)
     ours, theirs = read_tags(target, target.source), read_tags(target, target.remote)
     registry = _Registry(target, gitlab_host)
-    return [_judge(target, package, ver, ours, theirs, registry) for package, ver in _wanted(pinned, ours)]
+    return [_judge(target, package, ver, latest, ours, theirs, registry)
+            for package, ver, latest in _wanted(pinned, ours)]
 
 
 _lock = threading.Lock()
@@ -265,7 +270,8 @@ def check(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str) -> Dic
     except HostError as exc:
         error = str(exc)
         logger.warning("⚠️ packages: the releases on the second host could not be checked (%s)", error)
-        found = [Release(package, ver, UNKNOWN, "not checked") for package, ver in _wanted(pinned, {})]
+        found = [Release(package, ver, UNKNOWN, "not checked", latest=latest)
+                 for package, ver, latest in _wanted(pinned, {})]
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     body = {"releases": [r.to_dict() for r in found], "error": error or None, "checked_at": stamp}
     with _lock:

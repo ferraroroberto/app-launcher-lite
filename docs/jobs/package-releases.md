@@ -46,13 +46,13 @@ What was found shows as detected, and you can change it. When nothing or more th
 | different commit | the second host's tag points somewhere else |
 | unknown | it could not be established; the row says why |
 
-**Publish** asks once, then checks again. For each release that is missing something it:
+**Publish** asks once, then checks again. It sends the latest release of each package. An older version that a project pins is shown, and goes only by the **Publish** button on its own row. For each release it sends that is missing something it:
 
 1. fetches the tag from the source remote and pushes it where it is missing, never forced;
 2. runs the checkout's own publisher as a dry run, from a temporary copy of that tag;
 3. runs it for real: it rebuilds the files, compares them with the digests the tag records, and uploads what is missing;
 4. reads each file back. Only then does the row say published.
 
-**Refusals.** A tag that already exists and differs is never moved: settle it on the second host by hand. A dry run that does not succeed stops that release before anything is uploaded. A publish and an update never run at the same time.
+**Refusals.** A tag that already exists and differs is never moved: settle it on the second host by hand. Publish skips a tag that points at another commit and goes on with the rest. A dry run that does not succeed stops that release before anything is uploaded. A publish and an update never run at the same time.
 
 **Sign-in.** The app stores no token for this. git and `glab` use their own sign-in, and the app only reads whether `glab` is logged in. The checkout needs its own `.venv` to run the publisher.

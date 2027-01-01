@@ -44,21 +44,48 @@ function publishing() {
   return !!(body && body.run && body.run.started_at && !body.run.finished_at);
 }
 
+function lacking(release) {
+  return release.state === 'missing-tag' || release.state === 'missing-files';
+}
+
+// What Publish sends unasked: an older pinned release goes only by its own row's button.
 function sendable() {
-  return body.releases.filter(function (r) { return r.state === 'missing-tag' || r.state === 'missing-files'; });
+  return body.releases.filter(function (r) { return lacking(r) && r.latest !== false; });
+}
+
+// The last publish's word on a row, dropped where the check read since says otherwise.
+function lastSaid(release) {
+  const last = body.run.results.find(function (r) { return r.tag === release.tag; });
+  if (!last || release.state === 'different-commit' || (release.state === 'in-sync') !== (last.state === 'published')) return '';
+  return 'last publish: ' + (RESULT[last.state] || last.state) + (last.detail ? ' (' + last.detail + ')' : '');
+}
+
+function pickButton(release) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'button-surface';
+  btn.dataset.track = 'package-releases.publish-one';
+  btn.textContent = 'Publish';
+  btn.setAttribute('aria-label', 'Publish ' + release.tag);
+  // The rows run to the card's edges, so the button takes the same inset as their text.
+  btn.style.marginInlineEnd = '10px';
+  btn.disabled = publishing();
+  btn.addEventListener('click', function () { publish([release], [release.tag]); });
+  return btn;
 }
 
 function releaseRow(release) {
-  const last = body.run.results.find(function (r) { return r.tag === release.tag; });
+  const pick = release.latest === false && lacking(release);
   const state = STATE[release.state] || (release.state === 'in-sync' ? null : STATE.unknown);
   const made = actionRow({
     id: release.tag,
     title: release.package + ' ' + release.version,
-    meta: [state ? '' : 'in sync', release.why,
-      last ? 'last publish: ' + (RESULT[last.state] || last.state) + (last.detail ? ' (' + last.detail + ')' : '') : '',
+    meta: [state ? '' : 'in sync', release.why, pick ? 'older version, left out of Publish above' : '',
+      lastSaid(release),
     ].filter(Boolean).join(SEP),
     chips: state ? [chip(state[0], state[1])] : [],
     inert: true,
+    trailing: pick ? pickButton(release) : null,
   });
   // A reason wraps under its chip, never cut short; set here, so the first load carries no rule for it.
   const meta = made.li.querySelector('.action-row-meta');
@@ -111,10 +138,13 @@ function render() {
 function finished() {
   const results = body.run.results;
   if (body.run.error) toast('The publish stopped: ' + body.run.error, 'error');
-  else if (!results.length) toast('Nothing to publish: every release is in sync', 'ok');
+  else if (!results.length) toast('Nothing to publish: it is already in sync', 'ok');
   else {
     const good = results.filter(function (r) { return r.state === 'published'; }).length;
-    toast('Published ' + good + ' of ' + results.length + ' releases to ' + body.remote, good === results.length ? 'ok' : 'warn');
+    const skipped = results.filter(function (r) { return r.state === 'skipped'; }).length;
+    const tried = results.length - skipped;
+    toast('Published ' + good + ' of ' + tried + ' releases to ' + body.remote
+      + (skipped ? ', skipped ' + skipped + ' at another commit' : ''), good === tried && !skipped ? 'ok' : 'warn');
   }
 }
 
@@ -150,8 +180,7 @@ function check() {
   loadReleases(true);
 }
 
-async function publish() {
-  const list = sendable();
+async function publish(list, tags) {
   const ok = await confirmDialog({
     title: 'Publish to ' + body.remote + '?',
     message: 'Sends ' + list.map(function (r) { return r.tag; }).join(', ') + ': the missing tags, then the files, each ' +
@@ -161,7 +190,7 @@ async function publish() {
   });
   if (!ok) return;
   try {
-    body.run = await terminalJsonApi('/api/package-sync/publish-releases', { method: 'POST', body: {} });
+    body.run = await terminalJsonApi('/api/package-sync/publish-releases', { method: 'POST', body: { tags: tags } });
   } catch (exc) {
     apiFailToast('Publish did not start', exc);
     return;
@@ -218,7 +247,7 @@ export function wireReleases(section) {
   part('scope').style.marginInline = '0';
   part('detected').style.marginInline = '0';
   part('rows').style.marginInline = '-14px';
-  part('publish').addEventListener('click', publish);
+  part('publish').addEventListener('click', function () { publish(sendable(), []); });
   part('check').addEventListener('click', check);
   part('settings').addEventListener('click', function () { openSettingsAt('releaseCheckout'); });
   part('docs').addEventListener('click', function () { openDocumentAt(RELEASE_DOC); });

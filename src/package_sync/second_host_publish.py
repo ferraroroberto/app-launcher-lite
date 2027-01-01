@@ -1,6 +1,7 @@
 """Send the releases a second git host lacks: the tag, then the files, through the package source's publisher.
 
-Each release is checked again first. A missing tag is fetched from the source remote and pushed,
+Unasked, only the latest release of each package is sent; an older pinned one goes only when the
+owner picks its tag. Each release is checked again first. A missing tag is fetched from the source remote and pushed,
 never forced; a tag that is there and points somewhere else is refused and left to the owner.
 Then the checkout's own ``scripts/tools/ratchets_release.py --publish`` runs, a dry run first. It
 rebuilds the files from the tag, compares them with the digests the tag records, uploads what is
@@ -48,7 +49,7 @@ RUN = RunProgress()
 #: It installs a build backend, builds and uploads; past this the result is unknown.
 PUBLISH_TIMEOUT_S = 1800
 
-DRY_RUN, REFUSED, FAILED = "dry-run", "refused", "failed"
+DRY_RUN, REFUSED, FAILED, SKIPPED = "dry-run", "refused", "failed", "skipped"
 _LINE = re.compile(r"^PUBLISH=(?P<state>\S+)(?: channel=(?P<channel>\S+) version=(?P<version>\S+))?(?: (?P<detail>.*))?$",
                    re.MULTILINE)
 
@@ -66,8 +67,12 @@ def _send_tag(target: Target, release: Release) -> str:
     if release.state != MISSING_TAG:
         return "the tag was there"
     git(target, ["push", "-q", target.remote, f"{ref}:{ref}"], f"pushing the tag to {target.remote}")
-    if read_tags(target, target.remote).get(tag) != source:
-        raise HostError(f"the tag was pushed, but {target.remote} does not report it")
+    there = read_tags(target, target.remote).get(tag)
+    if there != source:
+        seen = ("does not list the tag" if there is None else
+                "lists the tag at another commit" if there.commit != source.commit else
+                "lists another tag object for this commit")
+        raise HostError(f"git accepted the push, but {target.remote} then {seen}")
     return "the tag was pushed"
 
 
@@ -101,7 +106,7 @@ def _send_files(target: Target, release: Release) -> Tuple[str, str]:
     work = Path(tempfile.mkdtemp(prefix="release-publish-"))
     tree = work / "tree"
     try:
-        git(target, ["worktree", "add", "-q", "--detach", str(tree), f"refs/tags/{release.tag}"],
+        git(target, ["worktree", "add", "--detach", str(tree), f"refs/tags/{release.tag}"],
             "checking the release out")
         state, detail = _publisher(target, release, tree, dry_run=True)
         if state != DRY_RUN:
@@ -120,7 +125,7 @@ def publish_one(target: Target, release: Release) -> Dict[str, str]:
     """Send one release; its result, where only ``published`` means the host reports the recorded files."""
     state, detail, sent = UNKNOWN, release.why, ""
     if release.state == DIFFERENT_COMMIT:
-        state, detail = REFUSED, f"{release.why}; an existing tag is never moved, so settle it there by hand"
+        state, detail = SKIPPED, release.why
     elif release.state == MISSING_FILES and release.there != release.source:
         state, detail = REFUSED, f"{target.remote} has its own tag for this commit; an existing tag is never moved"
     elif release.state in (MISSING_TAG, MISSING_FILES):
@@ -133,11 +138,16 @@ def publish_one(target: Target, release: Release) -> Dict[str, str]:
             "channel": target.remote, "state": state, "detail": "; ".join(filter(None, (sent, detail)))}
 
 
-def publish(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str, progress: RunProgress) -> None:
-    """Check every release again and send what is missing; one result per release that is not in sync."""
+def publish(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str, progress: RunProgress,
+            picked: Sequence[str] = ()) -> None:
+    """Check every release again and send what is missing of the latest ones, or of the ``picked`` tags.
+
+    One result per such release that is not in sync.
+    """
     error = None
     try:
-        todo = [r for r in releases(target, pinned, gitlab_host) if r.state != IN_SYNC]
+        todo = [r for r in releases(target, pinned, gitlab_host)
+                if r.state != IN_SYNC and (r.tag in picked if picked else r.latest)]
         progress.counted(len(todo))
         for release in todo:
             progress.started(release.tag)

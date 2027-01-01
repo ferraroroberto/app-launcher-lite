@@ -219,13 +219,14 @@ def _check_releases(page: Page, card, answer) -> None:
 
     base = {"configured": True, "remote": "second", "error": None, "checked_at": "t", "run": _IDLE}
     moved = release("fleet-helpers", "different-commit", "the tag on second points at another commit")
-    now = {"body": {**base, "releases": [release("fleet-ratchets", "missing-tag"), moved]}}
+    older = {**release("fleet-ratchets", "missing-tag"), "version": "1.0.0", "tag": "ratchets-v1.0.0", "latest": False}
+    now = {"body": {**base, "releases": [release("fleet-ratchets", "missing-tag"), older, moved]}}
     page.route(re.compile(r".*/api/package-sync-releases(\?.*)?$"), lambda route: answer(now["body"])(route))
     busy = {**_IDLE, "run": 1, "state": "running", "total": 2, "current": "ratchets-v1.1.0", "started_at": "s"}
     sent = []
 
     def start(route):
-        sent.append(1)
+        sent.append(route.request.post_data_json["tags"])
         now["body"] = {**base, "releases": [], "run": busy}
         answer(busy)(route)
 
@@ -234,28 +235,33 @@ def _check_releases(page: Page, card, answer) -> None:
     expect(page.locator("#gitSyncSheet")).not_to_be_visible()
     section = card.locator("#packageReleases")
     expect(section.locator("h3")).to_have_text("Releases on second")
-    expect(section.locator(".chip")).to_have_text(["missing tag", "different commit"])
+    expect(section.locator(".chip")).to_have_text(["missing tag", "missing tag", "different commit"])
+    expect(section.get_by_role("button", name="Publish ratchets-v1.0.0")).to_be_visible()
     # Its heading, buttons and rows start where the card's other heading does.
     lefts = card.evaluate("""c => ['#packageSyncSourcesHead', '#packageReleases h3', '#packageReleases button',
         '#packageReleases .action-row-main > *'].map(q => Math.round(c.querySelector(q).getBoundingClientRect().left))""")
     assert len(set(lefts)) == 1, lefts
-    expect(section.locator(".action-row-meta-text").nth(1)).to_have_css("white-space", "normal")
+    expect(section.locator(".action-row-meta-text").nth(2)).to_have_css("white-space", "normal")
     section.get_by_role("button", name="Publish to second").click()
     expect(page.locator("#confirmDialogMessage")).to_contain_text("Sends ratchets-v1.1.0:")
     assert sent == []
     page.locator("#confirmDialogOk").click()
     expect(section.get_by_role("button", name="Publishing…")).to_be_disabled()
     expect(section).to_contain_text("Publishing ratchets-v1.1.0, 1 of 2")
-    now["body"] = {**base, "releases": [release("fleet-ratchets", "in-sync"), moved], "run": {
+    now["body"] = {**base, "releases": [release("fleet-ratchets", "in-sync"), older, moved], "run": {
         **busy, "state": "done", "current": None, "finished_at": "f", "results": [
             {"tag": "ratchets-v1.1.0", "state": "published", "detail": "2 files"},
-            {"tag": "helpers-v1.1.0", "state": "refused", "detail": "never moved"}]}}
+            {"tag": "helpers-v1.1.0", "state": "skipped", "detail": "never moved"}]}}
     _fake_clock.jump_interval(page, 2000, "package-sync-releases")
-    expect(page.locator("#toast")).to_contain_text("Published 1 of 2 releases to second")
+    expect(page.locator("#toast")).to_contain_text("Published 1 of 1 releases to second, skipped 1 at another commit")
     expect(section.locator(".action-row-meta").first).to_contain_text("in sync · last publish: published (2 files)")
-    expect(section.locator(".chip")).to_have_text(["different commit"])
+    expect(section.locator(".chip")).to_have_text(["missing tag", "different commit"])
+    expect(section).not_to_contain_text("never moved")  # the check's reason is the row's one word on it
     expect(section.get_by_role("button", name="Publish to second")).to_be_disabled()
-    assert sent == [1]
+    section.get_by_role("button", name="Publish ratchets-v1.0.0").click()
+    expect(page.locator("#confirmDialogMessage")).to_contain_text("Sends ratchets-v1.0.0:")
+    page.locator("#confirmDialogClose").click()
+    assert sent == [[]]
     _set_up_releases(page, section, answer, now)
 
 

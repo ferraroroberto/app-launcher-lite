@@ -229,7 +229,7 @@ def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_u
         if sync_env.get("/api/package-sync-releases").json()["run"]["state"] == "done":
             break
         time.sleep(0.1)
-    assert sent == ["ratchets-v1.0.1", "ratchets-v1.0.0"]
+    assert sent == ["ratchets-v1.0.1"]
 
 
 def test_the_second_host_is_set_from_settings_and_kept(sync_env, tmp_path, monkeypatch):
