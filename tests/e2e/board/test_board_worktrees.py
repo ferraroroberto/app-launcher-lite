@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -24,13 +25,17 @@ from tests.e2e.fixtures.ui import open_row_menu
 
 pytestmark = pytest.mark.smoke
 
+# The menu names a date of the current year without its year, so the fixture
+# is dated there.
+_YEAR = date.today().year
+
 
 def _item(wid: str, number: int, **extra) -> dict:
     return {
         "id": wid, "name": f"demo-repo-wt-{number}", "repo": "demo-repo", "number": number,
         "state": "has-work", "why": "", "branch": f"feat/{number}", "files": 4, "unpushed": 2,
         "ahead": 2, "last_touched": "2026-11-20T10:00:00+00:00", "mark": "m" + wid, "issue": "closed",
-        "closed_at": "2026-11-21T12:00:00Z", "can_view": True, "can_remove": True, **extra,
+        "closed_at": f"{_YEAR}-11-21T12:00:00Z", "can_view": True, "can_remove": True, **extra,
     }
 
 
