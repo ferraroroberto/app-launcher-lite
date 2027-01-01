@@ -78,6 +78,8 @@ function render() {
     part('detected').textContent = 'Detected on this computer: checkout ' + body.checkout + ', releases on '
       + body.source + ' copied to ' + body.remote + '.';
   }
+  // Under the scope line, the empty state's own top padding would read as something missing.
+  part('state').style.paddingTop = off ? '0' : '';
   if (off) {
     setAsyncState(part('state'), 'empty', {
       message: 'Second git host: unknown' + (body.why ? ', ' + body.why : '') + '.', action: 'Set it up in Settings',
