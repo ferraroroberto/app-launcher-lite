@@ -387,14 +387,13 @@ def _assert_open_row_holds_the_rebuild(page: Page, current: dict) -> None:
     would remove it; once it closes, the next poll draws the new plan."""
     rows = page.locator("#boardChiefPlan li.board-plan-waiting")
     expect(rows).to_have_count(3)
+    # Any start clear of the 24px back-gesture edge will do: only the travel counts.
     rows.first.locator(".action-row-swipe-surface").evaluate("""el => {
-        const box = el.getBoundingClientRect();
-        const x = box.left + box.width / 2;
-        const fire = (type, at) => el.dispatchEvent(new PointerEvent(type, {
+        const fire = (type, x) => el.dispatchEvent(new PointerEvent(type, {
             bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true,
-            clientX: at, clientY: box.top + box.height / 2 }));
-        fire('pointerdown', x); fire('pointermove', x - 30); fire('pointermove', x - 60);
-        fire('pointerup', x - 60);
+            clientX: x, clientY: 0 }));
+        fire('pointerdown', 200); fire('pointermove', 170); fire('pointermove', 140);
+        fire('pointerup', 140);
     }""")
     full = current["plan"]
     current["plan"] = {**full, "updated_at": "2026-09-27T09:10:00Z",
