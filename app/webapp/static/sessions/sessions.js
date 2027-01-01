@@ -31,7 +31,7 @@ import { closeSessionOverlay, openLinks, openSessionOverlay, renderTeamOsRunning
 import { canRestart, hasLinks, hasTranscriptReader, resolveSessionMode } from './session-modes.js';
 import { revealInCard } from '../widgets/dom-utils.js';
 import {
-  CHIEF_KILL_CONFIRM, CHIEF_RESTART_CONFIRM, SESSION_RESTART_CONFIRM, heldRingText, isChiefSession, isOffBoard,
+  CHIEF_KILL_CONFIRM, CHIEF_RESTART_CONFIRM, SESSION_RESTART_CONFIRM, appendHeldRing, isChiefSession, isOffBoard,
 } from '../shared/session-kinds.js';
 import { fmtCredits, fmtDuration } from '../shared/format.js';
 import { revealClippedName } from '../widgets/name-reveal.js';
@@ -307,6 +307,7 @@ function sessionRow(s) {
   row.title.classList.add('name');
   revealClippedName(row.title);
   row.main.classList.add('session-open');
+  appendHeldRing(row, s);
   row.main.dataset.track = 'sessions.open';
   row.main.dataset.kind = remote ? 'remote' : 'pty';
   if (s.project_dir) row.main.title = s.project_dir;
@@ -377,7 +378,7 @@ function sessionMeta(s, isChief, remote) {
     // over the launch flag (src/session_model.py), absent when unknown.
     metaHead: projectFolder(s),
     metaModel: s.model || '',
-    meta: heldRingText(s) || status.status,
+    meta: status.status,
     // A Copilot session's AI credits sit by the age; no figure, no tail.
     metaTail: [status.age, s.ai_credits != null ? fmtCredits(s.ai_credits) + ' AIC' : '', ago ? 'up ' + ago : ''],
     chips: chips,

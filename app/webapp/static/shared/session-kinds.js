@@ -36,12 +36,17 @@ export function isOffBoard(item) {
   if (isChiefSession(item) && item.mailbox_unread_seconds != null) return false;
   return isManagedSession(item);
 }
-// Why the doorbell has not rung a chief with waiting mail, or '' when it has or
-// has held for under a minute (a chief finishing its turn is no news).
-export function heldRingText(item) {
+// Adds a line under a chief row saying why the doorbell has not rung it for
+// waiting mail; none while it has held for under a minute (a chief finishing
+// its turn is no news). It wraps: a phone would cut the reason itself.
+export function appendHeldRing(row, item) {
   const held = item.doorbell_held;
-  if (!held || held.age_seconds < 60) return '';
-  return 'no ring ' + fmtDuration(held.age_seconds) + ': ' + held.why;
+  if (!held || held.age_seconds < 60) return;
+  const line = document.createElement('span');
+  line.className = 'action-row-meta';
+  line.textContent = 'no ring ' + fmtDuration(held.age_seconds) + ': ' + held.why;
+  (row.main.querySelector('.action-row-text') || row.main).appendChild(line);
+  row.main.setAttribute('aria-label', row.main.getAttribute('aria-label') + ', ' + line.textContent);
 }
 export const SESSION_RESTART_CONFIRM = {
   title: 'Restart this session?',

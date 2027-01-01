@@ -65,7 +65,11 @@ from src.chief_session_end import (
     touch_stamp,
 )
 from src.request_timing import TimedExecutor
-from src.transcript_flavors.copilot_turn import event_owner, is_agent_stop, turn_end_from_text
+from src.transcript_flavors.copilot_turn import (
+    event_owner,
+    is_agent_stop,
+    turn_end_from_text,
+)
 
 logger = logging.getLogger(__name__)
 
