@@ -64,6 +64,9 @@ The file may carry a byte-order mark, which some Windows editors write. A file t
 | `gitlab_group` | `""` | GitLab group (subgroups included) the Board's `glab` queries span; a personal (user) namespace is not a group and is refused. Empty keeps the panel dormant with a Settings hint. |
 | `mirror_term_list_path` | `""` | Where the Team mirrors privacy scan reads its term list (Settings > Folders). Empty uses the default lookup; see [team-mirror.md](team-mirror.md#the-term-list). |
 | `team_mirror_test_project` | `""` | The full URL of the one private GitLab project the Team Mirror live check may write to. Empty, the check refuses to run; see [team-mirror.md](team-mirror.md#live-check). |
+| `release_checkout` | `""` | Full path of the checkout the fleet packages are released from. With `release_second_remote` it turns on the Packages card's **Releases on** section; see [package-sync.md](../jobs/package-sync.md#a-second-git-host). |
+| `release_source_remote` | `origin` | That checkout's git remote where the releases are made. |
+| `release_second_remote` | `""` | That checkout's git remote that gets a copy of each release's tag and files. Empty hides the section. |
 | `gitlab_host` | `""` | Self-hosted GitLab instance, passed to every `glab` call (the Board's and the chief's) as `GITLAB_HOST`. Empty takes the host of the checkout's `origin` when that is not GitHub, else gitlab.com. |
 | `gitlab_token_location` | `""` | Where glab's token comes from: a glab config folder or `config.yml`, or a file holding only the token. Only the path is stored. Empty uses glab's own sign-in, then `GITLAB_TOKEN` in `.env`; see [gitlab.md](gitlab.md#sign-in). |
 

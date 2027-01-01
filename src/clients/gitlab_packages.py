@@ -1,0 +1,53 @@
+"""The files of a GitLab project's Python package registry, as GitLab itself reports them.
+
+Runs on glab's own login (:func:`src.clients.glab_cli.run_own`), the one the package source's
+publisher uses too, so a check and a publish see the same registry.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List, Set
+from urllib.parse import quote
+
+from src.clients import glab_cli
+
+_TIMEOUT_S = 30
+_PAGE = 100
+#: A list longer than this is refused, never read in part: a part would report files as missing.
+_MAX_PAGES = 10
+
+
+def _rows(path: str, host: str) -> List[Dict[str, Any]]:
+    """Every row of a paged API list; :class:`~src.clients.glab_cli.GlabError` when it cannot be read whole."""
+    rows: List[Dict[str, Any]] = []
+    joint = "&" if "?" in path else "?"
+    for page in range(1, _MAX_PAGES + 1):
+        out = glab_cli.run_own(["api", "--hostname", host, f"{path}{joint}per_page={_PAGE}&page={page}"],
+                               host=host, timeout=_TIMEOUT_S)
+        try:
+            found = json.loads(out)
+        except ValueError as exc:
+            raise glab_cli.GlabError("glab api: the answer is not JSON") from exc
+        if not isinstance(found, list) or not all(isinstance(row, dict) for row in found):
+            raise glab_cli.GlabError("glab api: the answer is not a list")
+        rows += found
+        if len(found) < _PAGE:
+            return rows
+    raise glab_cli.GlabError("glab api: the list is too long to read whole")
+
+
+def package_ids(project: str, package: str, host: str) -> Dict[str, List[int]]:
+    """``{version: [package id]}`` of ``package`` in the project's registry."""
+    found: Dict[str, List[int]] = {}
+    for row in _rows(f"projects/{quote(project, safe='')}/packages?package_type=pypi&package_name={quote(package)}", host):
+        if row.get("name") == package and isinstance(row.get("id"), int):
+            found.setdefault(str(row.get("version")), []).append(row["id"])
+    return found
+
+
+def file_digests(project: str, ids: List[int], host: str) -> Set[str]:
+    """The SHA-256 of every file those packages hold."""
+    return {str(row["file_sha256"]) for package_id in ids
+            for row in _rows(f"projects/{quote(project, safe='')}/packages/{package_id}/package_files", host)
+            if row.get("file_sha256")}

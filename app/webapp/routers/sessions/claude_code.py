@@ -26,6 +26,7 @@ from src.launching.vscode_workspace import (
     is_vscode_installed,
     open_workspace,
 )
+from src.package_sync import second_host
 from src.progress.run_tracker import RunProgress, idle_run
 from src.registry import load_registry
 from src.request_timing import TimedExecutor
@@ -423,6 +424,16 @@ def _sync_one(project: ProjectDir) -> Dict[str, Any]:
     return {"id": project.id, "name": project.name, **outcome.to_dict()}
 
 
+def _offer_release_check(request: Request, projects: List[ProjectDir], results: List[Dict[str, Any]]) -> None:
+    """Mark the package source's own result, so the page offers to check its releases on the second git host."""
+    cfg: WebappConfig = request.app.state.webapp_config
+    for project, result in zip(projects, results):
+        if result["outcome"] in (git_upstream.PULLED, git_upstream.UP_TO_DATE) and \
+                second_host.is_checkout(cfg, project.project_dir):
+            result["release_check"] = True
+            second_host.forget()
+
+
 def _sync_tracked(project: ProjectDir) -> Dict[str, Any]:
     """One repo of Sync all, counted in the run's progress; a crash is that repo's failure, not the run's."""
     _SYNC_RUN.started(project.name)
@@ -462,6 +473,7 @@ async def pull_project(project_id: str, request: Request) -> Dict[str, Any]:
     async with _SYNC_LOCK:
         result = await asyncio.get_running_loop().run_in_executor(_SYNC_POOL, _sync_one, project)
     _git_status_cache(request).clear()
+    _offer_release_check(request, [project], [result])
     return result
 
 
@@ -497,6 +509,7 @@ async def sync_all_projects(request: Request) -> Dict[str, Any]:
         finally:
             _SYNC_RUN.finish(error)
     _git_status_cache(request).clear()
+    _offer_release_check(request, repos, results)
     return {"results": list(results)}
 
 

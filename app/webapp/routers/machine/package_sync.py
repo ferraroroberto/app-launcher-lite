@@ -47,7 +47,7 @@ from src.build_info import repo_root
 from src.chief.events import fix_filed
 from src.clients import gitlab
 from src.clients import session as session_client
-from src.package_sync import failure, journal
+from src.package_sync import failure, journal, second_host_publish
 from src.package_sync.listing import clear_versions, listing, managed, rows
 from src.package_sync.move import SKIPPED, Context
 from src.package_sync.repos import PinnedRepo, find
@@ -70,7 +70,8 @@ _FLIGHT: Set["Future[Any]"] = set()
 _RESTARTING: Set[str] = set()
 # (repo id, package) with a filing in flight, so two taps cannot file two issues.
 _FILING: Set[Tuple[str, str]] = set()
-_BUSY = "an update is already running; wait for it to finish"
+BUSY = "an update is already running; wait for it to finish"
+PUBLISHING = "the releases are being published to the second git host; wait for it to finish"
 _NOT_MANAGED = "is not a GitLab repo: its packages come with the pull from its own source"
 
 
@@ -99,7 +100,7 @@ def _snapshot() -> Dict[str, Any]:
     return _RUN.snapshot() or idle_run()
 
 
-def _running() -> bool:
+def running() -> bool:
     return _snapshot()["state"] == RUNNING
 
 
@@ -110,8 +111,10 @@ def _start(cfg: WebappConfig, items: List[Item], *, carried: Sequence[Dict[str, 
     The check and the begin run with no await between them, so two taps cannot both start one.
     The run is handed to its pool here, not from a task, so it starts whatever the event loop does next.
     """
-    if _running():
-        raise HTTPException(status_code=409, detail=_BUSY)
+    if running():
+        raise HTTPException(status_code=409, detail=BUSY)
+    if second_host_publish.running():
+        raise HTTPException(status_code=409, detail=PUBLISHING)
     # What the run walks, so the page can name the moves still waiting; ``to`` is None for the latest release.
     _RUN.begin(len(items), results=carried, items=[
         {"id": row.id, "name": row.name, "package": row.package.name, "from": row.pinned, "to": target}
@@ -193,8 +196,8 @@ async def package_sync_retry_skipped(request: Request) -> Dict[str, Any]:
     """Run again only the repo and package pairs the last run skipped, waiting for their sessions."""
     cfg: WebappConfig = request.app.state.webapp_config
     pinned = await run_on(OUTBOUND, _managed_rows, cfg)
-    if _running():
-        raise HTTPException(status_code=409, detail=_BUSY)
+    if running():
+        raise HTTPException(status_code=409, detail=BUSY)
     items: List[Item] = []
     carried = []
     for result in _snapshot()["results"]:
@@ -229,8 +232,10 @@ async def package_sync_restart(project_id: str, request: Request, package: str =
     """Restart one app the last run left on the old version, through its own ``tray.bat``."""
     cfg: WebappConfig = request.app.state.webapp_config
     run = _snapshot()
-    if _running():
+    if running():
         raise HTTPException(status_code=409, detail="a package sync is running")
+    if second_host_publish.running():
+        raise HTTPException(status_code=409, detail=PUBLISHING)
     offered = next((r for r in run["results"] if r.get("id") == project_id and r.get("package") == package
                     and r.get("restart") == "tray"), None)
     if offered is None:

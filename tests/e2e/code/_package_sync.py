@@ -212,6 +212,48 @@ def _check_source_groups(card) -> None:
     github.locator("summary").click()
 
 
+def _check_releases(page: Page, card, answer) -> None:
+    # Each release's state on the second host; Publish asks once, sends, and shows each result.
+    def release(package: str, state: str, why: str = "") -> dict:
+        return {"package": package, "version": "1.1.0", "tag": f"{package[6:]}-v1.1.0", "state": state, "why": why}
+
+    base = {"configured": True, "remote": "second", "error": None, "checked_at": "t", "run": _IDLE}
+    moved = release("fleet-helpers", "different-commit", "the tag on second points at another commit")
+    now = {"body": {**base, "releases": [release("fleet-ratchets", "missing-tag"), moved]}}
+    page.route(re.compile(r".*/api/package-sync-releases(\?.*)?$"), lambda route: answer(now["body"])(route))
+    busy = {**_IDLE, "run": 1, "state": "running", "total": 2, "current": "ratchets-v1.1.0", "started_at": "s"}
+    sent = []
+
+    def start(route):
+        sent.append(1)
+        now["body"] = {**base, "releases": [], "run": busy}
+        answer(busy)(route)
+
+    page.route("**/api/package-sync/publish-releases", start)
+    page.locator("#gitSyncSheet").get_by_role("button", name="Check releases").click()
+    expect(page.locator("#gitSyncSheet")).not_to_be_visible()
+    section = card.locator("#packageReleases")
+    expect(section.locator("h3")).to_have_text("Releases on second")
+    expect(section.locator(".chip")).to_have_text(["missing tag", "different commit"])
+    expect(section.locator(".action-row-meta-text").nth(1)).to_have_css("white-space", "normal")
+    section.get_by_role("button", name="Publish to second").click()
+    expect(page.locator("#confirmDialogMessage")).to_contain_text("Sends ratchets-v1.1.0:")
+    assert sent == []
+    page.locator("#confirmDialogOk").click()
+    expect(section.get_by_role("button", name="Publishing…")).to_be_disabled()
+    expect(section).to_contain_text("Publishing ratchets-v1.1.0, 1 of 2")
+    now["body"] = {**base, "releases": [release("fleet-ratchets", "in-sync"), moved], "run": {
+        **busy, "state": "done", "current": None, "finished_at": "f", "results": [
+            {"tag": "ratchets-v1.1.0", "state": "published", "detail": "2 files"},
+            {"tag": "helpers-v1.1.0", "state": "refused", "detail": "never moved"}]}}
+    _fake_clock.jump_interval(page, 2000, "package-sync-releases")
+    expect(page.locator("#toast")).to_contain_text("Published 1 of 2 releases to second")
+    expect(section.locator(".action-row-meta").first).to_contain_text("in sync · last publish: published (2 files)")
+    expect(section.locator(".chip")).to_have_text(["different commit"])
+    expect(section.get_by_role("button", name="Publish to second")).to_be_disabled()
+    assert sent == [1]
+
+
 def check_package_sync(page: Page) -> None:
     running = {**_IDLE, "run": 1, "state": "running", "total": 6, "current": _label("alpha-site", "fleet-helpers"), "started_at": "s",
                "items": _ITEMS}
@@ -228,13 +270,14 @@ def check_package_sync(page: Page) -> None:
         status=200, content_type="application/json", body=json.dumps(progress["now"])))
 
     card = page.locator("#packageSyncCard")
-    card.locator("summary").click()
-    expect(card.locator(".action-row-meta").first).to_have_text("1.0.0 · fleet-helpersbehind: 1.0.0 to 1.1.0")
+    # Sync all's sheet is open: its row for the package source leads here.
+    _check_releases(page, card, answer)
+    expect(card.locator("#packageSyncList .action-row-meta").first).to_have_text("1.0.0 · fleet-helpersbehind: 1.0.0 to 1.1.0")
     expect(card.locator("#packageSyncOut .action-row-meta")).to_have_text("up to date · 1.1.0 · fleet-ratchets")
     expect(card.locator("#packageSyncInHead")).to_have_text("In this update · 5 package moves")
     expect(card.locator("#packageSyncSources")).to_have_text("fleet-helpers: latest 1.1.0fleet-ratchets: latest 1.1.0")
     expect(card.locator("#packageSyncGo")).to_have_text("Update 5")
-    expect(card.locator(".card-toolbar button")).to_have_count(2)
+    expect(card.locator("#packageSyncBody > .card-toolbar button")).to_have_count(2)
     expect(card.locator("#packageSyncMeta")).to_have_text("5")
     expect(card.get_by_role("button", name="Revert to 0.8.0")).to_be_visible()
     _check_source_groups(card)

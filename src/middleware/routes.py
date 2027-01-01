@@ -318,8 +318,9 @@ _TERMINAL_GUARD_RULES: Tuple[_TerminalGuardRule, ...] = (
         lambda p: p.startswith("/api/package-sync/"),
         "passkey",
         "Package sync: a run commits a pin, installs it, runs each repo's gate and "
-        "pushes or merges with this computer's git sign-in. The list at "
-        "/api/package-sync and the count at /api/package-sync-progress stay "
+        "pushes or merges with this computer's git sign-in, and a publish pushes release "
+        "tags and files to the second git host. The list at /api/package-sync, the count at "
+        "/api/package-sync-progress and the check at /api/package-sync-releases stay "
         "token-gated so the Code card can draw its rows and counter without a passkey.",
     ),
     (

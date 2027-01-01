@@ -11,8 +11,9 @@ from app.webapp.routers.machine import package_sync as router_mod
 from src.middleware.routes import terminal_guard_level
 from src.package_sync import listing as listing_mod
 from src.package_sync import move as move_mod
+from src.package_sync import second_host_publish
 from src.webapp_config import update_webapp_config
-from tests._git_helper import GIT_HEAVY
+from tests._git_helper import GIT_HEAVY, git
 from tests._package_sync_repos import (
     add_helpers,
     gate_line,
@@ -107,7 +108,7 @@ def test_a_pair_moves_only_that_package_in_only_that_repo(sync_env, tmp_path, mo
     one = {"pairs": [{"id": "pins-it", "package": "fleet-helpers"}]}
     started = sync_env.post(url, json=one).json()
     refused = sync_env.post(url, json=one)
-    assert (refused.status_code, refused.json()["detail"]) == (409, router_mod._BUSY)
+    assert (refused.status_code, refused.json()["detail"]) == (409, router_mod.BUSY)
     release.set()
     results = _wait(sync_env, started["run"])["results"]
     assert [(r["name"], r["package"], r["outcome"]) for r in results] == [("pins-it", "fleet-helpers", "merged")]
@@ -197,3 +198,34 @@ def test_retry_skipped_runs_only_the_skipped_pairs_and_keeps_the_other_results(s
     last = {r["name"]: r for r in _wait(sync_env, again["run"])["results"]}
     assert last["was-busy"]["outcome"] == "merged" and last["pins-it"] == first["pins-it"]
     assert terminal_guard_level(url) == "passkey"
+
+
+def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_update(sync_env, tmp_path, monkeypatch):
+    assert sync_env.get("/api/package-sync-releases").json()["configured"] is False
+    assert sync_env.post("/api/package-sync/publish-releases").status_code == 409
+    assert terminal_guard_level("/api/package-sync/publish-releases") == "passkey"
+    src = tmp_path / "release-source"
+    for name in ("origin", "second"):
+        git(tmp_path, "init", "-q", "--bare", str(tmp_path / f"{name}.git"))
+        git(src, "remote", "add", name, str(tmp_path / f"{name}.git"))
+    git(src, "push", "-q", "origin", "--tags")
+    sync_env.app.state.webapp_config = update_webapp_config(release_checkout=str(src), release_second_remote="second")
+    body = sync_env.get("/api/package-sync-releases").json()
+    assert (body["remote"], body["error"]) == ("second", None)
+    # The latest release, and the older one a listed project pins.
+    assert [(r["tag"], r["state"]) for r in body["releases"]] == [
+        ("ratchets-v1.0.1", "missing-tag"), ("ratchets-v1.0.0", "missing-tag")]
+
+    hold, sent = threading.Event(), []
+    monkeypatch.setattr(second_host_publish, "publish_one",
+                        lambda target, release: hold.wait(30) and sent.append(release.tag) or {"tag": release.tag, "state": "x", "detail": ""})
+    assert sync_env.post("/api/package-sync/publish-releases").json()["state"] == "running"
+    refused = sync_env.post("/api/package-sync/run", json={})
+    assert (refused.status_code, refused.json()["detail"]) == (409, router_mod.PUBLISHING)
+    assert sync_env.post("/api/package-sync/publish-releases").status_code == 409
+    hold.set()
+    for _ in range(300):
+        if sync_env.get("/api/package-sync-releases").json()["run"]["state"] == "done":
+            break
+        time.sleep(0.1)
+    assert sent == ["ratchets-v1.0.1", "ratchets-v1.0.0"]
