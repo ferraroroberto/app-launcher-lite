@@ -2,7 +2,8 @@
 
 ``GET  /api/package-sync-releases``            -> ``{configured, remote, why, checkout, source, checkout_detected,
                                                   second_detected, error, checked_at, releases: [{package,
-                                                  version, tag, state, why}], run}``; ``state`` is ``in-sync``,
+                                                  version, tag, state, why, latest,
+                                                  repairable}], run}``; ``state`` is ``in-sync``,
                                                   ``missing-tag``, ``missing-files``, ``different-commit`` or
                                                   ``unknown``. A check is kept ten minutes; ``?refresh=1`` reads
                                                   both hosts again. ``run`` counts the running (or last) publish
@@ -10,7 +11,10 @@
                                                   sign-in (``src.package_sync.release_setup``)
 ``POST /api/package-sync/publish-releases``    -> checks again, then pushes each missing tag and publishes the
                                                   files of each package's latest release, or of the ``tags``
-                                                  the body names; 409 while an update or another publish runs
+                                                  the body names; 409 while an update or another publish runs.
+                                                  With ``repair`` the named ``tags`` are repaired: the one
+                                                  package version listed without digests is deleted and its
+                                                  files sent again; 409 while the publisher sends no digests
 
 The GET is token-gated; the POST is passkey-gated with the other ``/api/package-sync/`` writes
 (``src/middleware/routes.py``), because it pushes with this computer's git and ``glab`` sign-in.
@@ -52,11 +56,12 @@ def _check(cfg: WebappConfig, target: second_host.Target) -> Dict[str, Any]:
 
 class PublishBody(BaseModel):
     tags: List[str] = []  # older releases the owner picked; empty sends the latest ones
+    repair: bool = False  # replace the named releases' digest-less package versions
 
 
-def _publish(cfg: WebappConfig, target: second_host.Target, tags: List[str]) -> None:
+def _publish(cfg: WebappConfig, target: second_host.Target, body: PublishBody) -> None:
     second_host_publish.publish(target, rows(cfg.projects_dir, cfg.projects_ignore), cfg.gitlab_host,
-                                second_host_publish.RUN, tags)
+                                second_host_publish.RUN, body.tags, repair=body.repair)
 
 
 def _snapshot() -> Dict[str, Any]:
@@ -89,11 +94,16 @@ async def package_release_setup(request: Request) -> Dict[str, Any]:
 @router.post("/api/package-sync/publish-releases")
 async def publish_releases(request: Request, body: Optional[PublishBody] = None) -> Dict[str, Any]:
     """Send the second host the release tags and files it lacks, on a thread of its own."""
+    asked = body or PublishBody()
+    if asked.repair and not asked.tags:
+        raise HTTPException(status_code=422, detail="a repair names the releases it replaces")
     cfg: WebappConfig = request.app.state.webapp_config
     target = second_host.target_of(await run_on(OUTBOUND, release_target.detect, cfg))
     if target is None:
         raise HTTPException(status_code=409, detail="no second git host is set or detected")
     problem = await run_on(OUTBOUND, second_host.config_problem, target)
+    if not problem and asked.repair:
+        problem = await run_on(OUTBOUND, second_host_publish.repair_problem, target)
     if problem:
         raise HTTPException(status_code=409, detail=problem)
     if second_host_publish.running():
@@ -108,8 +118,8 @@ async def publish_releases(request: Request, body: Optional[PublishBody] = None)
             logger.error("❌ packages: the publish stopped (%s)", future.exception())
             second_host_publish.RUN.finish(f"{type(future.exception()).__name__}: {future.exception()}")
 
-    future = PACKAGE_SYNC.submit(_publish, cfg, target, body.tags if body else [])
+    future = PACKAGE_SYNC.submit(_publish, cfg, target, asked)
     _FLIGHT.add(future)
     future.add_done_callback(_done)
-    logger.info("ℹ️ packages: publishing the releases %s lacks from %s", target.remote, Path(target.checkout).name)
+    logger.info("ℹ️ packages: %s on %s from %s", "repairing releases" if asked.repair else "publishing the missing releases", target.remote, Path(target.checkout).name)
     return _snapshot()

@@ -217,6 +217,11 @@ def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_u
     assert [(r["tag"], r["state"]) for r in body["releases"]] == [
         ("ratchets-v1.0.1", "missing-tag"), ("ratchets-v1.0.0", "missing-tag")]
 
+    # A repair names its releases, and does not start while the publisher is not seen to send digests.
+    assert sync_env.post("/api/package-sync/publish-releases", json={"repair": True}).status_code == 422
+    refused = sync_env.post("/api/package-sync/publish-releases", json={"repair": True, "tags": ["ratchets-v1.0.1"]})
+    assert refused.status_code == 409 and "pull the release checkout" in refused.json()["detail"]
+
     hold, sent = threading.Event(), []
     monkeypatch.setattr(second_host_publish, "publish_one",
                         lambda target, release, say: hold.wait(30) and sent.append(release.tag) or {"tag": release.tag, "state": "x", "detail": ""})

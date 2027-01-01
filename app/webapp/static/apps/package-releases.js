@@ -53,6 +53,11 @@ function sendable() {
   return body.releases.filter(function (r) { return lacking(r) && r.latest !== false; });
 }
 
+// What Repair on the main button replaces, offered only while there is nothing to publish.
+function mendable() {
+  return sendable().length ? [] : body.releases.filter(function (r) { return r.repairable && r.latest !== false; });
+}
+
 // The last publish's word on a row, dropped where the check read since says otherwise.
 function lastSaid(release) {
   const last = body.run.results.find(function (r) { return r.tag === release.tag; });
@@ -60,17 +65,22 @@ function lastSaid(release) {
   return 'last publish: ' + (RESULT[last.state] || last.state) + (last.detail ? ' (' + last.detail + ')' : '');
 }
 
-function pickButton(release) {
+// Publish for an older version that lacks something, Repair for one listed without digests.
+function rowButton(release) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'button-surface';
-  btn.dataset.track = 'package-releases.publish-one';
-  btn.textContent = 'Publish';
-  btn.setAttribute('aria-label', 'Publish ' + release.tag);
+  if (release.repairable) btn.dataset.track = 'package-releases.repair-one';
+  else btn.dataset.track = 'package-releases.publish-one';
+  btn.textContent = release.repairable ? 'Repair' : 'Publish';
+  btn.setAttribute('aria-label', btn.textContent + ' ' + release.tag);
   // The rows run to the card's edges, so the button takes the same inset as their text.
   btn.style.marginInlineEnd = '10px';
   btn.disabled = publishing();
-  btn.addEventListener('click', function () { publish([release], [release.tag]); });
+  btn.addEventListener('click', function () {
+    if (release.repairable) repair([release]);
+    else publish([release], [release.tag]);
+  });
   return btn;
 }
 
@@ -85,7 +95,7 @@ function releaseRow(release) {
     ].filter(Boolean).join(SEP),
     chips: state ? [chip(state[0], state[1])] : [],
     inert: true,
-    trailing: pick ? pickButton(release) : null,
+    trailing: pick || release.repairable ? rowButton(release) : null,
   });
   // A reason wraps under its chip, never cut short; set here, so the first load carries no rule for it.
   const meta = made.li.querySelector('.action-row-meta');
@@ -116,8 +126,11 @@ function render() {
   const run = body.run;
   const button = part('publish');
   part('title').textContent = 'Releases on ' + body.remote;
-  button.textContent = publishing() ? 'Publishing…' : 'Publish to ' + body.remote;
-  button.disabled = publishing() || !sendable().length;
+  const mend = mendable().length > 0;
+  button.textContent = publishing() ? 'Publishing…' : (mend ? 'Repair on ' : 'Publish to ') + body.remote;
+  if (mend) button.dataset.track = 'package-releases.repair';
+  else button.dataset.track = 'package-releases.publish';
+  button.disabled = publishing() || !(mend || sendable().length);
   part('check').disabled = publishing();
   const status = part('state');
   if (publishing()) {
@@ -190,11 +203,25 @@ async function publish(list, tags) {
     action: 'Publish',
     tone: 'primary',
   });
-  if (!ok) return;
+  if (ok) await send('Publish', { tags: tags });
+}
+
+async function repair(list) {
+  const ok = await confirmDialog({
+    title: 'Repair on ' + body.remote + '?',
+    message: 'Deletes ' + list.map(function (r) { return r.package + ' ' + r.version; }).join(' and ') + ' from the package ' +
+      'registry on ' + body.remote + ', where the files have no digests, then sends the files again and reads each digest ' +
+      'back. Until then that version cannot be installed from there. Nothing else is deleted.',
+    action: 'Repair',
+  });
+  if (ok) await send('Repair', { tags: list.map(function (r) { return r.tag; }), repair: true });
+}
+
+async function send(what, asked) {
   try {
-    body.run = await terminalJsonApi('/api/package-sync/publish-releases', { method: 'POST', body: { tags: tags } });
+    body.run = await terminalJsonApi('/api/package-sync/publish-releases', { method: 'POST', body: asked });
   } catch (exc) {
-    apiFailToast('Publish did not start', exc);
+    apiFailToast(what + ' did not start', exc);
     return;
   }
   render();
@@ -249,7 +276,11 @@ export function wireReleases(section) {
   part('scope').style.marginInline = '0';
   part('detected').style.marginInline = '0';
   part('rows').style.marginInline = '-14px';
-  part('publish').addEventListener('click', function () { publish(sendable(), []); });
+  part('publish').addEventListener('click', function () {
+    const mend = mendable();
+    if (mend.length) repair(mend);
+    else publish(sendable(), []);
+  });
   part('check').addEventListener('click', check);
   part('settings').addEventListener('click', function () { openSettingsAt('releaseCheckout'); });
   part('docs').addEventListener('click', function () { openDocumentAt(RELEASE_DOC); });
