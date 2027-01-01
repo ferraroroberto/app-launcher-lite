@@ -1,11 +1,13 @@
 """Package sync: move every repo that pins a versioned fleet package to a new version.
 
-``GET  /api/package-sync``                 -> ``{go_live, packages: [{name, latest, error, repos}], repos: [{id, name,
+``GET  /api/package-sync``                 -> ``{go_live, packages: [{name, latest, error, repos, host}], repos: [{id, name,
                                               package, pinned, latest, state, part, forge, settings_error,
-                                              source_error, revert_to, mr: {state, number, url, to, why}, live}],
+                                              source_error, revert_to, mr: {state, number, url, to, why}, live,
+                                              source, source_note, pin_file, pin_line, installed,
+                                              installed_why, clears}],
                                               mrs_read_at, run}``
                                               (``live``, runtime rows only: ``{state, pin, installed, served,
-                                              running, why, attempt}``, ``src/package_sync/live.py``)
+                                              running, why, step, attempt}``, ``src/package_sync/live.py``)
                                               (``?refresh=1`` reads the package sources again)
 ``GET  /api/package-sync-progress``        -> the running (or last) run: ``done`` of ``total``, ``current``, ``results``,
                                               ``items`` (the pins it walks: ``{id, name, package, from, to}``)
@@ -53,7 +55,14 @@ from src.build_info import repo_root
 from src.chief.events import fix_filed
 from src.clients import gitlab
 from src.clients import session as session_client
-from src.package_sync import failure, golive, journal, live, second_host_publish
+from src.package_sync import (
+    failure,
+    golive,
+    journal,
+    live,
+    provenance,
+    second_host_publish,
+)
 from src.package_sync.listing import clear_versions, listing, managed, rows
 from src.package_sync.move import SKIPPED, Context
 from src.package_sync.origin import listed_pin
@@ -96,6 +105,8 @@ def _read(cfg: WebappConfig, refresh: bool) -> Dict[str, Any]:
     pinned = _rows(cfg)
     body = listing(pinned, Path(cfg.projects_dir), gitlab.snapshot(), cfg.gitlab_group, cfg.gitlab_host, refresh)
     _add_live(body["repos"], [row for row in pinned if row.package.runtime])
+    for item in body["repos"]:  # last: the step depends on whether its app is live
+        item["clears"] = provenance.clears(item)
     return {**body, "go_live": cfg.package_go_live}
 
 

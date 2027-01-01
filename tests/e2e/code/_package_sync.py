@@ -40,13 +40,20 @@ _ROWS = [
      "revert_to": None, "mr": {"state": "none"}, "forge": "gitlab",
      # Pinned on the latest release, its app still on the one before: never "up to date".
      "live": {"state": "behind", "pin": "1.1.0", "installed": "1.0.0", "served": "abc1234", "running": True,
-              "why": "1.0.0 is installed, 1.1.0 is pinned"}},
+              "why": "1.0.0 is installed, 1.1.0 is pinned"},
+     "clears": "install requirements.txt into its .venv, then restart its app to go live"},
 ]
+_ORIGIN = {"source": "GitLab package registry", "source_note": "but the pin line names: GitHub release",
+           "pin_file": "requirements.txt", "pin_line": 7, "installed": "1.0.0", "installed_why": "",
+           "clears": "bump the pin to 1.1.0 (press Update)"}
+_ROWS = [{**_ORIGIN, **r} for r in _ROWS]
 # Repos from other sources: listed as state, never counted as a move.
 _STATE_ROWS = [
-    {**_behind("hub-app", "fleet-helpers"), "forge": "github"},
-    {**_behind("hub-app", "fleet-ratchets"), "forge": "github", "pinned": "1.1.0", "state": "current"},
-    {**_behind("loose-app", "fleet-ratchets"), "forge": "unknown"},
+    {**_ORIGIN, **_behind("hub-app", "fleet-helpers"), "forge": "github", "source": "GitHub release",
+     "source_note": "", "clears": "bump the pin to 1.1.0 (in the repo, then pull it)"},
+    {**_ORIGIN, **_behind("hub-app", "fleet-ratchets"), "forge": "github", "pinned": "1.1.0", "state": "current",
+     "source": "GitHub release", "source_note": "", "installed": "", "installed_why": "no .venv", "clears": ""},
+    {**_ORIGIN, **_behind("loose-app", "fleet-ratchets"), "forge": "unknown"},
 ]
 _ITEMS = [{"id": r["id"], "name": r["name"], "package": r["package"], "from": r["pinned"], "to": None} for r in _ROWS]
 
@@ -55,7 +62,7 @@ def _label(repo: str, package: str, before: str = "1.0.0") -> str:
     return f"{repo}\u00a0· {package}\u00a0· {before}\u00a0→\u00a01.1.0"
 
 
-_PACKAGES = [{"name": name, "latest": "1.1.0", "error": None, "repos": 1}
+_PACKAGES = [{"name": name, "latest": "1.1.0", "error": None, "repos": 1, "host": "GitHub"}
              for name in ("fleet-helpers", "fleet-ratchets")]
 _RESULTS = [
     {"id": "alpha-site", "name": "alpha-site", "from": "1.0.0", "to": "1.1.0", "outcome": "merged",
@@ -208,7 +215,12 @@ def _check_source_groups(card) -> None:
     # One line per app, every package on it: a pill only where it is not up to date.
     line = github.locator("li")
     expect(line).to_have_count(1)
-    expect(line.locator(".package-sync-state")).to_have_text(["fleet-helpersBehind", "fleet-ratchetsUp to date"])
+    expect(line.locator(".package-sync-state")).to_contain_text(["fleet-helpersBehind", "fleet-ratchetsUp to date"])
+    # Each package says where it comes from, and then what clears its state or that nothing does.
+    expect(line.locator(".git-sync-reasons")).to_have_text([
+        "source: GitHub release · requirements.txt line 7 pins 1.0.0 · installed 1.0.0",
+        "To clear: bump the pin to 1.1.0 (in the repo, then pull it)",
+        "source: GitHub release · requirements.txt line 7 pins 1.1.0 · installed unknown: no .venv · nothing to clear"])
     expect(line.locator(".chip")).to_have_text(["Behind"])
     expect(github.locator("button")).to_have_count(0)
     expect(card.locator('[data-fold="packages-other"] button')).to_have_count(0)
@@ -218,7 +230,8 @@ def _check_source_groups(card) -> None:
 def _check_releases(page: Page, card, answer) -> None:
     # Each release's state on the second host; Publish asks once, sends, and shows each result.
     def release(package: str, state: str, why: str = "") -> dict:
-        return {"package": package, "version": "1.1.0", "tag": f"{package[6:]}-v1.1.0", "state": state, "why": why}
+        return {"package": package, "version": "1.1.0", "tag": f"{package[6:]}-v1.1.0", "state": state, "why": why,
+                "channel": "GitLab package registry", "fix": "do this" if state == "unknown" else ""}
 
     base = {"configured": True, "remote": "second", "error": None, "checked_at": "t", "run": _IDLE}
     moved = release("fleet-helpers", "different-commit", "the tag on second points at another commit")
@@ -258,7 +271,8 @@ def _check_releases(page: Page, card, answer) -> None:
             {"tag": "helpers-v1.1.0", "state": "skipped", "detail": "never moved"}]}}
     _fake_clock.jump_interval(page, 2000, "package-sync-releases")
     expect(page.locator("#toast")).to_contain_text("Published 1 of 1 releases to second, skipped 1 at another commit")
-    expect(section.locator(".action-row-meta").first).to_contain_text("in sync · last publish: published (2 files)")
+    expect(section.locator(".action-row-meta").first).to_contain_text(
+        "in sync · GitLab package registry · last publish: published (2 files)")
     expect(section.locator(".chip")).to_have_text(["missing tag", "different commit"])
     expect(section).not_to_contain_text("never moved")  # the check's reason is the row's one word on it
     expect(section.get_by_role("button", name="Publish to second")).to_be_disabled()
@@ -272,6 +286,7 @@ def _check_releases(page: Page, card, answer) -> None:
     now["body"] = {**base, "releases": listed}
     section.get_by_role("button", name="Check").click()
     expect(section.get_by_role("button", name=re.compile("^Repair"))).to_have_text(["Repair on second", "Repair"])
+    expect(section.locator(".action-row-meta").first).to_contain_text("the registry omits digests · to clear: do this")
     section.get_by_role("button", name="Repair ratchets-v1.1.0").click()
     expect(page.locator("#confirmDialogMessage")).to_contain_text("Deletes fleet-ratchets 1.1.0 from the package registry")
     page.locator("#confirmDialogClose").click()
@@ -347,13 +362,21 @@ def check_package_sync(page: Page) -> None:
     # Sync all's sheet is open: its row for the package source leads here.
     _check_releases(page, card, answer)
     expect(card.locator("#packageSyncList .action-row-meta").first).to_have_text("1.0.0 · fleet-helpersbehind: 1.0.0 to 1.1.0")
+    expect(card.locator("#packageSyncList > li").first.locator(".git-sync-reasons")).to_have_text([
+        "source: GitLab package registry (but the pin line names: GitHub release) · requirements.txt line 7 pins 1.0.0"
+        " · installed 1.0.0", "To clear: bump the pin to 1.1.0 (press Update)"])
+    # The lines push the row taller; they never squash its name or its chip.
+    squashed = card.locator("#packageSyncList > li").first.evaluate("""li => ['.action-row-title', '.action-row-meta'].filter(
+        q => { const e = li.querySelector(q); return e.clientHeight < e.scrollHeight - 1; })""")
+    assert squashed == []
     expect(card.locator("#packageSyncOut .action-row-meta")).to_contain_text(
         "not live: 1.0.0 is installed, 1.1.0 is pinned, app serves abc1234")
     expect(card.locator("#packageSyncOut")).to_contain_text("installed 1.0.0, pinned 1.1.0")
     expect(card.locator("#packageSyncOut")).not_to_contain_text("up to date")
     expect(card.get_by_role("switch", name="Go live automatically")).to_have_attribute("aria-checked", "true")
     expect(card.locator("#packageSyncInHead")).to_have_text("In this update · 5 package moves")
-    expect(card.locator("#packageSyncSources")).to_have_text("fleet-helpers: latest 1.1.0fleet-ratchets: latest 1.1.0")
+    expect(card.locator("#packageSyncSources")).to_have_text(
+        "fleet-helpers: latest 1.1.0 on GitHubfleet-ratchets: latest 1.1.0 on GitHub")
     expect(card.locator("#packageSyncGo")).to_have_text("Update 5")
     expect(card.locator("#packageSyncBody > .card-toolbar button")).to_have_count(2)
     expect(card.locator("#packageSyncMeta")).to_have_text("5")

@@ -90,7 +90,7 @@ function releaseRow(release) {
   const made = actionRow({
     id: release.tag,
     title: release.package + ' ' + release.version,
-    meta: [state ? '' : 'in sync', release.why, pick ? 'older version, left out of Publish above' : '',
+    meta: [state ? '' : 'in sync', release.channel, release.why, release.fix ? 'to clear: ' + release.fix : '', pick ? 'older version, left out of Publish above' : '',
       lastSaid(release),
     ].filter(Boolean).join(SEP),
     chips: state ? [chip(state[0], state[1])] : [],

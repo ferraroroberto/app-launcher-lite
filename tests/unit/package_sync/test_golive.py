@@ -141,15 +141,38 @@ def test_a_restart_that_needs_confirmation_is_left_to_the_owner(tmp_path, behind
 
 
 @pytest.mark.parametrize("app, state", [
-    (live.App("unknown", why="the listening ports could not be read"), live.UNKNOWN),
+    (live.App("unknown", why="the listening ports could not be read", step="Refresh"), live.UNKNOWN),
     (live.App("served", 8999, "/api/version", "0000000"), live.UNKNOWN),
     (live.App("none"), live.LIVE),
 ])
-def test_an_unread_app_is_never_live(behind, app, state):
+def test_an_unread_app_is_never_live_and_names_a_step(behind, app, state):
     _install(behind, NEW)
     git(behind, "merge", "-q", "--ff-only", "origin/main")
 
-    assert live.assess(_row(behind), NEW, app).state == state
+    found = live.assess(_row(behind), NEW, app)
+    assert (found.state, bool(found.step)) == (state, state != live.LIVE)
+
+
+def test_every_unread_app_names_its_step(behind, monkeypatch):
+    endpoint = live.declaration.parse_endpoint({}, 8999)
+    for found, ports, processes in (
+        ((None, 0, "unreadable"), set(), []), ((endpoint, 8999, ""), None, []),
+        ((endpoint, 8999, ""), {8999}, []), ((None, 0, ""), set(), None),
+        ((None, 0, ""), set(), [live.preflight.ProcessRow(1, "python.exe", str(behind), "")]),
+    ):
+        monkeypatch.setattr(live, "endpoint_of", lambda _row, found=found: found)
+        app = live.app_of(_row(behind), ports, lambda processes=processes: processes, lambda *a, **k: None)
+        assert app.state == "unknown" and app.why and app.step
+
+
+def test_an_install_short_of_the_pin_names_the_pull_the_install_and_the_restart(behind):
+    row = _row(behind)
+    assert live.assess(row, NEW, live.App("none")).step == (
+        "pull this checkout, then install requirements.txt into its .venv")
+    git(behind, "merge", "-q", "--ff-only", "origin/main")
+    served = live.App("served", 8999, "/api/version", "abc")
+    assert live.assess(_row(behind), NEW, served).step == (
+        "install requirements.txt into its .venv, then restart its app to go live")
 
 
 def test_an_app_serving_the_commit_before_the_bump_is_behind(behind):
@@ -160,6 +183,7 @@ def test_an_app_serving_the_commit_before_the_bump_is_behind(behind):
     state = live.assess(_row(behind), NEW, live.App("served", 8999, "/api/version", old_sha))
 
     assert state.state == live.BEHIND and OLD in state.why
+    assert state.step == "restart its app to go live"
 
 
 @pytest.mark.parametrize("code, outcome, alert", [

@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from src.clients import gitlab
-from src.package_sync import journal
+from src.package_sync import journal, provenance
+from src.package_sync.live import installed_release
 from src.package_sync.origin import listed_pin
 from src.package_sync.pins import (
     PACKAGES,
@@ -146,8 +147,8 @@ def bump_mr(row: PinnedRepo, cache: Dict[str, Any], group: str, gitlab_host: str
 def listing(
     pinned: Sequence[PinnedRepo], cwd: Path, cache: Dict[str, Any], group: str, gitlab_host: str, refresh: bool,
 ) -> Dict[str, Any]:
-    """``{packages: [{name, latest, error, repos}], repos: [...], mrs_read_at}``; a row's ``forge`` says
-    whether it is :func:`managed`.
+    """``{packages: [{name, latest, error, repos, host}], repos: [...], mrs_read_at}``; a row's ``forge`` says
+    whether it is :func:`managed`, its ``source`` where its package comes from (:mod:`src.package_sync.provenance`).
 
     Every known package has a line, one no project here pins included (``repos`` 0, its source
     not read): left out, a computer with older checkouts would seem not to know the package.
@@ -159,16 +160,23 @@ def listing(
         found, error = _versions(row.package, row.source, cwd, refresh)
         latest = found[-1] if found else None
         line = packages.setdefault((row.package.name, row.source),
-                                   {"name": row.package.name, "latest": latest, "error": error or None, "repos": 0})
+                                   {"name": row.package.name, "latest": latest, "error": error or None, "repos": 0,
+                                    "host": provenance.host_name(row.source, gitlab_host)})
         line["repos"] += 1
         pin, local_pin = listed_pin(row)
         row = replace(row, pinned=pin)
         state, part = state_of(pin, latest)
         if local_pin and state == "current":
             state = "stale"  # nothing to move: only this checkout is behind
+        owner = forge_of(row, gitlab_host)
+        installed, _, unread = installed_release(row)
         repos.append({
             "id": row.id, "name": row.name, "package": row.package.name, "pinned": row.pinned,
-            "local_pinned": local_pin, "latest": latest, "state": state, "part": part, "forge": forge_of(row, gitlab_host),
+            "local_pinned": local_pin, "latest": latest, "state": state, "part": part, "forge": owner,
+            "source": provenance.source_for(owner), "source_note": provenance.source_note(owner, row.spec, gitlab_host),
+            # Origin's pin may sit on another line of its own copy of the file.
+            "pin_file": row.settings.requirements, "pin_line": 0 if local_pin else row.line,
+            "installed": installed, "installed_why": unread,
             "settings_error": row.settings.error or None,
             "mr": bump_mr(row, cache, group, gitlab_host), "source_error": error or None,
             "revert_to": journal.revert_target(entries, row.id, row.package.name, row.pinned),

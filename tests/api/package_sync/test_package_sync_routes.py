@@ -63,7 +63,7 @@ def test_the_list_names_each_pinning_repo_with_its_pin_and_the_latest(sync_env):
         [("pins-it", "1.0.0", "1.0.1")]
     assert body["packages"] == [
         {"name": "fleet-helpers", "latest": None, "error": None, "repos": 0},
-        {"name": "fleet-ratchets", "latest": "1.0.1", "error": None, "repos": 1}]
+        {"name": "fleet-ratchets", "latest": "1.0.1", "error": None, "repos": 1, "host": "another source"}]
 
 
 def test_a_run_goes_on_in_the_background_and_a_second_start_is_refused(sync_env, monkeypatch):

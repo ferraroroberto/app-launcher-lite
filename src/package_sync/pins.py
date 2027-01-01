@@ -23,6 +23,8 @@ from src.git_utils import run_git_proc
 LS_REMOTE_TIMEOUT_S = 60
 
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+#: The address in a pin line, without pip's ``git+`` marker.
+SPEC_URL = re.compile(r"@\s*(?:git\+)?(\S+)")
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,12 @@ def pin_spec(package: Package, requirements: str) -> Optional[str]:
     """The pin line itself (``name @ url``), what pip installs; None when there is none."""
     m = _pin_re(package).search(requirements)
     return m[0].strip() if m else None
+
+
+def pin_line(package: Package, requirements: str) -> int:
+    """The 1-based line the pin is on; 0 when there is none."""
+    m = _pin_re(package).search(requirements)
+    return requirements.count("\n", 0, m.start(1)) + 1 if m else 0
 
 
 def repin(package: Package, requirements: str, new: str) -> str:

@@ -768,13 +768,15 @@ surfaces:
     holds:
       - the heading's count of GitLab package rows behind, or how far an update run is, in package moves
       - an Update button with the count of package moves it would make, and Refresh (check for new versions)
-      - "a Package sources section: one line per known package with its latest release, why it could not be read, or that no project here uses it"
+      - "a Package sources section: one line per known package with its latest release and the host it was read on, why it could not be read and what to do, or that no project here uses it"
       - "on the Releases on section, that the setting covers every package of the source on this computer, what was detected, Change in Settings and How it works; while a value is unknown, the reason with Set it up in Settings"
       - "with a second git host in the settings, a Releases on section: one row per release - in sync in plain words, or a missing tag, missing files, different commit or unknown chip with its reason - and its last publish result where the check still agrees with it, with Publish to (the remote) and Check; while a publish runs, the tag, the count, the step it is on and how long that step has run; an older pinned version that lacks something has its own Publish button, and a release whose files are listed without digests has Repair, also on the main button when there is nothing to publish"
       - "three foldable groups by the forge of each project's origin, each heading with its project count: GitLab (open), GitHub (folded) and Other (folded); a group with no project has no heading"
       - in GitHub and Other, one line per project with each package it pins and its state - Up to date in plain words, or a Behind, Not pulled or Unknown pill - and no action
       - "in GitLab, the repo rows split into In this update (the moves planned, running or last made) and Not in this update (up to date, skipped or unknown, each saying why), each heading with its count"
       - 'in GitLab, one row per project folder and package it pins - the version it is on, up to date in plain words, or one chip (behind with both versions, local checkout behind origin, version unknown, updated or gate failed), the update bot''s open merge request with a link, and the last run''s reason, with the next step of an unknown one, where it did not update'
+      - "under each package in every group, its source (GitHub release or GitLab package registry, by the repo's owner, and what the pin line names where that differs), the pin's file, line and version, the installed version or why it is unknown, and a To clear line with the next step, or nothing to clear"
+      - on a Releases on row, the channel it is checked on and what clears a missing or unknown release
       - on a row whose move kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
       - "a Go live automatically switch: a merged runtime bump in a GitLab repo is pulled, installed and restarted without a tap"
