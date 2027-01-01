@@ -61,7 +61,7 @@ import { runBusy } from '../_vendored/controls/button/busy.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { brandIconEl } from '../widgets/dom-utils.js';
-import { isOffBoard } from '../shared/session-kinds.js';
+import { heldRingText, isOffBoard } from '../shared/session-kinds.js';
 import { singleFlight } from '../shared/poll.js';
 import { agoText, fmtCardStamp, fmtDuration } from '../shared/format.js';
 import { avatar, chip, sessionStatusMeta, sessionStatusParts } from '../widgets/glance.js';
@@ -207,7 +207,7 @@ function renderSessionCard(card, openItem) {
   if (trust) chips.push(trust.chip);
   // A remembered Pause's chip says the lane's state, so the meta drops its status word.
   const parts = sessionStatusParts(card.status, card.age_seconds, { chief: chief, hideStatus: stalled || !!pause || !!stateEl });
-  const bits = [card.project || '', parts.status].filter(Boolean);
+  const bits = [card.project || '', heldRingText(card) || parts.status].filter(Boolean);
   const known = state.agents.find(function (a) { return a.id === card.agent; });
   const agentId = String(card.agent || 'copilot');
   const title = summaryTitle(card, sessionLabel(card));

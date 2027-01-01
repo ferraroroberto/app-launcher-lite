@@ -1,5 +1,6 @@
 /* What kind of session a row is (chief, job run) and the
    confirm wording for stopping one. */
+import { fmtDuration } from './format.js';
 
 // The standing fleet chief (cross-tab parity): one label="chief"
 // PTY session. Same label-first, name-fallback match everywhere a session
@@ -34,6 +35,13 @@ export function isManagedSession(s) {
 export function isOffBoard(item) {
   if (isChiefSession(item) && item.mailbox_unread_seconds != null) return false;
   return isManagedSession(item);
+}
+// Why the doorbell has not rung a chief with waiting mail, or '' when it has or
+// has held for under a minute (a chief finishing its turn is no news).
+export function heldRingText(item) {
+  const held = item.doorbell_held;
+  if (!held || held.age_seconds < 60) return '';
+  return 'no ring ' + fmtDuration(held.age_seconds) + ': ' + held.why;
 }
 export const SESSION_RESTART_CONFIRM = {
   title: 'Restart this session?',

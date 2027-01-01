@@ -260,6 +260,7 @@ async def _build_sessions_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[
         # A model switch under way or unconfirmed, so the chip follows it from
         # the row it already reads and a reload shows the same state.
         switches = await steps.run("read_model_switches", answer_jobs.model_switches)
+        held = chief_doorbell.held_ring(cfg)
         loads = await steps.run("lane_load", _lane_readings, cfg, sessions)
         for sess in sessions:
             sess["load"] = loads.get(str(sess.get("session_id")))
@@ -275,6 +276,7 @@ async def _build_sessions_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[
             sess["board_age_seconds"] = placed.get("age_seconds") if placed else None
             sess["mailbox_unread_seconds"] = (
                 placed.get("mailbox_unread_seconds") if placed else None)
+            sess["doorbell_held"] = held if board._is_chief_card(sess) else None
     questions = await steps.run("chief_questions", _chief_questions, cfg)
     owner = await steps.run("owner_checks", _owner_checks)
     cpu = await steps.run("machine_cpu", _machine_cpu, cfg)

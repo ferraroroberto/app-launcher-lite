@@ -490,6 +490,7 @@ surfaces:
       - the second card on the Code tab, open by default
     holds:
       - the chief's row first, running or stopped
+      - "on a running chief's row, no ring, for how long and why, in place of its status while the doorbell has held mail back for a minute"
       - one row per session this launcher started, with a one-line title, a status line, a plain CPU percentage, a status mark and the kebab; no avatar and no agent
       - the mark is a spinner while the agent works, a blue dot while it waits for you, a pause symbol while it is idle, a red dot after a Stop until the row leaves, a question mark when the status cannot be read, and nothing when detached
       - the CPU percentage is the session's share of all the machine's cores, in tabular figures, and a dash when it is unknown
@@ -2558,7 +2559,7 @@ surfaces:
       - a needs folder trust chip on a session sitting on Copilot's trust prompt
       - "under a Copilot lane stopped on its plan, a Plan ready for review block: the plan's summary, with Approve and Refine"
       - "under a Copilot lane held at a tool-permission prompt, a Waiting for permission block: what the call asks to do, with Allow and Deny"
-      - the chief's row with a mailbox unread chip, only while the doorbell is on and a mailbox event has waited 15 minutes
+      - the chief's row with a mailbox unread chip and why no ring was sent, only while the doorbell is on and a mailbox event has waited 15 minutes
       - the owner-check groups Before you start, Validate to close and Try what shipped, one fold each
       - an unfolded owner check's command block with Copy and its expected result, each missing one said on its own line
       - on an owner check with no note, a no note or note unconfirmed chip and, unfolded, why there is none

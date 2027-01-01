@@ -314,6 +314,10 @@ async def _build_board_payload(cfg: WebappConfig, steps: BuildSteps) -> Dict[str
         live, state["rows"], active_issues["rows"], claim_states,
         chief_unread_seconds=chief_unread,
     )
+    held = chief_doorbell.held_ring(cfg)
+    for card in session_cards:
+        if board._is_chief_card(card):
+            card["doorbell_held"] = held
     # A session opened from a Board card copies the same link as one opened
     # from the Coding tab, which reads ``web_url``. Same bounded reads, off
     # the loop and cached, so the Board poll re-uses whatever the
