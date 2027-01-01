@@ -77,7 +77,7 @@ _HISTORY_ROWS = "#teamOsHistory li.teamos-history-item"
 # A touch swipe on a row: the edge it uncovered and the pane's word.
 SWIPE = """([rows, index, dx]) => {
   const row = document.querySelectorAll(rows)[index];
-  const surface = row.querySelector('.swipe-surface');
+  const surface = row.querySelector('.action-row-swipe-surface');
   const box = surface.getBoundingClientRect();
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
@@ -87,7 +87,7 @@ SWIPE = """([rows, index, dx]) => {
   fire('pointermove', x + dx / 2);
   fire('pointermove', x + dx);
   const side = row.dataset.swipe || '';
-  const pane = side && row.querySelector('.swipe-pane--' + side);
+  const pane = side && row.querySelector(`.action-row-swipe-pane[data-side="${side}"]`);
   const label = pane ? pane.textContent.trim() : '';
   fire('pointerup', x + dx);
   return { side, label };
@@ -115,7 +115,7 @@ def _walk_stop(page: Page, rows: Locator, resumes: List[Any]) -> None:
     def _run_again(query: str) -> None:
         running.update(live="running", live_sessions=["s-run"])
         search.fill(query)
-        expect(rows.first.locator(".teamos-live")).to_have_attribute("data-live", "running")
+        expect(rows.first.locator(".action-row-status")).to_have_attribute("data-status", "running")
 
     _run_again("forecast")
     rows.first.locator(".action-row-kebab").click()
@@ -124,7 +124,7 @@ def _walk_stop(page: Page, rows: Locator, resumes: List[Any]) -> None:
     expect(menu.locator("[data-item=teamos-history-resume-btn]")).to_have_count(0)
     menu.locator("[data-item=teamos-history-stop-btn]").click()
     wait_until(page, lambda: stops == ["s-run"], "the stop POST")
-    expect(rows.first.locator(".teamos-live")).to_have_count(0)
+    expect(rows.first.locator(".action-row-status")).to_have_count(0)
     rows.first.locator(".action-row-kebab").click()
     expect(open_row_menu(page).locator(".row-menu-label").first).to_have_text("Resume")
     page.keyboard.press("Escape")
@@ -135,7 +135,7 @@ def _walk_stop(page: Page, rows: Locator, resumes: List[Any]) -> None:
     _run_again("quarterly")
     assert page.evaluate(SWIPE, [_HISTORY_ROWS, 0, 330]) == {"side": "leading", "label": "Stop"}
     wait_until(page, lambda: stops == ["s-run", "s-run"], "the swiped stop")
-    expect(rows.first.locator(".teamos-live")).to_have_count(0)
+    expect(rows.first.locator(".action-row-status")).to_have_count(0)
     assert not resumes, resumes
 
     running.update(before)
@@ -184,8 +184,8 @@ def walk_history(page: Page) -> None:
     expect(rows.locator(".action-row-title")).to_have_text(["Forecast review", "lunch"])
     expect(rows.first).to_contain_text("The quarterly forecast and its late inputs.")
     expect(rows.last).to_contain_text("archived · read only")
-    expect(rows.first.locator(".teamos-live")).to_have_attribute("data-live", "waiting")
-    expect(rows.last.locator(".teamos-live")).to_have_count(0)
+    expect(rows.first.locator(".action-row-status")).to_have_attribute("data-status", "waiting")
+    expect(rows.last.locator(".action-row-status")).to_have_count(0)
     surface(page, "team.history-sheet")
 
     _walk_pins(page, rows, pins)

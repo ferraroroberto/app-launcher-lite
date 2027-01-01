@@ -99,11 +99,6 @@
     max-width: 36ch;
     font-size: var(--font-body-sm);
   }
-  /* The row whose session is in the view keeps the accent-soft tint. */
-  #sessionsList li.session-item[aria-current="true"] .swipe-surface {
-    background: var(--accent-soft);
-    --muted: var(--accent-text);
-  }
 }
 
 /* ---------- wide layout: Jobs tab list-and-detail ---------- */

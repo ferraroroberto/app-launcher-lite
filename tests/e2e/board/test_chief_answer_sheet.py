@@ -382,6 +382,32 @@ def _assert_remove_question_and_undo(page: Page, dialog, current: dict) -> None:
     assert sent == [("dismiss", {"updated_at": full["updated_at"]}), ("restore", None)], sent
 
 
+def _assert_open_row_holds_the_rebuild(page: Page, current: dict) -> None:
+    """#1651: a question row resting open on its swipe pane outlives the polls that
+    would remove it; once it closes, the next poll draws the new plan."""
+    rows = page.locator("#boardChiefPlan li.board-plan-waiting")
+    expect(rows).to_have_count(3)
+    # Any start clear of the 24px back-gesture edge will do: only the travel counts.
+    rows.first.locator(".action-row-swipe-surface").evaluate("""el => {
+        const fire = (type, x) => el.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true,
+            clientX: x, clientY: 0 }));
+        fire('pointerdown', 200); fire('pointermove', 170); fire('pointermove', 140);
+        fire('pointerup', 140);
+    }""")
+    full = current["plan"]
+    current["plan"] = {**full, "updated_at": "2026-09-27T09:10:00Z",
+                       "waiting_on_owner": full["waiting_on_owner"][1:]}
+    # The second read proves the first one was drawn, or held.
+    for _ in range(2):
+        with page.expect_response(re.compile(r".*/api/board/chief-plan$")):
+            pass
+    expect(rows).to_have_count(3)
+    assert rows.first.get_attribute("data-swipe") == "trailing"
+    page.locator("#tabBoard").click()
+    expect(rows).to_have_count(2)
+
+
 def test_answer_sheet_with_no_chief_disables_done_and_says_why_an_attachment_failed(
     authed_page: Page, base_url: str, tmp_path
 ) -> None:
@@ -418,6 +444,7 @@ def test_answer_sheet_with_no_chief_disables_done_and_says_why_an_attachment_fai
 
     _assert_remove_question_and_undo(authed_page, dialog, current)
     dialog.locator("#chiefAnswersClose").click()
+    _assert_open_row_holds_the_rebuild(authed_page, current)
     expect(dialog).to_be_hidden()
     assert posts == []
 
