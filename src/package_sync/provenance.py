@@ -28,7 +28,7 @@ def source_for(owner: str) -> str:
     return _SOURCE_OF_OWNER.get(owner, UNKNOWN)
 
 
-def host_name(url: str, gitlab_host: str) -> str:
+def source_host(url: str, gitlab_host: str) -> str:
     """The git host ``url`` is on, in words; a local folder is another source."""
     return _HOST.get(forge.source_of(url, gitlab_host), "another source")
 

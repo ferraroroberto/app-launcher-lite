@@ -161,7 +161,7 @@ def listing(
         latest = found[-1] if found else None
         line = packages.setdefault((row.package.name, row.source),
                                    {"name": row.package.name, "latest": latest, "error": error or None, "repos": 0,
-                                    "host": provenance.host_name(row.source, gitlab_host)})
+                                    "host": provenance.source_host(row.source, gitlab_host)})
         line["repos"] += 1
         pin, local_pin = listed_pin(row)
         row = replace(row, pinned=pin)
