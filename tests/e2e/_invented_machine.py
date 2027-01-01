@@ -47,6 +47,13 @@ def load_reading(now: object = None) -> Dict[str, Any]:
     }
 
 
+def machine_cpu(cfg: object) -> Dict[str, Any]:
+    """In place of the hub read, so no instance shows this PC's CPU."""
+    return {"state": "ok", "percent": 12, "owners": [
+        {"id": "lane", "percent": 6}, {"id": "job", "percent": 1}, {"id": "app", "percent": 3},
+        {"id": "other", "percent": 2}, {"id": "idle", "percent": 88}]}
+
+
 class _AtOnce(ListenersSampler):
     """A port list that is there on the first read: a warming one is captured by timing."""
 
@@ -84,6 +91,7 @@ def install(patch: Callable[[Any, str, Any], None] = setattr) -> None:
     patch(remote_access, "interface_addresses", lambda: ("192.0.2.10",))
     patch(remote_access, "resolve", lambda name: None)
     patch(system_load, "read", load_reading)
+    patch(misc, "_machine_cpu", machine_cpu)
     patch(performance_health, "agent_processes", lambda now=None: 1)
     patch(hub_health._Reader, "scan",
           lambda self: hub_health.unavailable("not_found", "a test instance has no hub"))

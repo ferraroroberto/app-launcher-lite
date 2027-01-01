@@ -113,6 +113,8 @@ def test_the_load_route_carries_the_facts_without_reading_them(webapp_client, mo
         raise AssertionError("the route must not read the facts on request")
 
     monkeypatch.setattr(launcher_health, "read", forbidden)
+    # Never the live hub.
+    monkeypatch.setattr("src.monitoring.lane_load.machine", lambda base_url: {"state": "unknown"})
     body = client.get("/api/system/load").json()
     assert body["launcher"]["level"] == "unknown"
-    assert "cpu_percent" in body
+    assert body["cpu"] == {"state": "unknown"} and "cpu_percent" not in body

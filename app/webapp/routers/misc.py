@@ -38,7 +38,7 @@ from src.app_links import (
     listener_scheme,
 )
 from src.build_info import build_identity, resolve_git_sha
-from src.clients import hub_health
+from src.clients import hub_endpoint, hub_health
 from src.clients import session as session_client
 from src.desktop import session_kind
 from src.desktop.browser import is_web_url, open_url
@@ -52,7 +52,7 @@ from src.health_routes import health_router
 from src.launching.vscode_workspace import is_vscode_installed
 from src.middleware import is_pc_itself
 from src.middleware.trust import is_browser_on_this_pc
-from src.monitoring import launcher_health
+from src.monitoring import lane_load, launcher_health
 from src.monitoring.listeners_sampler import ListenersSampler
 from src.monitoring.pc_alerts import AlertGone, ClearedAlerts
 from src.registry import load_registry
@@ -365,10 +365,21 @@ async def agents() -> Dict[str, Any]:
 @router.get("/api/system/load")
 async def system_load_reading(request: Request) -> Dict[str, Any]:
     """The page header's CPU reading, and under ``launcher`` the facts behind its
-    health light: the shared samplers' cached answers, never a scan on request.
-    A read also keeps the samplers awake."""
+    health light. ``cpu`` is the hub's machine reading (briefly cached), behind
+    both the header's percent and the Sessions card's CPU section; the rest is
+    cached here, never a scan on request. A read also keeps the samplers awake."""
     launcher = launcher_health.payload(launcher_health_sampler(request.app).read())
-    return {**system_load.read(), "launcher": launcher}
+    cpu = await run_on(OUTBOUND, _machine_cpu, request.app.state.webapp_config)
+    return {**lane_load.header_reading(system_load.read(), cpu), "launcher": launcher}
+
+
+def _machine_cpu(cfg: WebappConfig) -> Dict[str, Any]:
+    """The hub's whole-machine CPU split by owner, or ``unknown``."""
+    try:
+        return lane_load.machine(hub_endpoint.resolve(str(cfg.llm_hub_url or "")).url)
+    except Exception as exc:
+        _log.warning("⚠️ machine CPU unavailable: %s", exc.__class__.__name__)
+        return {"state": "unknown", "percent": None, "owners": None}
 
 
 def launcher_health_sampler(app: Any) -> ListenersSampler[Dict[str, Any]]:

@@ -99,7 +99,7 @@ surfaces:
       - the tab's icon and title
       - one status line that names only exceptions, worst first, and falls back to a plain count
       - the launcher health light left of the CPU reading, a green dot, amber triangle, red square or hollow ring for good, needs a look, not answering and not known
-      - the CPU reading button, a muted percentage whose colour is the PC's health (amber after 2 minutes averaging 80% or more or when the hub says watch, red after 5 minutes at 95% or more or when the hub says act), or a dash when the server could not read it
+      - the CPU reading button, the whole PC's CPU as the hub measures it, a muted percentage whose colour is the PC's health (amber after 2 minutes averaging 80% or more or when the hub says watch, red after 5 minutes at 95% or more or when the hub says act), or a dash when there is no reading from the hub
       - the theme toggle
       - the Settings gear
     does:
@@ -175,6 +175,8 @@ surfaces:
       - View live opens the Screen view
     states:
       - Unknown instead of an address, with Copy disabled, when the PC's address could not be read
+      - a dash in the header and No reading from local-llm-hub on the CPU row when the hub gives no figure, the server's own sample never standing in
+      - a Processes row saying why when the server could not take a sample
       - Cleared instead of OK, naming the condition, while a cleared one is still over its limit and nothing else is flagged
       - Not confirmed instead of OK, with the reason in words, when no hub is set, the hub does not answer in time, its answer is not a verdict or the last reading is too old; the machine rows are then absent
     links:
@@ -530,7 +532,7 @@ surfaces:
     reach:
       - under the session rows of the Sessions card, folded until tapped
     holds:
-      - a summary that always shows, the share of this PC's CPU in use
+      - a summary that always shows, the share of this PC's CPU in use, the same reading as the page header's
       - one bar split into Lanes, Jobs, Apps and Other, the rest of the bar idle
       - one row each for Lanes, Jobs, Apps, Other and Idle with its share
     does:

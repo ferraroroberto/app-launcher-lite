@@ -111,7 +111,11 @@ _JOBS = {"jobs": [
 #: endpoint pattern -> body; every fetch the five tabs make that is not static.
 _MOCKS = {
     r"/api/version": {"git_sha": "0000000", "built_at": "2026-01-15 08:00"},
-    r"/api/system/load": {"level": "normal", "reason": None, "cpu_percent": 12.0, "cores": 8, "top": [],
+    r"/api/system/load": {"level": "normal", "reason": None, "cores": 8, "top": [],
+                          "cpu": {"state": "ok", "percent": 12, "owners": [
+                              {"id": "lane", "percent": 6}, {"id": "job", "percent": 1},
+                              {"id": "app", "percent": 3}, {"id": "other", "percent": 2},
+                              {"id": "idle", "percent": 88}]},
                           "memory": {"used_bytes": 8 * 1024**3, "total_bytes": 32 * 1024**3, "percent": 25.0},
                           "age_seconds": 1.0,
                           "launcher": {"level": "ok", "why": None, "session_host": {"state": "ok"},
