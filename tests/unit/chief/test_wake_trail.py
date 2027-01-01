@@ -237,3 +237,26 @@ def test_a_lane_that_only_ended_in_the_window_does_not_claim_it_never_had_a_turn
     pc.stamp(5, "session-end")
     lane = pc.trail(15)["lanes"][0]
     assert (lane["turns"], lane["why"]) == ([], "no turn end in this window")
+
+
+@pytest.mark.parametrize(("lines", "why"), [
+    ([(60.9, "chief doorbell skip: chief status unknown, its screen unreadable (idle=None status=unknown)")],
+     "chief status unknown, its screen unreadable"),
+    ([(60.9, "chief doorbell skip: chief not idle (working) (idle=False status=working)"),
+      (60.5, "chief doorbell skip: fallback skip: nothing waiting (idle=False status=working)")],
+     "chief read as working"),
+    # Logged before the publish and unchanged since, so never logged again.
+    ([(65, "chief doorbell skip: off")], "the doorbell is off"),
+    ([(65, "chief doorbell skip: composer dirty (idle=True)"), (62, "chief doorbell skip: mailbox empty (idle=None)")],
+     None),
+    ([(65, "chief doorbell skip: composer dirty (idle=True)"), (62, "chief doorbell rang, submit confirmed after=0s ")],
+     None),
+    ([(59, "chief doorbell skip: composer dirty (idle=True)")], None),
+])
+def test_no_ring_says_what_held_it(pc: Pc, lines, why) -> None:
+    pc.written(61, "e1")
+    pc.handled(60, "e1")
+    for minutes_ago, line in lines:
+        pc.log(pc.doorbell, minutes_ago, "app.webapp.chief_doorbell: 🔕 " + line)
+    turn = pc.lane()["turns"][0]
+    assert (turn["ring"], turn["ring_why"]) == ("none", why)

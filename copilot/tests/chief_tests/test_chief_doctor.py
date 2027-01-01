@@ -93,11 +93,12 @@ class Machine:
         (installed / install.SKILL_MARKER).write_text("managed", encoding="utf-8")
         self.state = root / "state"
         (self.state / "chief-inbox").mkdir(parents=True)
+        self.last_ring = None
 
     def run(self):
         with mock.patch.object(doctor, "run_git", fake_git), \
                 mock.patch.object(doctor.shutil, "which", return_value="copilot"), \
-                mock.patch.object(doctor.launcher, "_request", return_value={"chief_doorbell": True}), \
+                mock.patch.object(doctor.launcher, "_request", return_value={"chief_doorbell": True, "doorbell": self.last_ring}), \
                 mock.patch.dict(os.environ, {"COPILOT_HOOKS_STATE_DIR": str(self.state)}):
             doc = doctor.Doctor(self.checkout, self.home, self.profile, runner=fake_runner, issue_ref="lite#1")
             checks, groups = doc.run_all()
@@ -115,6 +116,14 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(lines[-1], "DOCTOR=pass fails=0 unknowns=0", "\n".join(lines))
         self.assertEqual(checks["verb.issues"].status, doctor.PASS)
         self.assertEqual(checks["mailbox.doorbell"].detail, {"setting": "on", "wake": "on"})
+
+    def test_the_last_ring_decision_says_why_and_how_old(self) -> None:
+        self.machine.last_ring = {"decision": "skipped", "why": "chief status unknown", "age_seconds": 90, "waiting": True}
+        check = self.machine.run()[0]["mailbox.last-ring"]
+        self.assertEqual(check.line(), 'CHECK mailbox.last-ring=pass decision=skipped age_s=90 mail_waiting=yes '
+                                       'why="chief status unknown"')
+        self.machine.last_ring = {"decision": "failed", "why": "ring failed", "age_seconds": 5, "waiting": True}
+        self.assertEqual(self.machine.run()[0]["mailbox.last-ring"].status, doctor.FAIL)
 
     def test_a_missing_hook_target_fails(self) -> None:
         (self.machine.copilot / "hooks" / "chief_guard.py").unlink()

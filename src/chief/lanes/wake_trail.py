@@ -82,7 +82,8 @@ class Turn:
     #: Seconds after the last published turn end, for a debounced one whose line says so.
     since: Optional[int] = None
     ring: Optional[str] = None
-    #: Why the newest lost ring failed, in plain words; ``None`` when its line does not say.
+    #: Why the newest lost ring failed, or why none was tried, in plain words; ``None`` when
+    #: no line says.
     ring_why: Optional[str] = None
     chief: Optional[str] = None
 
@@ -294,7 +295,26 @@ def _follow(
     elif lost:
         turn.ring, turn.ring_why = "failed", ring_log.read_why(lost[-1])
     else:
-        turn.ring = "none"
+        turn.ring, turn.ring_why = "none", _skipped_why(doorbell, published, until)
+
+
+def _skipped_why(doorbell: _Log, published: datetime, until: datetime) -> Optional[str]:
+    """Why the doorbell held its ring while an event waited, from the newest reason logged
+    meanwhile. An unchanged reason is logged again only every ten minutes, so the one
+    in force at the publish counts when nothing newer was logged."""
+    held: Optional[str] = None
+    for at, line in doorbell.records:
+        if at > until:
+            break
+        reason = ring_log.skip_reason(line)
+        if reason is None:
+            if at < published:
+                held = None  # a ring cleared the reason before it
+        elif reason not in ring_log.PASSING_SKIPS:
+            held = reason
+        elif at < published:
+            held = None
+    return ring_log.plain_skip(held) if held else None
 
 
 def _quiet_s(lane: Lane, index: int, now: datetime) -> float:
@@ -378,7 +398,7 @@ def build(
     hooks = _read_log([decisions.with_name(DECISIONS_LOG_NAME + ".1"), decisions],
                       ("mailbox: ", "lane-mark: "), start, now)
     events = _read_log([log_dir / EVENTS_LOG_NAME], ("chief reconcile: ", "chief session-end published"), start, now)
-    doorbell = _read_log([log_dir / DOORBELL_LOG_NAME], (" rang, ", " ring not delivered", " ring failed"), start, now)
+    doorbell = _read_log([log_dir / DOORBELL_LOG_NAME], (" rang, ", " ring not delivered", " ring failed", "chief doorbell skip: "), start, now)
     rows = read_registry(registry)
 
     lanes = _Lanes()

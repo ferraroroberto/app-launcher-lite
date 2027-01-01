@@ -34,7 +34,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from src._json_io import atomic_write_json
+from src._json_io import atomic_write_json, file_lock
 from src.board.live.state import STATUS_ENDED, iso_z, parse_iso, utc_now
 from src.clients import session as session_client
 from src.diagnostics import is_pid_alive
@@ -157,7 +157,13 @@ def _stamp_ended(path: Path, candidates: Dict[str, Optional[str]], moment: datet
 
     Re-reads the file right before the write so a hook event landing during the
     pass is kept: a row whose ``updated_at`` moved is a session that spoke up.
+    The lock file is the hook writer's own (``copilot/hooks/session_state.py``).
     """
+    with file_lock(path.with_name(path.name + ".lock"), label="sessions-state"):
+        return _stamp_ended_locked(path, candidates, moment)
+
+
+def _stamp_ended_locked(path: Path, candidates: Dict[str, Optional[str]], moment: datetime) -> int:
     fresh = _read_raw(path)
     if fresh is None:
         return 0

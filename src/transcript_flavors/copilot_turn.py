@@ -22,7 +22,7 @@ person is in the event log Copilot writes itself:
   ``tool.execution_complete``.
 
 The tail is bounded, so a fact whose markers fell out of it stays unknown:
-``failed`` is ``None`` when the tail holds no round, and an unreadable file is
+``failed`` and ``ended`` are ``None`` when the tail holds no round, and an unreadable file is
 ``None`` as a whole, never a clean stop.
 
 A sub-agent's own events (:func:`event_owner`) say nothing about the main
@@ -57,6 +57,11 @@ class TurnEnd:
     pending_tools: FrozenSet[str] = field(default_factory=frozenset)
     #: The failed round's closing ``assistant.turn_end`` stamp (ISO), set only when ``failed``.
     failed_at: Optional[str] = None
+    #: Whether the turn is over (an ``agentStop``, a completed task, an abort or a failed round)
+    #: rather than still running.
+    ended: Optional[bool] = None
+    #: The stamp (ISO) of the event that settled ``ended``, or of the newest one in a running turn.
+    at: Optional[str] = None
 
 
 def _data(entry: Dict[str, Any]) -> Dict[str, Any]:
@@ -85,6 +90,21 @@ def event_owner(obj: Dict[str, Any]) -> str:
     return parent if isinstance(parent, str) and parent else ""
 
 
+def is_agent_stop(entry: Dict[str, Any]) -> bool:
+    """The session's own ``agentStop`` hook line.
+
+    A sub-agent runs through its parent's hooks and logs its own ``agentStop``
+    in the same ``events.jsonl``, its input naming the parent as
+    ``parentAgentId``; the parent is still mid-turn then, so that line is no
+    turn end.
+    """
+    data = _data(entry)
+    if entry.get("type") != "hook.start" or data.get("hookType") != "agentStop":
+        return False
+    hook_input = data.get("input")
+    return not (isinstance(hook_input, dict) and hook_input.get("parentAgentId"))
+
+
 def _async_shell_id(data: Dict[str, Any]) -> Optional[str]:
     """The ``shellId`` a background (non-detached) shell launch acknowledges."""
     telemetry = data.get("toolTelemetry")
@@ -110,6 +130,18 @@ class _Scan:
         self.aborted = False
         self.error: Optional[str] = None
         self.closed_at: Optional[str] = None
+        self.ended: Optional[bool] = None
+        self.at: Optional[str] = None
+
+    def _track_end(self, entry: Dict[str, Any]) -> None:
+        kind = entry.get("type")
+        if kind in ("user.message", "assistant.turn_start"):
+            self.ended = False
+        elif self.ended is not True and (kind in ("session.task_complete", "abort") or is_agent_stop(entry)):
+            self.ended = True
+        elif self.ended is not False:
+            return
+        self.at = str(entry.get("timestamp") or "") or self.at
 
     def _open_round(self) -> None:
         self.replied = False
@@ -122,6 +154,7 @@ class _Scan:
         data = _data(entry)
         if event_owner(entry):
             return  # a sub-agent's own round or tool call: its parent's task call stands for it
+        self._track_end(entry)
         if kind in ("user.message", "assistant.turn_start"):
             self._open_round()
         elif kind == "assistant.message":
@@ -171,6 +204,8 @@ class _Scan:
             error=self.error if failed else None,
             pending_tools=frozenset(self.tools.values()),
             failed_at=self.closed_at if failed else None,
+            ended=True if failed else self.ended,
+            at=self.at,
         )
 
 

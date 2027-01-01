@@ -10,14 +10,43 @@ reads Copilot's own event log instead
 
 A transcript that cannot be read is ``unknown``: a turn end with no evidence
 is not a claim that a person is needed.
+
+The hook row itself can be missing (pruned after a day, or the hook never ran)
+while the session sits at its prompt. Its event log still says whether its turn
+is over, so :func:`status_row` stands in for the row from there.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import os
+from typing import Any, Dict, Optional
 
+from src.agents import agent_of
 from src.board.cards import card_status as cs
+from src.session_view.conversation import copilot_session
 from src.transcript_flavors.copilot_turn import ASK_TOOL, read_turn_end
+
+
+def status_row(sess: Dict[str, Any], row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The row a live session's card status is read from: ``row``, or for a Copilot session
+    whose ``row`` cannot say, one built from its event log. Blocking file IO."""
+    if agent_of(sess) != "copilot":
+        return row
+    if row is None or row.get("status") not in cs.HOOK_STAMPS:
+        path = copilot_session.event_log(sess)
+        turn = read_turn_end(path)
+        if turn is None or turn.ended is None:
+            return row
+        return {
+            "agent": "copilot",
+            "status": cs.NEEDS_YOU_STAMP if turn.ended else cs.WORKING,
+            "transcript_path": str(path),
+            "updated_at": turn.at,
+        }
+    if row["status"] == cs.NEEDS_YOU_STAMP and not os.path.isfile(row.get("transcript_path") or ""):
+        path = copilot_session.event_log(sess)
+        return {**row, "transcript_path": str(path)} if path is not None else row
+    return row
 
 
 def copilot_waiting_status(transcript_path: Any) -> str:

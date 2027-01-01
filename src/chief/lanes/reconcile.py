@@ -65,7 +65,11 @@ from src.chief_session_end import (
     touch_stamp,
 )
 from src.request_timing import TimedExecutor
-from src.transcript_flavors.copilot_turn import event_owner, turn_end_from_text
+from src.transcript_flavors.copilot_turn import (
+    event_owner,
+    is_agent_stop,
+    turn_end_from_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -107,21 +111,6 @@ def _epoch(raw: Any) -> Optional[float]:
         return None
 
 
-def _is_agent_stop(kind: Any, entry: Dict[str, Any]) -> bool:
-    """The lane's own ``agentStop`` hook line.
-
-    A sub-agent runs through the lane's hooks and logs its own ``agentStop``
-    in the same ``events.jsonl``, its input naming the lane as
-    ``parentAgentId``; the lane is still mid-turn then, so that line is no
-    turn end.
-    """
-    data = entry.get("data") or {}
-    if kind != "hook.start" or data.get("hookType") != "agentStop":
-        return False
-    hook_input = data.get("input")
-    return not (isinstance(hook_input, dict) and hook_input.get("parentAgentId"))
-
-
 def transcript_evidence(path: Path) -> Optional[Evidence]:
     """The terminal evidence in the tail of a Copilot ``events.jsonl``; ``None`` when unreadable."""
     try:
@@ -143,7 +132,7 @@ def transcript_evidence(path: Path) -> Optional[Evidence]:
         if not isinstance(entry, dict) or event_owner(entry):
             continue
         kind = entry.get("type")
-        if kind == "session.task_complete" or _is_agent_stop(kind, entry):
+        if kind == "session.task_complete" or is_agent_stop(entry):
             if turn_ended_at is None:
                 turn_ended_at = _epoch(entry.get("timestamp"))
         elif kind in _TURN_STARTS:

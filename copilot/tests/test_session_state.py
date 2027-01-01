@@ -11,9 +11,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 HOOKS_DIR = Path(__file__).resolve().parents[1] / "hooks"
 sys.path.insert(0, str(HOOKS_DIR))
@@ -57,6 +60,32 @@ class SessionStateTests(unittest.TestCase):
     def test_normalize_passthrough_for_snake_case(self):
         original = {"session_id": "x", "cwd": "C:\\y"}
         self.assertIs(_lib.normalize_payload(original), original)
+
+    # ---- several sessions writing at once ------------------------------------
+
+    def test_sessions_that_stop_together_keep_every_row(self):
+        write = session_state._write_rows
+
+        def slow_write(path, rows):
+            time.sleep(0.05)  # every other writer has read the rows by now, unless it must wait
+            write(path, rows)
+
+        sids = ["chief", "lane-1", "lane-2", "lane-3"]
+        with mock.patch.object(session_state, "_write_rows", slow_write):
+            threads = [threading.Thread(target=session_state.apply_event, args=(_payload(sid), "agentStop"))
+                       for sid in sids]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(sorted(self._rows()), sids)
+
+    def test_rows_that_cannot_be_read_are_left_alone(self):
+        session_state.apply_event(_payload("chief"), "agentStop")
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError("in use")), \
+                mock.patch.object(session_state.time, "sleep"):
+            session_state.apply_event(_payload("lane-1"), "agentStop")
+        self.assertEqual(list(self._rows()), ["chief"])
 
     # ---- event → status ----------------------------------------------------
 
