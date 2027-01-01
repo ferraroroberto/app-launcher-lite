@@ -225,7 +225,8 @@ def _check_releases(page: Page, card, answer) -> None:
     older = {**release("fleet-ratchets", "missing-tag"), "version": "1.0.0", "tag": "ratchets-v1.0.0", "latest": False}
     now = {"body": {**base, "releases": [release("fleet-ratchets", "missing-tag"), older, moved]}}
     page.route(re.compile(r".*/api/package-sync-releases(\?.*)?$"), lambda route: answer(now["body"])(route))
-    busy = {**_IDLE, "run": 1, "state": "running", "total": 2, "current": "ratchets-v1.1.0", "started_at": "s"}
+    busy = {**_IDLE, "run": 1, "state": "running", "total": 2, "current": "ratchets-v1.1.0", "started_at": "s",
+            "step": "publisher dry run", "step_at": "2026-01-01T00:00:00Z"}
     sent = []
 
     def start(route):
@@ -250,7 +251,7 @@ def _check_releases(page: Page, card, answer) -> None:
     assert sent == []
     page.locator("#confirmDialogOk").click()
     expect(section.get_by_role("button", name="Publishing…")).to_be_disabled()
-    expect(section).to_contain_text("Publishing ratchets-v1.1.0, 1 of 2")
+    expect(section).to_contain_text(re.compile(r"Publishing ratchets-v1\.1\.0, 1 of 2: publisher dry run, \d"))
     now["body"] = {**base, "releases": [release("fleet-ratchets", "in-sync"), older, moved], "run": {
         **busy, "state": "done", "current": None, "finished_at": "f", "results": [
             {"tag": "ratchets-v1.1.0", "state": "published", "detail": "2 files"},
@@ -311,6 +312,7 @@ def _set_up_releases(page: Page, section, answer, now) -> None:
 
 def check_package_sync(page: Page) -> None:
     running = {**_IDLE, "run": 1, "state": "running", "total": 6, "current": _label("alpha-site", "fleet-helpers"), "started_at": "s",
+               "step": "running its gate (verify-before-ship)", "step_at": "2026-01-01T00:00:00Z",
                "items": _ITEMS}
     progress = {"now": running}
 
@@ -357,6 +359,8 @@ def check_package_sync(page: Page) -> None:
     expect(sheet.locator("#packageSyncSheetIn > li")).to_have_count(5)
     expect(sheet.locator("#packageSyncSheetIn > li").first).to_contain_text("alpha-site · fleet-helpers · 1.0.0 → 1.1.0")
     expect(sheet.locator("#packageSyncConfirm")).to_be_disabled()
+    expect(sheet.locator("#packageSyncSheetIn > li").first).to_contain_text(
+        re.compile(r"running its gate \(verify-before-ship\), \d"))
 
     _check_closed_run(page, card, sheet, progress, running)
 

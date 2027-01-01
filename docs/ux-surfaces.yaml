@@ -770,7 +770,7 @@ surfaces:
       - an Update button with the count of package moves it would make, and Refresh (check for new versions)
       - "a Package sources section: one line per known package with its latest release, why it could not be read, or that no project here uses it"
       - "on the Releases on section, that the setting covers every package of the source on this computer, what was detected, Change in Settings and How it works; while a value is unknown, the reason with Set it up in Settings"
-      - "with a second git host in the settings, a Releases on section: one row per release - in sync in plain words, or a missing tag, missing files, different commit or unknown chip with its reason - and its last publish result where the check still agrees with it, with Publish to (the remote) and Check; an older pinned version that lacks something has its own Publish button"
+      - "with a second git host in the settings, a Releases on section: one row per release - in sync in plain words, or a missing tag, missing files, different commit or unknown chip with its reason - and its last publish result where the check still agrees with it, with Publish to (the remote) and Check; while a publish runs, the tag, the count, the step it is on and how long that step has run; an older pinned version that lacks something has its own Publish button"
       - "three foldable groups by the forge of each project's origin, each heading with its project count: GitLab (open), GitHub (folded) and Other (folded); a group with no project has no heading"
       - in GitHub and Other, one line per project with each package it pins and its state - Up to date in plain words, or a Behind, Not pulled or Unknown pill - and no action
       - "in GitLab, the repo rows split into In this update (the moves planned, running or last made) and Not in this update (up to date, skipped or unknown, each saying why), each heading with its count"
@@ -806,7 +806,7 @@ surfaces:
     holds:
       - "three labelled sections: Package sources, In this update and Not in this update, the last two with their row counts"
       - the plan, one line per package move with its versions, and every other pin with why it will not move
-      - during a run, how far it is in package moves and what that counts (one per repo and package), the finished, running and waiting moves in run order with what the running one waits for, the next step of an unknown one, and the update bot's superseded merge requests it closed or could not confirm closed
+      - during a run, how far it is in package moves and what that counts (one per repo and package), the finished, running and waiting moves in run order with the step the running one is on and how long it has run, the next step of an unknown one, and the update bot's superseded merge requests it closed or could not confirm closed
       - on a merged fleet-helpers move whose app is running, Restart - this app opens its restart sheet (app, or app and session host), another app restarts through its own tray.bat after one confirm, Cancel leaves it running
       - after it, In this update opens with the totals per result naming each repo, package and versions (updated folded), or that the run stopped early and why, then one line per move, those that need a person first; Not in this update gives the rest with their reasons
       - on a failed or unknown move that kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief

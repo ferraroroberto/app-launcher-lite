@@ -69,14 +69,18 @@ class RunProgress:
     def started(self, name: str, step: str = "") -> None:
         """A worker picked ``name`` up: it is the item shown while it runs.
 
-        ``step`` says what it waits for or repeats; the snapshot has a ``step`` only while there is one.
+        ``step`` says what it is doing; the snapshot has a ``step`` only while there is one, with
+        ``step_at``, when it began. Saying the same step of the same item again keeps that time.
         """
         with self._lock:
             if self._state is not None:
+                same = (self._state["current"], self._state.get("step")) == (name, step)
+                since = self._state.get("step_at") if same else None
                 self._state["current"] = name
                 self._state.pop("step", None)
+                self._state.pop("step_at", None)
                 if step:
-                    self._state["step"] = step
+                    self._state.update(step=step, step_at=since or _now())
 
     def record(self, result: Dict[str, Any]) -> None:
         """An item finished, with its outcome."""
@@ -91,6 +95,7 @@ class RunProgress:
             if self._state is not None:
                 self._state.update(state=DONE, current=None, error=error, finished_at=_now())
                 self._state.pop("step", None)
+                self._state.pop("step_at", None)
 
     def snapshot(self) -> Optional[Dict[str, Any]]:
         """The running or last run, or None before the first one."""

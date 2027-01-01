@@ -89,6 +89,16 @@ def test_a_passing_move_merges_and_leaves_no_branch(tmp_path, installs):
     assert git(repo, "branch", "--show-current") == "main" and not git(repo, "branch", "--list", "package-sync/*")
 
 
+def test_a_move_says_each_phase_as_it_starts(tmp_path, installs):
+    said: list = []
+    ctx = _ctx(tmp_path)
+    ctx.say = said.append
+    res = move(row_of(make_repo(tmp_path, make_source(tmp_path))), "1.0.1", VERSIONS, ctx)
+    assert res.outcome == "merged", res.reason
+    assert said == ["cutting the branch", "installing fleet-ratchets 1.0.1",
+                    "running its gate (the [ratchets_update] gate)", "merging"]
+
+
 def test_a_passing_release_with_no_changelog_entry_stays_on_its_branch(tmp_path, installs):
     repo = make_repo(tmp_path, make_source(tmp_path, entries=("1.0.0",)))
     result = move(row_of(repo), "1.1.0", ["1.0.0", "1.1.0"], _ctx(tmp_path))
@@ -294,7 +304,7 @@ def test_an_unknown_gate_runs_twice_then_says_its_cause_and_next_step(tmp_path, 
     res = move(row_of(repo), "1.0.1", VERSIONS, ctx)
     assert res.outcome == "unknown" and _pin_on(repo, "main") == "1.0.0"
     assert res.cause == cause and cause in res.reason and "run twice" in res.reason and step in res.next_step
-    assert said[-1] == "running its gate once more"
+    assert said[-2:] == ["running its gate once more", "putting its .venv back"]
     prompt = res.to_dict()["fix_prompt"]
     for words in ("sample-app", "fleet-ratchets 1.0.0 to 1.0.1", res.branch, cause, res.next_step):
         assert words in prompt

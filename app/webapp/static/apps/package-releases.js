@@ -17,7 +17,7 @@ import { startPoll } from '../_vendored/data/poll/poll.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { openDocumentAt, openSettingsAt } from '../tabs.js';
 import { RELEASE_DOC, RELEASE_SCOPE } from '../shared/release-scope.js';
-import { SEP } from './package-sync-sections.js';
+import { SEP, stepWords } from './package-sync-sections.js';
 
 const PATH = '/api/package-sync-releases';
 // One release takes minutes (two builds and an upload), so the step needs no faster read.
@@ -121,8 +121,10 @@ function render() {
   part('check').disabled = publishing();
   const status = part('state');
   if (publishing()) {
+    const step = stepWords(run);
     setAsyncState(status, 'loading', {
-      message: run.current ? 'Publishing ' + run.current + ', ' + (run.done + 1) + ' of ' + run.total : 'Checking both hosts…',
+      message: run.current ? 'Publishing ' + run.current + ', ' + (run.done + 1) + ' of ' + run.total
+        + (step ? ': ' + step : '') : 'Checking both hosts…',
     });
   } else if (body.error || run.error) {
     setAsyncState(status, 'error', {

@@ -158,6 +158,24 @@ def test_publish_pushes_the_missing_tag_then_runs_the_publisher_dry_first(hosts)
     assert _publish(target)["results"] == [], "a second publish finds nothing to send"
 
 
+def test_a_publish_says_each_phase_with_the_time_it_began(hosts):
+    root, target = hosts
+    said: list = []
+    (release,) = releases(target, [], "")
+    assert second_host_publish.publish_one(target, release, said.append)["state"] == "published"
+    assert said == ["pushing the tag", "publisher dry run", "building, uploading and reading the files back"]
+    progress = RunProgress()
+    progress.begin()
+    progress.started(release.tag, said[0])
+    first = progress.snapshot()
+    assert first is not None and first["step"] == said[0] and first["step_at"]
+    progress._state["step_at"] = "earlier"  # type: ignore[index]
+    progress.started(release.tag, said[0])
+    assert progress.snapshot()["step_at"] == "earlier", "the same step said again keeps its start"
+    progress.started(release.tag)
+    assert "step" not in progress.snapshot() and "step_at" not in progress.snapshot()
+
+
 def test_a_tag_at_another_commit_is_refused_and_not_moved(hosts):
     root, target = hosts
     elsewhere = git(target.checkout, "commit-tree", "HEAD^{tree}", "-m", "other")
