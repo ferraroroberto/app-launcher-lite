@@ -16,30 +16,47 @@
         </div>
         <div class="settings-sheet-body">
           <div class="opt-group">
-            <div class="opt-row">
-              <span class="opt-name">Model</span>
-              <select data-track="copilot.model" id="copilotModel" class="select-native" aria-label="Copilot model" aria-describedby="copilotModelHelp"></select>
+            <div class="row-control-group" data-row-surface="settings">
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Model</span>
+                <select data-track="copilot.model" id="copilotModel" class="settings-row-select" aria-label="Copilot model" aria-describedby="copilotModelHelp"></select>
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+              </label>
             </div>
             <p id="copilotModelHelp" class="field-help">Default lets Copilot pick the model. Effort applies only with a model picked here: the default model refuses it.</p>
-            <div class="opt-row">
-              <span class="opt-name">Effort</span>
-              <select data-track="copilot.effort" id="copilotEffort" class="select-native" aria-label="Copilot reasoning effort"></select>
+            <div class="row-control-group" data-row-surface="settings">
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Effort</span>
+                <select data-track="copilot.effort" id="copilotEffort" class="settings-row-select" aria-label="Copilot reasoning effort"></select>
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+              </label>
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Context</span>
+                <select data-track="copilot.context" id="copilotContext" class="settings-row-select" aria-label="Copilot context window"></select>
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+              </label>
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Sub-agents</span>
+                <select data-track="copilot.subagent-model" id="copilotSubagentModel" class="settings-row-select" aria-label="Copilot sub-agent model" aria-describedby="copilotSubagentHelp copilotSubagentState"></select>
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+              </label>
             </div>
-            <div class="opt-row">
-              <span class="opt-name">Context</span>
-              <select data-track="copilot.context" id="copilotContext" class="select-native" aria-label="Copilot context window"></select>
-            </div>
-            <div class="opt-row">
-              <span class="opt-name">Sub-agent model</span>
-              <select data-track="copilot.subagent-model" id="copilotSubagentModel" class="select-native" aria-label="Copilot sub-agent model" aria-describedby="copilotSubagentHelp copilotSubagentState"></select>
-            </div>
-            <p id="copilotSubagentHelp" class="field-help">One model for every Copilot sub-agent, chief lanes included, written into Copilot's own settings when saved and when Lite starts. Same as Coding agent runs each sub-agent on its session's model. Copilot's defaults puts back only what Lite wrote.</p>
+            <p id="copilotSubagentHelp" class="field-help">One model for every Copilot sub-agent, chief lanes included, written into Copilot's own settings when saved and when Lite starts. Same as agent runs each sub-agent on its session's model. Copilot's defaults puts back only what Lite wrote.</p>
             <p id="copilotSubagentState" class="opt-hint" role="status"></p>
-            <div class="toggles">
-              <span class="switch-row"><span>Autopilot</span><button data-track="copilot.autopilot" type="button" id="copilotAutopilot" class="toggle" role="switch" aria-checked="false" aria-label="Copilot autopilot"><span class="knob"></span><span class="toggle-label">OFF</span></button></span>
-              <span class="switch-row"><span>Skip permission prompts</span><button data-track="copilot.skip-permissions" type="button" id="copilotSkipPerms" class="toggle" role="switch" aria-checked="false" aria-label="Skip Copilot permission prompts"><span class="knob"></span><span class="toggle-label">OFF</span></button></span>
-              <span class="switch-row"><span>Remote session</span><button data-track="copilot.remote-session" type="button" id="copilotRemote" class="toggle" role="switch" aria-checked="false" aria-label="Copilot remote session" aria-describedby="copilotRemoteState"><span class="knob"></span><span class="toggle-label">OFF</span></button></span>
-            </div>
+              <div class="row-control-group" data-row-surface="settings">
+                <label class="settings-row">
+                  <span class="settings-row-label">Autopilot</span>
+                  <button data-track="copilot.autopilot" type="button" id="copilotAutopilot" class="toggle" role="switch" aria-checked="false" aria-label="Copilot autopilot"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+                </label>
+                <label class="settings-row">
+                  <span class="settings-row-label">Skip permissions</span>
+                  <button data-track="copilot.skip-permissions" type="button" id="copilotSkipPerms" class="toggle" role="switch" aria-checked="false" aria-label="Skip Copilot permission prompts"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+                </label>
+                <label class="settings-row">
+                  <span class="settings-row-label">Remote session</span>
+                  <button data-track="copilot.remote-session" type="button" id="copilotRemote" class="toggle" role="switch" aria-checked="false" aria-label="Copilot remote session" aria-describedby="copilotRemoteState"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+                </label>
+              </div>
             <p class="opt-hint">Sign in with <code>/login</code> inside the session. Every new Coding, Team OS and Board launch uses these.</p>
             <p id="copilotRemoteState" class="opt-hint"></p>
             <pre id="copilotFlagsPreview" class="flags-preview" aria-label="Launch command">copilot</pre>
@@ -51,17 +68,21 @@
               <textarea id="copilotModels" class="input-native" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="copilotModelsHelp"></textarea>
             </label>
             <p id="copilotModelsHelp" class="field-help">The models every picker offers beside Default. Which ids work depends on your Copilot plan, so list the ones your account may use. Saved when you leave the field; keep at least one.</p>
-            <div id="copilotModelsNew" class="opt-row" hidden>
+            <div id="copilotModelsNew" class="row" hidden>
               <span id="copilotModelsNewText" class="field-help"></span>
               <button data-track="copilot.add-default-models" type="button" id="copilotAddDefaultModels" class="button-surface">Add</button>
             </div>
           </div>
           <div class="opt-group">
             <h3 class="opt-group-title">Usage card</h3>
-            <label class="stacked">
-              <span>Monthly allowance (AI credits)</span>
-              <input id="copilotMonthlyCredits" type="number" class="input-native" aria-describedby="copilotMonthlyCreditsHelp" step="1" inputmode="numeric">
-            </label>
+            <div class="row-control-group" data-row-surface="settings">
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Monthly credits</span>
+                <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="0" data-max="1000000" id="copilotMonthlyCredits" aria-describedby="copilotMonthlyCreditsError" aria-details="copilotMonthlyCreditsHelp"></span>
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+                <span class="row-control-error" id="copilotMonthlyCreditsError" role="alert" hidden></span>
+              </label>
+            </div>
             <p id="copilotMonthlyCreditsHelp" class="field-help">A fallback only: the Code tab's Usage card takes the used credits and the allowance from your Copilot plan, as the Copilot CLI last fetched it, every machine and VS Code included. When that plan figure cannot be read the card shows unknown rather than a percent, and names this value as the allowance; 300 is the published Pro and Business figure. The card's footnote counts this PC's credits today from the CLI's usage log in <code>~/.copilot</code>.</p>
           </div>
           <div class="opt-group">
@@ -69,26 +90,34 @@
             <p class="opt-hint">A named model with the effort and context it runs at. The Coding launch dropdown offers each one beside Default; picking one launches with its model, effort and context. A preset whose model leaves the list above is hidden there until the model returns.</p>
             <ul id="launchPresetList" class="card-list launch-presets" aria-label="Launch presets"></ul>
             <h4 id="launchPresetFormTitle" class="launch-preset-form-title">New preset</h4>
-            <div class="opt-row">
-              <span class="opt-name">Name</span>
-              <input id="launchPresetName" type="text" class="input-native" maxlength="40" aria-label="Preset name" aria-describedby="launchPresetNameHelp launchPresetNameError" autocomplete="off" placeholder="Flash high">
+            <div class="row-control-group" data-row-surface="settings">
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Name</span>
+                <input id="launchPresetName" type="text" class="row-control-input" maxlength="40" aria-label="Preset name" aria-describedby="launchPresetNameHelp launchPresetNameError" autocomplete="off" placeholder="Flash high">
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              </label>
             </div>
             <p id="launchPresetNameHelp" class="field-help">What the launch dropdown calls it; up to 40 characters, each name used once.</p>
             <p id="launchPresetNameError" class="field-error" role="alert" hidden></p>
-            <div class="opt-row">
-              <span class="opt-name">Model</span>
-              <select data-track="launch-presets.model" id="launchPresetModel" class="select-native" aria-label="Preset model" aria-describedby="launchPresetModelError"></select>
+            <div class="row-control-group" data-row-surface="settings">
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Model</span>
+                <select data-track="launch-presets.model" id="launchPresetModel" class="settings-row-select" aria-label="Preset model" aria-describedby="launchPresetModelError"></select>
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+              </label>
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Effort</span>
+                <select data-track="launch-presets.effort" id="launchPresetEffort" class="settings-row-select" aria-label="Preset effort" aria-describedby="launchPresetEffortError"></select>
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+              </label>
+              <label class="settings-row row-control">
+                <span class="settings-row-label">Context</span>
+                <select data-track="launch-presets.context" id="launchPresetContext" class="settings-row-select" aria-label="Preset context window" aria-describedby="launchPresetContextError"></select>
+                <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+              </label>
             </div>
             <p id="launchPresetModelError" class="field-error" role="alert" hidden></p>
-            <div class="opt-row">
-              <span class="opt-name">Effort</span>
-              <select data-track="launch-presets.effort" id="launchPresetEffort" class="select-native" aria-label="Preset effort" aria-describedby="launchPresetEffortError"></select>
-            </div>
             <p id="launchPresetEffortError" class="field-error" role="alert" hidden></p>
-            <div class="opt-row">
-              <span class="opt-name">Context</span>
-              <select data-track="launch-presets.context" id="launchPresetContext" class="select-native" aria-label="Preset context window" aria-describedby="launchPresetContextError"></select>
-            </div>
             <p id="launchPresetContextError" class="field-error" role="alert" hidden></p>
             <div class="row launch-preset-add">
               <button data-track="launch-presets.cancel" id="launchPresetCancel" type="button" class="button-surface" hidden>Cancel</button>
@@ -114,20 +143,29 @@
           </button>
         </div>
         <div class="settings-sheet-body">
-          <label class="stacked">
-            <span>GitLab group</span>
-            <input id="gitlabGroup" type="text" class="input-native" placeholder="my-group or my-group/sub" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gitlabGroupHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Group</span>
+              <input id="gitlabGroup" type="text" class="row-control-input" placeholder="my-group or my-group/sub" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gitlabGroupHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="gitlabGroupHelp" class="field-help">The group whose issues and merge requests the Board lists, subgroups included. A personal (user) namespace does not work.</p>
-          <label class="stacked">
-            <span>GitLab host (blank = gitlab.com)</span>
-            <input id="gitlabHost" type="text" class="input-native" placeholder="gitlab.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gitlabHostHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Host</span>
+              <input id="gitlabHost" type="text" class="row-control-input" placeholder="gitlab.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gitlabHostHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="gitlabHostHelp" class="field-help">A self-hosted instance's host name.</p>
-          <label class="stacked">
-            <span>Token location</span>
-            <input id="gitlabTokenLocation" type="text" class="input-native" placeholder="%LOCALAPPDATA%\glab-cli\config.yml" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gitlabTokenLocationHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Token location</span>
+              <input id="gitlabTokenLocation" type="text" class="row-control-input" placeholder="%LOCALAPPDATA%\glab-cli\config.yml" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="gitlabTokenLocationHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="gitlabTokenLocationHelp" class="field-help">A glab config folder or <code>config.yml</code>, or a file holding only a personal access token. Empty uses glab's own sign-in (<code>glab auth login</code>), then <code>GITLAB_TOKEN</code> in <code>.env</code>. Only the path is saved.</p>
           <div class="row">
             <button data-track="gitlab.test" type="button" id="gitlabTest" class="button-tint">Test GitLab connection</button>
@@ -153,10 +191,13 @@
           </button>
         </div>
         <div class="settings-sheet-body">
-          <label class="stacked">
-            <span>Hub address (blank = automatic)</span>
-            <input id="hubUrl" type="text" class="input-native" placeholder="Automatic" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="hubUrlHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Hub address</span>
+              <input id="hubUrl" type="text" class="row-control-input" placeholder="Automatic" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="hubUrlHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="hubUrlHelp" class="field-help">Used for machine health, job failure summaries and dictation. This PC or a private-network address; nothing is saved unless the hub answers.</p>
           <p id="hubFound" class="field-help" hidden></p>
           <div class="row">
@@ -183,9 +224,11 @@
           </button>
         </div>
         <div class="settings-sheet-body">
-          <div class="row">
-            <span>Email through folder-explorer</span>
-            <button data-track="email.enabled" type="button" id="emailToggle" class="toggle" role="switch" aria-checked="false" aria-label="Email through folder-explorer" aria-describedby="emailHelp" title="Let the chief read the Inbox through folder-explorer"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Email through folder-explorer</span>
+              <button data-track="email.enabled" type="button" id="emailToggle" class="toggle" role="switch" aria-checked="false" aria-label="Email through folder-explorer" aria-describedby="emailHelp" title="Let the chief read the Inbox through folder-explorer"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+            </label>
           </div>
           <p id="emailHelp" class="field-help">On, the chief can list the Inbox, open one mail and archive it when you ask. folder-explorer on this PC does the reading; this app holds no mail. Off, nothing is asked of it.</p>
           <p id="emailState" class="field-help" role="status" aria-live="polite" hidden></p>
@@ -208,36 +251,51 @@
           </button>
         </div>
         <div class="settings-sheet-body">
-          <div class="row">
-            <span>Dictation</span>
-            <button data-track="speech.enabled" type="button" id="speechEnabledToggle" class="toggle" role="switch" aria-checked="false" aria-label="Dictation" aria-describedby="speechEnabledHelp" title="Show the record button in every text box"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Dictation</span>
+              <button data-track="speech.enabled" type="button" id="speechEnabledToggle" class="toggle" role="switch" aria-checked="false" aria-label="Dictation" aria-describedby="speechEnabledHelp" title="Show the record button in every text box"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+            </label>
           </div>
           <p id="speechEnabledHelp" class="field-help">On, a record button shows next to every message box and what you say is typed into it for review. Off, no record button shows anywhere.</p>
-          <label class="stacked">
-            <span>Base URL</span>
-            <input id="speechBaseUrl" type="text" class="input-native" placeholder="The local hub" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="speechBaseUrlHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Base URL</span>
+              <input id="speechBaseUrl" type="text" class="row-control-input" placeholder="The local hub" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="speechBaseUrlHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="speechBaseUrlHelp" class="field-help">Blank uses the local hub. Or any OpenAI-shaped speech server, this PC or another. Audio is sent to <code>&lt;base URL&gt;/audio/transcriptions</code>.</p>
           <p id="speechEndpoint" class="field-help" hidden></p>
-          <label class="stacked">
-            <span>Model (optional)</span>
-            <input id="speechModel" type="text" class="input-native" placeholder="whisper-1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="speechModelHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Model</span>
+              <input id="speechModel" type="text" class="row-control-input" placeholder="whisper-1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="speechModelHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="speechModelHelp" class="field-help">Sent as the model name when set. Leave blank to let the server choose.</p>
-          <label class="stacked">
-            <span>API key (optional)</span>
-            <!-- password-input-vendored-exempt: a write-only API key for the speech server, not a sign-in -->
-            <input id="speechApiKey" type="password" class="input-native" placeholder="" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="speechApiKeyHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">API key</span>
+              <!-- password-input-vendored-exempt: a write-only API key for the speech server, not a sign-in -->
+              <input id="speechApiKey" type="password" class="row-control-input" placeholder="" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="speechApiKeyHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="speechApiKeyHelp" class="field-help">Kept on this PC and never shown again. <span id="speechApiKeyState">No key set.</span> <button data-track="speech.clear-key" type="button" id="speechApiKeyClear" class="button-surface" hidden>Remove key</button></p>
           <div class="row">
             <button data-track="speech.test" type="button" id="speechTest" class="button-tint">Test connection</button>
           </div>
           <p id="speechTestResult" class="field-help" role="status" aria-live="polite" hidden></p>
-          <label class="stacked">
-            <span>Keep recordings (hours)</span>
-            <input id="speechKeepHours" type="number" class="input-native" inputmode="numeric" min="0" max="720" step="1" aria-describedby="speechKeepHoursHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Keep recordings</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="0" data-max="720" id="speechKeepHours" aria-describedby="speechKeepHoursError" aria-details="speechKeepHoursHelp"><span class="settings-row-unit">h</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="speechKeepHoursError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="speechKeepHoursHelp" class="field-help">Each take is saved on this PC while you record, so a closed page or a failed transcription loses nothing. 0 keeps none.</p>
           <div class="row">
             <span>Recent recordings</span>
@@ -289,10 +347,14 @@
           </div>
           <p id="servingModeHelp" class="field-help">A phone's browser only opens the microphone on an HTTPS page, so recording needs HTTPS. Automatic serves HTTPS when this PC has a certificate and HTTP when it has none. Both adds plain HTTP on a second port. A change applies when the app restarts (tray menu, Restart webapp).</p>
           <p id="servingNow" class="field-help" role="status" aria-live="polite"></p>
-          <label class="stacked" id="servingHttpPortRow">
-            <span>HTTP port (Both)</span>
-            <input data-track="serving.http-port" id="servingHttpPort" type="number" class="input-native" inputmode="numeric" min="1" max="65535" step="1" aria-describedby="servingHttpPortHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control" id="servingHttpPortRow">
+              <span class="settings-row-label">HTTP port</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="1" data-max="65535" data-track="serving.http-port" id="servingHttpPort" aria-describedby="servingHttpPortError" aria-details="servingHttpPortHelp"></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="servingHttpPortError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="servingHttpPortHelp" class="field-help">Plain HTTP answers here while HTTPS keeps the app's own port.</p>
           <p id="servingBind" class="field-help" role="status" aria-live="polite" hidden></p>
           <div class="row">
@@ -322,9 +384,10 @@
           </button>
         </div>
         <div class="settings-sheet-body">
-          <div class="row">
-            <span>Model</span>
-            <span id="chiefModelSelect" class="model-combo model-combo--settings" data-value="">
+          <div class="row-control-group" data-row-surface="settings">
+            <div class="settings-row row-control">
+              <span class="settings-row-label">Model</span>
+              <span id="chiefModelSelect" class="model-combo model-combo--settings" data-value="">
             <button data-track="chief.model" type="button" class="model-combo-trigger" aria-label="Chief model"
                     aria-describedby="chiefModelHelp" aria-haspopup="listbox" aria-expanded="false" aria-controls="chiefModelMenu">Default</button>
             <span id="chiefModelMenu" data-surface="settings.chief-model-menu" class="model-combo-menu" role="listbox"
@@ -332,98 +395,139 @@
               <button data-track="chief.model-option" type="button" role="option" data-value="" aria-selected="true">Default</button>
             </span>
           </span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+            </div>
           </div>
           <p id="chiefModelHelp" class="field-help">The Copilot model the chief thinks with. Default lets Copilot pick.</p>
           <p id="chiefModelProblem" class="field-error" role="alert" hidden></p>
-          <label class="row">
-            <span>Context</span>
-            <select data-track="chief.context" id="chiefContext" class="select-native" aria-label="Chief context window" aria-describedby="chiefLaunchHelp"></select>
-          </label>
-          <label class="row">
-            <span>Effort</span>
-            <select data-track="chief.effort" id="chiefEffort" class="select-native" aria-label="Chief reasoning effort" aria-describedby="chiefLaunchHelp"></select>
-          </label>
-          <p id="chiefLaunchHelp" class="field-help">Context is how much conversation the chief keeps in view, effort how hard it thinks before answering. Applied when the chief starts. Same as Coding agent uses the Coding agent sheet's value. Effort applies only with a model picked here: the default model refuses it.</p>
-          <label class="row">
-            <span>Worker cap</span>
-            <input id="chiefWorkerCap" type="number" class="input-native" inputmode="numeric" step="1" aria-describedby="chiefWorkerCapHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Context</span>
+              <select data-track="chief.context" id="chiefContext" class="settings-row-select" aria-label="Chief context window" aria-describedby="chiefLaunchHelp"></select>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+            </label>
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Effort</span>
+              <select data-track="chief.effort" id="chiefEffort" class="settings-row-select" aria-label="Chief reasoning effort" aria-describedby="chiefLaunchHelp"></select>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+            </label>
+          </div>
+          <p id="chiefLaunchHelp" class="field-help">Context is how much conversation the chief keeps in view, effort how hard it thinks before answering. Applied when the chief starts. Same as agent uses the Coding agent sheet's value. Effort applies only with a model picked here: the default model refuses it.</p>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Worker cap</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="0" data-max="99" id="chiefWorkerCap" aria-describedby="chiefWorkerCapError" aria-details="chiefWorkerCapHelp"></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="chiefWorkerCapError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="chiefWorkerCapHelp" class="field-help">The only limit on how many workers the chief runs at once. 0: the chief starts no lanes on its own.</p>
-          <div class="row">
-            <span>Count only chief-dispatched sessions</span>
-            <button data-track="chief.worker-cap-scope" type="button" id="chiefWorkerCapScopeToggle" class="toggle" role="switch" aria-checked="true" aria-label="Count only chief-dispatched sessions" aria-describedby="chiefWorkerCapScopeHelp" title="Choose which sessions the worker cap counts"><span class="knob"></span><span class="toggle-label">ON</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Chief's sessions only</span>
+              <button data-track="chief.worker-cap-scope" type="button" id="chiefWorkerCapScopeToggle" class="toggle" role="switch" aria-checked="true" aria-label="Count only chief-dispatched sessions" aria-describedby="chiefWorkerCapScopeHelp" title="Choose which sessions the worker cap counts"><span class="knob"></span><span class="toggle-label">ON</span></button>
+            </label>
           </div>
           <p id="chiefWorkerCapScopeHelp" class="field-help">On, the cap counts only the sessions the chief started, so the ones you open yourself never use up a slot. Off, it counts every live session. The chief itself never counts.</p>
-          <label class="stacked">
-            <span>Skills folder</span>
-            <input id="skillsDir" type="text" class="input-native" aria-describedby="skillsDirHelp skillsDirStatus">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Skills folder</span>
+              <input id="skillsDir" type="text" class="row-control-input" aria-describedby="skillsDirHelp skillsDirStatus">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="skillsDirHelp" class="field-help">The folder with the issue skills a lane runs: <code>issue-add</code>, <code>issue-start</code>, <code>issue-yolo</code> and <code>issue-finish</code>. Set it when this PC keeps them in a repo of its own. Empty uses the skills bundled in the Copilot folder. A lane start is refused while one is missing.</p>
           <p id="skillsDirStatus" class="field-help" role="status" aria-live="polite"></p>
           <h3 class="opt-group-title" id="chiefAutomationsTitle">Automations</h3>
           <p class="opt-hint">Everything the chief does on its own. Each switch saves when you tap it, and no restart is needed.</p>
-          <div class="row">
-            <span>Doorbell</span>
-            <button data-track="chief.doorbell" type="button" id="chiefDoorbellToggle" class="toggle" role="switch" aria-checked="false" aria-label="Chief doorbell" aria-describedby="chiefDoorbellHelp" title="Wake the chief when workers leave it mail"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Doorbell</span>
+              <button data-track="chief.doorbell" type="button" id="chiefDoorbellToggle" class="toggle" role="switch" aria-checked="false" aria-label="Chief doorbell" aria-describedby="chiefDoorbellHelp" title="Wake the chief when workers leave it mail"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+            </label>
           </div>
           <p id="chiefDoorbellHelp" class="field-help">Wakes the idle chief when its mailbox has worker news, by typing one fixed line into its terminal. Off, nothing is typed at once, and only the fallback check below or your next message wakes it.</p>
-          <label class="row">
-            <span>Fallback check (minutes, 0 = off)</span>
-            <input data-track="chief.fallback-minutes" id="chiefFallbackMinutes" type="number" class="input-native" inputmode="numeric" min="0" max="1440" step="1" aria-describedby="chiefFallbackHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Fallback check</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="0" data-max="1440" data-track="chief.fallback-minutes" id="chiefFallbackMinutes" aria-describedby="chiefFallbackMinutesError" aria-details="chiefFallbackHelp"><span class="settings-row-unit">min</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="chiefFallbackMinutesError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="chiefFallbackHelp" class="field-help">A backup for a missed doorbell. Rings the idle chief once when a mailbox event has waited this many minutes, or worker slots are free while a queued plan row can start. Never while it is mid-turn or you are typing to it, and at most once per this many minutes, whether the doorbell is on or off.</p>
-          <div class="row">
-            <span>Auto-drain queue</span>
-            <button data-track="chief.auto-drain" type="button" id="chiefAutoDrainToggle" class="toggle" role="switch" aria-checked="true" aria-label="Auto-drain queue" aria-describedby="chiefAutoDrainHelp" title="Let the chief start unattended audit fixes when a worker slot frees"><span class="knob"></span><span class="toggle-label">ON</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Auto-drain queue</span>
+              <button data-track="chief.auto-drain" type="button" id="chiefAutoDrainToggle" class="toggle" role="switch" aria-checked="true" aria-label="Auto-drain queue" aria-describedby="chiefAutoDrainHelp" title="Let the chief start unattended audit fixes when a worker slot frees"><span class="knob"></span><span class="toggle-label">ON</span></button>
+            </label>
           </div>
           <p id="chiefAutoDrainHelp" class="field-help">The chief queues unattended audit fixes and starts them when a worker slot frees. Off, it leaves them for you to start.</p>
-          <div class="row">
-            <span>Ask when a lane is free</span>
-            <button data-track="chief.ask-when-lane-free" type="button" id="chiefAskWhenLaneFreeToggle" class="toggle" role="switch" aria-checked="false" aria-label="Ask when a lane is free" aria-describedby="chiefAskWhenLaneFreeHelp" title="Let the chief ask you what to do when a worker slot is free"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Ask when a lane is free</span>
+              <button data-track="chief.ask-when-lane-free" type="button" id="chiefAskWhenLaneFreeToggle" class="toggle" role="switch" aria-checked="false" aria-label="Ask when a lane is free" aria-describedby="chiefAskWhenLaneFreeHelp" title="Let the chief ask you what to do when a worker slot is free"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+            </label>
           </div>
           <p id="chiefAskWhenLaneFreeHelp" class="field-help">Off, the chief never asks what to do when a worker slot is free and files no filler work for it; queued work still starts. On, it asks you when slots sit free and its turn end waits on that question.</p>
-          <label class="row">
-            <span>Autopilot</span>
-            <select data-track="chief.autopilot" id="chiefAutopilotSelect" class="select-native" aria-describedby="chiefAutopilotHelp">
-              <option value="off">Off</option>
-              <option value="dry-run">Dry run</option>
-              <option value="on">On</option>
-            </select>
-          </label>
-          <p id="chiefAutopilotHelp" class="field-help">Closes out a finished lane without waking the chief: when its issue is closed by a merged request and its report shows nothing missing, the lane is stopped, its plan row marked merged, its worktree swept and the next queued item started. Anything not confirmed stays with the chief. Dry run only writes to the journal what it would do.</p>
-          <div class="row">
-            <span>Auto-compact</span>
-            <button data-track="chief.auto-compact" type="button" id="chiefAutoCompactToggle" class="toggle" role="switch" aria-checked="true" aria-label="Chief auto-compact" aria-describedby="chiefAutoCompactHelp" title="Let the chief compact itself when its context fills"><span class="knob"></span><span class="toggle-label">ON</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Autopilot</span>
+              <select data-track="chief.autopilot" id="chiefAutopilotSelect" class="settings-row-select" aria-describedby="chiefAutopilotHelp">
+                <option value="off">Off</option>
+                <option value="dry-run">Dry run</option>
+                <option value="on">On</option>
+              </select>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+            </label>
           </div>
-          <label class="row">
-            <span>Compact at context use (%)</span>
-            <input id="chiefAutoCompactThreshold" type="number" class="input-native" inputmode="numeric" min="10" max="90" step="5" aria-describedby="chiefAutoCompactHelp">
-          </label>
+          <p id="chiefAutopilotHelp" class="field-help">Closes out a finished lane without waking the chief: when its issue is closed by a merged request and its report shows nothing missing, the lane is stopped, its plan row marked merged, its worktree swept and the next queued item started. Anything not confirmed stays with the chief. Dry run only writes to the journal what it would do.</p>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Auto-compact</span>
+              <button data-track="chief.auto-compact" type="button" id="chiefAutoCompactToggle" class="toggle" role="switch" aria-checked="true" aria-label="Chief auto-compact" aria-describedby="chiefAutoCompactHelp" title="Let the chief compact itself when its context fills"><span class="knob"></span><span class="toggle-label">ON</span></button>
+            </label>
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Compact at</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="10" data-max="90" id="chiefAutoCompactThreshold" aria-describedby="chiefAutoCompactThresholdError" aria-details="chiefAutoCompactHelp"><span class="settings-row-unit">%</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="chiefAutoCompactThresholdError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="chiefAutoCompactHelp" class="field-help">The chief compacts its own conversation when its context use reaches this share, from 10 to 90%. Off, it never compacts on its own.</p>
-          <div class="row">
-            <span>Job failures</span>
-            <button data-track="chief.job-failures" type="button" id="chiefJobFailuresToggle" class="toggle" role="switch" aria-checked="true" aria-label="Chief job failures" aria-describedby="chiefJobFailuresHelp" title="Tell the chief when a Job run fails"><span class="knob"></span><span class="toggle-label">ON</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Job failures</span>
+              <button data-track="chief.job-failures" type="button" id="chiefJobFailuresToggle" class="toggle" role="switch" aria-checked="true" aria-label="Chief job failures" aria-describedby="chiefJobFailuresHelp" title="Tell the chief when a Job run fails"><span class="knob"></span><span class="toggle-label">ON</span></button>
+            </label>
           </div>
           <p id="chiefJobFailuresHelp" class="field-help">Leaves the chief a mailbox event when a Job run fails, while a chief is running. Off, a failed run only notifies you.</p>
           <h3 class="opt-group-title" id="chiefTriggersTitle">Queue triggers</h3>
           <p class="opt-hint">Events that add an issue to the chief's plan without anyone asking. A trigger only queues a row, marked with what queued it; auto-drain, the worker cap and the chief's rules still decide when it starts. Only issues you opened are queued, never one waiting on you, and a row you remove stays removed.</p>
-          <div class="row">
-            <span>Label</span>
-            <button data-track="chief.trigger-label" type="button" id="chiefTriggerLabelToggle" class="toggle" role="switch" aria-checked="false" aria-label="Label trigger" aria-describedby="chiefTriggerLabelHelp" title="Queue an open issue that carries the label below"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Label</span>
+              <button data-track="chief.trigger-label" type="button" id="chiefTriggerLabelToggle" class="toggle" role="switch" aria-checked="false" aria-label="Label trigger" aria-describedby="chiefTriggerLabelHelp" title="Queue an open issue that carries the label below"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+            </label>
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Label name</span>
+              <input data-track="chief.trigger-label-name" id="chiefTriggerLabelName" type="text" class="row-control-input" maxlength="50" autocomplete="off" spellcheck="false" aria-describedby="chiefTriggerLabelHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
           </div>
-          <label class="row">
-            <span>Label name</span>
-            <input data-track="chief.trigger-label-name" id="chiefTriggerLabelName" type="text" class="input-native" maxlength="50" autocomplete="off" spellcheck="false" aria-describedby="chiefTriggerLabelHelp">
-          </label>
           <p id="chiefTriggerLabelHelp" class="field-help">Queues an open issue once it carries this label.</p>
-          <div class="row">
-            <span>Red CI</span>
-            <button data-track="chief.trigger-ci" type="button" id="chiefTriggerCiToggle" class="toggle" role="switch" aria-checked="false" aria-label="Red CI trigger" aria-describedby="chiefTriggerCiHelp" title="Queue one fix when a default-branch pipeline turns red"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Red CI</span>
+              <button data-track="chief.trigger-ci" type="button" id="chiefTriggerCiToggle" class="toggle" role="switch" aria-checked="false" aria-label="Red CI trigger" aria-describedby="chiefTriggerCiHelp" title="Queue one fix when a default-branch pipeline turns red"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+            </label>
           </div>
           <p id="chiefTriggerCiHelp" class="field-help">Queues one fix when the pipeline on a project's default branch turns red, once per red streak, unless a red-main issue already covers it. A pipeline state that cannot be read queues nothing.</p>
-          <div class="row">
-            <span>Schedule</span>
-            <button data-track="chief.trigger-schedule" type="button" id="chiefTriggerScheduleToggle" class="toggle" role="switch" aria-checked="false" aria-label="Schedule trigger" aria-describedby="chiefTriggerScheduleHelp" title="Queue the issues below at their times"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row">
+              <span class="settings-row-label">Schedule</span>
+              <button data-track="chief.trigger-schedule" type="button" id="chiefTriggerScheduleToggle" class="toggle" role="switch" aria-checked="false" aria-label="Schedule trigger" aria-describedby="chiefTriggerScheduleHelp" title="Queue the issues below at their times"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+            </label>
           </div>
           <label class="stacked">
             <span>Schedule entries</span>
@@ -433,25 +537,41 @@
           <p id="chiefTriggerScheduleHelp" class="field-help">One entry per line: daily or a weekday (mon to sun), a 24-hour time, the issue, and optionally a brief file for its lane. Each entry queues its issue at that time.</p>
           <h3 class="opt-group-title" id="chiefTimingsTitle">Timings</h3>
           <p class="opt-hint">How long the chief and its doorbell wait. Each field saves when you leave it, and no restart is needed.</p>
-          <label class="row">
-            <span>Doorbell re-ring (seconds)</span>
-            <input data-track="chief.rering-seconds" id="chiefReringSeconds" data-chief-timing="chief_rering_seconds" data-timing-name="Doorbell re-ring" type="number" class="input-native" inputmode="numeric" min="30" max="600" step="1" aria-describedby="chiefReringHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Re-ring after</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="30" data-max="600" data-track="chief.rering-seconds" id="chiefReringSeconds" data-chief-timing="chief_rering_seconds" data-timing-name="Doorbell re-ring" aria-describedby="chiefReringSecondsError" aria-details="chiefReringHelp"><span class="settings-row-unit">s</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="chiefReringSecondsError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="chiefReringHelp" class="field-help">After a ring, the doorbell waits this long. If the chief is still idle with mail waiting, the ring did not land, so it rings again.</p>
-          <label class="row">
-            <span>Unread mail alert (minutes)</span>
-            <input data-track="chief.unread-alert-minutes" id="chiefUnreadAlertMinutes" data-chief-timing="chief_unread_alert_minutes" data-timing-name="Unread mail alert" type="number" class="input-native" inputmode="numeric" min="5" max="240" step="1" aria-describedby="chiefUnreadAlertHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Unread alert</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="5" data-max="240" data-track="chief.unread-alert-minutes" id="chiefUnreadAlertMinutes" data-chief-timing="chief_unread_alert_minutes" data-timing-name="Unread mail alert" aria-describedby="chiefUnreadAlertMinutesError" aria-details="chiefUnreadAlertHelp"><span class="settings-row-unit">min</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="chiefUnreadAlertMinutesError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="chiefUnreadAlertHelp" class="field-help">When mail has waited this long, the chief missed its wake: the chief card moves to Your turn and the doorbell log gets a warning.</p>
-          <label class="row">
-            <span>Re-offer claimed mail (minutes)</span>
-            <input data-track="chief.reoffer-minutes" id="chiefReofferMinutes" data-chief-timing="chief_reoffer_minutes" data-timing-name="Re-offer claimed mail" type="number" class="input-native" inputmode="numeric" min="10" max="120" step="1" aria-describedby="chiefReofferHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Re-offer after</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="10" data-max="120" data-track="chief.reoffer-minutes" id="chiefReofferMinutes" data-chief-timing="chief_reoffer_minutes" data-timing-name="Re-offer claimed mail" aria-describedby="chiefReofferMinutesError" aria-details="chiefReofferHelp"><span class="settings-row-unit">min</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="chiefReofferMinutesError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="chiefReofferHelp" class="field-help">Mail the chief took but never marked done is offered to it again after this long, in case the turn that took it died.</p>
-          <label class="row">
-            <span>Turn-end hold (minutes)</span>
-            <input data-track="chief.hold-minutes" id="chiefHoldMinutes" data-chief-timing="chief_hold_minutes" data-timing-name="Turn-end hold" type="number" class="input-native" inputmode="numeric" min="5" max="60" step="1" aria-describedby="chiefHoldHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Turn-end hold</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="5" data-max="60" data-track="chief.hold-minutes" id="chiefHoldMinutes" data-chief-timing="chief_hold_minutes" data-timing-name="Turn-end hold" aria-describedby="chiefHoldMinutesError" aria-details="chiefHoldHelp"><span class="settings-row-unit">min</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="chiefHoldMinutesError" role="alert" hidden></span>
+            </label>
+          </div>
           <p id="chiefHoldHelp" class="field-help">When compaction is due or worker slots sit free, the chief is held back from ending its turn, at most once per this many minutes.</p>
           <h3 class="opt-group-title">How the chief works</h3>
           <div id="chiefExplainer"></div>
@@ -459,9 +579,11 @@
           <p class="opt-hint">Shown so you can see how the chief behaves. These cannot be changed here.</p>
           <dl id="chiefFixedList" class="context-sheet-list chief-fixed-list" aria-labelledby="chiefFixedTitle"></dl>
           <ul id="chiefFixedRules" class="chief-fixed-rules"></ul>
-          <div class="row">
-            <span>Chief prompt</span>
-            <button data-track="chief.prompt" type="button" class="button-ghost" data-open-document="chief-prompt" aria-haspopup="dialog" aria-describedby="chiefPromptHelp">Open</button>
+          <div class="row-control-group" data-row-surface="settings">
+            <div class="settings-row row-control">
+              <span class="settings-row-label">Chief prompt</span>
+              <span class="row-control-links"><button data-track="chief.prompt" type="button" class="reference-link" data-open-document="chief-prompt" aria-haspopup="dialog" aria-describedby="chiefPromptHelp">Open</button></span>
+            </div>
           </div>
           <p id="chiefPromptHelp" class="field-help">The prompt the chief starts from, read from this PC.</p>
         </div>
@@ -520,22 +642,29 @@
             <p class="empty-state-message">No tokens yet.</p>
             <button data-track="tokens.empty-create" type="button" id="tokensEmptyAction" class="empty-state-action">Create a token</button>
           </div>
-          <label class="stacked">
-            <span>Label</span>
-            <input id="tokenLabelInput" type="text" class="input-native" placeholder="Stream Deck — daily reporting">
-          </label>
-          <label class="stacked">
-            <span>Job it can run</span>
-            <select data-track="tokens.job" id="tokenJobSelect" class="select-native"></select>
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Label</span>
+              <input id="tokenLabelInput" type="text" class="row-control-input" placeholder="Stream Deck — daily reporting">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Job</span>
+              <select data-track="tokens.job" id="tokenJobSelect" class="settings-row-select"></select>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+            </label>
+          </div>
           <div class="row settings-actions">
             <button data-track="tokens.create" id="tokenMintBtn" type="button" class="button-tint"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg> Create token</button>
           </div>
           <div id="tokenMintResult" class="stacked" hidden>
             <span class="muted small">Copy it now — it is shown only once.</span>
-            <div class="row">
-              <input id="tokenMintValue" type="text" class="input-native" readonly>
-              <button data-track="tokens.copy" id="tokenCopyBtn" type="button" class="button-surface"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clipboard"></use></svg> Copy</button>
+            <div class="row-control-group" data-row-surface="edit">
+              <div class="settings-row row-control">
+                <span class="settings-row-label">Token</span>
+                <input id="tokenMintValue" type="text" class="row-control-input" aria-label="Token" readonly>
+                <button data-track="tokens.copy" id="tokenCopyBtn" type="button" class="icon-button" title="Copy" aria-label="Copy token"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clipboard"></use></svg></button>
+              </div>
             </div>
             <span id="tokenMintUrl" class="muted small"></span>
           </div>
@@ -556,10 +685,13 @@
           </button>
         </div>
         <div class="settings-sheet-body">
-          <label class="stacked">
-            <span>Projects folder</span>
-            <input id="projectsDir" type="text" class="input-native" aria-describedby="projectsDirHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Projects</span>
+              <input id="projectsDir" type="text" class="row-control-input" aria-describedby="projectsDirHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="projectsDirHelp" class="field-help">Where Code looks for projects: each folder inside it is one.</p>
           <label class="stacked">
             <span>Hidden projects</span>
@@ -567,54 +699,74 @@
                     placeholder="archive&#10;*-old&#10;scratch"></textarea>
           </label>
           <p id="projectsIgnoreHelp" class="field-help">Folders Code leaves out, one per line. A * matches anything, so *-old hides every name ending in -old.</p>
-          <label class="stacked">
-            <span>Apps folder</span>
-            <input id="appsScanRoot" type="text" class="input-native" aria-describedby="appsScanRootHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Apps</span>
+              <input id="appsScanRoot" type="text" class="row-control-input" aria-describedby="appsScanRootHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="appsScanRootHelp" class="field-help">Where the Apps tab's Scan for new apps looks for apps to add.</p>
-          <label class="stacked">
-            <span>Team OS folder</span>
-            <input id="teamOsDir" type="text" class="input-native" aria-describedby="teamOsDirHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Team OS</span>
+              <input id="teamOsDir" type="text" class="row-control-input" aria-describedby="teamOsDirHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="teamOsDirHelp" class="field-help">Your team-os checkout, which the Team OS tab reads (skills live under <code>.github/skills</code>). Once you add a skill source below, each source carries its own folders and this one only names the first when no source is saved.</p>
           <div class="stacked">
             <span id="skillSourcesLabel">Skill sources</span>
             <ul id="skillSourcesList" class="card-list outbox-roots" aria-labelledby="skillSourcesLabel"></ul>
           </div>
-          <label class="stacked">
-            <span>Source name</span>
-            <input id="skillSourceLabel" type="text" class="input-native" maxlength="40" autocomplete="off" aria-describedby="skillSourcesHelp">
-          </label>
-          <label class="stacked">
-            <span>Skills folder</span>
-            <input id="skillSourceSkillsDir" type="text" class="input-native" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="skillSourcesHelp">
-          </label>
-          <label class="stacked">
-            <span>Working folder</span>
-            <input id="skillSourceCwd" type="text" class="input-native" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="skillSourcesHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Source name</span>
+              <input id="skillSourceLabel" type="text" class="row-control-input" maxlength="40" autocomplete="off" aria-describedby="skillSourcesHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Skills folder</span>
+              <input id="skillSourceSkillsDir" type="text" class="row-control-input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="skillSourcesHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Working folder</span>
+              <input id="skillSourceCwd" type="text" class="row-control-input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="skillSourcesHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <div class="row outbox-root-add">
             <button data-track="folders.skill-source-add" id="skillSourceAdd" type="button" class="button-tint">Add source</button>
             <button data-track="folders.skill-source-cancel" id="skillSourceCancel" type="button" class="button-surface" hidden>Cancel</button>
           </div>
           <p id="skillSourcesHelp" class="field-help">Each source is a checkout whose <code>.github/skills</code> the Team OS tab lists as its own group; a skill from it starts in its working folder. Both folders must exist.</p>
-          <label class="stacked">
-            <span>Copilot folder</span>
-            <input id="fleetConfigDir" type="text" class="input-native" aria-describedby="fleetConfigDirHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Copilot folder</span>
+              <input id="fleetConfigDir" type="text" class="row-control-input" aria-describedby="fleetConfigDirHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="fleetConfigDirHelp" class="field-help">The folder with the Copilot hooks, chief helpers and chief skill. Empty uses this repo's <code>copilot/</code>. The chief runs in it, and the Board and owner checks read from it.</p>
-          <label class="stacked">
-            <span>Privacy term list</span>
-            <input id="mirrorTermList" type="text" class="input-native" placeholder="~/.config/personal-data/terms.toml" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="mirrorTermListHelp">
-          </label>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Term list</span>
+              <input id="mirrorTermList" type="text" class="row-control-input" placeholder="~/.config/personal-data/terms.toml" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="mirrorTermListHelp">
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+            </label>
+          </div>
           <p id="mirrorTermListHelp" class="field-help">The file on this PC the Team mirrors privacy scan reads. Empty uses the default. Only the path is saved; with no readable list there, nothing is published.</p>
           <div class="stacked">
             <span id="outboxRootsLabel">Chat file folders</span>
             <ul id="outboxRootsList" class="card-list outbox-roots" aria-labelledby="outboxRootsLabel"></ul>
           </div>
-          <div class="row outbox-root-add">
-            <input id="outboxRootInput" type="text" class="input-native" placeholder="C:\Drop or %USERPROFILE%\Drop" aria-label="Add a chat file folder" aria-describedby="outboxRootsHelp" autocomplete="off" autocapitalize="off" spellcheck="false">
-            <button data-track="folders.outbox-add" id="outboxRootAdd" type="button" class="button-tint">Add</button>
+          <div class="row-control-group" data-row-surface="settings">
+            <div class="settings-row row-control row-control-add outbox-root-add">
+              <svg class="icon settings-row-icon" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg>
+              <input id="outboxRootInput" type="text" class="row-control-input" placeholder="C:\Drop or %USERPROFILE%\Drop" aria-label="Add a chat file folder" aria-describedby="outboxRootsHelp" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <button data-track="folders.outbox-add" id="outboxRootAdd" type="button" class="button-tint">Add</button>
+            </div>
           </div>
           <p id="outboxRootsHelp" class="field-help">The session's own folder is always allowed. These are extra folders an agent may send files from.</p>
         </div>
@@ -661,20 +813,34 @@
           </button>
         </div>
         <div class="settings-sheet-body">
-          <label class="stacked">
-            <span>Terminal history (lines)</span>
-            <input id="terminalHistoryLines" type="number" class="input-native" aria-describedby="terminalHistoryLinesHelp" step="100" inputmode="numeric">
-          </label>
-          <p id="terminalHistoryLinesHelp" class="field-help">How much a full-screen agent such as Copilot keeps to redraw when you reconnect.</p>
-          <label class="stacked">
-            <span>Large file limit (MB)</span>
-            <input id="largeUploadMaxMb" type="number" class="input-native" aria-describedby="largeUploadMaxMbHelp" step="1" inputmode="numeric">
-          </label>
-          <p id="largeUploadMaxMbHelp" class="field-help">The biggest file Attach large file takes. It is stored on this PC for the agent to use by path, never read into its context.</p>
-          <div class="toggles">
-            <span class="switch-row"><span>Allow private network without Tailscale</span><button data-track="terminal.private-lan" type="button" id="privateLanToggle" class="toggle" role="switch" aria-checked="false" aria-label="Allow the private network without Tailscale" aria-describedby="privateLanHelp"><span class="knob"></span><span class="toggle-label">OFF</span></button></span>
-            <span class="switch-row"><span>Also allow screen view without Tailscale</span><button data-track="terminal.screen-private-lan" type="button" id="screenPrivateLanToggle" class="toggle" role="switch" aria-checked="false" aria-label="Also allow screen view without Tailscale" aria-describedby="screenPrivateLanHelp" disabled><span class="knob"></span><span class="toggle-label">OFF</span></button></span>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">History</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="100" data-max="1000000" id="terminalHistoryLines" aria-describedby="terminalHistoryLinesError" aria-details="terminalHistoryLinesHelp"><span class="settings-row-unit">lines</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="terminalHistoryLinesError" role="alert" hidden></span>
+            </label>
           </div>
+          <p id="terminalHistoryLinesHelp" class="field-help">How much a full-screen agent such as Copilot keeps to redraw when you reconnect.</p>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Large files</span>
+              <span class="settings-row-number"><input class="settings-row-input" type="text" inputmode="numeric" pattern="[0-9]*" data-min="1" data-max="100000" id="largeUploadMaxMb" aria-describedby="largeUploadMaxMbError" aria-details="largeUploadMaxMbHelp"><span class="settings-row-unit">MB</span></span>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-pencil"></use></svg>
+              <span class="row-control-error" id="largeUploadMaxMbError" role="alert" hidden></span>
+            </label>
+          </div>
+          <p id="largeUploadMaxMbHelp" class="field-help">The biggest file Attach large file takes. It is stored on this PC for the agent to use by path, never read into its context.</p>
+            <div class="row-control-group" data-row-surface="settings">
+              <label class="settings-row">
+                <span class="settings-row-label">Private network</span>
+                <button data-track="terminal.private-lan" type="button" id="privateLanToggle" class="toggle" role="switch" aria-checked="false" aria-label="Allow the private network without Tailscale" aria-describedby="privateLanHelp"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+              </label>
+              <label class="settings-row">
+                <span class="settings-row-label">Screen view too</span>
+                <button data-track="terminal.screen-private-lan" type="button" id="screenPrivateLanToggle" class="toggle" role="switch" aria-checked="false" aria-label="Also allow screen view without Tailscale" aria-describedby="screenPrivateLanHelp" disabled><span class="knob"></span><span class="toggle-label">OFF</span></button>
+              </label>
+            </div>
           <p id="privateLanHelp" class="field-help">For a PC with no Tailscale whose phone joins over a trusted home or office network. Transcripts, the terminal and the other session views then work from any private address; the token and passkey still apply. Off by default. A narrower option is <code>tailnet_allowlist</code> with one subnet. Change it on the PC or over Tailscale.</p>
           <p id="screenPrivateLanHelp" class="field-help">The screen view shows the whole desktop, terminals included. It has its own switch, which turns on only while the one above is on, and stays Tailscale-only otherwise.</p>
         </div>
@@ -723,13 +889,16 @@
           </button>
         </div>
         <div class="settings-sheet-body">
-          <div class="opt-row">
-            <span class="opt-name">Window</span>
-            <select data-track="diagnostics.window" id="diagnosticsWindow" class="select-native" aria-label="How far back to look" aria-describedby="diagnosticsHelp">
-              <option value="15">Last 15 minutes</option>
-              <option value="60" selected>Last hour</option>
-              <option value="180">Last 3 hours</option>
-            </select>
+          <div class="row-control-group" data-row-surface="settings">
+            <label class="settings-row row-control">
+              <span class="settings-row-label">Window</span>
+              <select data-track="diagnostics.window" id="diagnosticsWindow" class="settings-row-select" aria-label="How far back to look" aria-describedby="diagnosticsHelp">
+                <option value="15">Last 15 minutes</option>
+                <option value="60" selected>Last hour</option>
+                <option value="180">Last 3 hours</option>
+              </select>
+              <svg class="icon settings-row-chevron" aria-hidden="true" focusable="false"><use href="#i-chevron-down"></use></svg>
+            </label>
           </div>
           <p id="diagnosticsHelp" class="field-help">Saves what every part of App Launcher Lite logged in that window to one text file on this PC, in time order: the webapp, session-host and tray logs, the chief's mailbox, doorbell and lane decisions, and the sessions. Tokens, keys, passwords and cookies are removed first. Nothing is uploaded. The lane wake trail below covers the same window.</p>
           <p id="diagnosticsResult" class="muted small" role="status" aria-live="polite" hidden></p>

@@ -42,7 +42,8 @@ function showError(name, message) {
     note = el('p', 'field-error');
     note.id = FIELDS[name] + 'Error';
     note.setAttribute('role', 'alert');
-    input.after(note);
+    // Outside the rows' box: a line inside a label row would join its target.
+    input.closest('.row-control-group').after(note);
     input.setAttribute('aria-describedby', note.id);
   }
   if (note) {

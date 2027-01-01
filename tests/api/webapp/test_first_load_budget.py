@@ -25,11 +25,11 @@ import re
 from typing import Dict, List
 
 MAX_RESPONSE_BYTES = 100 * 1024
-# The page and its one stylesheet block the first paint (about 70 KB together, gzipped,
+# The page and its one stylesheet block the first paint (about 72 KB together, gzipped,
 # with the stylesheet's whitespace squeezed; the vendored fleet scrollbar rules are among
 # them). The cap keeps about 0.7 KB of headroom: another zlib build gzips the same bytes a
 # few dozen larger, and 85 bytes of headroom let a Mac fail it.
-RENDER_BLOCKING_BYTES = 71 * 1024
+RENDER_BLOCKING_BYTES = 73 * 1024
 # Page, stylesheet, main.js's static graph and the Code tab's code (about 160 KB
 # now: the page carries every Settings sheet's markup, each new sheet or group adds
 # some (the Notifications group is about 250 bytes, the folder view's dialog,
@@ -47,10 +47,11 @@ RENDER_BLOCKING_BYTES = 71 * 1024
 # is about 1.1 KB; showing a shortened session name whole (widgets/name-reveal.js, which the
 # Sessions rows attach as they draw, and its popover's style) is about 1.1 KB; the Sessions
 # card's CPU fold, its markup, styles and renderer, with each row's plain figure, is about 1.2 KB;
-# the sync report's offer to check the package releases, its code loading with the Packages card, is about 0.1 KB). The cap keeps about 0.5 KB of headroom: the page's asset
+# the sync report's offer to check the package releases, its code loading with the Packages card, is about 0.1 KB; the borderless row controls, their two vendored stylesheets, the number
+# field check and the row markup, are about 1.9 KB). The cap keeps about 0.5 KB of headroom: the page's asset
 # version stamps change with every commit and move the gzipped total by up to
 # about 60 bytes either way, so a tighter cap fails on commits that add nothing.
-FIRST_LOAD_BYTES = 163 * 1024 + 256
+FIRST_LOAD_BYTES = 165 * 1024 + 256
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal/terminal.js",

@@ -386,7 +386,7 @@ def _assert_chief_timing_saves_and_fixed_panel_shows(page: Page, posts: list, sa
     value refused in the page, and put back. The fixed panel is drawn."""
     rering = page.locator("#chiefReringSeconds")
     expect(rering).to_have_value("60")
-    expect(rering).to_have_attribute("max", "600")
+    expect(rering).to_have_attribute("data-max", "600")
     rering.fill("5")
     rering.press("Tab")
     expect(rering).to_have_attribute("aria-invalid", "true")
@@ -516,7 +516,7 @@ def test_chief_sheet_switches_and_auto_compact_threshold_save_and_reload(
 
     field.fill("5")
     field.press("Tab")
-    expect(page.locator("#toast")).to_contain_text("between 10 and 90")
+    expect(page.locator("#chiefAutoCompactThresholdError")).to_contain_text("from 10 to 90")
     expect(field).to_have_attribute("aria-invalid", "true")
     assert posts == [], posts
 

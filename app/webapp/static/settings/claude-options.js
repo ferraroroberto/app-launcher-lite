@@ -19,6 +19,7 @@ import {
   renderServing, renderSettingsValues, renderSpeech, setTeamOsModelOptions,
 } from '../shell/lazy-views.js';
 import { setSwitch } from '../_vendored/controls/switch/switch.js';
+import { showNumberRow } from '../_vendored/controls/row-control/number-row.js';
 
 export async function fetchConfig(shouldApply) {
   const body = await jsonApi('/api/config');
@@ -41,17 +42,17 @@ export async function fetchConfig(shouldApply) {
   renderServing(body);
   if (els.terminalHistoryLines) {
     if (body.terminal_history_lines_min != null) {
-      els.terminalHistoryLines.min = body.terminal_history_lines_min;
+      els.terminalHistoryLines.dataset.min = body.terminal_history_lines_min;
     }
     if (body.terminal_history_lines_max != null) {
-      els.terminalHistoryLines.max = body.terminal_history_lines_max;
+      els.terminalHistoryLines.dataset.max = body.terminal_history_lines_max;
     }
-    setFieldValue(els.terminalHistoryLines, body.terminal_history_lines || '');
+    setNumberValue(els.terminalHistoryLines, body.terminal_history_lines || '');
   }
   if (els.largeUploadMaxMb) {
-    if (body.large_upload_max_mb_min != null) els.largeUploadMaxMb.min = body.large_upload_max_mb_min;
-    if (body.large_upload_max_mb_max != null) els.largeUploadMaxMb.max = body.large_upload_max_mb_max;
-    setFieldValue(els.largeUploadMaxMb, body.large_upload_max_mb || '');
+    if (body.large_upload_max_mb_min != null) els.largeUploadMaxMb.dataset.min = body.large_upload_max_mb_min;
+    if (body.large_upload_max_mb_max != null) els.largeUploadMaxMb.dataset.max = body.large_upload_max_mb_max;
+    setNumberValue(els.largeUploadMaxMb, body.large_upload_max_mb || '');
   }
   if (els.bootAutostartToggle) {
     setSwitch(els.bootAutostartToggle, !!body.boot_autostart_enabled);
@@ -61,8 +62,8 @@ export async function fetchConfig(shouldApply) {
     setSwitch(els.chiefDoorbellToggle, body.chief_doorbell === true);
   }
   if (els.chiefFallbackMinutes) {
-    if (body.chief_fallback_minutes_max != null) els.chiefFallbackMinutes.max = body.chief_fallback_minutes_max;
-    setFieldValue(els.chiefFallbackMinutes, String(Number(body.chief_fallback_minutes) || 0));
+    if (body.chief_fallback_minutes_max != null) els.chiefFallbackMinutes.dataset.max = body.chief_fallback_minutes_max;
+    setNumberValue(els.chiefFallbackMinutes, Number(body.chief_fallback_minutes) || 0);
   }
   renderChiefTimings(body);
   renderChiefTriggers(body);
@@ -114,6 +115,10 @@ function setFieldValue(el, value) {
   if (el && el !== document.activeElement) el.value = value;
 }
 
+function setNumberValue(el, value) {
+  if (el && el !== document.activeElement) showNumberRow(el, value);
+}
+
 // Settings › Chief's auto-compact: 0 is off, shown as the switch off and the percent
 // field disabled at the default, since 0 keeps no earlier percent.
 const _DEFAULT_CHIEF_AUTO_COMPACT = 30;
@@ -122,10 +127,10 @@ function renderChiefAutoCompact(body) {
   if (!els.chiefAutoCompactToggle) return;
   const field = els.chiefAutoCompactThreshold;
   const value = Number(body.chief_auto_compact_threshold) || 0;
-  if (body.chief_auto_compact_threshold_min != null) field.min = body.chief_auto_compact_threshold_min;
-  if (body.chief_auto_compact_threshold_max != null) field.max = body.chief_auto_compact_threshold_max;
+  if (body.chief_auto_compact_threshold_min != null) field.dataset.min = body.chief_auto_compact_threshold_min;
+  if (body.chief_auto_compact_threshold_max != null) field.dataset.max = body.chief_auto_compact_threshold_max;
   setSwitch(els.chiefAutoCompactToggle, value > 0);
-  setFieldValue(field, String(value > 0 ? value : _DEFAULT_CHIEF_AUTO_COMPACT));
+  setNumberValue(field, value > 0 ? value : _DEFAULT_CHIEF_AUTO_COMPACT);
   field.disabled = value === 0;
 }
 
@@ -149,9 +154,9 @@ function renderChiefTriggers(body) {
 function renderChiefTimings(body) {
   document.querySelectorAll('#chiefSheet [data-chief-timing]').forEach(function (field) {
     const key = field.dataset.chiefTiming;
-    if (body[key + '_min'] != null) field.min = body[key + '_min'];
-    if (body[key + '_max'] != null) field.max = body[key + '_max'];
-    if (body[key] != null) setFieldValue(field, String(body[key]));
+    if (body[key + '_min'] != null) field.dataset.min = body[key + '_min'];
+    if (body[key + '_max'] != null) field.dataset.max = body[key + '_max'];
+    if (body[key] != null) setNumberValue(field, body[key]);
   });
   const fixed = body.chief_fixed_timings;
   const list = document.getElementById('chiefFixedList');
@@ -220,7 +225,7 @@ function fileName(path) {
 // Copilot's own sub-agent model keyword for "the parent session's model"
 // (src/webapp_settings/values.py COPILOT_SUBAGENT_INHERIT).
 export const SUBAGENT_INHERIT = 'inherit';
-const SUBAGENT_INHERIT_LABEL = 'Same as Coding agent';
+const SUBAGENT_INHERIT_LABEL = 'Same as agent';
 
 // What the last write of the sub-agent model into Copilot's settings did. A
 // file it could not write is named, never folded into "set".
@@ -278,9 +283,9 @@ export function renderClaudeOptions() {
   if (els.copilotRemoteState) els.copilotRemoteState.textContent = remoteStateText(c);
   setFieldValue(els.copilotModels, (c.models_available || []).join('\n'));
   if (els.copilotMonthlyCredits) {
-    if (c.monthly_credits_min != null) els.copilotMonthlyCredits.min = c.monthly_credits_min;
-    if (c.monthly_credits_max != null) els.copilotMonthlyCredits.max = c.monthly_credits_max;
-    setFieldValue(els.copilotMonthlyCredits, c.monthly_credits || '');
+    if (c.monthly_credits_min != null) els.copilotMonthlyCredits.dataset.min = c.monthly_credits_min;
+    if (c.monthly_credits_max != null) els.copilotMonthlyCredits.dataset.max = c.monthly_credits_max;
+    setNumberValue(els.copilotMonthlyCredits, c.monthly_credits || '');
   }
   // A saved list replaces the code default, so a model added to the default
   // later is offered here instead of needing a JSON edit.
