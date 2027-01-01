@@ -74,7 +74,9 @@ MAX_OPTIONS = 4
 TOP_FIELDS = {"version", "updated_at", "lanes", "queue", "waiting_on_owner"}
 LANE_FIELDS = {"repo", "session", "item", "status", "model"}
 QUEUE_FIELDS = {"repo", "ref", "title", "status", "note", "model", "kind", "blocked_by", "brief", "after",
-                "trigger"}
+                "trigger", "weight"}
+# A row's admission weight as fleet-config writes it; Lite stores it and reads it nowhere.
+WEIGHTS = ("heavy", "light")
 # The drain trigger that queued a row; the Board's plan card shows it ("by label", ...).
 TRIGGERS = ("label", "ci", "schedule")
 WAITING_FIELDS = {"text", "ref", "id", "repo", "question", "detail", "recommendation",
@@ -143,12 +145,12 @@ def _check_repo(errors: List[str], where: str, value: Any) -> None:
         errors.append(f"{where}: must be a repo name")
 
 
-def _is_model(value: Any) -> bool:
+def is_model(value: Any) -> bool:
     return isinstance(value, str) and bool(_MODEL.fullmatch(value))
 
 
 def _check_model(errors: List[str], where: str, row: Dict[str, Any]) -> None:
-    if "model" in row and not _is_model(row["model"]):
+    if "model" in row and not is_model(row["model"]):
         errors.append(f"{where}.model: must be {_MODEL_HELP}")
 
 
@@ -238,6 +240,8 @@ def _check_dispatch_fields(errors: List[str], where: str, row: Dict[str, Any]) -
     """A row's optional `brief` path, `after` conditions and `trigger`, which `chief_ops.py drain` reads or writes."""
     if "trigger" in row and row["trigger"] not in TRIGGERS:
         errors.append(f"{where}.trigger: must be one of {', '.join(TRIGGERS)}")
+    if "weight" in row and row["weight"] not in WEIGHTS:
+        errors.append(f"{where}.weight must be one of {', '.join(WEIGHTS)}")
     if "brief" in row:
         _check_text(errors, f"{where}.brief", row["brief"], required=True)
     if "after" in row:
@@ -433,7 +437,7 @@ def _set_model(row: Dict[str, Any], model: Optional[str]) -> None:
         return
     if not model:
         row.pop("model", None)
-    elif _is_model(model):
+    elif is_model(model):
         row["model"] = model
     else:
         raise ValueError(f"--model must be {_MODEL_HELP} (\"\" clears it), got {model!r}")
@@ -608,7 +612,8 @@ def add_item(doc: Dict[str, Any], ref: str, title: str, status: str = QueueStatu
              note: Optional[str] = None, at: Optional[int] = None,
              model: Optional[str] = None, kind: Optional[str] = None,
              brief: Optional[str] = None, after: Optional[str] = None,
-             children: Optional[str] = None, trigger: Optional[str] = None) -> None:
+             children: Optional[str] = None, trigger: Optional[str] = None,
+             weight: Optional[str] = None) -> None:
     """Queue `ref`; `at` is a 1-based position (default: the end). `trigger` names the drain
     trigger that queued it (`TRIGGERS`).
 
@@ -632,6 +637,8 @@ def add_item(doc: Dict[str, Any], ref: str, title: str, status: str = QueueStatu
         if trigger not in TRIGGERS:
             raise ValueError(f"trigger must be one of {', '.join(TRIGGERS)}, got {trigger!r}")
         row["trigger"] = trigger
+    if weight:
+        row["weight"] = weight
     _set_model(row, model)
     _set_dispatch_fields(row, brief, after)
     position = len(doc["queue"]) if at is None else _position(at, len(doc["queue"]) + 1)
