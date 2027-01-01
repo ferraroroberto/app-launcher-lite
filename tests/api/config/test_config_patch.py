@@ -199,7 +199,7 @@ class TestPatchConfig:
         assert resp.status_code == 200
         assert load_webapp_config(cfg_path).chief_doorbell is False
 
-    @pytest.mark.parametrize("key", ["chief_job_failures"])
+    @pytest.mark.parametrize("key", ["chief_job_failures", "package_go_live"])
     def test_chief_failure_feeds_default_on_and_round_trip(self, webapp_client, key):
         """The job-failure feed: the swap on app.state is what the next failed
         run reads, and the save reaches disk."""
@@ -328,7 +328,7 @@ class TestPatchConfig:
         assert client.get("/api/config").json()["chief_trigger_schedules"] == stored
         assert load_webapp_config(overrides["tmp_webapp_cfg_path"]).chief_trigger_schedules == stored
 
-    @pytest.mark.parametrize("key", ["chief_job_failures"])
+    @pytest.mark.parametrize("key", ["chief_job_failures", "package_go_live"])
     @pytest.mark.parametrize("junk", ["false", 0, None])
     def test_chief_failure_feeds_reject_non_booleans(self, webapp_client, key, junk):
         client, app, _ = webapp_client
