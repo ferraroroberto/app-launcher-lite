@@ -76,6 +76,7 @@ class Release:
     source: Optional[TagRef] = None
     there: Optional[TagRef] = None
     latest: bool = True  # only the latest release of a package is sent unasked
+    repairable: bool = False  # the files are listed without the digests that would prove them
 
     @property
     def tag(self) -> str:
@@ -83,7 +84,8 @@ class Release:
 
     def to_dict(self) -> Dict[str, Any]:
         return {"package": self.package.name, "version": self.version, "tag": self.tag,
-                "state": self.state, "why": self.why, "latest": self.latest}
+                "state": self.state, "why": self.why, "latest": self.latest,
+                "repairable": self.repairable}
 
 
 def target_of(found: Detection) -> Optional[Target]:
@@ -178,7 +180,7 @@ def _recorded(target: Target, tag: str, ref: TagRef) -> List[str]:
     return [record[key] for key in ("wheel_sha256", "sdist_sha256") if key in record]
 
 
-class _Registry:
+class Registry:
     """The second host's package registry, each package's versions listed once per check."""
 
     def __init__(self, target: Target, gitlab_host: str) -> None:
@@ -195,14 +197,38 @@ class _Registry:
         ids = self._ids[package].get(ver, [])
         return gitlab_packages.file_digests(self._at.path, ids, self._at.host) if ids else set()
 
+    def delete_hashless(self, package: str, ver: str) -> None:
+        """Delete the one package version whose files are listed without digests, and see it gone.
+
+        Refused when the registry no longer lists it so, or lists that version more than once.
+        """
+        try:
+            hashless = gitlab_packages.NO_DIGEST in self.digests(package, ver)
+        except gitlab_packages.DigestsOmitted:
+            hashless = True
+        ids = self._ids[package].get(ver, [])
+        if not hashless:
+            raise HostError(f"{package} {ver} is no longer listed without digests, so nothing was deleted; check again")
+        if len(ids) != 1:
+            raise HostError(f"the registry lists {package} {ver} {len(ids)} times, so nothing was deleted; "
+                            "settle it there by hand")
+        gitlab_packages.delete_package(self._at.path, ids[0], self._at.host)
+        del self._ids[package]
+        try:
+            left = gitlab_packages.package_ids(self._at.path, package, self._at.host).get(ver)
+        except glab_cli.GlabError as exc:
+            raise HostError(f"the registry accepted the delete of {package} {ver}, but it could not be confirmed: {exc}") from exc
+        if left:
+            raise HostError(f"the registry accepted the delete but still lists {package} {ver}; check again")
+
 
 def _judge(target: Target, package: Package, ver: str, latest: bool, ours: Dict[str, TagRef], theirs: Dict[str, TagRef],
-           registry: _Registry) -> Release:
+           registry: Registry) -> Release:
     tag = f"{package.tag_prefix}{ver}"
     source, there = ours.get(tag), theirs.get(tag)
 
-    def at(state: str, why: str = "") -> Release:
-        return Release(package, ver, state, why, source, there, latest)
+    def at(state: str, why: str = "", repairable: bool = False) -> Release:
+        return Release(package, ver, state, why, source, there, latest, repairable)
 
     if source is None:
         return at(UNKNOWN, f"{target.source} has no such release tag")
@@ -211,16 +237,20 @@ def _judge(target: Target, package: Package, ver: str, latest: bool, ours: Dict[
     if there.commit != source.commit:
         return at(DIFFERENT_COMMIT, f"the tag on {target.remote} points at another commit; Publish skips it and "
                                     "never moves it, so settle it there by hand")
+    hashless = f"the tag is there, but its files could not be checked: {gitlab_packages.OMITS_DIGESTS}"
     try:
         recorded = _recorded(target, tag, source)
         if not recorded:
-            return at(UNKNOWN, "the tag is there, but it records no file digests to check the files against")
+            return at(UNKNOWN, "the tag is there, but it records no file digests to check the files against; "
+                               "only a new release can be checked")
         found = registry.digests(package.name, ver)
+    except gitlab_packages.DigestsOmitted:
+        return at(UNKNOWN, hashless, repairable=True)
     except (HostError, glab_cli.GlabError) as exc:
         return at(UNKNOWN, f"the tag is there, but its files could not be checked: {exc}")
     left = [digest for digest in recorded if digest not in found]
     if left and gitlab_packages.NO_DIGEST in found:  # an unmatched file may be the one listed without a digest
-        return at(UNKNOWN, f"the tag is there, but its files could not be checked: {gitlab_packages.OMITS_DIGESTS}")
+        return at(UNKNOWN, hashless, repairable=True)
     if left:
         return at(MISSING_FILES, f"{len(left)} of {len(recorded)} files are not there with the recorded SHA-256")
     return at(IN_SYNC)
@@ -232,9 +262,16 @@ def releases(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str) -> 
     if problem:
         raise HostError(problem)
     ours, theirs = read_tags(target, target.source), read_tags(target, target.remote)
-    registry = _Registry(target, gitlab_host)
+    registry = Registry(target, gitlab_host)
     return [_judge(target, package, ver, latest, ours, theirs, registry)
             for package, ver, latest in _wanted(pinned, ours)]
+
+
+def read_again(target: Target, release: Release, gitlab_host: str) -> Release:
+    """``release`` as the second host has it now."""
+    ours = {release.tag: release.source} if release.source else {}
+    return _judge(target, release.package, release.version, release.latest, ours,
+                  read_tags(target, target.remote), Registry(target, gitlab_host))
 
 
 _lock = threading.Lock()

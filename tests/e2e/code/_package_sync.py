@@ -230,7 +230,7 @@ def _check_releases(page: Page, card, answer) -> None:
     sent = []
 
     def start(route):
-        sent.append(route.request.post_data_json["tags"])
+        sent.append(route.request.post_data_json)
         now["body"] = {**base, "releases": [], "run": busy}
         answer(busy)(route)
 
@@ -265,7 +265,24 @@ def _check_releases(page: Page, card, answer) -> None:
     section.get_by_role("button", name="Publish ratchets-v1.0.0").click()
     expect(page.locator("#confirmDialogMessage")).to_contain_text("Sends ratchets-v1.0.0:")
     page.locator("#confirmDialogClose").click()
-    assert sent == [[]]
+    assert sent == [{"tags": []}]
+    # Files listed without digests: Repair on the row and, with nothing to publish, on the main button.
+    bare = {**release("fleet-ratchets", "unknown", "the registry omits digests"), "repairable": True}
+    listed = [bare, release("fleet-helpers", "unknown", "only a new release can be checked")]
+    now["body"] = {**base, "releases": listed}
+    section.get_by_role("button", name="Check").click()
+    expect(section.get_by_role("button", name=re.compile("^Repair"))).to_have_text(["Repair on second", "Repair"])
+    section.get_by_role("button", name="Repair ratchets-v1.1.0").click()
+    expect(page.locator("#confirmDialogMessage")).to_contain_text("Deletes fleet-ratchets 1.1.0 from the package registry")
+    page.locator("#confirmDialogClose").click()
+    section.get_by_role("button", name="Repair on second").click()
+    assert len(sent) == 1
+    page.locator("#confirmDialogOk").click()
+    expect(section.get_by_role("button", name="Publishing…")).to_be_disabled()
+    assert sent[1:] == [{"tags": ["ratchets-v1.1.0"], "repair": True}]
+    now["body"] = {**base, "releases": listed, "run": {**busy, "state": "done", "current": None, "finished_at": "f", "results": []}}
+    _fake_clock.jump_interval(page, 2000, "package-sync-releases")
+    expect(section.get_by_role("button", name="Repair on second")).to_be_enabled()
     _set_up_releases(page, section, answer, now)
 
 

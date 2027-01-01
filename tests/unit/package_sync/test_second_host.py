@@ -24,6 +24,7 @@ from tests._package_sync_repos import isolate_git
 
 pytestmark = GIT_HEAVY
 _REAL_FILE_DIGESTS = gitlab_packages.file_digests
+_REAL_PACKAGE_IDS = gitlab_packages.package_ids
 
 WHEEL, SDIST = "a" * 64, "b" * 64
 _PUBLISHER = '''
@@ -43,8 +44,12 @@ if "--dry-run" in argv:
 elif mode == "unconfirmed":
     print(f"PUBLISH=unknown {line} the host does not report the files")
     sys.exit(3)
+elif ver in (held := json.loads((here.parent / "registry.json").read_text())):
+    print(f"PUBLISH=unknown {line} the host refused a version it already has")
+    sys.exit(3)
 else:
-    (here.parent / "registry.json").write_text(json.dumps({ver: ["%s", "%s"]}))
+    held[ver] = [None, None] if mode == "bare" else ["%s", "%s"]
+    (here.parent / "registry.json").write_text(json.dumps(held))
     print(f"PUBLISH=published {line} 2 file(s) with the recorded size and SHA-256")
 ''' % (WHEEL, SDIST)
 
@@ -286,3 +291,134 @@ def test_a_registry_that_omits_digests_is_unknown_and_nothing_is_sent(hosts, mon
     (result,) = _publish(target)["results"]
     assert result["state"] == "unknown"
     assert not (root / "calls.txt").exists(), "the publisher is not run again"
+
+
+_GLAB = """
+import json, pathlib, sys
+root, argv = pathlib.Path(__file__).parent, sys.argv[1:]
+store = root / "registry.json"
+held, path = json.loads(store.read_text()), argv[-1].split("?")[0]
+ids = {100 + n: ver for n, ver in enumerate(["0.9.0", "1.0.0"])}
+if "DELETE" in argv:
+    with (root / "calls.txt").open("a") as fh:
+        fh.write("delete " + path + chr(10))
+    del held[ids[int(path.rsplit("/", 1)[1])]]
+    store.write_text(json.dumps(held))
+elif path.endswith("/package_files"):
+    print(json.dumps([{"file_sha256": d} for d in held[ids[int(path.split("/")[-2])]]]))
+else:
+    print(json.dumps([{"name": "fleet-ratchets", "version": v, "id": n} for n, v in ids.items() if v in held]))
+"""
+_UPLOAD = 'class Forge:\n    def upload(self, d):\n        self._api("packages/pypi", "--form", f"version={d}"%s)\n'
+_SENDS = _UPLOAD % ', "--form", f"sha256_digest={d}"'
+_UPLOADER = Path("scripts") / "ratchets" / "update_bot" / "forge.py"
+# The field named only in a comment is not sent.
+_BARE = _UPLOAD % "" + "# sha256_digest= is not sent\n"
+
+
+@pytest.fixture
+def hashless(hosts, monkeypatch):
+    """The second host with the tag, and two versions listed without digests behind a fake ``glab``."""
+    root, target = hosts
+    git(target.checkout, "push", "-q", "second", "ratchets-v1.0.0")
+    (root / "registry.json").write_text(json.dumps({"0.9.0": [None], "1.0.0": [None, None]}), encoding="utf-8")
+    (root / "glab.py").write_text(_GLAB, encoding="utf-8")
+    monkeypatch.setenv("LAUNCHER_GLAB_CMD", json.dumps([sys.executable, str(root / "glab.py")]))
+    monkeypatch.setattr(second_host.gitlab_packages, "package_ids", _REAL_PACKAGE_IDS)
+    monkeypatch.setattr(second_host.gitlab_packages, "file_digests", _REAL_FILE_DIGESTS)
+    uploader = target.checkout / _UPLOADER
+    uploader.parent.mkdir(parents=True)
+    uploader.write_text(_SENDS, encoding="utf-8")
+    return root, target
+
+
+def _repair(target: Target) -> dict:
+    progress = RunProgress()
+    progress.begin()
+    second_host_publish.publish(target, [], "", progress, ["ratchets-v1.0.0"], repair=True)
+    (result,) = progress.snapshot()["results"]
+    return result
+
+
+def _calls(root: Path) -> list:
+    path = root / "calls.txt"
+    return [line.split()[0] for line in path.read_text().splitlines()] if path.exists() else []
+
+
+@pytest.mark.parametrize("files, state, repairable", [
+    ([None, None], "unknown", True), ([WHEEL, None], "unknown", True),
+    ([WHEEL, "c" * 64], "missing-files", False), ([WHEEL, SDIST], "in-sync", False)])
+def test_only_files_listed_without_digests_are_repairable(hashless, files, state, repairable):
+    root, target = hashless
+    (root / "registry.json").write_text(json.dumps({"1.0.0": files}), encoding="utf-8")
+    (release,) = releases(target, [], "")
+    assert (release.state, release.to_dict().get("repairable")) == (state, repairable)
+
+
+def test_a_tag_without_digests_is_not_repairable_and_says_it_needs_a_new_release(hashless):
+    root, target = hashless
+    _release(target.checkout, "1.1.0", record=False)
+    for name in ("origin", "second"):
+        git(target.checkout, "push", "-q", name, "ratchets-v1.1.0")
+    (release,) = releases(target, [], "")
+    assert (release.version, release.state, release.repairable) == ("1.1.0", "unknown", False)
+    assert "only a new release" in release.why
+
+
+def test_repair_replaces_that_one_version_after_a_dry_run_and_confirms_its_digests(hashless):
+    root, target = hashless
+    result = _repair(target)
+    assert result["state"] == "published", result["detail"]
+    assert _calls(root) == ["dry", "delete", "real"]
+    assert "delete projects/" in (root / "calls.txt").read_text() and "/packages/101\n" in (root / "calls.txt").read_text()
+    assert json.loads((root / "registry.json").read_text()) == {"0.9.0": [None], "1.0.0": [WHEEL, SDIST]}
+    assert _state(target) == "in-sync"
+
+
+@pytest.mark.parametrize("code, why", [(_BARE, "pull the release checkout"), (None, "could not tell"),
+                                       ("def upload(: broken", "could not tell"), ("x = 1", "could not tell")])
+def test_repair_deletes_nothing_while_the_publisher_is_not_seen_to_send_digests(hashless, code, why):
+    root, target = hashless
+    uploader = target.checkout / _UPLOADER
+    uploader.unlink() if code is None else uploader.write_text(code, encoding="utf-8")
+    result = _repair(target)
+    assert result["state"] == "refused" and why in result["detail"]
+    assert _calls(root) == []
+
+
+@pytest.mark.parametrize("mode, state, why, calls", [
+    ("mismatch", "failed", "does not match the digests", ["dry"]),
+    ("bare", "unknown", "still sends no digests: pull the release checkout", ["dry", "delete", "real"]),
+    ("unconfirmed", "unknown", "without digests was deleted", ["dry", "delete", "real"])])
+def test_a_repair_that_is_not_read_back_is_never_published(hashless, mode, state, why, calls):
+    root, target = hashless
+    (root / "mode.txt").write_text(mode, encoding="utf-8")
+    result = _repair(target)
+    assert result["state"] == state and why in result["detail"]
+    assert _calls(root) == calls
+
+
+def test_a_published_word_the_host_does_not_bear_out_is_unknown(hashless, monkeypatch):
+    root, target = hashless
+    real = second_host_publish.read_again
+
+    def other_bytes(*args):
+        (root / "registry.json").write_text(json.dumps({"1.0.0": [WHEEL, "c" * 64]}), encoding="utf-8")
+        return real(*args)
+
+    monkeypatch.setattr(second_host_publish, "read_again", other_bytes)
+    result = _repair(target)
+    assert result["state"] == "unknown" and "now reads missing-files" in result["detail"]
+
+
+def test_the_delete_reads_the_version_again_and_refuses_what_changed(hashless, monkeypatch):
+    root, target = hashless
+    registry = second_host.Registry(target, "")
+    (root / "registry.json").write_text(json.dumps({"1.0.0": [WHEEL, SDIST]}), encoding="utf-8")
+    with pytest.raises(second_host.HostError, match="no longer listed without digests"):
+        registry.delete_hashless("fleet-ratchets", "1.0.0")
+    (root / "registry.json").write_text(json.dumps({"0.9.0": [None], "1.0.0": [None]}), encoding="utf-8")
+    monkeypatch.setattr(second_host.gitlab_packages, "package_ids", lambda *args: {"1.0.0": [100, 101]})
+    with pytest.raises(second_host.HostError, match="2 times"):
+        second_host.Registry(target, "").delete_hashless("fleet-ratchets", "1.0.0")
+    assert _calls(root) == []

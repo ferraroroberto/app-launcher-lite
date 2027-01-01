@@ -770,7 +770,7 @@ surfaces:
       - an Update button with the count of package moves it would make, and Refresh (check for new versions)
       - "a Package sources section: one line per known package with its latest release, why it could not be read, or that no project here uses it"
       - "on the Releases on section, that the setting covers every package of the source on this computer, what was detected, Change in Settings and How it works; while a value is unknown, the reason with Set it up in Settings"
-      - "with a second git host in the settings, a Releases on section: one row per release - in sync in plain words, or a missing tag, missing files, different commit or unknown chip with its reason - and its last publish result where the check still agrees with it, with Publish to (the remote) and Check; while a publish runs, the tag, the count, the step it is on and how long that step has run; an older pinned version that lacks something has its own Publish button"
+      - "with a second git host in the settings, a Releases on section: one row per release - in sync in plain words, or a missing tag, missing files, different commit or unknown chip with its reason - and its last publish result where the check still agrees with it, with Publish to (the remote) and Check; while a publish runs, the tag, the count, the step it is on and how long that step has run; an older pinned version that lacks something has its own Publish button, and a release whose files are listed without digests has Repair, also on the main button when there is nothing to publish"
       - "three foldable groups by the forge of each project's origin, each heading with its project count: GitLab (open), GitHub (folded) and Other (folded); a group with no project has no heading"
       - in GitHub and Other, one line per project with each package it pins and its state - Up to date in plain words, or a Behind, Not pulled or Unknown pill - and no action
       - "in GitLab, the repo rows split into In this update (the moves planned, running or last made) and Not in this update (up to date, skipped or unknown, each saying why), each heading with its count"
@@ -787,12 +787,13 @@ surfaces:
       - Revert asks first, then runs the same steps for that repo alone
       - Set it up in Settings and Change in Settings open the Folders sheet at Release checkout; How it works opens the Package sync and releases document
       - Check reads both hosts again; Publish asks once, then sends the missing tags and files of each package's latest release (an older pinned one only by its row's button) and never moves an existing tag
+      - Repair asks once, naming the package version, then deletes only that version from the second host's package registry, sends its files again and reads every digest back
       - a behind row's update button asks once, then moves only that package in only that repo and opens the run sheet; during a run it says one is already running
     links:
       - to: code.package-sync-run
         via: Update, Revert, a row's update, or the Report on the totals toast
       - to: chrome.confirm-dialog
-        via: Revert, a row's update, or Publish
+        via: Revert, a row's update, Publish or Repair
     walk:
       from: code.tab
       trigger: '#packageSyncCard > summary'

@@ -53,6 +53,15 @@ What was found shows as detected, and you can change it. When nothing or more th
 3. runs it for real: it rebuilds the files, compares them with the digests the tag records, and uploads what is missing;
 4. reads each file back. Only then does the row say published.
 
+**Repair** is for a release that reads unknown because the second host lists its files without digests, so nothing can prove they are the right ones. The host refuses the same version twice, so Repair asks once, then:
+
+1. checks that the checkout's publisher sends digests now, and refuses with what to pull if it does not;
+2. rebuilds the files as a dry run, so nothing is deleted for a release that cannot be rebuilt;
+3. deletes that one package version on the second host, and nothing else;
+4. sends the files again and reads every digest back. Only a full match says published.
+
+Between steps 3 and 4 that version cannot be installed from the second host. If sending fails there, the row reads missing files and Publish sends it again. A release whose tag records no digests cannot be repaired: it needs a new release.
+
 **Refusals.** A tag that already exists and differs is never moved: settle it on the second host by hand. Publish skips a tag that points at another commit and goes on with the rest. A dry run that does not succeed stops that release before anything is uploaded. A publish and an update never run at the same time.
 
 **Sign-in.** The app stores no token for this. git and `glab` use their own sign-in, and the app only reads whether `glab` is logged in. The checkout needs its own `.venv` to run the publisher.
