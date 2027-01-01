@@ -54,7 +54,9 @@ def test_every_chief_control_is_explained():
     assert sheet.controls, "the Chief sheet was not found"
     unexplained = []
     for control in sheet.controls:
-        ids = control.get("aria-describedby", "").split()
+        # A number row's aria-describedby is its error line (number-row.js), so it
+        # names its help line through aria-details.
+        ids = (control.get("aria-details") or control.get("aria-describedby", "")).split()
         if not any(sheet.help.get(i, "").strip() for i in ids):
             unexplained.append(control.get("id") or control.get("aria-label"))
     assert unexplained == []

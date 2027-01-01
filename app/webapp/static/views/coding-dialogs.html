@@ -149,9 +149,11 @@
         </div>
         <div id="screenPreset" class="segmented screen-preset" role="group" aria-label="Quality preset"></div>
         <p id="screenPresetNote" class="settings-footnote" aria-live="polite"></p>
-        <div class="switch-row settings-switch-row">
-          <span>Readout</span>
-          <button data-track="screen-quality.readout-toggle" type="button" id="screenReadoutToggle" class="toggle" role="switch" aria-checked="false" aria-label="Readout" aria-describedby="screenReadoutHelp"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+        <div class="row-control-group" data-row-surface="edit">
+          <label class="settings-row">
+            <span class="settings-row-label">Readout</span>
+            <button data-track="screen-quality.readout-toggle" type="button" id="screenReadoutToggle" class="toggle" role="switch" aria-checked="false" aria-label="Readout" aria-describedby="screenReadoutHelp"><span class="knob"></span><span class="toggle-label">OFF</span></button>
+          </label>
         </div>
         <p id="screenReadoutHelp" class="field-help">Shows frames a second, data a second, the average frame size and the time from confirming a frame to the next one arriving, plus how long the PC takes to grab, compare, resize and encode.</p>
         <div class="detail-actions">
@@ -240,15 +242,16 @@
           </button>
         </div>
         <p id="teamMirrorLinkApp" class="dialog-section-hint"></p>
-        <label class="row">
-          <span>Team repo URL</span>
-          <input id="teamMirrorUrlInput" type="text" class="input-native" required autocomplete="off" spellcheck="false"
-                 placeholder="https://github.com/team-org/app.git">
-        </label>
-        <label class="row">
-          <span>Branch</span>
-          <input id="teamMirrorBranchInput" type="text" class="input-native" autocomplete="off" spellcheck="false" placeholder="main">
-        </label>
+        <div class="row-control-group" data-row-surface="edit">
+          <label class="settings-row row-control">
+            <span class="settings-row-label">Repo URL</span>
+            <input id="teamMirrorUrlInput" type="text" class="row-control-input" required autocomplete="off" spellcheck="false" placeholder="https://github.com/team-org/app.git">
+          </label>
+          <label class="settings-row row-control">
+            <span class="settings-row-label">Branch</span>
+            <input id="teamMirrorBranchInput" type="text" class="row-control-input" autocomplete="off" spellcheck="false" placeholder="main">
+          </label>
+        </div>
         <label class="row">
           <span>Leave out</span>
           <textarea id="teamMirrorLeaveOutInput" class="input-native" rows="3" spellcheck="false"

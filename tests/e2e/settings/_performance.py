@@ -46,7 +46,7 @@ def walk_performance_sheet(page: Page, base_url: str, auth_token: str) -> None:
     # A refused value stays in the field with the reason, and nothing is saved.
     _field(page, "poll_board_s").fill("1")
     _field(page, "poll_board_s").blur()
-    expect(page.locator("#performanceFields .field-error:visible")).to_contain_text("between 2 and 120")
+    expect(page.locator("#performanceFields .row-control-error:visible")).to_contain_text("from 2 to 120")
     assert _config_values(base_url, auth_token)["poll_board_s"] == 5
 
     # One edited limit leaves both presets: Custom lights up.

@@ -19,7 +19,9 @@
  */
 import { els, state } from '../state.js';
 import { apiFailToast, jsonApi, toast } from '../api.js';
+import { icon } from '../_vendored/shell/icons/icons.js';
 import { setSwitch } from '../_vendored/controls/switch/switch.js';
+import { bindNumberRow, showNumberRow } from '../_vendored/controls/row-control/number-row.js';
 import { fetchConfig } from './claude-options.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 
@@ -40,10 +42,6 @@ const fields = new Map();
 export function performanceRowValue(cfg) {
   const perf = cfg && cfg.performance;
   return perf ? PRESET_NAMES[perf.preset] || '' : '';
-}
-
-function unitWord(knob) {
-  return knob.unit ? ' (' + knob.unit + ')' : '';
 }
 
 function defaultText(knob) {
@@ -78,29 +76,51 @@ async function save(patch, entry) {
   return true;
 }
 
+function span(className, text) {
+  const node = document.createElement('span');
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+// One knob's borderless row (controls/row-control) in its own hairline box,
+// since a help line stands between two knobs.
+function rowGroup(row) {
+  const group = document.createElement('div');
+  group.className = 'row-control-group';
+  group.dataset.rowSurface = 'settings';
+  group.appendChild(row);
+  return group;
+}
+
 function numberField(knob) {
   const label = document.createElement('label');
-  label.className = 'stacked';
-  const name = document.createElement('span');
-  name.textContent = knob.label + unitWord(knob);
+  label.className = 'settings-row row-control';
   const input = document.createElement('input');
-  input.type = 'number';
-  input.className = 'input-native';
+  input.type = 'text';
+  input.className = 'settings-row-input';
   input.inputMode = knob.kind === 'int' ? 'numeric' : 'decimal';
-  input.step = knob.kind === 'int' ? '1' : 'any';
-  input.min = knob.min;
-  input.max = knob.max;
+  input.dataset.min = knob.min;
+  input.dataset.max = knob.max;
   input.dataset.perfKey = knob.key;
   input.dataset.track = 'performance.field';
-  label.append(name, input);
-  return { wrap: label, control: input };
+  const number = span('settings-row-number');
+  number.appendChild(input);
+  if (knob.unit) number.appendChild(span('settings-row-unit', knob.unit));
+  const error = span('row-control-error');
+  error.id = 'perfError-' + knob.key;
+  error.setAttribute('role', 'alert');
+  error.hidden = true;
+  input.setAttribute('aria-describedby', error.id);
+  label.append(span('settings-row-label', knob.label), number);
+  label.insertAdjacentHTML('beforeend', icon('pencil', 'settings-row-chevron'));
+  label.appendChild(error);
+  return { wrap: rowGroup(label), control: input, error: error };
 }
 
 function switchField(knob) {
-  const row = document.createElement('span');
-  row.className = 'switch-row';
-  const name = document.createElement('span');
-  name.textContent = knob.label;
+  const row = document.createElement('label');
+  row.className = 'settings-row';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'toggle';
@@ -108,21 +128,20 @@ function switchField(knob) {
   button.setAttribute('aria-label', knob.label);
   button.dataset.perfKey = knob.key;
   button.dataset.track = 'performance.switch';
-  row.append(name, button);
-  return { wrap: row, control: button };
+  row.append(span('settings-row-label', knob.label), button);
+  const error = document.createElement('p');
+  error.className = 'field-error';
+  error.setAttribute('role', 'alert');
+  error.hidden = true;
+  return { wrap: rowGroup(row), control: button, error: error };
 }
 
 function wireNumber(knob, entry) {
   const input = entry.control;
-  input.addEventListener('change', function () {
-    const raw = input.value.trim();
-    const value = Number(raw);
-    if (raw === '' || !Number.isFinite(value)) {
-      setError(entry, knob.label + ' must be a number.');
-      return;
-    }
+  bindNumberRow(input, function (value) {
     save({ [knob.key]: value }, entry).then(function (ok) {
       if (ok) toast(knob.label + ' saved.', 'good');
+      else delete input.dataset.saved;  // the same number must save on the next try
     });
   });
 }
@@ -158,14 +177,11 @@ function draw(perf) {
     help.className = 'field-help';
     help.id = 'perfHelp-' + knob.key;
     help.textContent = knob.help + ' Default: ' + defaultText(knob) + '.';
-    entry.control.setAttribute('aria-describedby', help.id);
-    entry.error = document.createElement('p');
-    entry.error.className = 'field-error';
-    entry.error.setAttribute('role', 'alert');
-    entry.error.hidden = true;
+    entry.control.setAttribute(isSwitch ? 'aria-describedby' : 'aria-details', help.id);
     entry.knob = knob;
     fields.set(knob.key, entry);
-    host.append(entry.wrap, help, entry.error);
+    host.append(entry.wrap, help);
+    if (isSwitch) host.appendChild(entry.error);
     if (isSwitch) wireSwitch(knob, entry);
     else wireNumber(knob, entry);
   });
@@ -180,7 +196,7 @@ function paintValues(perf) {
     if (knob.kind === 'bool') {
       setSwitch(entry.control, value === true);
     } else if (entry.control !== document.activeElement) {
-      entry.control.value = String(value);
+      showNumberRow(entry.control, value);
     }
   });
 }

@@ -70,7 +70,7 @@ KNOBS: Tuple[Knob, ...] = (
         help="How often an open chat asks for what the agent has added.",
     ),
     Knob(
-        "poll_pause_hidden", "Pause while the tab is hidden", GROUP_POLLS, KIND_BOOL, True, True,
+        "poll_pause_hidden", "Pause hidden tabs", GROUP_POLLS, KIND_BOOL, True, True,
         help="A hidden tab or a locked phone asks for nothing and reads once on return. "
              "Turn it off only if a hidden tab must keep the page current.",
     ),

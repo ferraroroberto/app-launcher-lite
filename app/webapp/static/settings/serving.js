@@ -9,6 +9,7 @@
 
 import { els } from '../state.js';
 import { jsonApi, toast } from '../api.js';
+import { bindNumberRow, showNumberRow } from '../_vendored/controls/row-control/number-row.js';
 import { runBusy } from '../_vendored/controls/button/busy.js';
 import { fetchConfig, patchConfig } from './claude-options.js';
 
@@ -46,7 +47,7 @@ export function renderServing(cfg) {
     btn.setAttribute('aria-pressed', String(btn.dataset.mode === s.mode));
   });
   if (els.servingHttpPort && els.servingHttpPort !== document.activeElement) {
-    els.servingHttpPort.value = String(s.http_port);
+    showNumberRow(els.servingHttpPort, s.http_port);
   }
   if (els.servingHttpPortRow) els.servingHttpPortRow.hidden = s.mode !== 'both';
   if (els.servingHttpPortHelp) els.servingHttpPortHelp.hidden = s.mode !== 'both';
@@ -83,9 +84,9 @@ export function wireServing() {
     });
   });
   if (els.servingHttpPort) {
-    els.servingHttpPort.addEventListener('change', async function () {
-      const port = Number(els.servingHttpPort.value);
+    bindNumberRow(els.servingHttpPort, async function (port) {
       if (await patchConfig({ serve_http_port: port })) toast('HTTP port saved.', 'good');
+      else delete els.servingHttpPort.dataset.saved;
     });
   }
   if (els.servingCreateCert) els.servingCreateCert.addEventListener('click', createCertificate);

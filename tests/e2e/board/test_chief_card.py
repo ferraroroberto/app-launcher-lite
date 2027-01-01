@@ -117,21 +117,21 @@ def test_chief_settings_sheet_roundtrip(
                "the worker cap PUT")
     expect(authed_page.locator("#toast")).to_contain_text("Worker cap saved.")
 
-    # Out of range: nothing is sent, the toast and the field say why.
+    # Out of range: nothing is sent, and the row says why.
     cap.fill("11")
     cap.blur()
-    expect(authed_page.locator("#toast")).to_contain_text(
-        "Worker cap must be a whole number between 0 and 10."
+    expect(authed_page.locator("#chiefWorkerCapError")).to_have_text(
+        "Enter a whole number from 0 to 10"
     )
     expect(cap).to_have_attribute("aria-invalid", "true")
     flush_requests(authed_page)
     assert puts == [{"model": "demo-model-b"}, {"worker_cap": 5}], puts
 
-    # Context and effort sit beside the model on "Same as Coding agent" until
+    # Context and effort sit beside the model on "Same as agent" until
     # set; each pick PUTs only its own field.
     context, effort = authed_page.locator("#chiefContext"), authed_page.locator("#chiefEffort")
     expect(context).to_have_value("")
-    expect(context.locator("option").first).to_have_text("Same as Coding agent")
+    expect(context.locator("option").first).to_have_text("Same as agent")
     expect(effort).to_have_value("")
     expect(effort).to_be_enabled()  # the mocked chief model is an explicit one
     context.select_option("default")
