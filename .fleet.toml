@@ -177,7 +177,7 @@ sign-in = { src = "app/webapp/static/_vendored/access/sign-in", sha = "48b1b06f3
 text-size = { src = "app/webapp/static/_vendored/shell/text-size", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/shell/text-size" }
 segmented = { src = "app/webapp/static/_vendored/controls/segmented", sha = "48b1b06f32df629857132b4ef51f2e48d342c001", dest = "app/webapp/static/_vendored/controls/segmented" }
 base = { src = "app/webapp/static/_vendored/shell/base", sha = "05d7a7869688a3593970031ac3c4de270c1b3740", dest = "app/webapp/static/_vendored/shell/base" }
-action-row = { src = "app/webapp/static/_vendored/controls/action-row", sha = "48b1b06f32df629857132b4ef51f2e48d342c001", dest = "app/webapp/static/_vendored/controls/action-row" }
+action-row = { src = "app/webapp/static/_vendored/controls/action-row", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/controls/action-row" }
 row-menu = { src = "app/webapp/static/_vendored/controls/row-menu", sha = "1d8ac5a15009237b10eef26e5c3a3bc6e64fccd7", dest = "app/webapp/static/_vendored/controls/row-menu" }
 # Every vendored web component above is byte-identical to the scaffold and declared;
 # tests/unit/repo/test_vendored_manifest.py pins that. icons joined on 2026-10-15 (the owner's

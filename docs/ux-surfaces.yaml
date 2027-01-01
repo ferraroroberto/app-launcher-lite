@@ -2007,7 +2007,7 @@ surfaces:
     reach:
       - the kebab of a row under Live now
     holds:
-      - Open and Rename
+      - Stop, Pin or Unpin (disabled until the conversation is saved), Open and Rename
     links:
       - to: terminal.rename-dialog
         via: Rename
@@ -3377,6 +3377,7 @@ surfaces:
     does:
       - a partial swipe rests open on the action and a tap commits it; a full swipe or a fast flick commits as released
       - a mouse never swipes, so the row's kebab is the route on a desktop
+      - a polled list holds its refresh while a row is under a finger or resting open
       - a drag that starts in the leftmost 24px is left to the system back gesture
     why: the kebab is the single-pointer alternative a path gesture needs
     walk:

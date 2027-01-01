@@ -24,8 +24,6 @@
 
 /* The Skills card's one line of controls: the filter takes what the model pill
    leaves. Both are one control: a 44px box with the control boundary on card. */
-/* The last row's swipe surface is opaque: it keeps the card's rounded corners. */
-.teamos-running-card li:last-child .swipe-track { border-radius: 0 0 var(--radius) var(--radius); }
 .teamos-live-head { margin: var(--space-sm) 14px var(--space-xs); }
 .teamos-live-unknown { color: var(--muted); margin: var(--space-xs) 14px var(--space-sm); }
 .teamos-controls { display: flex; align-items: center; gap: var(--space-sm); margin: 0 0 12px; }
@@ -103,68 +101,6 @@
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-}
-/* The status mark between a row's text and its kebab (glance.js statusMark()):
-   the conversation rows and the Code tab's session rows. */
-.teamos-live { flex: none; display: inline-grid; place-items: center; width: var(--icon-inline); height: var(--icon-inline); }
-.teamos-live[data-live="running"]::before {
-  content: "";
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--control-border);
-  border-top-color: var(--fg);
-  border-radius: 50%;
-  animation: button-busy-spin 0.8s linear infinite;
-}
-.teamos-live[data-live="waiting"]::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.teamos-live[data-live="stopping"]::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--danger);
-}
-.teamos-live[data-live="unknown"] { color: var(--muted); }
-@media (prefers-reduced-motion: reduce) {
-  .teamos-live[data-live="running"]::before { animation: none; }
-}
-/* The last-read row: a rounded fill inset from the list's edge, its text
-   staying on the other rows' line. The meta takes the full text colour, since
-   muted falls under 4.5:1 on this fill. */
-.teamos-history-item.is-selected .swipe-track { margin-inline: 6px; border-radius: var(--radius-md); }
-.teamos-history-item.is-selected .swipe-surface { padding: 0; background: var(--line-muted); }
-.teamos-history-item.is-selected .action-row-main { padding-inline-start: 8px; }
-.teamos-history-item.is-selected .action-row-meta { color: var(--fg); }
-.teamos-history-item.is-selected,
-.teamos-history-item.is-selected + .action-row { border-top-color: transparent; }
-/* Why Resume can't run is a sentence: it takes the glyph's room in the pane. */
-.teamos-history-item .swipe-pane.is-disabled .icon { display: none; }
-.teamos-history-item .swipe-pane.is-disabled .swipe-pane-label {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-  overflow: hidden;
-  line-height: 1.1;
-}
-/* Whole-row hover, pointer devices only: task-os's row hover (--card-2), on
-   the conversation rows and the Code tab's session rows. The last-read and
-   docked rows keep their own fill. */
-@media (hover: hover) and (pointer: fine) {
-  .teamos-history-item:not(.is-selected):hover .swipe-surface,
-  .session-item:not([aria-current="true"]):hover .swipe-surface,
-  .chief-stopped-row:hover { background: var(--card-2); }
-  /* Dark only: muted text falls under 4.5:1 on --card-2, so it steps toward
-     the full text colour there. */
-  /* tint-mix-exempt: a text colour, not a tinted fill */
-  :root[data-theme="dark"] :is(.teamos-history-item:not(.is-selected), .session-item:not([aria-current="true"]), .chief-stopped-row):hover .action-row-meta { color: color-mix(in srgb, var(--fg) 12%, var(--muted)); }
 }
 /* "Pinned" and "Recent" over the two halves of the list. */
 .teamos-history-subhead {

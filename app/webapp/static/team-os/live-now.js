@@ -15,7 +15,7 @@ import { avatar } from '../widgets/glance.js';
 import { fmtDuration } from '../shared/format.js';
 import { fetchSessions, openSession, openSessionRename, teamOsSessionTitle } from '../sessions/sessions.js';
 import { liveMark, stopSessionIds, toggleConvoPin } from './team-os-history.js';
-import { swipeInProgress } from '../widgets/swipe-row.js';
+import { swipeInProgress } from '../_vendored/controls/action-row/swipe.js';
 
 const POLL_MS = 5000;
 const STATE_WORDS = { running: 'Running', waiting: 'Waiting for you', unknown: 'Status not known' };
@@ -70,6 +70,8 @@ function liveRow(s) {
   const open = function () { openLive(s); };
   const mark = liveMark({ live: s.state });
   if (mark) mark.addEventListener('click', open);
+  const stop = function () { stopSessionIds([s.session_id]); };
+  const pin = pinSwipe(s);
   const row = actionRow({
     id: s.session_id,
     className: 'teamos-session-item',
@@ -89,13 +91,22 @@ function liveRow(s) {
     swipe: {
       leading: {
         label: 'Stop', glyph: 'octagon-x', tone: 'danger',
-        onCommit: function () { stopSessionIds([s.session_id]); },
+        onCommit: stop,
       },
-      trailing: pinSwipe(s),
+      trailing: pin,
     },
   });
   row.li.querySelector('.action-row-main').dataset.track = 'team-os.live-row';
+  // The swipe actions lead: a mouse never swipes.
   const menuEl = menu.attach(s.session_id, row.kebab, [
+    {
+      dataset: { item: 'teamos-live-stop', track: 'team-os.live-stop' },
+      glyph: 'octagon-x', label: 'Stop', onTap: stop,
+    },
+    {
+      dataset: { item: 'teamos-live-pin', track: 'team-os.live-pin' },
+      glyph: 'pin', label: pin.label, disabled: pin.disabled, hint: pin.reason, onTap: pin.onCommit,
+    },
     {
       dataset: { item: 'teamos-live-open', track: 'team-os.live-open' },
       glyph: 'messages-square', label: 'Open', onTap: open,

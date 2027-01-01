@@ -250,7 +250,8 @@ function leadingSwipe(c) {
   }
   return {
     label: 'Resume', glyph: 'rotate-ccw', tone: 'accent',
-    disabled: !c.resumable, reason: c.reason,
+    // The pane holds two words; the kebab's Resume carries the whole reason.
+    disabled: !c.resumable, reason: 'Read only',
     onCommit: function () { resumeRow(c); },
   };
 }

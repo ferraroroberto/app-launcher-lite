@@ -158,7 +158,9 @@ export function setSessionMode(mode) {
 // where the view covers the list; CSS only paints it at the wide query.
 export function markSelectedSession(sid) {
   document.querySelectorAll('#sessionsList li.session-item').forEach(function (li) {
-    if (sid && li.dataset.sessionId === sid) li.setAttribute('aria-current', 'true');
+    const on = !!sid && li.dataset.sessionId === sid;
+    li.classList.toggle('is-selected', on);
+    if (on) li.setAttribute('aria-current', 'true');
     else li.removeAttribute('aria-current');
   });
 }
