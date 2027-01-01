@@ -26,6 +26,7 @@ from src.clients import gitlab_packages, glab_cli
 from src.git_utils import run_git_proc
 from src.package_sync.origin import listed_pin
 from src.package_sync.pins import PACKAGES, Package, version
+from src.package_sync.provenance import GITLAB_REGISTRY
 from src.package_sync.release_target import Detection
 from src.package_sync.repos import PinnedRepo
 from src.team_mirror import forge
@@ -34,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 IN_SYNC, MISSING_TAG, MISSING_FILES, DIFFERENT_COMMIT, UNKNOWN = (
     "in-sync", "missing-tag", "missing-files", "different-commit", "unknown")
+
+_REPAIR = "Repair sends the files again with their digests"
 
 #: A network git call against one remote.
 NETWORK_TIMEOUT_S = 120
@@ -77,6 +80,8 @@ class Release:
     there: Optional[TagRef] = None
     latest: bool = True  # only the latest release of a package is sent unasked
     repairable: bool = False  # the files are listed without the digests that would prove them
+    channel: str = ""  # where the second host keeps the files; empty when its remote was not read
+    fix: str = ""  # what settles the state, where its reason does not say
 
     @property
     def tag(self) -> str:
@@ -85,7 +90,7 @@ class Release:
     def to_dict(self) -> Dict[str, Any]:
         return {"package": self.package.name, "version": self.version, "tag": self.tag,
                 "state": self.state, "why": self.why, "latest": self.latest,
-                "repairable": self.repairable}
+                "repairable": self.repairable, "channel": self.channel, "fix": self.fix}
 
 
 def target_of(found: Detection) -> Optional[Target]:
@@ -188,6 +193,7 @@ class Registry:
         self._known = forge.source_of(url, gitlab_host) == forge.GITLAB
         self._at = forge.remote_of(url)
         self._ids: Dict[str, Dict[str, List[int]]] = {}
+        self.channel = GITLAB_REGISTRY if self._known else "git tags only"
 
     def digests(self, package: str, ver: str) -> Set[str]:
         if not self._known:
@@ -227,13 +233,14 @@ def _judge(target: Target, package: Package, ver: str, latest: bool, ours: Dict[
     tag = f"{package.tag_prefix}{ver}"
     source, there = ours.get(tag), theirs.get(tag)
 
-    def at(state: str, why: str = "", repairable: bool = False) -> Release:
-        return Release(package, ver, state, why, source, there, latest, repairable)
+    def at(state: str, why: str = "", repairable: bool = False, fix: str = "") -> Release:
+        return Release(package, ver, state, why, source, there, latest, repairable, registry.channel, fix)
 
     if source is None:
-        return at(UNKNOWN, f"{target.source} has no such release tag")
+        return at(UNKNOWN, f"{target.source} has no such release tag",
+                  fix=f"release {ver} on {target.source}, or pin a released version")
     if there is None:
-        return at(MISSING_TAG)
+        return at(MISSING_TAG, fix="Publish sends it")
     if there.commit != source.commit:
         return at(DIFFERENT_COMMIT, f"the tag on {target.remote} points at another commit; Publish skips it and "
                                     "never moves it, so settle it there by hand")
@@ -242,17 +249,18 @@ def _judge(target: Target, package: Package, ver: str, latest: bool, ours: Dict[
         recorded = _recorded(target, tag, source)
         if not recorded:
             return at(UNKNOWN, "the tag is there, but it records no file digests to check the files against; "
-                               "only a new release can be checked")
+                               "only a new release can be checked", fix="make a new release, whose tag records them")
         found = registry.digests(package.name, ver)
     except gitlab_packages.DigestsOmitted:
-        return at(UNKNOWN, hashless, repairable=True)
+        return at(UNKNOWN, hashless, repairable=True, fix=_REPAIR)
     except (HostError, glab_cli.GlabError) as exc:
-        return at(UNKNOWN, f"the tag is there, but its files could not be checked: {exc}")
+        return at(UNKNOWN, f"the tag is there, but its files could not be checked: {exc}",
+                  fix="clear that error (Settings > Folders shows the glab sign-in), then Check")
     left = [digest for digest in recorded if digest not in found]
     if left and gitlab_packages.NO_DIGEST in found:  # an unmatched file may be the one listed without a digest
-        return at(UNKNOWN, hashless, repairable=True)
+        return at(UNKNOWN, hashless, repairable=True, fix=_REPAIR)
     if left:
-        return at(MISSING_FILES, f"{len(left)} of {len(recorded)} files are not there with the recorded SHA-256")
+        return at(MISSING_FILES, f"{len(left)} of {len(recorded)} files are not there with the recorded SHA-256", fix="Publish sends them")
     return at(IN_SYNC)
 
 
@@ -309,7 +317,8 @@ def check(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str) -> Dic
     except HostError as exc:
         error = str(exc)
         logger.warning("⚠️ packages: the releases on the second host could not be checked (%s)", error)
-        found = [Release(package, ver, UNKNOWN, "not checked", latest=latest)
+        found = [Release(package, ver, UNKNOWN, "not checked", latest=latest,
+                         fix="clear the error above, then Check")
                  for package, ver, latest in _wanted(pinned, {})]
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     body = {"releases": [r.to_dict() for r in found], "error": error or None, "checked_at": stamp}

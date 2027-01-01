@@ -72,7 +72,7 @@ def test_rows_state_each_pin_and_its_bump_mr(tmp_path, monkeypatch):
     assert by_name["ahead"]["mr"] == {"state": "elsewhere"}  # not a project of the group the Board reads
     assert body["packages"] == [
         {"name": "fleet-helpers", "latest": None, "error": None, "repos": 0},  # known, pinned by nothing here
-        {"name": "fleet-ratchets", "latest": "1.1.0", "error": None, "repos": 3}]
+        {"name": "fleet-ratchets", "latest": "1.1.0", "error": None, "repos": 3, "host": "GitHub"}]
 
 
 @GIT_HEAVY
@@ -135,3 +135,7 @@ def test_the_route_answers_from_the_projects_folder_and_the_board_cache(webapp_c
     body = client.get("/api/package-sync").json()
 
     assert [(r["name"], r["state"], r["mr"]["state"]) for r in body["repos"]] == [("one", "behind", "unknown")]
+    (row,) = body["repos"]
+    assert (row["source"], row["pin_file"], row["pin_line"]) == ("GitLab package registry", "requirements.txt", 1)
+    assert (row["installed"], row["installed_why"]) == ("", "the repo has no .venv to read")
+    assert row["clears"] == "bump the pin to 1.1.0 (press Update)"

@@ -189,6 +189,15 @@ function verbs(row, x) {
   return span;
 }
 
+// Where the row's version comes from, then what clears its state: the same two lines in every group.
+function originLines(row) {
+  const pin = row.pin_file + (row.pin_line ? ' line ' + row.pin_line : '') + ' pins ' + row.pinned;
+  const facts = reasonLine(['source: ' + row.source + (row.source_note ? ' (' + row.source_note + ')' : ''), pin,
+    row.installed ? 'installed ' + row.installed : 'installed unknown: ' + row.installed_why,
+    row.clears ? '' : 'nothing to clear'].filter(Boolean).join(SEP));
+  return row.clears ? [facts, reasonLine('To clear: ' + row.clears)] : [facts];
+}
+
 function rowItem(row, note) {
   const x = lastResult(row);
   const state = stateChip(row, x);
@@ -212,6 +221,10 @@ function rowItem(row, note) {
     inert: true,
     trailing: verbs(row, x),
   });
+  // A block of its own: the lines' full-width basis would be a height in the row's column.
+  const origin = document.createElement('div');
+  origin.append(...originLines(row));
+  made.main.append(origin);
   if (x && x.fix_prompt) {
     // Inside the row's text column, so they line up with its words.
     const fix = document.createElement('div');
@@ -230,7 +243,8 @@ function sourceLine(pkg) {
   p.innerHTML = icon('package');
   const text = document.createElement('span');
   text.textContent = pkg.name + ': ' + (pkg.repos === 0 ? 'no project here uses it'
-    : pkg.error || 'latest ' + pkg.latest);
+    : pkg.error ? pkg.error + '. To clear: get ' + pkg.host + ' to answer, then Refresh'
+      : 'latest ' + pkg.latest + ' on ' + pkg.host);
   p.append(text);
   return p;
 }
@@ -301,28 +315,30 @@ function renderList() {
 function packageState(row) {
   const item = document.createElement('span');
   item.className = 'package-sync-state';
+  // Its source and next step wrap under it; set here, so the first load carries no rule for it.
+  Object.assign(item.style, { flexWrap: 'wrap', flexBasis: '100%' });
   const name = document.createElement('span');
   name.textContent = row.package;
   if (row.state === 'current') {
     const live = notLive(row);
     if (!live) {
-      item.append(name, 'Up to date');
+      item.append(name, 'Up to date', ...originLines(row));
       return item;
     }
     const mark = chip(live.state === 'behind' ? 'Not live' : 'Live unknown', 'attention');
     mark.title = live.why;
-    item.append(name, mark);
+    item.append(name, mark, ...originLines(row));
     return item;
   }
   const stale = row.state === 'stale';
   const pill = chip(stale ? 'Not pulled' : behind(row) ? 'Behind' : 'Unknown', 'attention');
   if (stale) pill.title = 'origin is on ' + row.pinned + '; this checkout still pins ' + row.local_pinned;
   else pill.title = behind(row) ? row.pinned + ' to ' + row.latest : row.source_error || 'newer than every release';
-  item.append(name, pill);
+  item.append(name, pill, ...originLines(row));
   return item;
 }
 
-// One line per repo, with every package it pins on it.
+// One row per repo: its name, then every package it pins under it.
 function appLine(rows) {
   const li = document.createElement('li');
   li.className = 'package-sync-app';

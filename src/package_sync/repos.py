@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from src.package_sync.pins import PACKAGES, Package, pin_spec, pinned
+from src.package_sync.pins import PACKAGES, Package, pin_line, pin_spec, pinned
 from src.scanner import ProjectDir
 
 DEFAULT_REQUIREMENTS = "requirements.txt"
@@ -43,6 +43,7 @@ class PinnedRepo:
     pinned: str
     spec: str  # the pin line as it stands
     settings: Settings = field(default_factory=Settings)
+    line: int = 0  # the pin line's number in the requirements file; 0 when not known
 
     @property
     def source(self) -> str:
@@ -103,7 +104,8 @@ def pinned_repos(projects: Sequence[ProjectDir], packages: Sequence[Package] = P
             if ver is None:
                 continue
             spec = pin_spec(package, text) or ""
-            rows.append(PinnedRepo(project.id, project.name, project.project_dir, package, ver, spec, settings))
+            rows.append(PinnedRepo(project.id, project.name, project.project_dir, package, ver, spec, settings,
+                                   pin_line(package, text)))
     return sorted(rows, key=lambda r: (r.name.lower(), r.package.name))
 
 

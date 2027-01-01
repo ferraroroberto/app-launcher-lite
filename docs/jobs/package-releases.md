@@ -28,6 +28,10 @@ What was found shows as detected, and you can change it. When nothing or more th
 
 **Pins and latest.** A repo that uses a package names one version of it in its requirements file. That line is the pin. Latest is the newest release tag on the package source. A repo whose pin is older is behind.
 
+**Source.** Each row names where the repo gets the package. A repo owned on GitHub uses the GitHub release, and a repo owned on GitLab uses the GitLab package registry. The owner is the repo's own `origin`: a copy on a second host does not count. If the pin line names another place, the row says so.
+
+**To clear.** Each row that is not in order also names the one next step.
+
 **The update bot.** The package source runs a bot that opens a merge request moving a repo's pin. The Packages card shows that request on the repo's row.
 
 **Updating from the card.** Update moves the pin on a branch, installs it, and runs the repo's own gate. It merges only when the gate passes and the release has a changelog entry. Anything it could not establish reads unknown and nothing merges.

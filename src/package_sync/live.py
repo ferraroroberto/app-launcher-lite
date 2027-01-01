@@ -28,6 +28,9 @@ logger = logging.getLogger(__name__)
 
 LIVE, BEHIND, UNKNOWN = "live", "behind", "unknown"
 
+_RESTART = "restart its app to go live"
+_REFRESH = "Refresh, to read this computer again"
+
 
 @dataclass(frozen=True)
 class App:
@@ -43,6 +46,7 @@ class App:
     sha: str = ""
     built_at: str = ""
     why: str = ""
+    step: str = ""  # what settles an ``unknown``
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,7 @@ class Live:
     served: str = ""  # the commit the running app answers with; empty when none or unreadable
     running: Optional[bool] = None  # None: not established
     why: str = ""
+    step: str = ""  # what makes it live, or settles an unknown; empty when live
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -113,22 +118,24 @@ def app_of(
 ) -> App:
     endpoint, port, why = endpoint_of(row)
     if why:
-        return App("unknown", why=why)
+        return App("unknown", why=why, step="correct its port in its .fleet.toml, then Refresh")
     if endpoint is not None:
         if ports is None:
-            return App("unknown", port, why="the listening ports could not be read")
+            return App("unknown", port, why="the listening ports could not be read", step=_REFRESH)
         if port in ports:
             body = fetch(port, path=endpoint.version_path)
             sha = str((body or {}).get("git_sha") or "")
             if not sha or sha == "unknown":
                 return App("unknown", port, endpoint.version_path,
-                           why=f"what answers on port {port} names no commit")
+                           why=f"what answers on port {port} names no commit",
+                           step=f"make its {endpoint.version_path} answer with its git_sha, then Refresh")
             return App("served", port, endpoint.version_path, sha, str((body or {}).get("built_at") or ""))
     rows = processes()
     if rows is None:
-        return App("unknown", port, why="the running processes could not be read")
+        return App("unknown", port, why="the running processes could not be read", step=_REFRESH)
     if any(r.name.lower().startswith("python") for r in preflight.served_from(row.path, rows)):
-        return App("unknown", port, why="a Python process runs from it, but no declared port answers for it")
+        return App("unknown", port, why="a Python process runs from it, but no declared port answers for it",
+                   step="stop that process, or declare its port in its .fleet.toml, then Refresh")
     return App("none", port, endpoint.version_path if endpoint else "")
 
 
@@ -144,22 +151,28 @@ def assess(row: PinnedRepo, pin: str, app: App) -> Live:
     release, installed_at, why = installed_release(row)
     running = {"served": True, "none": False}.get(app.state)
     base = {"pin": pin, "installed": release, "served": app.sha, "running": running}
+    # An install reads the checkout's own pin, so a checkout behind origin is pulled first.
+    pull = "pull this checkout, then " if row.pinned != pin else ""
+    install = f"{pull}install {row.settings.requirements} into its .venv"
     if not release:
-        return Live(UNKNOWN, why=why, **base)
+        return Live(UNKNOWN, why=why, step=f"{install}, then Refresh", **base)
     if version(release) < version(pin):
-        return Live(BEHIND, why=f"{release} is installed, {pin} is pinned", **base)
+        return Live(BEHIND, why=f"{release} is installed, {pin} is pinned",
+                    step=install if app.state == "none" else f"{install}, then {_RESTART}", **base)
     if version(release) > version(pin):
-        return Live(UNKNOWN, why=f"{release} is installed, which is past the pinned {pin}", **base)
+        return Live(UNKNOWN, why=f"{release} is installed, which is past the pinned {pin}",
+                    step=f"bump the pin to {release}, or {install}", **base)
     if app.state == "unknown":
-        return Live(UNKNOWN, why=app.why, **base)
+        return Live(UNKNOWN, why=app.why, step=app.step, **base)
     if app.state == "none":
         return Live(LIVE, **base)
     text = run_git(row.path, ["show", f"{app.sha}:{row.settings.requirements}"])
     served_pin = None if text is None else pinned(row.package, text)
     if served_pin is None:
-        return Live(UNKNOWN, why=f"the pin at the served commit {app.sha} could not be read", **base)
+        return Live(UNKNOWN, why=f"the pin at the served commit {app.sha} could not be read",
+                    step="restart its app on this checkout, then Refresh", **base)
     if version(served_pin) < version(pin):
-        return Live(BEHIND, why=f"the app serves {app.sha}, which pins {served_pin}", **base)
+        return Live(BEHIND, why=f"the app serves {app.sha}, which pins {served_pin}", step=pull + _RESTART, **base)
     if _started_before(app.built_at, installed_at):
-        return Live(BEHIND, why=f"the app started before {release} was installed", **base)
+        return Live(BEHIND, why=f"the app started before {release} was installed", step=pull + _RESTART, **base)
     return Live(LIVE, **base)

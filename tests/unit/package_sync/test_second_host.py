@@ -353,6 +353,8 @@ def test_only_files_listed_without_digests_are_repairable(hashless, files, state
     (root / "registry.json").write_text(json.dumps({"1.0.0": files}), encoding="utf-8")
     (release,) = releases(target, [], "")
     assert (release.state, release.to_dict().get("repairable")) == (state, repairable)
+    assert release.channel == "GitLab package registry"
+    assert release.fix == {"unknown": second_host._REPAIR, "missing-files": "Publish sends them", "in-sync": ""}[state]
 
 
 def test_a_tag_without_digests_is_not_repairable_and_says_it_needs_a_new_release(hashless):
