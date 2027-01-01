@@ -251,32 +251,40 @@ def test_refresh_in_flight_shows_busy_on_both_buttons_and_toasts(
         expect(btn).not_to_have_attribute("aria-busy", "true")
 
 
-def _local_stamp(dt: datetime, today: bool) -> str:
+def _local_stamp(page: Page, dt: datetime, today: bool) -> str:
     """What the viewer sees for ``dt``: the clock today, ``14 Oct`` otherwise.
-    The browser and this test share the machine's time zone."""
+    The browser and this test share the machine's time zone. The month's name
+    is the browser's: en-GB writes "Sept" where ``strftime`` writes "Sep"."""
     local = dt.astimezone()
-    return local.strftime("%H:%M") if today else f"{local.day} {local.strftime('%b')}"
+    if today:
+        return local.strftime("%H:%M")
+    month = page.evaluate(
+        "iso => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })"
+        ".formatToParts(new Date(iso)).find(p => p.type === 'month').value",
+        local.isoformat())
+    return f"{local.day} {month}"
 
 
-def _pinned_local(hour: int, minute: int) -> datetime:
-    """Today's date at ``hour:minute`` in the machine's time zone."""
-    return datetime.now().astimezone().replace(
-        hour=hour, minute=minute, second=0, microsecond=0)
+def _pinned_local(month: int, day: int, hour: int = 0, minute: int = 0) -> datetime:
+    """That day of 2026 at ``hour:minute`` in the machine's time zone."""
+    return datetime(2026, month, day, hour, minute).astimezone()
 
 
 @pytest.mark.iphone
-@pytest.mark.parametrize("pinned", [(0, 30), (12, 0)], ids=["00:30", "12:00"])
+@pytest.mark.parametrize(
+    "pinned", [(9, 20, 0, 30), (3, 15, 12, 0)], ids=["sep-00:30", "mar-12:00"])
 def test_board_cards_carry_their_date_and_it_is_never_cut(
-    authed_page: Page, base_url: str, pinned: tuple[int, int]
+    authed_page: Page, base_url: str, pinned: tuple[int, int, int, int]
 ) -> None:
     """#1638: a Done card reads ``<repo> #<n> · closed · <close time>``; a
     Backlog issue and a PR card show their last-updated time. Today is a clock
     time, an earlier day a short date, both in the viewer's local time. At 390px
     the date must stay whole (LAYOUT-09: an ellipsis cut it) and the repo name
     must stay first. Done is listed newest close first, even when the older
-    close has the later ``updated_at`` (a comment). Run at 00:30 and at noon on a
-    pinned browser clock: the board is right that an instant 50 minutes
-    before 00:30 is yesterday, so the fixtures are built from the day's start."""
+    close has the later ``updated_at`` (a comment). Run at 00:30 in September and
+    at noon in March on a pinned browser clock: the board is right that an
+    instant 50 minutes before 00:30 is yesterday, so the fixtures are built
+    from the day's start."""
     # The page reads the browser clock to decide "today", so the clock is
     # pinned: just after local midnight an instant 50 minutes ago is yesterday.
     local_now = _pinned_local(*pinned)
@@ -284,7 +292,7 @@ def test_board_cards_carry_their_date_and_it_is_never_cut(
     authed_page.clock.install(time=local_now)
     earlier = now - timedelta(days=3)
     # Anchored on the day's start, not on "now - N min", so both stay today at 00:30.
-    day_start = _pinned_local(0, 0).astimezone(timezone.utc)
+    day_start = _pinned_local(*pinned[:2]).astimezone(timezone.utc)
     closed_old = day_start + timedelta(minutes=10)
     closed_new = day_start + timedelta(minutes=20)
     payload = _board_payload()
@@ -314,10 +322,10 @@ def test_board_cards_carry_their_date_and_it_is_never_cut(
         expect(meta_of(col, index).locator(".action-row-meta-text")).to_have_text(words)
         expect(meta_of(col, index).locator(".action-row-meta-tail")).to_have_text(stamp)
 
-    expect_meta("backlog", 0, "app-launcher #301", _local_stamp(earlier, today=False))
-    expect_meta("other", 0, "app-launcher MR !158", _local_stamp(now, today=True))
-    expect_meta("done", 0, "repo-b #87 · closed", _local_stamp(closed_new, today=True))
-    expect_meta("done", 1, "repo-b #86 · closed", _local_stamp(closed_old, today=True))
+    expect_meta("backlog", 0, "app-launcher #301", _local_stamp(authed_page, earlier, today=False))
+    expect_meta("other", 0, "app-launcher MR !158", _local_stamp(authed_page, now, today=True))
+    expect_meta("done", 0, "repo-b #87 · closed", _local_stamp(authed_page, closed_new, today=True))
+    expect_meta("done", 1, "repo-b #86 · closed", _local_stamp(authed_page, closed_old, today=True))
 
     # Whole, not clipped: the meta shows every line it has, and the stamp is
     # the tail of its text (so the repo name leads and nothing pushes it out).
@@ -349,7 +357,7 @@ def test_in_progress_backlog_card_keeps_its_date_whole_beside_a_long_repo(
     meta = authed_page.locator('.board-list[data-col="backlog"] li.board-item').first.locator(
         ".action-row-meta")
     stamp = meta.locator(".board-card-stamp")
-    expect(stamp).to_have_text(f"· {_local_stamp(when, today=False)}")
+    expect(stamp).to_have_text(f"· {_local_stamp(authed_page, when, today=False)}")
     m = stable_eval(meta, """el => {
         const s = el.querySelector('.board-card-stamp');
         const t = el.querySelector('.action-row-meta-text');
