@@ -287,10 +287,10 @@ def _check_marks_swipes_and_hover(authed_page: Page, base_url: str) -> None:
     # A pointer device highlights the whole row; a touch screen has no hover.
     if authed_page.evaluate("matchMedia('(hover: hover) and (pointer: fine)').matches"):
         surface_of = row("m-wait").locator(".action-row-swipe-surface")
-        fill = "el => getComputedStyle(el).backgroundColor"
-        resting = surface_of.evaluate(fill)
+        # The sliding surface is opaque, so the row's fill is its inset shadow.
+        resting = stable_eval(surface_of, "el => getComputedStyle(el).boxShadow")
         row("m-wait").locator(".session-kebab").hover()
-        wait_until(authed_page, lambda: surface_of.evaluate(fill) != resting, "the row hover fill")
+        expect(surface_of).not_to_have_css("box-shadow", resting)
 
 
 # A working row's CPU reading (the server's, already smoothed).
