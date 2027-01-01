@@ -89,7 +89,7 @@ class Context:
     extra_env: Dict[str, str] = field(default_factory=dict)
     #: Waits for a quiet computer; empty when it is, else why an unknown gate is not run again.
     quiet: Callable[[], str] = lambda: "the computer's load is not read here"
-    say: Callable[[str], None] = lambda step: None  # tells the watcher what the move is waiting for
+    say: Callable[[str], None] = lambda step: None  # tells the watcher what the move is doing; no path or host in it
 
 
 @dataclass
@@ -514,6 +514,7 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
             return res
     cut = committed = installed = False
     try:
+        ctx.say("cutting the branch")
         _git(row.path, ["checkout", "-B" if recut else "-b", branch], "cut the branch")
         cut = True
         req = row.path / row.settings.requirements
@@ -528,11 +529,13 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
         cut_at = checkout_head(row.path)
         spec = pin_spec(row.package, req.read_text(encoding="utf-8")) or ""
         installed = True
+        ctx.say(f"installing {row.package.name} {target}")
         error = _install(row, spec, ctx)
         if error:
             res.outcome, res.reason = FAILED, f"the install failed: {error}; branch {branch} is kept"
             res.checks = [failure.redact(f"install failed: {error}", row.path)]
             return res
+        ctx.say(f"running its gate ({gate_name})")
         if not _may_merge(row, (argv, gate_env, gate_name), cut_at, res, ctx):
             return res
         body = (f"Moves {row.package.name} from {row.pinned} to {target} (a {res.kind} move). "
@@ -541,6 +544,7 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
         if mid_turn:
             res.outcome, res.reason = OPEN, f"passed, but {mid_turn}; branch {branch} is kept"
         else:
+            ctx.say("merging")
             res.outcome, res.reason, res.url = _merge(row, branch, base, title, body, ctx, target if recut else "")
             if res.outcome == UNKNOWN:
                 res.next_step = "open its merge request on GitLab and check whether it merged"
@@ -563,8 +567,8 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
 
 def _undo_pin(row: PinnedRepo, res: Result) -> None:
     """Put back a pin line that was never committed; left in place it would follow the checkout to the base."""
-    proc = run_git_proc(row.path, ["restore", "--source=HEAD", "--staged", "--worktree", "--",
-                                   row.settings.requirements], timeout=GIT_TIMEOUT_S)
+    # checkout, not restore: restore needs git 2.23.
+    proc = run_git_proc(row.path, ["checkout", "HEAD", "--", row.settings.requirements], timeout=GIT_TIMEOUT_S)
     if proc is None or proc.returncode != 0:
         res.reason += f"; {row.settings.requirements} could not be put back, so it still holds the new pin"
 
@@ -587,6 +591,7 @@ def _finish(row: PinnedRepo, base: str, branch: str, res: Result, empty: bool, i
         if empty:
             res.branch = ""
     if res.outcome != MERGED and installed:
+        ctx.say("putting its .venv back")
         res.reason += _restore(row, ctx)
     logger.info("ℹ️ package sync: %s %s %s -> %s: %s (%s)", row.name, row.package.name, row.pinned, res.target,
                 res.outcome, res.reason)

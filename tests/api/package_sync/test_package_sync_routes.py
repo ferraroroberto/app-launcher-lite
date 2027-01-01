@@ -219,7 +219,7 @@ def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_u
 
     hold, sent = threading.Event(), []
     monkeypatch.setattr(second_host_publish, "publish_one",
-                        lambda target, release: hold.wait(30) and sent.append(release.tag) or {"tag": release.tag, "state": "x", "detail": ""})
+                        lambda target, release, say: hold.wait(30) and sent.append(release.tag) or {"tag": release.tag, "state": "x", "detail": ""})
     assert sync_env.post("/api/package-sync/publish-releases").json()["state"] == "running"
     refused = sync_env.post("/api/package-sync/run", json={})
     assert (refused.status_code, refused.json()["detail"]) == (409, router_mod.PUBLISHING)

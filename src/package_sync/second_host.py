@@ -219,6 +219,8 @@ def _judge(target: Target, package: Package, ver: str, latest: bool, ours: Dict[
     except (HostError, glab_cli.GlabError) as exc:
         return at(UNKNOWN, f"the tag is there, but its files could not be checked: {exc}")
     left = [digest for digest in recorded if digest not in found]
+    if left and gitlab_packages.NO_DIGEST in found:  # an unmatched file may be the one listed without a digest
+        return at(UNKNOWN, f"the tag is there, but its files could not be checked: {gitlab_packages.OMITS_DIGESTS}")
     if left:
         return at(MISSING_FILES, f"{len(left)} of {len(recorded)} files are not there with the recorded SHA-256")
     return at(IN_SYNC)

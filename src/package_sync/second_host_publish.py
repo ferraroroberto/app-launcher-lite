@@ -17,8 +17,9 @@ import logging
 import re
 import shutil
 import tempfile
+from functools import partial
 from pathlib import Path
-from typing import Dict, Sequence, Tuple
+from typing import Callable, Dict, Sequence, Tuple
 
 from src.installer import venv_python
 from src.package_sync.move import Context, run_command
@@ -58,9 +59,10 @@ def running() -> bool:
     return (RUN.snapshot() or {}).get("state") == RUNNING
 
 
-def _send_tag(target: Target, release: Release) -> str:
+def _send_tag(target: Target, release: Release, say: Callable[[str], None]) -> str:
     """Bring the release's tag here and push it where it is missing; what was done, in words."""
     tag, source, ref = release.tag, release.source, f"refs/tags/{release.tag}"
+    say("pushing the tag" if release.state == MISSING_TAG else "checking the tag")
     git(target, ["fetch", "-q", "--no-tags", target.source, f"{ref}:{ref}"], f"fetching the tag from {target.source}")
     if source is None or git(target, ["rev-parse", ref], "reading the fetched tag").strip() != source.object:
         raise HostError(f"this checkout's {tag} is not the one on {target.source}")
@@ -97,7 +99,7 @@ def _publisher(target: Target, release: Release, tree: Path, *, dry_run: bool) -
     return state, detail
 
 
-def _send_files(target: Target, release: Release) -> Tuple[str, str]:
+def _send_files(target: Target, release: Release, say: Callable[[str], None]) -> Tuple[str, str]:
     """The publisher's dry run, then its real run, from a throwaway worktree of the release's tag."""
     if not (target.checkout / PUBLISHER).is_file():
         raise HostError("the release checkout has no publisher; pull it and try again")
@@ -108,9 +110,12 @@ def _send_files(target: Target, release: Release) -> Tuple[str, str]:
     try:
         git(target, ["worktree", "add", "--detach", str(tree), f"refs/tags/{release.tag}"],
             "checking the release out")
+        say("publisher dry run")
         state, detail = _publisher(target, release, tree, dry_run=True)
         if state != DRY_RUN:
             return (state if state == FAILED else UNKNOWN), f"dry run: {detail}"
+        # One process does all three and answers at its end, so they are one step here.
+        say("building, uploading and reading the files back")
         state, detail = _publisher(target, release, tree, dry_run=False)
         return (UNKNOWN if state == DRY_RUN else state), detail
     finally:
@@ -121,7 +126,7 @@ def _send_files(target: Target, release: Release) -> Tuple[str, str]:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def publish_one(target: Target, release: Release) -> Dict[str, str]:
+def publish_one(target: Target, release: Release, say: Callable[[str], None] = lambda step: None) -> Dict[str, str]:
     """Send one release; its result, where only ``published`` means the host reports the recorded files."""
     state, detail, sent = UNKNOWN, release.why, ""
     if release.state == DIFFERENT_COMMIT:
@@ -130,8 +135,8 @@ def publish_one(target: Target, release: Release) -> Dict[str, str]:
         state, detail = REFUSED, f"{target.remote} has its own tag for this commit; an existing tag is never moved"
     elif release.state in (MISSING_TAG, MISSING_FILES):
         try:
-            sent = _send_tag(target, release)
-            state, detail = _send_files(target, release)
+            sent = _send_tag(target, release, say)
+            state, detail = _send_files(target, release, say)
         except HostError as exc:
             state, detail = FAILED, str(exc)
     return {"package": release.package.name, "version": release.version, "tag": release.tag,
@@ -151,7 +156,7 @@ def publish(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str, prog
         progress.counted(len(todo))
         for release in todo:
             progress.started(release.tag)
-            result = publish_one(target, release)
+            result = publish_one(target, release, partial(progress.started, release.tag))
             logger.info("ℹ️ packages: %s on the second host: %s (%s)", release.tag, result["state"], result["detail"])
             progress.record(result)
     except HostError as exc:

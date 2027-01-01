@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from src.clients import glab_cli
+from src.clients import gitlab_packages, glab_cli
 from src.package_sync import second_host, second_host_publish
 from src.package_sync.pins import PACKAGES
 from src.package_sync.repos import PinnedRepo
@@ -23,6 +23,7 @@ from tests._git_helper import GIT_HEAVY, git
 from tests._package_sync_repos import isolate_git
 
 pytestmark = GIT_HEAVY
+_REAL_FILE_DIGESTS = gitlab_packages.file_digests
 
 WHEEL, SDIST = "a" * 64, "b" * 64
 _PUBLISHER = '''
@@ -157,6 +158,24 @@ def test_publish_pushes_the_missing_tag_then_runs_the_publisher_dry_first(hosts)
     assert _publish(target)["results"] == [], "a second publish finds nothing to send"
 
 
+def test_a_publish_says_each_phase_with_the_time_it_began(hosts):
+    root, target = hosts
+    said: list = []
+    (release,) = releases(target, [], "")
+    assert second_host_publish.publish_one(target, release, said.append)["state"] == "published"
+    assert said == ["pushing the tag", "publisher dry run", "building, uploading and reading the files back"]
+    progress = RunProgress()
+    progress.begin()
+    progress.started(release.tag, said[0])
+    first = progress.snapshot()
+    assert first is not None and first["step"] == said[0] and first["step_at"]
+    progress._state["step_at"] = "earlier"  # type: ignore[index]
+    progress.started(release.tag, said[0])
+    assert progress.snapshot()["step_at"] == "earlier", "the same step said again keeps its start"
+    progress.started(release.tag)
+    assert "step" not in progress.snapshot() and "step_at" not in progress.snapshot()
+
+
 def test_a_tag_at_another_commit_is_refused_and_not_moved(hosts):
     root, target = hosts
     elsewhere = git(target.checkout, "commit-tree", "HEAD^{tree}", "-m", "other")
@@ -231,7 +250,7 @@ def test_the_read_back_says_what_the_host_reports(hosts, monkeypatch):
 
 
 def test_the_registry_is_read_with_no_saved_token(monkeypatch, tmp_path):
-    from src.clients import gitlab_packages, glab_signin
+    from src.clients import glab_signin
 
     seen = tmp_path / "seen.json"
     fake = tmp_path / "glab.py"
@@ -251,3 +270,19 @@ def test_the_registry_is_read_with_no_saved_token(monkeypatch, tmp_path):
 def test_a_clean_message_holds_no_credential():
     assert second_host.clean("fatal: 'https://me:secret@git.example.com/x.git' not found") == \
         "fatal: 'https://git.example.com/x.git' not found"
+
+
+@pytest.mark.parametrize("digests", [(None, None), (WHEEL, None)])
+def test_a_registry_that_omits_digests_is_unknown_and_nothing_is_sent(hosts, monkeypatch, digests):
+    root, target = hosts
+    git(target.checkout, "push", "-q", "second", "ratchets-v1.0.0")
+    fake = root / "glab.py"
+    fake.write_text(f"print({json.dumps([{'file_sha256': d} for d in digests])!r})\n", encoding="utf-8")
+    monkeypatch.setenv("LAUNCHER_GLAB_CMD", json.dumps([sys.executable, str(fake)]))
+    monkeypatch.setattr(second_host.gitlab_packages, "package_ids", lambda project, package, host: {"1.0.0": [7]})
+    monkeypatch.setattr(second_host.gitlab_packages, "file_digests", _REAL_FILE_DIGESTS)
+    (release,) = releases(target, [], "")
+    assert release.state == "unknown" and "omits file SHA-256" in release.why
+    (result,) = _publish(target)["results"]
+    assert result["state"] == "unknown"
+    assert not (root / "calls.txt").exists(), "the publisher is not run again"
