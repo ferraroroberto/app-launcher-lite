@@ -170,15 +170,16 @@ card = { src = "app/webapp/static/_vendored/surfaces/card", sha = "f6ffc0d8d840c
 disclosure = { src = "app/webapp/static/_vendored/surfaces/disclosure", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/surfaces/disclosure" }
 home-head = { src = "app/webapp/static/_vendored/shell/home-head", sha = "1d30f1d68b80920362182823b108a59ee73fe12e", dest = "app/webapp/static/_vendored/shell/home-head" }
 nav = { src = "app/webapp/static/_vendored/shell/nav", sha = "48b1b06f32df629857132b4ef51f2e48d342c001", dest = "app/webapp/static/_vendored/shell/nav" }
+tokens = { src = "app/webapp/static/_vendored/shell/tokens", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/shell/tokens" }
 select-native = { src = "app/webapp/static/_vendored/controls/select-native", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/controls/select-native" }
 empty-state = { src = "app/webapp/static/_vendored/surfaces/empty-state", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/surfaces/empty-state" }
 modal = { src = "app/webapp/static/_vendored/surfaces/modal", sha = "899dc0b11bb27b2a3ffe0c3ef193cb3841372e1c", dest = "app/webapp/static/_vendored/surfaces/modal" }
 sign-in = { src = "app/webapp/static/_vendored/access/sign-in", sha = "48b1b06f32df629857132b4ef51f2e48d342c001", dest = "app/webapp/static/_vendored/access/sign-in" }
 text-size = { src = "app/webapp/static/_vendored/shell/text-size", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/shell/text-size" }
-segmented = { src = "app/webapp/static/_vendored/controls/segmented", sha = "48b1b06f32df629857132b4ef51f2e48d342c001", dest = "app/webapp/static/_vendored/controls/segmented" }
+segmented = { src = "app/webapp/static/_vendored/controls/segmented", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/controls/segmented" }
 base = { src = "app/webapp/static/_vendored/shell/base", sha = "05d7a7869688a3593970031ac3c4de270c1b3740", dest = "app/webapp/static/_vendored/shell/base" }
 action-row = { src = "app/webapp/static/_vendored/controls/action-row", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/controls/action-row" }
-row-menu = { src = "app/webapp/static/_vendored/controls/row-menu", sha = "1d8ac5a15009237b10eef26e5c3a3bc6e64fccd7", dest = "app/webapp/static/_vendored/controls/row-menu" }
+row-menu = { src = "app/webapp/static/_vendored/controls/row-menu", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/controls/row-menu" }
 # Every vendored web component above is byte-identical to the scaffold and declared;
 # tests/unit/repo/test_vendored_manifest.py pins that. icons joined on 2026-10-15 (the owner's
 # decision, project-scaffolding#390): the 16 app-launcher-only glyphs were upstreamed
@@ -188,7 +189,7 @@ row-menu = { src = "app/webapp/static/_vendored/controls/row-menu", sha = "1d8ac
 browser_sweep = { src = "tests/e2e/_browser_sweep.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "tests/e2e/_browser_sweep.py" }
 geometry = { src = "tests/e2e/_geometry.py", sha = "652795c20771a9d2eb91c4285eac404a53ca1830", dest = "tests/e2e/_geometry.py" }
 classify_e2e = { src = "scripts/classify_e2e.py", sha = "f911e1c5adc679fee1522e748d9f4fc4c140561d", dest = "scripts/classify_e2e.py" }
-icon-button = { src = "app/webapp/static/_vendored/controls/icon-button", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/controls/icon-button" }
+icon-button = { src = "app/webapp/static/_vendored/controls/icon-button", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/controls/icon-button" }
 data-structure = { src = "app/webapp/static/_vendored/data/data-structure", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/data/data-structure" }
 usage-log = { src = "app/webapp/static/_vendored/data/usage-log", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/data/usage-log" }
 safe-link = { src = "app/webapp/static/_vendored/data/safe-link", sha = "895aa122f45cb7655427b0e9890beee7d8db6140", dest = "app/webapp/static/_vendored/data/safe-link" }
@@ -213,9 +214,9 @@ layout_lint = { src = "tests/e2e/_layout_lint.py", sha = "a43dfb7c90ac6b2d30b70f
 page-foot = { src = "app/webapp/static/_vendored/shell/page-foot", sha = "899dc0b11bb27b2a3ffe0c3ef193cb3841372e1c", dest = "app/webapp/static/_vendored/shell/page-foot" }
 security-settings = { src = "app/webapp/static/_vendored/access/security-settings", sha = "899dc0b11bb27b2a3ffe0c3ef193cb3841372e1c", dest = "app/webapp/static/_vendored/access/security-settings" }
 auto-update = { src = "app/webapp/static/_vendored/shell/auto-update", sha = "f6ffc0d8d840ca89022d25caaac45503a7fd80f5", dest = "app/webapp/static/_vendored/shell/auto-update" }
-settings-group = { src = "app/webapp/static/_vendored/surfaces/settings-group", sha = "899dc0b11bb27b2a3ffe0c3ef193cb3841372e1c", dest = "app/webapp/static/_vendored/surfaces/settings-group" }
-reference-link = { src = "app/webapp/static/_vendored/controls/reference-link", sha = "899dc0b11bb27b2a3ffe0c3ef193cb3841372e1c", dest = "app/webapp/static/_vendored/controls/reference-link" }
-row-control = { src = "app/webapp/static/_vendored/controls/row-control", sha = "899dc0b11bb27b2a3ffe0c3ef193cb3841372e1c", dest = "app/webapp/static/_vendored/controls/row-control" }
+settings-group = { src = "app/webapp/static/_vendored/surfaces/settings-group", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/surfaces/settings-group" }
+reference-link = { src = "app/webapp/static/_vendored/controls/reference-link", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/controls/reference-link" }
+row-control = { src = "app/webapp/static/_vendored/controls/row-control", sha = "c30f4fc902bce4f2f882abdd1a0412338d2f2a14", dest = "app/webapp/static/_vendored/controls/row-control" }
 webapp_serve = { src = "app/webapp/serve.py", sha = "0b042f2c679a234c62b96f005e62dae5d3075a73", dest = "app/webapp/serve.py" }
 tray_watchdog = { src = "app/tray/watchdog.py", sha = "072d7355da45001255c3d53db00f80c3a3393900", dest = "app/tray/watchdog.py" }
 toast = { src = "app/webapp/static/_vendored/surfaces/toast", sha = "787b06d2f76f03fad7849815cba83bfaf839a75b", dest = "app/webapp/static/_vendored/surfaces/toast" }
@@ -1520,11 +1521,6 @@ synthetic = true
 
 # The vendored settings-group and row-control redefine --muted on a filled row in dark only;
 # the lint reads that row-scoped value as the theme token.
-[[design.accepted]]
-check  = "token-values"
-detail = "1 design token(s) off the spec (design.md Colors): --muted (dark) is var(--row-muted-hover), colors.fg-muted is #7d8590"
-reason = "row-scoped override in the vendored settings-group, not the theme token"
-record = "https://github.com/ferraroroberto/project-scaffolding/issues/1540"
 
 # [[design.accepted]] -- /design-review rubric findings examined and accepted
 # for this repo (fleet-config#974; schema in fleet-config's
@@ -1548,19 +1544,9 @@ target = "app/webapp/static/views/shared-dialogs.html"
 detail = "editor-modal footer contract violated (design.md modal wants exactly one full-width solid-accent primary): app/webapp/static/views/shared-dialogs.html:15 primary not the solid-accent primary recipe"
 reason = "#confirmDialog is the Stop/Remove confirm, a destructive action: its sole action deliberately uses the danger tint, not the solid-accent primary"
 
-[[design.accepted]]
-check  = "modal-top-anchor"
-target = "app/webapp/static/views/coding-dialogs.html"
-detail = "editor-modal(s) with no max-height + internal scroll — a tall form jumps as conditional rows toggle (design.md modal: top-anchored on mobile): app/webapp/static/views/coding-dialogs.html:4"
-reason = "#screenView is the full-viewport Screen viewer (inset 0, 100dvh), not an editor modal: its one field is the hidden key-capture input, so no conditional rows can make it jump"
 
 # The lint reads any button labelled Cancel in a dialog as a footer Cancel. The sheet's
 # header close and one Done footer are pinned by tests/e2e/settings/test_settings_sheets.py.
-[[design.accepted]]
-check  = "modal-header"
-target = "app/webapp/static/views/settings-sheets.html"
-detail = "editor-modal header contract violated (design.md modal wants a heading-lg title + square x close, never a footer Cancel): app/webapp/static/views/settings-sheets.html:8 footer Cancel button in its place; app/webapp/static/views/settings-sheets.html:486 footer Cancel button in its place"
-reason = "#copilotSheet and #foldersSheet each carry the header close and one full-width Done; their only Cancels are #launchPresetCancel and #skillSourceCancel, inline body buttons shown while a row is being edited, which abandon that edit and leave the sheet open"
 
 # Declared state machines: the state rules never report a module listed here.
 [[state_machines]]

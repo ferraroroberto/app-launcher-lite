@@ -150,11 +150,6 @@
     line-height: 1.2;
   }
   .job-week-body { max-width: var(--layout-measure); }
-  /* The row whose job is in the pane keeps the accent-soft tint. */
-  #jobsList li.job-row[aria-current="true"] {
-    background: var(--accent-soft);
-    --muted: var(--accent-text);
-  }
 }
 
 /* ---------- wide layout: Apps tab in two columns ---------- */

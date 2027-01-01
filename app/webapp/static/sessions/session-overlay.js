@@ -154,8 +154,8 @@ export function setSessionMode(mode) {
 }
 
 // The wide layout's list-and-detail: the row whose session is in the
-// docked view keeps the accent tint. The mark is harmless below 1100px,
-// where the view covers the list; CSS only paints it at the wide query.
+// docked view keeps the open row's accent tint (`is-selected`). Below 1100px the
+// view covers the list.
 export function markSelectedSession(sid) {
   document.querySelectorAll('#sessionsList li.session-item').forEach(function (li) {
     const on = !!sid && li.dataset.sessionId === sid;

@@ -35,7 +35,6 @@
 }
 .drill-row:has(.srow-meta) { min-height: var(--row-lg); }
 .drill-row[hidden] { display: none; }
-.drill-row:active { background: var(--accent-soft); }
 .drill-row .avatar-glyph { color: var(--accent); }
 .drill-row-chevron {
   flex: none;
@@ -156,7 +155,6 @@
 .action-row--one-line .action-row-meta:not(.has-chips):has(> .action-row-meta-text),
 .action-row--small .action-row-meta:not(.has-chips):has(> .action-row-meta-text) { display: flex; }
 .action-row-main.is-inert { cursor: default; }
-.action-row-main.is-inert:active { background: transparent; }
 .action-row > .action-row-trailing { flex: none; }
 
 /* The Projects toolbar is the launch toolbar alone; the git actions ride its
