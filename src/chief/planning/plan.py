@@ -32,7 +32,9 @@ a string reads as blank. A queue row may also carry ``trigger`` (``label`` | ``c
 ``schedule``), the event that queued it without anyone asking, read the same way.
 So are a held row's ``reason`` (why), ``clears`` (the condition that releases it)
 and ``live`` (that condition's state as of the last plan write, starting with
-``unknown`` when it could not be read).
+``unknown`` when it could not be read). A ``queued`` row whose ``brief`` is
+blank or not a string carries ``no_brief: true``, unless drain queued it: drain
+briefs its own rows at dispatch.
 
 Finished rows (merged or closed) are read as ``history``, never as ``queue``. A
 file no writer has touched since the split still holds them in ``queue``, so the
@@ -59,6 +61,7 @@ from typing import (
 )
 from urllib.parse import urlsplit
 
+from src._json_io import read_json_or
 from src.chief.planning.queue_status import FINISHED, QueueStatus, queue_status
 from src.clients import gitlab
 from src.clients.glab_signin import host_name
@@ -69,7 +72,7 @@ SUPPORTED_VERSION = 1
 
 _LANE_FIELDS = ("repo", "session", "item", "status", "model")
 _QUEUE_FIELDS = (
-    "repo", "ref", "title", "status", "note", "model", "trigger", "reason", "clears", "live",
+    "repo", "ref", "title", "status", "note", "model", "trigger", "reason", "clears", "live", "brief",
 )
 # What the backlog buckets read off a queue row: the card above has no use
 # for why a row is parked or what it waits for.
@@ -78,7 +81,9 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _WAITING_FIELDS = ("text", "ref", "repo", "detail", "recommendation")
 # Read only when the chief wrote a string: a number here is a wrong type, not
 # a label to show.
-_STRING_ONLY_FIELDS = frozenset({"model", "trigger", "reason", "clears", "live"})
+_STRING_ONLY_FIELDS = frozenset({"model", "trigger", "reason", "clears", "live", "brief"})
+# `copilot/skills/_lib/chief/drain.py` keeps the refs it queued here, beside the plan.
+_DRAIN_LEDGER = "chief-drain.json"
 MAX_OPTIONS = 4
 # ``repo -> True / False / why not established (a str, or None)``: gitlab.membership.
 Membership = Callable[[str], Union[bool, str, None]]
@@ -109,6 +114,29 @@ def _rows(value: Any, fields: Sequence[str]) -> List[Dict[str, str]]:
         for entry in value
         if isinstance(entry, Mapping)
     ]
+
+
+def _drain_refs(plan_path: Path) -> Set[str]:
+    """The lowercased ``repo#N`` refs drain queued. An unreadable ledger names
+    none: drain cannot run on it either, so no brief-less row would start."""
+    doc = read_json_or(plan_path.with_name(_DRAIN_LEDGER), {}, "drain ledger", expect=dict)
+    refs = doc.get("refs")
+    return {ref.lower() for ref in refs} if isinstance(refs, dict) else set()
+
+
+def _mark_briefless(rows: List[Dict[str, Any]], plan_path: Path) -> None:
+    """Flag each ``queued`` row nothing can start for want of a brief. The
+    brief is a path on this machine, so it is not passed on."""
+    briefless = [
+        row for row in rows
+        if not row.pop("brief") and queue_status(row) is QueueStatus.QUEUED
+    ]
+    if not briefless:
+        return
+    drain = _drain_refs(plan_path)
+    for row in briefless:
+        if f"{row['repo']}{row['ref']}".lower() not in drain:
+            row["no_brief"] = True
 
 
 def _in_group(
@@ -295,6 +323,7 @@ def read_chief_plan(
     # a question or a lane alone keeps the plan readable.
     if not (queue or history or lanes or waiting):
         return {"state": "empty"}
+    _mark_briefless([*queue, *history], path)
     for row in [*queue, *history]:
         row["ref_url"] = link(row["ref"], row["repo"])
     for lane in lanes:

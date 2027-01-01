@@ -2383,6 +2383,7 @@ surfaces:
       - Clear merged
       - a row's note, when it has one
       - a queued row a trigger added says which one, by label, by red CI or by schedule
+      - a queued row with no brief wears a No brief chip, with the reason on hover, and the card's header counts them, folded or open; a row drain queued is not marked
       - a Sent answers group, a row per answer sent from the Board until it lands, the same on every device
     does:
       - Retry on a failed sent answer resends that answer alone
@@ -2393,7 +2394,7 @@ surfaces:
       - "while merged items are being cleared, a Clearing merged items toast, and the button busy and off until the count or the error replaces it"
     links:
       - to: board.plan-note-sheet
-        via: a row's note
+        via: a row's note or its No brief chip
       - to: board.answer-sheet
         via: questions
     walk:
@@ -2406,9 +2407,11 @@ surfaces:
     root: data-surface
     reach:
       - a plan row that carries a note
+      - a queued row with the No brief chip
     holds:
       - the row's title, repo and number, model and status
       - the note in full
+      - on a queued row with no brief, why it cannot start (headed No brief when it has no note)
       - Open on GitLab when the row links to an issue
     why: a phone has no hover, so the note is read in a sheet
     walk:
