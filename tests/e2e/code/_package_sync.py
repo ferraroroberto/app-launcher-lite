@@ -235,6 +235,10 @@ def _check_releases(page: Page, card, answer) -> None:
     section = card.locator("#packageReleases")
     expect(section.locator("h3")).to_have_text("Releases on second")
     expect(section.locator(".chip")).to_have_text(["missing tag", "different commit"])
+    # Its heading, buttons and rows start where the card's other heading does.
+    lefts = card.evaluate("""c => ['#packageSyncSourcesHead', '#packageReleases h3', '#packageReleases button',
+        '#packageReleases .action-row-main > *'].map(q => Math.round(c.querySelector(q).getBoundingClientRect().left))""")
+    assert len(set(lefts)) == 1, lefts
     expect(section.locator(".action-row-meta-text").nth(1)).to_have_css("white-space", "normal")
     section.get_by_role("button", name="Publish to second").click()
     expect(page.locator("#confirmDialogMessage")).to_contain_text("Sends ratchets-v1.1.0:")

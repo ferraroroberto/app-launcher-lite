@@ -191,7 +191,7 @@ export function wireReleases(section) {
     '<div data-part="state" class="empty-state" role="status" aria-live="polite" hidden></div>' +
     '<ul data-part="rows" class="card-list action-rows" aria-label="Releases on the second host"></ul>';
   // In line with the card's other headings and rows; set here, so the first load carries no rule for it.
-  Object.assign(host.style, { marginInline: '-14px', paddingInline: '14px' });
+  Object.assign(host.style, { marginInline: '0', paddingInline: '14px' });
   part('title').style.marginInline = '0';
   part('rows').style.marginInline = '-14px';
   part('publish').addEventListener('click', publish);
