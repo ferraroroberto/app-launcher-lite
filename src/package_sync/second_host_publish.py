@@ -21,6 +21,7 @@ from typing import Dict, Sequence, Tuple
 
 from src.installer import venv_python
 from src.package_sync.move import Context, run_command
+from src.package_sync.release_target import PUBLISHER
 from src.package_sync.repos import PinnedRepo
 from src.package_sync.second_host import (
     DIFFERENT_COMMIT,
@@ -44,7 +45,6 @@ logger = logging.getLogger(__name__)
 #: The publish in flight, or the last one.
 RUN = RunProgress()
 
-PUBLISHER = Path("scripts") / "tools" / "ratchets_release.py"
 #: It installs a build backend, builds and uploads; past this the result is unknown.
 PUBLISH_TIMEOUT_S = 1800
 

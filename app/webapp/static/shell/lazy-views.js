@@ -213,7 +213,7 @@ const settingsPane = group(function () {
       return m.security.wireSecurity(document.getElementById('securityPasswordRow'));
     }).then(function () { return m; });
   }).then(function (m) {
-    const s = { sheets: m.sheets, performance: m.performance, lid: m.lid, speech: m.speech, network: m.network, mirror: m.mirrorBrowser, presets: m.presets, serving: m.serving, photos: m.photos };
+    const s = { sheets: m.sheets, performance: m.performance, lid: m.lid, speech: m.speech, network: m.network, mirror: m.mirrorBrowser, presets: m.presets, serving: m.serving, photos: m.photos, documents: m.documents };
     const fetchConfig = m.claudeOptions.fetchConfig;
     s.network.wireNetworkAccess(fetchConfig);
     s.presets.wireLaunchPresets(m.claudeOptions.savePresets);
@@ -514,6 +514,11 @@ export function renderLaunchPresetsEditor() {
 // tabs.js's openSettingsAt: an empty state's fix, or the Board's chief gear.
 export function revealSettingsField(el) {
   return use(settingsPane, function (s) { return s.sheets.revealSettingsField(el); });
+}
+
+// tabs.js's openDocumentAt: a link to one of the built-in documents from outside Settings.
+export function revealDocument(id) {
+  return use(settingsPane, function (s) { return s.documents.openDocumentById(id); });
 }
 
 // Self-gated to the Team OS tab like fetchJobs: the boot and a Settings

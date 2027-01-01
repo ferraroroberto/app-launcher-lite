@@ -261,13 +261,16 @@ def _check_releases(page: Page, card, answer) -> None:
 
 def _set_up_releases(page: Page, section, answer, now) -> None:
     # With no second host the section says so and leads to Settings, where a remote is picked and saved.
-    now["body"] = {"configured": False, "remote": "", "error": None, "checked_at": None, "releases": [], "run": _IDLE}
+    now["body"] = {"configured": False, "remote": "", "why": "the checkout has no remote besides origin",
+                   "error": None, "checked_at": None, "releases": [], "run": _IDLE}
     page.evaluate("document.dispatchEvent(new CustomEvent('launcher:release-settings'))")
-    expect(section).to_contain_text("No second git host is set for releases.")
+    expect(section).to_contain_text("Second git host: unknown, the checkout has no remote besides origin.")
+    expect(section).to_contain_text("covering every package released from that source")
     expect(section.get_by_role("button", name="Check")).to_have_count(0)
     page.route("**/api/package-sync-releases/setup", answer({
-        "checkout": "", "suggested": "X:/release-source", "source": "origin", "second": "",
-        "remotes": ["origin", "second"], "glab": {"state": "unknown", "host": "git.example.com"}}))
+        "checkout": "X:/release-source", "source": "origin", "second": "copy", "checkout_detected": True,
+        "second_detected": True, "why": "", "remotes": ["origin", "copy", "second"],
+        "glab": {"state": "unknown", "host": "git.example.com"}}))
     saved = []
 
     def config(route):
@@ -277,13 +280,22 @@ def _set_up_releases(page: Page, section, answer, now) -> None:
         answer({"ok": True})(route)
 
     page.route("**/api/config", config)
+    page.route("**/api/documents/package-releases", answer({
+        "title": "Package sync and releases", "repo": "r", "updated": None, "content": "# The mirror"}))
     section.get_by_role("button", name="Set it up in Settings").click()
     folders = page.locator("#foldersSheet")
     expect(folders.locator("#releaseCheckout")).to_have_value("X:/release-source")
     expect(folders.locator("#releaseGlab")).to_have_text("glab for git.example.com: unknown")
+    expect(folders.locator("#releaseSecond")).to_have_value("copy")
+    expect(folders).to_contain_text("Detected on this computer: the checkout and the second remote.")
     folders.locator("#releaseSecond").select_option("second")
     expect(page.locator("#toast")).to_contain_text("Release settings saved.")
-    assert saved == [{"release_second_remote": "second", "release_checkout": "X:/release-source"}]
+    assert saved == [{"release_second_remote": "second"}]
+    # The explainer opens over the sheet, and Back returns to it.
+    folders.get_by_role("button", name="How it works").click()
+    reader = page.locator("#documentSheet")
+    expect(reader).to_contain_text("The mirror")
+    reader.locator("[data-sheet-back]").click()
     folders.locator("[data-sheet-close]").first.click()
     page.evaluate("document.getElementById('paneSettings').close()")  # back to the Code tab
 

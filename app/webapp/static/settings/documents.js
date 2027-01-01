@@ -249,6 +249,12 @@ function closeDocument() {
   els.documentBody.replaceChildren();
 }
 
+// Opens a listed document by its id, over `sheetId` when one is named so Back returns to it.
+export function openDocumentById(id, sheetId) {
+  showPath(sheetId ? [sheetId, 'documentSheet'] : ['documentSheet']);
+  openDocument(id);
+}
+
 export function wireDocuments() {
   if (!els.documentsGroup || !els.documentSheet) return;
   els.documentsGroup.addEventListener('click', function (ev) {
@@ -262,9 +268,7 @@ export function wireDocuments() {
   document.addEventListener('click', function (ev) {
     const opener = ev.target.closest('[data-open-document]');
     if (!opener) return;
-    const sheetId = opener.closest('dialog.settings-sheet').id;
-    showPath([sheetId, 'documentSheet']);
-    openDocument(opener.dataset.openDocument);
+    openDocumentById(opener.dataset.openDocument, opener.closest('dialog.settings-sheet').id);
   });
   els.documentBody.addEventListener('click', function (ev) {
     const link = ev.target.closest('[data-doc-link]');

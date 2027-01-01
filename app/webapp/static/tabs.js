@@ -15,7 +15,7 @@
  * label changed. Jobs, Board and Settings were added later. */
 
 import { state } from './state.js';
-import { revealSettingsField } from './shell/lazy-views.js';
+import { revealDocument, revealSettingsField } from './shell/lazy-views.js';
 import { initNavTabs } from './_vendored/shell/nav/nav-tabs.js';
 
 let nav = null;
@@ -74,6 +74,11 @@ function onSettingsClosed(settings) {
 export function openSettingsAt(fieldId) {
   openSettings();
   revealSettingsField(fieldId);
+}
+
+export function openDocumentAt(id) {
+  openSettings();
+  revealDocument(id);
 }
 
 export function wireTabs() {

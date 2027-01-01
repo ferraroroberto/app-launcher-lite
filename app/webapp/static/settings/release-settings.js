@@ -8,6 +8,7 @@
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
 import { fillSelect } from './claude-options.js';
+import { RELEASE_DOC, RELEASE_SCOPE } from '../shared/release-scope.js';
 
 const GLAB = {
   'logged-in': 'logged in',
@@ -32,25 +33,32 @@ function select(id, track) {
   return '<select data-track="' + track + '" id="' + id + '" class="settings-row-select" aria-describedby="releaseHelp"></select>';
 }
 
+// What the app found by itself, or why it found nothing.
+function foundWords() {
+  const found = [setup.checkout_detected ? 'the checkout' : '', setup.second_detected ? 'the second remote' : ''].filter(Boolean);
+  return (found.length ? 'Detected on this computer: ' + found.join(' and ') + '. Change either to save your own. ' : '')
+    + (setup.why ? 'Unknown: ' + setup.why + '. ' : '');
+}
+
 function render() {
   const input = field('releaseCheckout');
   // The card's link lands on this field already focused, so only typed text is kept.
-  if (input !== document.activeElement || !input.value) input.value = setup.checkout || setup.suggested;
+  if (input !== document.activeElement || !input.value) input.value = setup.checkout;
   const names = setup.remotes || [];
   // A saved name the checkout no longer has still shows as itself, marked.
-  const options = function (current) {
+  const options = function (current, detected) {
     const extra = current && names.indexOf(current) === -1
       ? [{ value: current, label: current + (setup.remotes ? ' (not a remote)' : '') }] : [];
-    return names.map(function (n) { return { value: n, label: n }; }).concat(extra);
+    return names.map(function (n) { return { value: n, label: n === detected ? n + ' (detected)' : n }; }).concat(extra);
   };
   fillSelect(field('releaseSource'), options(setup.source), setup.source,
     function (v) { save({ release_source_remote: v }); });
-  fillSelect(field('releaseSecond'), [{ value: '', label: 'Not set' }].concat(options(setup.second)), setup.second,
-    function (v) { save({ release_second_remote: v }); });
-  const found = !setup.checkout && setup.suggested ? 'Checkout found on this PC, saved when you pick a remote. ' : '';
-  const unread = input.value && !setup.remotes ? 'Its remotes could not be read. ' : '';
-  field('releaseHelp').textContent = found + unread + 'The checkout the fleet packages are released from, '
-    + 'the remote its releases are made on, and the remote that gets a copy. Publish runs that checkout’s own script.';
+  fillSelect(field('releaseSecond'),
+    [{ value: '', label: 'Automatic' }].concat(options(setup.second, setup.second_detected ? setup.second : '')),
+    setup.second, function (v) { save({ release_second_remote: v }); });
+  field('releaseHelp').textContent = foundWords()
+    + 'The checkout the fleet packages are released from, the remote its releases are made on, and the remote '
+    + 'that gets a copy. Publish runs that checkout’s own script.';
   const glab = setup.glab;
   field('releaseGlab').textContent = 'glab' + (glab.host ? ' for ' + glab.host : '') + ': ' + (GLAB[glab.state] || GLAB.unknown);
 }
@@ -70,10 +78,6 @@ export async function loadReleaseSetup() {
 }
 
 async function save(patch) {
-  // A suggested checkout is saved with the first choice made from its remotes.
-  if (setup && !setup.checkout && setup.suggested && !('release_checkout' in patch)) {
-    patch.release_checkout = setup.suggested;
-  }
   try {
     await terminalJsonApi('/api/config', { method: 'POST', body: patch });
     toast('Release settings saved.', 'good');
@@ -90,12 +94,15 @@ export function wireReleaseSettings() {
   if (!body || field('releaseCheckout')) return;
   const group = document.createElement('div');
   group.innerHTML = '<h3 class="opt-group-title">Package releases</h3>'
+    + '<p class="field-help">' + RELEASE_SCOPE + '</p>'
     + row('Release checkout', '<input data-track="folders.release-checkout" id="releaseCheckout" type="text" class="row-control-input" '
       + 'autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="releaseHelp">', 'pencil')
     + row('Source remote', select('releaseSource', 'folders.release-source'), 'chevron-down')
     + row('Second remote', select('releaseSecond', 'folders.release-second'), 'chevron-down')
     + '<p id="releaseHelp" class="field-help"></p>'
-    + '<p id="releaseGlab" class="field-help" role="status" aria-live="polite"></p>';
+    + '<p id="releaseGlab" class="field-help" role="status" aria-live="polite"></p>'
+    + '<div class="card-toolbar"><button data-track="folders.release-docs" data-open-document="' + RELEASE_DOC
+    + '" type="button" class="button-surface">How it works</button></div>';
   body.append(group);
   field('releaseCheckout').addEventListener('change', function () {
     save({ release_checkout: field('releaseCheckout').value.trim() });

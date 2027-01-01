@@ -203,6 +203,7 @@ def test_retry_skipped_runs_only_the_skipped_pairs_and_keeps_the_other_results(s
 def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_update(sync_env, tmp_path, monkeypatch):
     assert sync_env.get("/api/package-sync-releases").json()["configured"] is False
     assert sync_env.post("/api/package-sync/publish-releases").status_code == 409
+    assert "release publisher" in sync_env.get("/api/package-sync-releases").json()["why"]
     assert terminal_guard_level("/api/package-sync/publish-releases") == "passkey"
     src = tmp_path / "release-source"
     for name in ("origin", "second"):
@@ -242,7 +243,7 @@ def test_the_second_host_is_set_from_settings_and_kept(sync_env, tmp_path, monke
     kept = load_webapp_config()
     assert (kept.release_checkout, kept.release_source_remote, kept.release_second_remote) == (str(src), "origin", "second")
     body = sync_env.get("/api/package-sync-releases/setup").json()
-    assert (body["checkout"], body["suggested"], body["second"]) == (str(src), "", "second")
+    assert (body["checkout"], body["checkout_detected"], body["second"]) == (str(src), False, "second")
     assert sorted(body["remotes"]) == ["origin", "second"]
     assert body["glab"] == {"state": "unknown", "host": ""}  # a local folder is no web host
     assert sync_env.get("/api/package-sync-releases").json()["configured"] is True
