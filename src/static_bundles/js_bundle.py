@@ -143,8 +143,8 @@ def _remove_tree(path: Path) -> None:
 
 
 def _is_complete(folder: Path) -> bool:
-    """A finished build: the marker and the entry both there; a marker alone is a damaged cache."""
-    return (folder / _COMPLETE_MARKER).is_file() and (folder / ENTRY).is_file()
+    """A finished build: the marker, the entry and the metafile all there; anything less is a damaged cache."""
+    return all((folder / name).is_file() for name in (_COMPLETE_MARKER, ENTRY, _METAFILE))
 
 
 def _mark_complete(folder: Path, fleet_hash: str) -> None:
