@@ -196,36 +196,6 @@
   flex-direction: column;
   gap: 0;
 }
-/* Repeated list rows render flat (generalizing the Board
-   backlog's pattern app-wide): no per-row box — a hairline
-   separator between rows is the row boundary, GitHub-issue-list style.
-   The outer collapsible section containers (the vendored disclosure
-   component) keep their card look; only the rows inside them changed. */
-.app-item {
-  display: flex;
-  align-items: stretch;
-  border-bottom: 1px solid var(--line);
-}
-.app-item:last-child { border-bottom: none; }
-.app-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.app-item .row-actions {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  /* No border-left: the divider was part of the boxed-card look; flat
-     rows keep the action rail as plain glyphs. */
-}
-/* The rail's glyph buttons are the vendored icon-button at the 44px floor,
-   flush with the rail's right edge. */
-.app-item .row-actions {
-  --icon-btn-box: var(--hit-min);
-  align-items: flex-end;
-}
 /* The session and terminal menus' Stop row (data-item, sessions.js and
    terminal-bar.js) tints on press. */
 .session-menu .row-menu-item[data-item="action-stop-close"]:active,
