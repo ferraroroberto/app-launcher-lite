@@ -11,8 +11,8 @@ from app.webapp.routers.machine import package_sync as router_mod
 from src.middleware.routes import terminal_guard_level
 from src.package_sync import listing as listing_mod
 from src.package_sync import move as move_mod
-from src.package_sync import second_host_publish
-from src.webapp_config import update_webapp_config
+from src.package_sync import release_setup, second_host_publish
+from src.webapp_config import load_webapp_config, update_webapp_config
 from tests._git_helper import GIT_HEAVY, git
 from tests._package_sync_repos import (
     add_helpers,
@@ -203,6 +203,7 @@ def test_retry_skipped_runs_only_the_skipped_pairs_and_keeps_the_other_results(s
 def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_update(sync_env, tmp_path, monkeypatch):
     assert sync_env.get("/api/package-sync-releases").json()["configured"] is False
     assert sync_env.post("/api/package-sync/publish-releases").status_code == 409
+    assert "release publisher" in sync_env.get("/api/package-sync-releases").json()["why"]
     assert terminal_guard_level("/api/package-sync/publish-releases") == "passkey"
     src = tmp_path / "release-source"
     for name in ("origin", "second"):
@@ -229,3 +230,23 @@ def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_u
             break
         time.sleep(0.1)
     assert sent == ["ratchets-v1.0.1", "ratchets-v1.0.0"]
+
+
+def test_the_second_host_is_set_from_settings_and_kept(sync_env, tmp_path, monkeypatch):
+    monkeypatch.setattr(release_setup, "glab_state", lambda host: release_setup.UNKNOWN)
+    src = tmp_path / "release-source"
+    for name in ("origin", "second"):
+        git(tmp_path, "init", "-q", "--bare", str(tmp_path / f"{name}.git"))
+        git(src, "remote", "add", name, str(tmp_path / f"{name}.git"))
+    saved = sync_env.post("/api/config", json={"release_checkout": f' "{src}" ', "release_second_remote": "second"})
+    assert saved.status_code == 200
+    kept = load_webapp_config()
+    assert (kept.release_checkout, kept.release_source_remote, kept.release_second_remote) == (str(src), "origin", "second")
+    body = sync_env.get("/api/package-sync-releases/setup").json()
+    assert (body["checkout"], body["checkout_detected"], body["second"]) == (str(src), False, "second")
+    assert sorted(body["remotes"]) == ["origin", "second"]
+    assert body["glab"] == {"state": "unknown", "host": ""}  # a local folder is no web host
+    assert sync_env.get("/api/package-sync-releases").json()["configured"] is True
+    # A caller that is neither this PC nor on the tailnet cannot name what Publish runs.
+    monkeypatch.setattr("src.middleware.trust.is_pc_itself", lambda host, headers: False)
+    assert sync_env.post("/api/config", json={"release_checkout": str(tmp_path)}).status_code == 403

@@ -1,10 +1,13 @@
 """The package releases on a second git host: whether each is there, and sending the ones that are not.
 
-``GET  /api/package-sync-releases``            -> ``{configured, remote, error, checked_at, releases: [{package,
+``GET  /api/package-sync-releases``            -> ``{configured, remote, why, checkout, source, checkout_detected,
+                                                  second_detected, error, checked_at, releases: [{package,
                                                   version, tag, state, why}], run}``; ``state`` is ``in-sync``,
                                                   ``missing-tag``, ``missing-files``, ``different-commit`` or
                                                   ``unknown``. A check is kept ten minutes; ``?refresh=1`` reads
                                                   both hosts again. ``run`` counts the running (or last) publish
+``GET  /api/package-sync-releases/setup``      -> what Settings offers: the checkout, its remotes and glab's
+                                                  sign-in (``src.package_sync.release_setup``)
 ``POST /api/package-sync/publish-releases``    -> checks again, then pushes each missing tag and publishes its
                                                   files; 409 while an update or another publish runs
 
@@ -23,7 +26,12 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.webapp.route_pools import OUTBOUND, PACKAGE_SYNC, run_on
 from app.webapp.routers.machine import package_sync
-from src.package_sync import second_host, second_host_publish
+from src.package_sync import (
+    release_setup,
+    release_target,
+    second_host,
+    second_host_publish,
+)
 from src.package_sync.listing import rows
 from src.progress.run_tracker import idle_run
 from src.webapp_config import WebappConfig
@@ -51,25 +59,34 @@ def _snapshot() -> Dict[str, Any]:
 
 @router.get("/api/package-sync-releases")
 async def package_releases(request: Request, refresh: bool = False) -> Dict[str, Any]:
-    """Each release's state on the second host; ``configured`` is false when the settings name none."""
+    """Each release's state on the second host; ``configured`` is false, with ``why``, while one is not known."""
     cfg: WebappConfig = request.app.state.webapp_config
-    target = second_host.target_of(cfg)
+    found = await run_on(OUTBOUND, release_target.detect, cfg)
+    target = second_host.target_of(found)
+    which = {"why": found.why, "checkout": found.checkout, "source": found.source,
+             "checkout_detected": found.checkout_detected, "second_detected": found.second_detected}
     if target is None:
-        return {"configured": False, "remote": "", **_UNREAD, "run": _snapshot()}
+        return {"configured": False, "remote": "", **which, **_UNREAD, "run": _snapshot()}
     body = None if refresh else second_host.kept(target)
     if body is None:
         # A publish changes the answer as it goes and checks again at its end.
         body = _UNREAD if second_host_publish.running() else await run_on(OUTBOUND, _check, cfg, target)
-    return {"configured": True, "remote": target.remote, **body, "run": _snapshot()}
+    return {"configured": True, "remote": target.remote, **which, **body, "run": _snapshot()}
+
+
+@router.get("/api/package-sync-releases/setup")
+async def package_release_setup(request: Request) -> Dict[str, Any]:
+    """The second host's settings with what they can be picked from, and whether glab is signed in."""
+    return await run_on(OUTBOUND, release_setup.setup, request.app.state.webapp_config)
 
 
 @router.post("/api/package-sync/publish-releases")
 async def publish_releases(request: Request) -> Dict[str, Any]:
     """Send the second host every release tag and file it lacks, on a thread of its own."""
     cfg: WebappConfig = request.app.state.webapp_config
-    target = second_host.target_of(cfg)
+    target = second_host.target_of(await run_on(OUTBOUND, release_target.detect, cfg))
     if target is None:
-        raise HTTPException(status_code=409, detail="the settings name no second git host")
+        raise HTTPException(status_code=409, detail="no second git host is set or detected")
     problem = await run_on(OUTBOUND, second_host.config_problem, target)
     if problem:
         raise HTTPException(status_code=409, detail=problem)

@@ -2,9 +2,9 @@
  * holds each package release, and the button that sends the ones it lacks.
  *
  * The server owns every rule (src/package_sync/second_host.py and
- * second_host_publish.py); this module shows its states and asks. The section
- * stays hidden while the settings name no second host. A publish goes on on the
- * server with the card closed.
+ * second_host_publish.py); this module shows its states and asks. While the
+ * settings name no second host the section says so and links to them. A publish
+ * goes on on the server with the card closed.
  */
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
@@ -15,6 +15,8 @@ import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
+import { openDocumentAt, openSettingsAt } from '../tabs.js';
+import { RELEASE_DOC, RELEASE_SCOPE } from '../shared/release-scope.js';
 import { SEP } from './package-sync-sections.js';
 
 const PATH = '/api/package-sync-releases';
@@ -67,8 +69,23 @@ function releaseRow(release) {
 }
 
 function render() {
-  host.hidden = !body.configured;
-  if (!body.configured) return;
+  host.hidden = false;
+  const off = !body.configured;
+  ['title', 'toolbar', 'rows', 'settings'].forEach(function (name) { part(name).hidden = off; });
+  const found = !off && (body.checkout_detected || body.second_detected);
+  part('detected').hidden = !found;
+  if (found) {
+    part('detected').textContent = 'Detected on this computer: checkout ' + body.checkout + ', releases on '
+      + body.source + ' copied to ' + body.remote + '.';
+  }
+  if (off) {
+    setAsyncState(part('state'), 'empty', {
+      glyph: 'info', // the default, inbox, is not in this app's sprite and draws as a blank gap
+      message: 'Second git host: unknown' + (body.why ? ', ' + body.why : '') + '.', action: 'Set it up in Settings',
+      onAction: function () { openSettingsAt('releaseCheckout'); },
+    });
+    return;
+  }
   const run = body.run;
   const button = part('publish');
   part('title').textContent = 'Releases on ' + body.remote;
@@ -184,16 +201,29 @@ export function offerCheck(result, li) {
 export function wireReleases(section) {
   host = section;
   // security-exempt: constant markup and the app's own icon(); no outside value
-  host.innerHTML = '<h3 data-part="title" class="overline"></h3><div class="card-toolbar">' +
+  host.innerHTML = '<h3 data-part="title" class="overline"></h3><p data-part="scope" class="field-help"></p>' +
+    '<p data-part="detected" class="field-help" hidden></p><div data-part="toolbar" class="card-toolbar">' +
     '<button data-part="publish" data-track="package-releases.publish" type="button" class="button-surface" disabled></button>' +
     '<button data-part="check" data-track="package-releases.check" type="button" class="button-surface git-refresh-btn">' +
     icon('refresh-cw') + ' Check</button></div>' +
     '<div data-part="state" class="empty-state" role="status" aria-live="polite" hidden></div>' +
-    '<ul data-part="rows" class="card-list action-rows" aria-label="Releases on the second host"></ul>';
+    '<ul data-part="rows" class="card-list action-rows" aria-label="Releases on the second host"></ul>' +
+    '<div class="card-toolbar"><button data-part="settings" data-track="package-releases.settings" type="button" ' +
+    'class="button-surface">Change in Settings</button><button data-part="docs" data-track="package-releases.docs" ' +
+    'type="button" class="button-surface">How it works</button></div>';
+  part('scope').textContent = RELEASE_SCOPE;
   // In line with the card's other headings and rows; set here, so the first load carries no rule for it.
   Object.assign(host.style, { marginInline: '0', paddingInline: '14px' });
   part('title').style.marginInline = '0';
+  part('scope').style.marginInline = '0';
+  part('detected').style.marginInline = '0';
   part('rows').style.marginInline = '-14px';
   part('publish').addEventListener('click', publish);
   part('check').addEventListener('click', check);
+  part('settings').addEventListener('click', function () { openSettingsAt('releaseCheckout'); });
+  part('docs').addEventListener('click', function () { openDocumentAt(RELEASE_DOC); });
+  // A card already open shows what was just saved; one not loaded yet reads it on opening.
+  document.addEventListener('launcher:release-settings', function () {
+    if (!host.hidden) loadReleases(true);
+  });
 }

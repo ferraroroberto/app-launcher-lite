@@ -77,6 +77,8 @@ BUILTIN_DOCUMENTS = (
              "docs/start-here.md", "Start here"),
     Document("quick-reference", "Quick reference", "app-launcher-lite",
              "docs/quick-reference.md", "Start here"),
+    Document("package-releases", "Package sync and releases", "app-launcher-lite",
+             "docs/jobs/package-releases.md", "This app"),
     Document("chief-prompt", "Chief prompt", "app-launcher-lite",
              "copilot/.github/skills/chief/SKILL.md", "Chief"),
     Document("chief-helpers", "Chief: helpers", "app-launcher-lite",

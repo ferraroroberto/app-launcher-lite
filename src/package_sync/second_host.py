@@ -25,9 +25,9 @@ from src.clients import gitlab_packages, glab_cli
 from src.git_utils import run_git_proc
 from src.package_sync.origin import listed_pin
 from src.package_sync.pins import PACKAGES, Package, version
+from src.package_sync.release_target import Detection
 from src.package_sync.repos import PinnedRepo
 from src.team_mirror import forge
-from src.webapp_config import WebappConfig
 
 logger = logging.getLogger(__name__)
 
@@ -84,17 +84,15 @@ class Release:
                 "state": self.state, "why": self.why}
 
 
-def target_of(cfg: WebappConfig) -> Optional[Target]:
-    """The configured checkout and remotes; None when no second host is set."""
-    checkout, remote = cfg.release_checkout.strip(), cfg.release_second_remote.strip()
-    if not checkout or not remote:
+def target_of(found: Detection) -> Optional[Target]:
+    """The checkout and remotes to use; None while one of them is not known."""
+    if not found.checkout or not found.second:
         return None
-    return Target(Path(checkout), cfg.release_source_remote.strip() or "origin", remote)
+    return Target(Path(found.checkout), found.source, found.second)
 
 
-def is_checkout(cfg: WebappConfig, folder: Path) -> bool:
+def is_checkout(target: Optional[Target], folder: Path) -> bool:
     """Whether ``folder`` is the checkout whose releases go to the second host."""
-    target = target_of(cfg)
     if target is None:
         return False
     try:

@@ -121,6 +121,7 @@
   "documents": [
     {"id": "start-here", "title": "Start here: install and first run", "repo": "app-launcher-lite", "path": "docs/start-here.md", "section": "Start here"},
     {"id": "quick-reference", "title": "Quick reference", "repo": "app-launcher-lite", "path": "docs/quick-reference.md", "section": "Start here"},
+    {"id": "package-releases", "title": "Package sync and releases", "repo": "app-launcher-lite", "path": "docs/jobs/package-releases.md", "section": "This app"},
     {"id": "chief-prompt", "title": "Chief prompt", "repo": "app-launcher-lite", "path": "copilot/.github/skills/chief/SKILL.md", "section": "Chief"},
     {"id": "chief-helpers", "title": "Chief: helpers", "repo": "app-launcher-lite", "path": "copilot/docs/chief.md", "section": "Chief"},
     {"id": "chief-diagnostics", "title": "Chief: diagnostics run", "repo": "app-launcher-lite", "path": "copilot/docs/chief-diagnostics.md", "section": "Chief"}
@@ -137,7 +138,7 @@
   "mirror_term_list_path": "",
   "_comment_team_mirror_test_project": "The full https URL of the one private GitLab project the Team Mirror live check (scripts/team_mirror_live_check.py) may write to. Empty, the check refuses to run. Machine-local, never committed. Detail: docs/setup/team-mirror.md.",
   "team_mirror_test_project": "",
-  "_comment_release_checkout": "The Packages card's second git host. release_checkout is the full path of the checkout the fleet packages are released from, release_source_remote the git remote its releases are made on, release_second_remote the git remote that gets a copy of their tags and files. An empty release_checkout or release_second_remote hides the section. Sign-in stays with git and glab. Machine-local, never committed. Detail: docs/jobs/package-sync.md.",
+  "_comment_release_checkout": "The Packages card's second git host. release_checkout is the full path of the checkout the fleet packages are released from, release_source_remote the git remote its releases are made on, release_second_remote the git remote that gets a copy of their tags and files. It is one setting for this computer, covering every package released from that source. Left empty, the checkout is the one project folder holding the release publisher and the second remote is its only remote besides the source; Settings > Folders changes all three. Sign-in stays with git and glab. Machine-local, never committed. Detail: docs/jobs/package-sync.md.",
   "release_checkout": "",
   "release_source_remote": "origin",
   "release_second_remote": "",
