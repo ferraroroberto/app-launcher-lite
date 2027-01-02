@@ -242,6 +242,9 @@ def _waiting(value: Any, link: Callable[[str, str], str]) -> List[Dict[str, Any]
         asked_at = _text(entry.get("asked_at"))
         item["asked_at"] = asked_at if _DATE.fullmatch(asked_at) else ""
         item["question"] = _text(entry.get("question")) or item["text"]
+        # When this asking was written: tells a re-asked question from the answered one.
+        if _text(entry.get("asked_ts")):
+            item["asked_ts"] = _text(entry.get("asked_ts"))
         item["options"] = _options(entry.get("options"))
         item["multi"] = entry.get("multi") is True
         item["ref_url"] = link(item["ref"], item["repo"])

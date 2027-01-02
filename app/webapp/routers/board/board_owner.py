@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from app.webapp import input_pool
 from app.webapp.route_pools import BOARD_FILES, OUTBOUND, run_on
@@ -100,15 +101,35 @@ async def post_answers(request: Request) -> Dict[str, Any]:
     checks first, in the order given. A background task then applies them in
     that order and tells the chief last, so the message names only the owner
     checks that landed. A key already on file is not run again.
+
+    A chief message answering a question already answered is refused whole
+    (409, ``already_answered`` lists the ids): nothing is stored or sent.
     """
     body = await maybe_json(request)
     jobs = _validated_jobs(body)
+    chief = next((j for j in jobs if j["kind"] == answer_jobs.CHIEF_SEND), None)
+    if chief:
+        try:
+            refused = await run_on(BOARD_FILES, _claim_answered, request.app.state.webapp_config, chief)
+        except OSError as exc:
+            logger.warning("⚠️ Board answers not stored: %s", exc)
+            raise HTTPException(status_code=500, detail="answers not stored") from exc
+        if refused:
+            return JSONResponse(status_code=409, content={
+                "detail": "Already answered: nothing was sent", "already_answered": refused,
+            })
     try:
         stored = await run_on(BOARD_FILES, answer_jobs.accept, jobs)
     except OSError as exc:
         logger.warning("⚠️ Board answers not stored: %s", exc)
+        if chief:
+            await run_on(BOARD_FILES, _release_answered, chief["key"])
         raise HTTPException(status_code=500, detail="answers not stored") from exc
     fresh = [j["key"] for j in stored if j["state"] == answer_jobs.RECEIVED]
+    # A resubmitted key keeps its failed job, which sends nothing until Retry.
+    for job in stored:
+        if job["state"] == answer_jobs.FAILED:
+            await run_on(BOARD_FILES, _release_answered, job["key"])
     kinds = Counter(
         j["payload"]["answer"]["answer"] for j in jobs if j["kind"] == answer_jobs.OWNER_CHECK
     )
@@ -256,6 +277,8 @@ async def _finish(key: str, state: str, *, reason: str = "", detail: str = "",
                   sent: Optional[Dict[str, Any]] = None) -> None:
     """Record job ``key``'s final state and wake a chief message waiting on it."""
     await run_on(BOARD_FILES, answer_jobs.update, key, state, reason=reason, detail=detail, sent=sent)
+    if state == answer_jobs.FAILED:
+        await run_on(BOARD_FILES, _release_answered, key)
     settled = _SETTLED.get(key)
     if settled is not None:
         settled.set()
@@ -284,7 +307,7 @@ async def _run_job(app: Any, key: str) -> None:
             else (answer_jobs.FAILED, result["error"], "", None)
         )
     else:
-        outcome = await _tell_chief(cfg, job["payload"])
+        outcome = await _tell_chief(cfg, job)
     state, reason, detail, sent = outcome
     await _finish(key, state, reason=reason, detail=detail, sent=sent)
     logger.info("ℹ️ Board answer %s (%s): %s%s", job["label"], key[:8], state, f": {reason}" if reason else "")
@@ -343,13 +366,22 @@ _HOW_TO_CHECK = (
 )
 
 
-async def _tell_chief(cfg: WebappConfig, payload: Dict[str, Any]) -> _Outcome:
+async def _tell_chief(cfg: WebappConfig, job: Dict[str, Any]) -> _Outcome:
     """Type the message into the running chief.
 
     Done only when the chief's terminal confirmed the submit; a message typed
     but not confirmed is ``unconfirmed``, never done and never sent again,
     with a record :mod:`src.board.cards.answer_landed` checks on each Board build.
+    A retry whose question another send has since answered types nothing.
     """
+    payload = job["payload"]
+    try:
+        refused = await run_on(BOARD_FILES, _claim_answered, cfg, job)
+    except OSError as exc:
+        logger.warning("⚠️ chief answered marks not written: %s", exc)
+        refused = []
+    if refused:
+        return answer_jobs.FAILED, "already answered, so nothing was sent", "", None
     await _await_owner_jobs([line["key"] for line in payload["owner_lines"]])
     text = await run_on(BOARD_FILES, _chief_message, payload)
     if not text:
@@ -375,7 +407,6 @@ async def _tell_chief(cfg: WebappConfig, payload: Dict[str, Any]) -> _Outcome:
         reason=verdict.get("reason"), submit_confirmed=verdict.get("submit_confirmed"),
         preview=text[:120] or None,
     )
-    await run_on(BOARD_FILES, _record_answered, cfg, payload)
     submit_state = verdict.get("submit_state")
     if submit_state == "confirmed":
         return answer_jobs.DONE, "", "chief told", None
@@ -388,18 +419,22 @@ async def _tell_chief(cfg: WebappConfig, payload: Dict[str, Any]) -> _Outcome:
     return answer_jobs.UNCONFIRMED, f"{why}: {_HOW_TO_CHECK}", "", sent
 
 
-def _record_answered(cfg: WebappConfig, payload: Dict[str, Any]) -> None:
-    """Mark the chief questions this message answered, while that plan is on disk."""
-    ids = payload["answered_ids"]
-    if not ids or not payload["plan_updated_at"]:
-        return
+def _claim_answered(cfg: WebappConfig, job: Dict[str, Any]) -> List[str]:
+    """Mark the chief questions ``job``'s message answers; those already answered."""
+    payload = job["payload"]
+    if not payload["answered_ids"]:
+        return []
     plan = chief_answers.read_plan_with_answers(Path(cfg.chief_plan_file), cfg.gitlab_group, cfg.gitlab_host)
-    if plan["state"] != "ok" or plan["updated_at"] != payload["plan_updated_at"]:
-        return
+    _claimed, refused = chief_answers.claim(
+        plan, payload["answered_ids"], payload["plan_updated_at"], job["key"])
+    return refused
+
+
+def _release_answered(key: str) -> None:
     try:
-        chief_answers.record_answered(payload["plan_updated_at"], ids)
+        chief_answers.release(key)
     except OSError as exc:
-        logger.warning("⚠️ chief answered marks not written: %s", exc)
+        logger.warning("⚠️ chief answered marks not released: %s", exc)
 
 
 @router.post("/api/board/proof/{repo}/{pr}/accept")

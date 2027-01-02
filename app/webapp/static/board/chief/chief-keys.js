@@ -28,16 +28,16 @@ export function unansweredCount(waiting, answered) {
   }).length;
 }
 
-// What this page sent, on which version of the plan: its own marks show at
-// once and survive a record that failed (board-answers.js recordAnswered).
+// What this page sent, on which version of the plan: its own marks show
+// before the next poll brings the webapp's.
 let sent = { updated_at: null, ids: [] };
 
 function union(a, b) {
   return a.concat(b.filter(function (k) { return a.indexOf(k) === -1; }));
 }
 
-// The keys answered on this version of the plan: from any device, as the
-// webapp recorded them, plus what this page sent.
+// The plan's answered keys: from any device, as the webapp recorded them,
+// plus what this page sent on this version of the plan.
 export function answeredKeys(plan) {
   if (!plan) return [];
   const recorded = Array.isArray(plan.answered) ? plan.answered.map(String) : [];

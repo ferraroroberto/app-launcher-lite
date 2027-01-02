@@ -278,7 +278,7 @@ def test_repo_filter_narrows_the_plan_and_its_questions(
     expect(waiting.nth(0)).not_to_contain_text("answered")
 
 
-def test_answered_marks_show_on_every_device_until_the_plan_moves(
+def test_answered_marks_show_on_every_device_through_a_plan_rewrite(
     authed_page: Page, browser, browser_context_args, auth_token: str,
     base_url: str, tmp_path,
 ) -> None:
@@ -304,6 +304,11 @@ def test_answered_marks_show_on_every_device_until_the_plan_moves(
         for page in pages:
             _open_board(page, base_url)
             expect(page.locator("#boardChiefPlan .board-plan-answer")).to_have_text("Answer 3 questions")
+
+        # Device B opens its sheet before device A answers anything.
+        page_b.locator("#boardChiefPlan .board-plan-answer").click()
+        sheet_b = page_b.locator("#chiefAnswersDialog .chief-answer")
+        expect(sheet_b).to_have_count(3)
 
         # Device A answers the first and third questions.
         authed_page.locator("#boardChiefPlan .board-plan-answer").click()
@@ -331,6 +336,11 @@ def test_answered_marks_show_on_every_device_until_the_plan_moves(
             expect(page.locator("#boardChiefPlan .board-plan-answer")).to_have_text(button)
 
         expect_answered(authed_page, [True, False, True], "Answer 1 question")
+        # B's send of the same question is refused: its sheet drops it.
+        page_b.locator("#chiefAnswersDone").click()
+        expect(page_b.locator("#chiefAnswersToast")).to_contain_text("Already answered")
+        expect(sheet_b).to_have_count(2)
+        page_b.locator("#chiefAnswersClose").click()
         # Device B on its next poll (↻ runs the poll's fetch), then reloaded.
         page_b.locator("#boardRefresh").click()
         expect_answered(page_b, [True, False, True], "Answer 1 question")
@@ -338,17 +348,16 @@ def test_answered_marks_show_on_every_device_until_the_plan_moves(
         expect_answered(page_b, [True, False, True], "Answer 1 question")
         # B's sheet asks only what is still open, numbered by its plan place.
         page_b.locator("#boardChiefPlan .board-plan-answer").click()
-        sheet_b = page_b.locator("#chiefAnswersDialog .chief-answer")
         expect(sheet_b).to_have_count(1)
         expect(sheet_b.locator(".chief-answer-num")).to_have_text("2")
         page_b.locator("#chiefAnswersClose").click()
         assert posts_b == [], "device B sent nothing"
 
-        # The chief rewrites the plan: both devices show every question open.
+        # The chief rewrites the plan: the id stays answered, the id-less row opens.
         server.rewrite("2026-09-27T09:10:00Z")
         for page in pages:
             page.locator("#boardRefresh").click()
-            expect_answered(page, [False, False, False], "Answer 3 questions")
+            expect_answered(page, [True, False, False], "Answer 2 questions")
     finally:
         context_b.close()
 

@@ -454,8 +454,8 @@ async def get_chief_plan(request: Request) -> Dict[str, Any]:
     from the session cards ``/api/board`` already carries.
 
     An ``ok`` plan also carries ``answered``: the keys of the
-    questions any device already answered on this version of the plan, so
-    every device marks them alike.
+    waiting questions any device already answered, so every device marks
+    them alike.
     """
     cfg: WebappConfig = request.app.state.webapp_config
     return await run_on(BOARD_FILES, _read_plan_with_answers, cfg)
@@ -493,10 +493,9 @@ async def post_chief_answered(request: Request) -> Dict[str, Any]:
     passkey, as every ``/api/board/chief/`` route).
 
     Body: ``{"updated_at": <the plan version answered>, "ids": [<key>]}``.
-    Recorded only while that is still the plan on disk; a plan the chief has
-    since rewritten has no use for the marks, so ``recorded`` is ``false``
-    and nothing is written. Either way the reply carries the current plan's
-    ``updated_at`` and ``answered`` keys. Never touches the plan file.
+    ``recorded`` is ``false`` when nothing was marked: an id already answered,
+    or none still waiting. The reply carries the current plan's ``updated_at``
+    and ``answered`` keys. Never touches the plan file.
     """
     body = await maybe_json(request)
     updated_at = body.get("updated_at")
@@ -509,14 +508,13 @@ async def post_chief_answered(request: Request) -> Dict[str, Any]:
     plan = await run_on(BOARD_FILES, _read_plan_with_answers, cfg)
     if plan["state"] != "ok":
         return {"recorded": False, "updated_at": "", "answered": []}
-    if plan["updated_at"] != updated_at:
-        return {"recorded": False, "updated_at": plan["updated_at"], "answered": plan["answered"]}
     try:
-        answered = await run_on(BOARD_FILES, chief_answers.record_answered, updated_at, ids)
+        claimed, _refused = await run_on(BOARD_FILES, chief_answers.claim, plan, ids, updated_at)
     except OSError as exc:
         logger.warning("⚠️ chief answered marks not written: %s", exc)
         raise HTTPException(status_code=500, detail="answered marks not written")
-    return {"recorded": True, "updated_at": updated_at, "answered": answered}
+    answered = await run_on(BOARD_FILES, chief_answers.read_answered, plan)
+    return {"recorded": bool(claimed), "updated_at": plan["updated_at"], "answered": answered}
 
 
 @router.post("/api/board/github/refresh")
