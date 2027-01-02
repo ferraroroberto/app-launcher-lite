@@ -252,7 +252,7 @@ The chief is a conversational orchestrator: one long-lived Copilot session that 
 
 ## The drill-down drawer and its PTY-write path
 
-Tapping a live session card opens an **inline drawer** on the card (`board/drawer.js::buildDrawer`). It shows the last user-to-assistant exchange rendered as markdown, the shared composer (`composer.js`, the same component the session overlay mounts) and actions: **Chat**, **Terminal**, and a kebab holding **Rename** and **Stop** (Stop always asks in the themed confirm sheet).
+Tapping a live session card opens an **inline drawer** on the card (`board/drawer.js::buildDrawer`). It shows the last user-to-assistant exchange rendered as markdown, the shared composer (`composer.js`, the same component the session overlay mounts) and actions: **Chat**, **Terminal**, and a kebab holding **Rename** and **Quit session** (one tap; only the chief asks first, in the themed confirm sheet).
 
 **Reading the exchange.** `GET /api/board/sessions/{sid}/exchange` first resolves the exact live session-host row; a missing session returns `reason: session_not_found`, so the endpoint never guesses by cwd. It builds one answer at a time per session off the default executor; past 1.5 s the last good answer returns with `stale: true` and `age_seconds`. The sources, in order:
 

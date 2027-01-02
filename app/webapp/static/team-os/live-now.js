@@ -2,7 +2,7 @@
  * read from the session host so a session shows before its conversation is
  * captured. A tap opens its session view; its kebab renames it, the same
  * rename as everywhere else, which also titles its conversation. On a touch
- * screen a row swipes right to Stop and left to Pin its saved conversation. A host that
+ * screen a row swipes right to Quit and left to Pin its saved conversation. A host that
  * cannot be asked is said, never drawn as nothing running.
  */
 
@@ -15,6 +15,7 @@ import { avatar } from '../widgets/glance.js';
 import { fmtDuration } from '../shared/format.js';
 import { fetchSessions, openSession, openSessionRename, teamOsSessionTitle } from '../sessions/sessions.js';
 import { liveMark, stopSessionIds, toggleConvoPin } from './team-os-history.js';
+import { QUIT_SWIPE, SESSION_COMMANDS } from '../shared/session-kinds.js';
 import { swipeInProgress } from '../_vendored/controls/action-row/swipe.js';
 
 const POLL_MS = 5000;
@@ -89,10 +90,7 @@ function liveRow(s) {
     kebabClass: 'teamos-menu-anchor',
     kebabLabel: 'Session actions',
     swipe: {
-      leading: {
-        label: 'Stop', glyph: 'octagon-x', tone: 'danger',
-        onCommit: stop,
-      },
+      leading: Object.assign({ onCommit: stop }, QUIT_SWIPE),
       trailing: pin,
     },
   });
@@ -100,8 +98,11 @@ function liveRow(s) {
   // The swipe actions lead: a mouse never swipes.
   const menuEl = menu.attach(s.session_id, row.kebab, [
     {
+      ...SESSION_COMMANDS.quit,
+      // Not `danger`: the menu would sink it below the others, and it leads.
+      danger: false,
       dataset: { item: 'teamos-live-stop', track: 'team-os.live-stop' },
-      glyph: 'octagon-x', label: 'Stop', onTap: stop,
+      onTap: stop,
     },
     {
       dataset: { item: 'teamos-live-pin', track: 'team-os.live-pin' },

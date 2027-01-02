@@ -165,22 +165,23 @@ def _wait_for_calls(page: Page, calls: list, n: int) -> None:
 
 _DETACHED_SID = "s-send-967-detached"
 
-# Chat mode's full set: the chat-only rows sit between Links and Compact, which
-# closes the safe group above the stops, and nothing named Send appears for either kind.
-# A detached session has no PTY to send Esc to, so it has no Stop.
-_CHAT_MENU = ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links", "Hide steps", "Hide automatic",
-              "Compact", "Stop", "Stop and kill"]
-_DETACHED_CHAT_MENU = [label for label in _CHAT_MENU if label != "Stop"]
+# Chat mode's full set: the session commands, then what only shows something
+# (the chat-only rows last), then Quit session; nothing named Send for either
+# kind. A detached session has no PTY: no Interrupt, no restart or quit-after-compact.
+_NAMES = ["Rename", "Copy link", "Copy path"]
+_VIEWS = ["Download snapshot", "Changed files", "Show repo diff", "Links"]
+_CHAT_ONLY = ["Hide steps", "Hide automatic"]
+_CHAT_MENU = ["Interrupt", "Compact", "Compact and quit", "Restart", *_NAMES, *_VIEWS, *_CHAT_ONLY, "Quit session"]
+_DETACHED_CHAT_MENU = ["Compact", *_NAMES, *_VIEWS, *_CHAT_ONLY, "Quit session"]
 
 
 
 def _assert_menu_is_a_vertical_icon_and_label_list(page: Page, menu) -> None:
     """#967's shape contract for the shared row-menu component, on the
-    overlay's ⋮ menu in Terminal mode: Rename · Copy link · Download snapshot ·
-    Changed files · Show repo diff · Links · [Full screen, a phone] · Compact · Stop · Stop and kill (the chat-only
-    rows are detached from the DOM, not hidden — #982; Compact shows in both modes for a Copilot session)."""
-    want = session_menu_rows(page, ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links",
-                              "Compact", "Stop", "Stop and kill"])
+    overlay's ⋮ menu in Terminal mode: the session commands · the views ·
+    [Full screen, a phone] · Quit session (the chat-only rows are detached from
+    the DOM, not hidden)."""
+    want = session_menu_rows(page, [label for label in _CHAT_MENU if label not in _CHAT_ONLY])
     buttons = menu.locator("button")
     expect(buttons).to_have_count(len(want))
     labels = menu.locator(".row-menu-label")
@@ -207,7 +208,7 @@ def _assert_menu_is_a_vertical_icon_and_label_list(page: Page, menu) -> None:
         assert b["width"] >= 150, f"row too narrow for icon + label: {b}"
     # Existing hooks the smoke test relies on survive.
     expect(menu.locator("[data-item=action-stop-close]")).to_have_count(1)
-    expect(menu.locator('button[aria-label="Stop and kill session"]')).to_have_attribute(
+    expect(menu.locator('button[aria-label="Quit session"]')).to_have_attribute(
         "data-item", "action-stop-close"
     )
 

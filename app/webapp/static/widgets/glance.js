@@ -128,7 +128,7 @@ export function sessionMarkState(status, chief) {
 // The status mark of the Team OS conversation rows and the Code tab's session
 // rows: the vendored one, plus the pause of a session at its prompt, which it
 // does not draw. An unknown names what could not be read.
-const MARK_WORDS = { unknown: 'Couldn’t check for a running session' };
+const MARK_WORDS = { unknown: 'Couldn’t check for a running session', stopping: 'Quitting' };
 const APP_MARKS = { idle: { label: 'Idle', glyph: 'pause' } };
 
 export function isMarkState(state) {

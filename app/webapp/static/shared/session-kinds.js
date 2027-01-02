@@ -1,6 +1,24 @@
-/* What kind of session a row is (chief, job run) and the
-   confirm wording for stopping one. */
+/* What kind of session a row is (chief, job run), the session commands' one
+   set of names, and the confirm wording for quitting or restarting one. */
 import { fmtDuration } from './format.js';
+
+// Every menu that offers a session command takes its words, glyph and tone from
+// here, so the Code list, the session view, the Board drawer and Team OS cannot
+// name one action two ways. Interrupt leaves the session open; Quit session
+// ends it. The words match the main app (app-launcher), whose Hand to chief,
+// Release from chief and Background tasks have no counterpart here.
+export const SESSION_COMMANDS = {
+  interrupt: { glyph: 'square', label: 'Interrupt', ariaLabel: 'Interrupt the current action' },
+  compact: { glyph: 'chevrons-down-up', label: 'Compact', ariaLabel: 'Compact conversation' },
+  compactQuit: { glyph: 'chevrons-down-up', label: 'Compact and quit', ariaLabel: 'Compact the session, then quit it' },
+  restart: { glyph: 'rotate-ccw', label: 'Restart', ariaLabel: 'Restart session' },
+  rename: { glyph: 'pencil', label: 'Rename', ariaLabel: 'Rename session' },
+  copyLink: { glyph: 'link', label: 'Copy link', ariaLabel: 'Copy session link' },
+  copyPath: { glyph: 'copy', label: 'Copy path', ariaLabel: 'Copy the project path' },
+  quit: { glyph: 'octagon-x', label: 'Quit session', ariaLabel: 'Quit session', danger: true },
+};
+// A row's swipe-right has room for the verb alone.
+export const QUIT_SWIPE = { glyph: 'octagon-x', label: 'Quit', tone: 'danger' };
 
 // The standing fleet chief (cross-tab parity): one label="chief"
 // PTY session. Same label-first, name-fallback match everywhere a session
@@ -14,7 +32,7 @@ export function isChiefSession(s) {
 }
 // The themed confirm's wording (confirmDialog, never a native
 // confirm()). Same words as the native dialogs they replaced.
-export const CHIEF_KILL_CONFIRM = { title: 'Kill the chief session?', action: 'Kill' };
+export const CHIEF_QUIT_CONFIRM = { title: 'Quit the chief session?', action: 'Quit' };
 
 // A scheduled job's own claude session: the session-state hook flags it when
 // the job runner's env is present, and the Jobs card already tracks the run.
@@ -48,12 +66,14 @@ export function appendHeldRing(row, item) {
   (row.main.querySelector('.action-row-text') || row.main).appendChild(line);
   row.main.setAttribute('aria-label', row.main.getAttribute('aria-label') + ', ' + line.textContent);
 }
-export const SESSION_RESTART_CONFIRM = {
-  title: 'Restart this session?',
-  message: 'It will stop the agent and start it again on the same conversation, in the same folder. ' +
-    'Anything it is doing right now is interrupted.',
-  action: 'Restart',
-};
+export function sessionRestartConfirm(name) {
+  return {
+    title: 'Restart ' + name + '?',
+    message: 'The session quits and a new one resumes the same conversation in the same folder. ' +
+      'The worktree, branch and uncommitted files stay as they are.',
+    action: 'Restart',
+  };
+}
 export const CHIEF_RESTART_CONFIRM = {
   title: 'Restart the chief?',
   message: 'It will stop the current one gracefully and resume the same ' +

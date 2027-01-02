@@ -1,4 +1,4 @@
-"""The chief's Board card: its wording, the drawer reply, Stop, the settings sheet and a drawer that survives polling."""
+"""The chief's Board card: its wording, the drawer reply, Quit session, the settings sheet and a drawer that survives polling."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from tests.e2e.board._chief_support import (
     _mock_board,
     _open_board,
 )
-from tests.e2e.fixtures.ui import open_settings_sheet
+from tests.e2e.fixtures.ui import open_row_menu, open_settings_sheet
 from tests.e2e.fixtures.waits import flush_requests, wait_until
 
 pytestmark = pytest.mark.smoke
@@ -209,3 +209,29 @@ def test_chief_exchange_poll_leaves_the_reader_where_they_are(
     authed_page.evaluate(
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     assert box.evaluate("el => Math.round(el.scrollTop)") == 40
+
+
+def test_the_drawers_quit_session_asks_first_for_the_chief(
+    authed_page: Page, base_url: str
+) -> None:
+    """A worker quits in one tap from the drawer; the chief, named by its card,
+    is asked about first and a dismiss quits nothing."""
+    # The chief has a card on the Board only while its mail is unread.
+    payload = _board_payload(with_chief=True)
+    payload["columns"]["claude_turn"][0]["mailbox_unread_seconds"] = 900
+    _mock_board(authed_page, payload)
+    stops: list[str] = []
+
+    def _stop(route):
+        stops.append(route.request.url)
+        route.fulfill(json={"ok": True})
+
+    authed_page.route(re.compile(r".*/api/claude-code/sessions/[^/]+/stop$"), _stop)
+    _open_board(authed_page, base_url)
+    authed_page.locator("li.board-item-chief button.board-card").click()
+    authed_page.locator(".board-drawer-kebab").click()
+    open_row_menu(authed_page).locator("[data-item=board-stop-btn]").click()
+    expect(authed_page.locator("#confirmDialogTitle")).to_have_text("Quit the chief session?")
+    authed_page.locator("#confirmDialogClose").click()
+    flush_requests(authed_page)
+    assert stops == [], "dismissing the confirm must not quit the chief"

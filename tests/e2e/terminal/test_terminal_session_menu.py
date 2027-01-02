@@ -1,6 +1,6 @@
 """The session ⋮ menus (list row and terminal bar) and the floating Latest pill.
 
-The bar carries a ⋮ menu (Rename · Copy link · Stop and kill — the kill path
+The bar carries a ⋮ menu (Rename · Copy link · Quit session — the kill path
 itself is pinned by ``test_stop_unify_and_terminal_kill.py``) and a pill over
 the terminal that only appears while scrolled up.
 

@@ -2,8 +2,8 @@
  * searched by a text box. A row is a title over one meta line, a status mark
  * for its live session and a kebab; the pinned ones are grouped on top and the
  * last one read or resumed is filled. On a touch screen a row swipes right to
- * Resume (Stop while it runs) and left to Pin; both are also the kebab's first
- * two items; a Live now row swipes the same Stop and Pin. The list
+ * Resume (Quit session while it runs) and left to Pin; both are also the kebab's first
+ * two items; a Live now row swipes the same Quit and Pin. The list
  * is the server's reading of the skill's conversations/ folder
  * (app/webapp/routers/settings/team_os.py); this file only draws it and asks
  * for the next read.
@@ -25,6 +25,7 @@ import { promptDialog } from '../widgets/confirm-dialog.js';
 import { openFile, renameLogFile } from './team-os-content.js';
 import { refreshLiveNow } from './live-now.js';
 import { stopSession } from '../sessions/sessions.js';
+import { QUIT_SWIPE, SESSION_COMMANDS } from '../shared/session-kinds.js';
 
 // A search that waits for the typing to pause: one read per pause, not per key.
 const SEARCH_PAUSE_MS = 300;
@@ -122,7 +123,7 @@ function resumeRow(c) {
   onResume(shown, c);
 }
 
-// The sessions a running conversation's Stop ends. Empty for any other state,
+// The sessions a running conversation's Quit ends. Empty for any other state,
 // which keeps Resume.
 function stopTargets(c) {
   return liveState(c) === 'running' ? (c.live_sessions || []) : [];
@@ -134,14 +135,14 @@ function stopRow(c) {
   return stopSessionIds(ids);
 }
 
-// Stop them the way the Code tab does. The full records are read first: the
+// Quit them the way the Code tab does. The full records are read first: the
 // chief guard is decided from a session's label.
 export async function stopSessionIds(ids) {
   let sessions;
   try {
     sessions = (await jsonApi('/api/claude-code/sessions')).sessions || [];
   } catch (exc) {
-    apiFailToast('Stop failed', exc);
+    apiFailToast('Quit failed', exc);
     return;
   }
   const found = sessions.filter(function (s) { return ids.indexOf(s.session_id) !== -1; });
@@ -177,9 +178,10 @@ export async function toggleConvoPin(c) {
 function rowMenuItems(c) {
   return [
     stopTargets(c).length ? {
+      ...SESSION_COMMANDS.quit,
       // Not `danger`: the menu would sink it below the others, and it leads.
-      dataset: { item: 'teamos-history-stop-btn' }, glyph: 'octagon-x',
-      label: 'Stop', ariaLabel: 'Stop ' + c.title,
+      danger: false,
+      dataset: { item: 'teamos-history-stop-btn' },
       onTap: function () { stopRow(c); },
     } : {
       dataset: { item: 'teamos-history-resume-btn' }, glyph: 'rotate-ccw',
@@ -240,13 +242,10 @@ async function titleRow(c) {
   await readList();
 }
 
-// Swipe right: Stop for a running conversation, else Resume.
+// Swipe right: Quit for a running conversation, else Resume.
 function leadingSwipe(c) {
   if (stopTargets(c).length) {
-    return {
-      label: 'Stop', glyph: 'octagon-x', tone: 'danger',
-      onCommit: function () { stopRow(c); },
-    };
+    return Object.assign({ onCommit: function () { stopRow(c); } }, QUIT_SWIPE);
   }
   return {
     label: 'Resume', glyph: 'rotate-ccw', tone: 'accent',

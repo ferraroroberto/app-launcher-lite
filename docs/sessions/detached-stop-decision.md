@@ -13,7 +13,7 @@ Because a detached session has no stdin/PTY the launcher can reach, the only sto
 
 ## The decision
 
-**Both session kinds expose a single ✕ Stop button that kills the session.** Detached sessions use `taskkill /PID <pid> /T /F` over the orphaned console (still reachable by its own PID). Attached sessions use the same single-kill shape: a dual-button UI (⏹️ graceful Stop + ⏏️ Stop & Close) is not offered because the graceful-vs-kill distinction does not carry enough user-facing value to justify the asymmetry. `RemoteSession.stop()` accepts the `close_window`/`mode` parameters only for interface parity with `PtySession`; for a detached session they are inert — there is no PTY to send `/quit` to and nothing to keep open.
+**Both session kinds expose a single Quit session action that ends the session.** Detached sessions use `taskkill /PID <pid> /T /F` over the orphaned console (still reachable by its own PID). Attached sessions use the same single-kill shape: a dual-button UI (⏹️ graceful Stop + ⏏️ Stop & Close) is not offered because the graceful-vs-kill distinction does not carry enough user-facing value to justify the asymmetry. `RemoteSession.stop()` accepts the `close_window`/`mode` parameters only for interface parity with `PtySession`; for a detached session they are inert — there is no PTY to send `/quit` to and nothing to keep open.
 
 The remaining design point specific to detached sessions is solely the technical reason why a graceful stop was never built for them in the first place (see next section).
 

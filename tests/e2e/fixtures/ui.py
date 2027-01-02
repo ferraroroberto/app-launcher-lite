@@ -67,10 +67,10 @@ def open_session_row(page: Page, row, mode: str | None = None) -> None:
 
 def session_menu_rows(page: Page, labels: list) -> list:
     """The session ⋮ menu's ``labels`` as this viewport shows them: outside the
-    wide layout (layout.js WIDE_LAYOUT_QUERY) Full screen sits before Compact."""
+    wide layout (layout.js WIDE_LAYOUT_QUERY) Full screen sits before Quit session."""
     if page.evaluate("matchMedia('(min-width: 1100px) and (pointer: fine)').matches"):
         return labels
-    at = labels.index("Compact")
+    at = labels.index("Quit session")
     return labels[:at] + ["Full screen"] + labels[at:]
 
 

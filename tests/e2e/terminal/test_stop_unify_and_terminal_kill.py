@@ -7,7 +7,7 @@ Two iPhone bites in one issue:
 2. The in-page terminal view can stop its session without going back to the
    list first. Killing it returns to the list (the overlay hides). Since
    #981 the kill lives in the bar's ⋮ session menu (Rename · Copy link ·
-   Stop and kill) instead of a permanent ✕ beside the back arrow.
+   Quit session) instead of a permanent ✕ beside the back arrow.
 
 Complements ``test_smoke.py``'s per-row button assertion; this one drives
 the terminal-view kill end to end.
@@ -92,18 +92,18 @@ def _assert_inpage_open_is_not_the_mirror(page: Page, sid: str) -> None:
 
 def _assert_stop_keeps_the_session(page: Page) -> None:
     """#1352: ⋮ Stop writes Ctrl+C to the live terminal and leaves the session
-    open; a second Stop straight after sends nothing, since a quick second
+    open; a second Interrupt straight after sends nothing, since a quick second
     Ctrl+C makes an idle Copilot exit."""
     page.evaluate("""() => {
         const send = WebSocket.prototype.send;
         window.__wsSent = [];
         WebSocket.prototype.send = function (d) { window.__wsSent.push(d); return send.call(this, d); };
     }""")
-    page.get_by_role("menuitem", name="Stop current action").click()
-    expect(page.locator("#toast")).to_contain_text("Ctrl+C sent to the agent, the session stays open")
+    page.get_by_role("menuitem", name="Interrupt the current action").click()
+    expect(page.locator("#toast")).to_contain_text("Interrupt sent: Ctrl+C pressed, the session stays open")
     page.locator("#terminalMenu").click()
-    page.get_by_role("menuitem", name="Stop current action").click()
-    expect(page.locator("#toast")).to_contain_text("Stop already sent")
+    page.get_by_role("menuitem", name="Interrupt the current action").click()
+    expect(page.locator("#toast")).to_contain_text("Interrupt already sent")
     sent = page.evaluate("window.__wsSent")
     assert sent.count('{"type":"input","data":"\\u0003"}') == 1, sent
     expect(page.locator("#terminalOverlay")).to_be_visible()
@@ -158,28 +158,28 @@ def test_kill_from_terminal_view_stops_and_returns_to_list(
     expect(authed_page.locator("#terminalKill")).to_have_count(0)
     expect(authed_page.locator("#terminalJumpEnd")).to_have_count(0)
 
-    # ⋮ opens Rename · Copy link · Changed files (#1349) · Links · Full screen
-    # (a phone) · Compact (a Copilot session) · Stop · Stop and kill, in that order.
+    # ⋮ opens Interrupt · … · Rename · Copy link · … · Links · Full screen
+    # (a phone) · Quit session, the session commands first, in that order.
     authed_page.locator("#terminalMenu").click()
     menu = authed_page.locator(".terminal-menu")
     expect(menu).to_be_visible()
     expect(menu.locator(".row-menu-label")).to_have_text(
-        ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links",
-         "Full screen", "Compact", "Stop", "Stop and kill"]
+        ["Interrupt", "Compact", "Compact and quit", "Restart", "Rename", "Copy link", "Copy path",
+         "Download snapshot", "Changed files", "Show repo diff", "Links", "Full screen", "Quit session"]
     )
     _assert_stop_keeps_the_session(authed_page)
     authed_page.locator("#terminalMenu").click()
     # The overlay's own copy of the unified stop (#253) — the same path the
-    # row menu's Stop calls, reached from inside the session view.
+    # row menu's Quit session calls, reached from inside the session view.
     expect(menu.locator("[data-item=action-stop-close]")).to_have_count(1)
     expect(authed_page.locator("#terminalMenu")).to_have_attribute(
         "aria-expanded", "true"
     )
 
     # Two taps from the terminal since #981, and since #1025 the only taps
-    # there are: ⋮, then Stop and kill. The menu is already open from the
-    # check above (#1515 folded that test in), so tap Stop and kill straight.
-    authed_page.get_by_role("menuitem", name="Stop and kill session").click()
+    # there are: ⋮, then Quit session. The menu is already open from the
+    # check above (#1515 folded that test in), so tap Quit session straight.
+    authed_page.get_by_role("menuitem", name="Quit session").click()
 
     # The stop POST waits out the graceful-then-force window on the host;
     # on success stopSession() hides the overlay (we were viewing the

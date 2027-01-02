@@ -494,7 +494,7 @@ surfaces:
       - the chief's row first, running or stopped
       - "on a running chief's row, a line saying no ring, for how long and why, while the doorbell has held mail back for a minute"
       - one row per session this launcher started, with a one-line title, a status line, a plain CPU percentage, a status mark and the kebab; no avatar and no agent
-      - the mark is a spinner while the agent works, a blue dot while it waits for you, a pause symbol while it is idle, a red dot after a Stop until the row leaves, a question mark when the status cannot be read, and nothing when detached
+      - the mark is a spinner while the agent works, a blue dot while it waits for you, a pause symbol while it is idle, a red dot after a Quit session until the row leaves, a question mark when the status cannot be read, and nothing when detached
       - the CPU percentage is the session's share of all the machine's cores, in tabular figures, and a dash when it is unknown
       - the CPU fold after the rows
       - on a Copilot row whose screen shows its AI credits, the figure beside the age
@@ -503,7 +503,7 @@ surfaces:
       - tap or click a row's CPU percentage opens its processes; hovering it says the share, the cores and the memory
       - a row's tap opens the session in the terminal overlay, or in Chat when Open in Chat is on
       - a stopped chief row offers Start; Resume is in its kebab
-      - on a touch screen a row swipes right to Stop and left to Copy link
+      - on a touch screen a row swipes right to Quit and left to Copy link
       - with a mouse, hovering highlights the whole row
     states:
       - "loading: Reading sessions…, until the first read answers; the header gives no session count before then"
@@ -570,12 +570,13 @@ surfaces:
       - three blocks with a divider between each
       - first block, Terminal and Chat, Links, Open in new window
       - second block, Rename, Copy path and Copy link, Restart for a live full-control session of an agent that can resume, and for the running chief its Restart and Chief settings
-      - last block, Compact and quit on a full-control Copilot session other than the chief's, then Stop in the danger tone
+      - last block, Compact, Compact and quit on a full-control Copilot session other than the chief's, then Quit session in the danger tone
     does:
       - Terminal and Chat open the overlay in that mode
       - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
       - Restart asks for confirmation, then stops the session and starts it again on the same conversation, folder and name; a refusal toasts its reason and leaves the session running
-      - Stop asks for confirmation, then kills the session
+      - Compact sends /compact to the session and toasts the host's verdict
+      - Quit session quits the session in one tap; the chief asks for confirmation first
       - Compact and quit sends /compact, marks the row compacting until the compaction is recorded, then quits the session; a compaction that fails or does not finish in ten minutes leaves it running and a toast says why
     links:
       - to: terminal.links-sheet
@@ -583,7 +584,7 @@ surfaces:
       - to: terminal.rename-dialog
         via: Rename
       - to: chrome.confirm-dialog
-        via: Stop and Restart
+        via: Quit session and Restart
       - to: settings.chief
         via: Chief settings
     walk:
@@ -1128,19 +1129,19 @@ surfaces:
     reach:
       - the kebab on the overlay bar
     holds:
-      - Rename, Copy link, Download snapshot, Changed files, Show repo diff, Links
+      - "first block, the session commands: Interrupt for a session with a terminal, Compact and Compact and quit for a Copilot session, Restart, Rename, Copy link, Copy path"
+      - Download snapshot, Changed files, Show repo diff, Links
       - Sub-agents, once the chat has read a sub-agent of the session
       - in Chat mode Show or Hide steps, Show or Hide automatic
       - Full screen or Exit full screen, outside the wide layout
-      - Compact, for a Copilot session
-      - Stop, for a session with a terminal
-      - Stop and kill
+      - Quit session last, in the danger tone
     does:
       - Show repo diff opens the changes overlay on the session's checkout, read-only, noting that it includes work from outside the session
       - Compact sends /compact to the session and toasts the host's verdict
       - Copy link copies the provider's own session URL, else the launcher link, and the toast says which
       - Download snapshot reads the whole transcript, then offers one offline HTML file of the messages and replies, with a Chat and Terminal switch and a link back
-      - Stop sends Ctrl+C over the live terminal, so the agent stops its current action and the session stays open; the toast says whether it was sent, and a second Stop within 4 seconds sends nothing
+      - Interrupt sends Ctrl+C over the live terminal, so the agent stops its current action and the session stays open; the toast says whether it was sent, and a second Interrupt within 4 seconds sends nothing
+      - Compact and quit, Restart, Copy path and Quit session do what the row menu's do
       - Full screen hides the tab pill, the installed app's header band and, where the browser allows, its own bars, until tapped again or the session closes
       - every item records its tap in the usage log
     links:
@@ -1155,7 +1156,7 @@ surfaces:
       - to: code.changes-overlay
         via: Changed files, Show repo diff
       - to: chrome.confirm-dialog
-        via: Stop and kill
+        via: Quit session and Restart
     walk:
       from: terminal.overlay
       trigger: '#terminalMenu'
@@ -2065,7 +2066,7 @@ surfaces:
     reach:
       - the kebab of a row under Live now
     holds:
-      - Stop, Pin or Unpin (disabled until the conversation is saved), Open and Rename
+      - Quit session, Pin or Unpin (disabled until the conversation is saved), Open and Rename
     links:
       - to: terminal.rename-dialog
         via: Rename
@@ -2187,7 +2188,7 @@ surfaces:
     reach:
       - a conversation row's kebab
     holds:
-      - Stop in place of Resume while the conversation's session is running (it ends that session)
+      - Quit session in place of Resume while the conversation's session is running (it ends that session)
       - Resume (greyed with the reason when the capture is not Copilot's or its session is no longer on this PC; a conversation already open goes to that session), Pin to top or Unpin, Read, Rename
     links:
       - to: team.doc-sheet
@@ -2662,7 +2663,7 @@ surfaces:
       - the shared composer
       - the steer row, for a session other than the chief or a channel
       - Chat and Terminal
-      - a kebab with Rename and Stop
+      - a kebab with Rename and Quit session
     does:
       - the chief's exchange poll and a live mic stop when the drawer closes
       - a row opened before the drawer's code has loaded shows its exchange being read, then the drawer
@@ -2711,10 +2712,10 @@ surfaces:
     reach:
       - the drawer's kebab
     holds:
-      - Rename and Stop in the danger tone
+      - Rename, and Quit session in the danger tone, asking first only for the chief
     links:
       - to: chrome.confirm-dialog
-        via: Stop
+        via: Quit session
     walk:
       from: board.drawer
       trigger: '.board-drawer-kebab'

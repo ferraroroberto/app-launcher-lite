@@ -23,7 +23,7 @@
  * Act-from-the-card loop: tapping a live session row opens an
  * inline drawer with the last user↔assistant exchange (passkey-gated — it
  * is transcript text, rendered as markdown), the shared composer,
- * Chat and Terminal, and Rename and Stop in its kebab;
+ * Chat and Terminal, and Rename and Quit session in its kebab;
  * backlog rows of repos present in the projects folder carry one ▶ Start
  * verb, with YOLO in the row's kebab; `?board=<sid>` deep-links onto a
  * card with its drawer open. The poll keeps running while a drawer is open

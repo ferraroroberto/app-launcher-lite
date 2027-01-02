@@ -253,10 +253,10 @@ def test_row_tap_opens_the_session_and_kebab_tap_does_not(
     # the desktop projection, the only one that shows Open in a new window).
     # Copy path (#1238 J-10) carries the full project path the row now shortens.
     items = menu.get_by_role("menuitem")
-    expect(items).to_have_count(10)
+    expect(items).to_have_count(11)
     assert [
         (items.nth(i).get_attribute("aria-label") or "").strip()
-        for i in range(10)
+        for i in range(11)
     ] == [
         "Open terminal",
         "Open chat",
@@ -265,13 +265,15 @@ def test_row_tap_opens_the_session_and_kebab_tap_does_not(
         "Rename session",
         "Copy the project path",
         "Copy session link",
-        "Restart session on the same conversation",
+        "Restart session",
+        "Compact conversation",
         "Compact the session, then quit it",
-        "Stop and kill session",
+        "Quit session",
     ]
-    # Stop keeps the hook that tints it danger-red on press.
+    listed = menu.locator(".row-menu-label").all_inner_texts()
+    # Quit keeps the hook that tints it danger-red on press.
     expect(menu.locator("[data-item=action-stop-close]")).to_have_count(1)
-    # Three blocks, Compact and quit directly above Stop.
+    # Three blocks, Compact and quit directly above Quit session.
     expect(menu.locator(":scope > .row-menu-divider")).to_have_count(2)
     expect(menu.locator("[data-item=session-compact-quit-btn] + [data-item=action-stop-close]")
            ).to_have_count(1)
@@ -284,6 +286,13 @@ def test_row_tap_opens_the_session_and_kebab_tap_does_not(
     authed_page.wait_for_selector(
         "#terminalOverlay:not([hidden])", timeout=OVERLAY_OPEN_MS
     )
+    # The list's commands are a subset of the session view's, by name; the
+    # three that only open a view of the row are not commands.
+    authed_page.locator("#terminalMenu").click()
+    detail = authed_page.locator(".terminal-menu .row-menu-label")
+    expect(detail.last).to_have_text("Quit session")
+    missing = set(listed) - {"Terminal", "Chat", "Open in new window"} - set(detail.all_inner_texts())
+    assert not missing, f"the row menu names what the session menu does not: {missing}"
 
 
 def test_detached_reader_less_row_still_reaches_rename_and_stop(
@@ -330,7 +339,7 @@ def test_detached_reader_less_row_still_reaches_rename_and_stop(
     menu = authed_page.locator(".terminal-menu")
     expect(menu).to_be_visible()
     expect(menu.locator('button[aria-label="Rename session"]')).to_be_visible()
-    expect(menu.locator('button[aria-label="Stop and kill session"]')).to_be_visible()
+    expect(menu.locator('button[aria-label="Quit session"]')).to_be_visible()
     # /compact is Copilot's command: an agent not proven to run it gets no
     # Compact item, where it would be sent as a prompt.
     expect(menu.locator('button[aria-label="Compact conversation"]')).to_have_count(0)
@@ -391,7 +400,8 @@ def _assert_step_group_folds_and_items(authed_page: Page) -> None:
     eye = _menu_item(authed_page, "Hide steps: tool calls and system entries")
     expect(menu.locator(".row-menu-label")).to_have_text(session_menu_rows(
         authed_page,
-        ["Rename", "Copy link", "Download snapshot", "Changed files", "Show repo diff", "Links", "Hide steps", "Hide automatic", "Compact", "Stop", "Stop and kill"],
+        ["Interrupt", "Compact", "Compact and quit", "Restart", "Rename", "Copy link", "Copy path", "Download snapshot",
+         "Changed files", "Show repo diff", "Links", "Hide steps", "Hide automatic", "Quit session"],
     ))
     eye.click()
     expect(menu).to_be_hidden()
@@ -874,13 +884,13 @@ _FULLSCREEN = re.compile(r"\bsession-fullscreen\b")
 
 def _assert_full_screen_and_chat_stop(page: Page) -> None:
     """#1346 at phone width: ⋮ Full screen hides the tab pill in both themes and
-    toggles back; leaving the session restores it too. Stop in a Chat view
+    toggles back; leaving the session restores it too. Interrupt in a Chat view
     with no terminal connected says it sent nothing. Every tap reaches the
     usage log."""
     tabs, body = page.locator("nav.tabs"), page.locator("body")
     taps = capture_taps(page)
-    _menu_item(page, "Stop current action").click()
-    expect(page.locator("#toast")).to_contain_text("Stop not sent: show Terminal once to connect it")
+    _menu_item(page, "Interrupt the current action").click()
+    expect(page.locator("#toast")).to_contain_text("Interrupt not sent: show Terminal once to connect it")
     for theme in ("light", "dark"):
         page.evaluate(f"document.documentElement.dataset.theme = '{theme}'")
         _menu_item(page, "Full screen").click()
