@@ -389,9 +389,8 @@ export function wireCoding() {
   const syncBtn = document.getElementById('gitSyncAllBtn');
   if (syncBtn) {
     syncBtn.addEventListener('click', function () {
-      syncBtn.disabled = true;
+      // A tap while a sync runs opens its sheet again.
       syncAll(function () {
-        syncBtn.disabled = false;
         refreshGitStatus({ quiet: true, fresh: true });
       });
     });
@@ -400,6 +399,8 @@ export function wireCoding() {
   // The Team mirrors and Packages cards' code loads on first open: most visits never open them.
   lazyCard('teamMirrorCard', 'Team mirrors', function () { return import('./team-mirror.js'); }, 'wireTeamMirror');
   lazyCard('packageSyncCard', 'Packages', function () { return import('./package-sync.js'); }, 'wirePackageSync');
+  // A release publish this page started before a reload: the card opens, and its sheet with it.
+  if (localStorage.getItem('launcher.releasePublish')) document.getElementById('packageSyncCard').open = true;
   if (els.favFilterBtn) {
     els.favFilterBtn.addEventListener('click', function (event) {
       // The trailing star inside the filter field. The field is a

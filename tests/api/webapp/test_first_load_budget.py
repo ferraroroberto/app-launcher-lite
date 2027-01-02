@@ -48,10 +48,11 @@ RENDER_BLOCKING_BYTES = 73 * 1024
 # Sessions rows attach as they draw, and its popover's style) is about 1.1 KB; the Sessions
 # card's CPU fold, its markup, styles and renderer, with each row's plain figure, is about 1.2 KB;
 # the sync report's offer to check the package releases, its code loading with the Packages card, is about 0.1 KB; the borderless row controls, their two vendored stylesheets, the number
-# field check and the row markup, are about 1.9 KB). The cap keeps about 0.5 KB of headroom: the page's asset
+# field check and the row markup, are about 1.9 KB; a sync or publish sheet that closes while its
+# run goes on and opens again, with a failed project's reason on its own line, is about 0.5 KB). The cap keeps about 0.5 KB of headroom: the page's asset
 # version stamps change with every commit and move the gzipped total by up to
 # about 60 bytes either way, so a tighter cap fails on commits that add nothing.
-FIRST_LOAD_BYTES = 165 * 1024 + 256
+FIRST_LOAD_BYTES = 165 * 1024 + 768
 # Loaded on first open, never by the first load.
 LAZY_VIEWS = (
     "/static/terminal/terminal.js",

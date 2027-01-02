@@ -4,7 +4,8 @@
  * The server owns every rule (src/package_sync/second_host.py and
  * second_host_publish.py); this module shows its states and asks. While the
  * settings name no second host the section says so and links to them. A publish
- * goes on on the server with the card closed.
+ * goes on on the server with its sheet (package-publish-sheet.js) and the card
+ * closed: the section's button and live line open the sheet again.
  */
 
 import { apiFailToast, jsonApi, toast } from '../api.js';
@@ -15,13 +16,17 @@ import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
-import { openDocumentAt, openSettingsAt } from '../tabs.js';
-import { RELEASE_DOC, RELEASE_SCOPE } from '../shared/release-scope.js';
-import { SEP, stepWords } from './package-sync-sections.js';
+import { agoText } from '../shared/format.js';
+import { openSettingsAt } from '../tabs.js';
+import { SEP } from './package-sync-sections.js';
+import { LOST, countWords, isRunning, itemWord, itemsOf, liveWords } from './package-publish-steps.js';
+import { drawPublish, drawTimed, openAbout, openPublish, publishOpen } from './package-publish-sheet.js';
 
 const PATH = '/api/package-sync-releases';
 // One release takes minutes (two builds and an upload), so the step needs no faster read.
 const POLL_MS = 2000;
+// Set while a publish this page started is out, so a reload opens its sheet again (apps-coding.js reads it).
+const OUT_KEY = 'launcher.releasePublish';
 const STATE = {
   'missing-tag': ['missing tag', 'attention'], 'missing-files': ['missing files', 'attention'],
   'different-commit': ['different commit', 'danger'], unknown: ['unknown', 'attention'],
@@ -41,7 +46,7 @@ function part(name) {
 }
 
 function publishing() {
-  return !!(body && body.run && body.run.started_at && !body.run.finished_at);
+  return !!body && isRunning(body.run);
 }
 
 function lacking(release) {
@@ -56,6 +61,13 @@ function sendable() {
 // What Repair on the main button replaces, offered only while there is nothing to publish.
 function mendable() {
   return sendable().length ? [] : body.releases.filter(function (r) { return r.repairable && r.latest !== false; });
+}
+
+// The chip of a release the running publish walks; null for any other.
+function runChip(release) {
+  const item = publishing() && itemsOf(body.run).find(function (i) { return i.id === release.tag; });
+  const word = item && itemWord(body.run, item);
+  return word ? chip(word[0], word[1]) : null;
 }
 
 // The last publish's word on a row, dropped where the check read since says otherwise.
@@ -87,13 +99,15 @@ function rowButton(release) {
 function releaseRow(release) {
   const pick = release.latest === false && lacking(release);
   const state = STATE[release.state] || (release.state === 'in-sync' ? null : STATE.unknown);
+  const live = runChip(release);
   const made = actionRow({
     id: release.tag,
     title: release.package + ' ' + release.version,
-    meta: [state ? '' : 'in sync', release.channel, release.why, release.fix ? 'to clear: ' + release.fix : '', pick ? 'older version, left out of Publish above' : '',
+    // What Publish settles needs no words: its button is right there.
+    meta: [state ? '' : 'in sync', release.channel, release.why, release.fix && !lacking(release) ? 'to clear: ' + release.fix : '', pick ? 'older version, left out of Publish above' : '',
       lastSaid(release),
     ].filter(Boolean).join(SEP),
-    chips: state ? [chip(state[0], state[1])] : [],
+    chips: live ? [live] : state ? [chip(state[0], state[1])] : [],
     inert: true,
     trailing: pick || release.repairable ? rowButton(release) : null,
   });
@@ -105,16 +119,40 @@ function releaseRow(release) {
   return made.li;
 }
 
+function title() {
+  return 'Releases on ' + (body.configured ? body.remote : 'a second git host');
+}
+
+// The button that acts: what it would send, or how far the running publish is; then a tap opens its sheet.
+function renderButton() {
+  const button = part('publish');
+  const mend = mendable().length > 0;
+  const count = sendable().length;
+  if (publishing()) {
+    button.textContent = 'Publishing' + (countWords(body.run) ? ' ' + countWords(body.run) : '') + '…';
+    button.dataset.track = 'package-releases.open-run';
+  } else if (mend) {
+    button.textContent = 'Repair on ' + body.remote;
+    button.dataset.track = 'package-releases.repair';
+  } else {
+    button.textContent = 'Publish ' + (count ? count + ' ' : '') + 'to ' + body.remote;
+    button.dataset.track = 'package-releases.publish';
+  }
+  button.disabled = !(publishing() || mend || count);
+  part('check').disabled = publishing();
+}
+
 function render() {
   host.hidden = false;
   const off = !body.configured;
-  ['title', 'toolbar', 'rows', 'settings'].forEach(function (name) { part(name).hidden = off; });
-  const found = !off && (body.checkout_detected || body.second_detected);
-  part('detected').hidden = !found;
-  if (found) {
-    part('detected').textContent = 'Detected on this computer: checkout ' + body.checkout + ', releases on '
-      + body.source + ' copied to ' + body.remote + '.';
-  }
+  ['toolbar', 'rows'].forEach(function (name) { part(name).hidden = off; });
+  part('title').textContent = title();
+  part('about').setAttribute('aria-label', 'About releases on ' + (off ? 'a second git host' : body.remote));
+  // `hidden` alone would lose to an inline flex.
+  Object.assign(part('live').style, { display: off || !publishing() ? 'none' : 'flex', alignItems: 'center', gap: 'var(--space-sm)', minHeight: 'var(--hit-min)', marginBottom: '12px' });
+  part('live').hidden = off || !publishing();
+  const foot = part('foot');
+  foot.hidden = off || !body.checked_at;
   if (off) {
     setAsyncState(part('state'), 'empty', {
       glyph: 'info', // the default, inbox, is not in this app's sprite and draws as a blank gap
@@ -124,41 +162,41 @@ function render() {
     return;
   }
   const run = body.run;
-  const button = part('publish');
-  part('title').textContent = 'Releases on ' + body.remote;
-  const mend = mendable().length > 0;
-  button.textContent = publishing() ? 'Publishing…' : (mend ? 'Repair on ' : 'Publish to ') + body.remote;
-  if (mend) button.dataset.track = 'package-releases.repair';
-  else button.dataset.track = 'package-releases.publish';
-  button.disabled = publishing() || !(mend || sendable().length);
-  part('check').disabled = publishing();
+  renderButton();
+  if (publishing()) drawTimed(part('now'), liveWords(run, Date.now()));
   const status = part('state');
-  if (publishing()) {
-    const step = stepWords(run);
-    setAsyncState(status, 'loading', {
-      message: run.current ? 'Publishing ' + run.current + ', ' + (run.done + 1) + ' of ' + run.total
-        + (step ? ': ' + step : '') : 'Checking both hosts…',
-    });
-  } else if (body.error || run.error) {
+  if (!publishing() && (body.error || run.error)) {
     setAsyncState(status, 'error', {
       message: body.error ? 'Not checked: ' + body.error : 'The publish stopped: ' + run.error, retry: check,
     });
   } else setAsyncState(status, 'ready');
+  foot.textContent = ['Checked ' + agoText(body.checked_at), body.source + ' \u2192 ' + body.remote].join(SEP);
   // The list is not read while a publish changes it, so the rows before it stay.
   if (!publishing() || body.releases.length) part('rows').replaceChildren(...body.releases.map(releaseRow));
   if (show) host.scrollIntoView({ block: 'center' });
   show = false;
+  drawPublish(run, body.remote);
+}
+
+function openRun() {
+  openPublish(body.run, body.remote, function () { if (!publishing()) loadReleases(false); });
+}
+
+// Open, the sheet is the report and a toast would sit under it; closed, the toast opens it.
+function report(text, tone) {
+  if (!publishOpen()) toast(text, tone, { action: { label: 'Report', onClick: openRun } });
 }
 
 function finished() {
   const results = body.run.results;
-  if (body.run.error) toast('The publish stopped: ' + body.run.error, 'error');
-  else if (!results.length) toast('Nothing to publish: it is already in sync', 'ok');
+  if (!body.run.finished_at) report(LOST, 'warn');
+  else if (body.run.error) report('The publish stopped: ' + body.run.error, 'error');
+  else if (!results.length) report('Nothing to publish: it is already in sync', 'ok');
   else {
     const good = results.filter(function (r) { return r.state === 'published'; }).length;
     const skipped = results.filter(function (r) { return r.state === 'skipped'; }).length;
     const tried = results.length - skipped;
-    toast('Published ' + good + ' of ' + tried + ' releases to ' + body.remote
+    report('Published ' + good + ' of ' + tried + ' releases to ' + body.remote
       + (skipped ? ', skipped ' + skipped + ' at another commit' : ''), good === tried && !skipped ? 'ok' : 'warn');
   }
 }
@@ -170,13 +208,20 @@ function followPublish() {
 }
 
 async function read(path) {
+  // A publish started before a reload counts as this page's own: its sheet opens again, or its end is said.
+  const reopened = !body && localStorage.getItem(OUT_KEY);
   const was = publishing();
+  const before = body;
   body = await jsonApi(path);
+  // A list nobody checked while the publish runs keeps the last one's rows and age.
+  if (publishing() && !body.checked_at && before) Object.assign(body, { releases: before.releases, checked_at: before.checked_at });
   render();
-  if (was && !publishing()) {
+  if (publishing() && reopened) openRun();
+  if (!publishing()) {
+    localStorage.removeItem(OUT_KEY);
     if (follow) follow.stop();
     follow = null;
-    finished();
+    if (was || reopened) finished();
   }
   followPublish();
 }
@@ -184,7 +229,7 @@ async function read(path) {
 // One read at a time: a check takes seconds against two hosts.
 export function loadReleases(refresh) {
   if (!host || reading) return reading;
-  if (!host.hidden) setAsyncState(part('state'), 'loading', { message: 'Checking both hosts…' });
+  if (!host.hidden && !publishing()) setAsyncState(part('state'), 'loading', { message: 'Checking both hosts…' });
   reading = read(PATH + (refresh ? '?refresh=1' : '')).catch(function () {
     if (!host.hidden) setAsyncState(part('state'), 'error', { message: 'Could not check the releases.', retry: check });
   }).finally(function () { reading = null; });
@@ -224,7 +269,9 @@ async function send(what, asked) {
     apiFailToast(what + ' did not start', exc);
     return;
   }
+  localStorage.setItem(OUT_KEY, '1');
   render();
+  openRun();
   followPublish();
 }
 
@@ -259,31 +306,34 @@ export function offerCheck(result, li) {
 export function wireReleases(section) {
   host = section;
   // security-exempt: constant markup and the app's own icon(); no outside value
-  host.innerHTML = '<h3 data-part="title" class="overline"></h3><p data-part="scope" class="field-help"></p>' +
-    '<p data-part="detected" class="field-help" hidden></p><div data-part="toolbar" class="card-toolbar">' +
+  host.innerHTML = '<div data-part="head"><h3 data-part="title" class="overline"></h3>' +
+    '<button data-part="about" data-track="package-releases.about" type="button" class="icon-button">' + icon('info') + '</button></div>' +
+    '<div data-part="toolbar" class="card-toolbar">' +
     '<button data-part="publish" data-track="package-releases.publish" type="button" class="button-surface" disabled></button>' +
     '<button data-part="check" data-track="package-releases.check" type="button" class="button-surface git-refresh-btn">' +
     icon('refresh-cw') + ' Check</button></div>' +
+    '<div data-part="live" hidden><span class="action-row-status" data-status="running" aria-hidden="true"></span>' +
+    '<p data-part="now" class="usage-card-footer" role="status" aria-live="polite"></p>' +
+    '<button data-part="view" data-track="package-releases.open-run" type="button" class="button-surface">View</button></div>' +
     '<div data-part="state" class="empty-state" role="status" aria-live="polite" hidden></div>' +
     '<ul data-part="rows" class="card-list action-rows" aria-label="Releases on the second host"></ul>' +
-    '<div class="card-toolbar"><button data-part="settings" data-track="package-releases.settings" type="button" ' +
-    'class="button-surface">Change in Settings</button><button data-part="docs" data-track="package-releases.docs" ' +
-    'type="button" class="button-surface">How it works</button></div>';
-  part('scope').textContent = RELEASE_SCOPE;
+    '<p data-part="foot" class="usage-card-footer" hidden></p>';
   // In line with the card's other headings and rows; set here, so the first load carries no rule for it.
   Object.assign(host.style, { marginInline: '0', paddingInline: '14px' });
-  part('title').style.marginInline = '0';
-  part('scope').style.marginInline = '0';
-  part('detected').style.marginInline = '0';
   part('rows').style.marginInline = '-14px';
+  part('foot').style.marginBottom = '14px';
+  Object.assign(part('head').style, { display: 'flex', alignItems: 'center', marginTop: '4px' });
+  part('title').style.margin = '0';
+  Object.assign(part('now').style, { flex: '1', minWidth: '0', margin: '0' });
   part('publish').addEventListener('click', function () {
     const mend = mendable();
-    if (mend.length) repair(mend);
+    if (publishing()) openRun();
+    else if (mend.length) repair(mend);
     else publish(sendable(), []);
   });
   part('check').addEventListener('click', check);
-  part('settings').addEventListener('click', function () { openSettingsAt('releaseCheckout'); });
-  part('docs').addEventListener('click', function () { openDocumentAt(RELEASE_DOC); });
+  part('view').addEventListener('click', openRun);
+  part('about').addEventListener('click', function () { openAbout(body, title()); });
   // A card already open shows what was just saved; one not loaded yet reads it on opening.
   document.addEventListener('launcher:release-settings', function () {
     if (!host.hidden) loadReleases(true);

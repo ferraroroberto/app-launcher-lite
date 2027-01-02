@@ -8,6 +8,10 @@ rebuilds the files from the tag, compares them with the digests the tag records,
 missing and reads each file back. ``--publish`` alone runs no gate. It takes the version from its
 candidate tree, so it is given a temporary worktree of the release's tag.
 
+The publisher answers once, at its end, for the build, the upload and its own read back. What the
+host lists is therefore read again here, as a step with its own result, and a release is published
+only when both agree.
+
 A repair is for a release whose files the host lists without digests, which nothing can confirm. The
 host refuses the same version twice, so that one package version is deleted first, and only after the
 dry run has rebuilt its files with the recorded digests.
@@ -22,13 +26,13 @@ import logging
 import re
 import shutil
 import tempfile
-from functools import partial
 from pathlib import Path
 from typing import Callable, Dict, Optional, Sequence, Tuple
 
 from src.clients import glab_cli
 from src.installer import venv_python
 from src.package_sync.move import Context, run_command
+from src.package_sync.provenance import GITLAB_REGISTRY
 from src.package_sync.release_target import PUBLISHER
 from src.package_sync.repos import PinnedRepo
 from src.package_sync.second_host import (
@@ -48,12 +52,13 @@ from src.package_sync.second_host import (
     read_tags,
     releases,
 )
-from src.progress.run_tracker import RUNNING, RunProgress
+from src.progress.run_tracker import RUNNING
+from src.progress.step_tracker import ItemSteps, StepProgress, plan_item
 
 logger = logging.getLogger(__name__)
 
 #: The publish in flight, or the last one.
-RUN = RunProgress()
+RUN = StepProgress()
 
 #: It installs a build backend, builds and uploads; past this the result is unknown.
 PUBLISH_TIMEOUT_S = 1800
@@ -63,7 +68,11 @@ UPLOADER = Path("scripts") / "ratchets" / "update_bot" / "forge.py"
 _UPLOAD_PATH, _DIGEST_FIELD = "packages/pypi", "sha256_digest="
 NO_DIGESTS_SENT = "the publisher still sends no digests: pull the release checkout"
 
-DRY_RUN, PUBLISHED, REFUSED, FAILED, SKIPPED = "dry-run", "published", "refused", "failed", "skipped"
+DRY_RUN, PUBLISHED, TAG_ONLY = "dry-run", "published", "tag-only"
+REFUSED, FAILED, SKIPPED = "refused", "failed", "skipped"
+
+#: The steps of one release, in order, by key.
+TAG, DRY, DELETE, UPLOAD, READ_BACK = "tag", "dry-run", "delete", "upload", "read-back"
 _LINE = re.compile(r"^PUBLISH=(?P<state>\S+)(?: channel=(?P<channel>\S+) version=(?P<version>\S+))?(?: (?P<detail>.*))?$",
                    re.MULTILINE)
 
@@ -95,10 +104,17 @@ def repair_problem(target: Target) -> str:
     return "" if sends else NO_DIGESTS_SENT
 
 
-def _send_tag(target: Target, release: Release, say: Callable[[str], None]) -> str:
+def step_labels(release: Release, *, repair: bool = False) -> Dict[str, str]:
+    """The steps ``release`` goes through, each with the words the page shows."""
+    labels = {TAG: "Push the tag" if release.state == MISSING_TAG else "Check the tag", DRY: "Dry run"}
+    if repair:
+        labels[DELETE] = "Delete the old files"
+    return {**labels, UPLOAD: "Build and upload", READ_BACK: "Read the digests back"}
+
+
+def _send_tag(target: Target, release: Release) -> str:
     """Bring the release's tag here and push it where it is missing; what was done, in words."""
     tag, source, ref = release.tag, release.source, f"refs/tags/{release.tag}"
-    say("pushing the tag" if release.state == MISSING_TAG else "checking the tag")
     git(target, ["fetch", "-q", "--no-tags", target.source, f"{ref}:{ref}"], f"fetching the tag from {target.source}")
     if source is None or git(target, ["rev-parse", ref], "reading the fetched tag").strip() != source.object:
         raise HostError(f"this checkout's {tag} is not the one on {target.source}")
@@ -135,36 +151,67 @@ def _publisher(target: Target, release: Release, tree: Path, *, dry_run: bool) -
     return state, detail
 
 
-def _send_files(target: Target, release: Release, say: Callable[[str], None],
+def _send_files(target: Target, release: Release, gitlab_host: str, steps: ItemSteps,
                 before: Callable[[], None] = lambda: None) -> Tuple[str, str]:
-    """The publisher's dry run, ``before``, then its real run, from a throwaway worktree of the release's tag."""
-    if not (target.checkout / PUBLISHER).is_file():
-        raise HostError("the release checkout has no publisher; pull it and try again")
-    if not venv_python(target.checkout).is_file():
-        raise HostError("the release checkout has no .venv to run its publisher with")
+    """The publisher's dry run, ``before``, its real run and the read back, from a throwaway worktree."""
     work = Path(tempfile.mkdtemp(prefix="release-publish-"))
     tree = work / "tree"
     try:
-        git(target, ["worktree", "add", "--detach", str(tree), f"refs/tags/{release.tag}"],
-            "checking the release out")
-        say("publisher dry run")
-        state, detail = _publisher(target, release, tree, dry_run=True)
+        with steps.step(DRY) as end:
+            if not (target.checkout / PUBLISHER).is_file():
+                raise HostError("the release checkout has no publisher; pull it and try again")
+            if not venv_python(target.checkout).is_file():
+                raise HostError("the release checkout has no .venv to run its publisher with")
+            git(target, ["worktree", "add", "--detach", str(tree), f"refs/tags/{release.tag}"],
+                "checking the release out")
+            state, detail = _publisher(target, release, tree, dry_run=True)
+            if state != DRY_RUN:
+                end.set(state if state == FAILED else UNKNOWN, detail)
         if state != DRY_RUN:
-            return (state if state == FAILED else UNKNOWN), f"dry run: {detail}"
+            return end.state, f"dry run: {detail}"
         before()
-        # One process does all three and answers at its end, so they are one step here.
-        say("building, uploading and reading the files back")
-        state, detail = _publisher(target, release, tree, dry_run=False)
-        return (UNKNOWN if state == DRY_RUN else state), detail
+        with steps.step(UPLOAD) as end:
+            state, detail = _publisher(target, release, tree, dry_run=False)
+            state = UNKNOWN if state == DRY_RUN else state
+            if state not in (PUBLISHED, TAG_ONLY):
+                end.set(state if state == FAILED else UNKNOWN, detail)
+        return _read_back(target, release, gitlab_host, steps, state, detail)
     finally:
-        try:
-            git(target, ["worktree", "remove", "--force", str(tree)], "removing the release's worktree")
-        except HostError as exc:
-            logger.warning("⚠️ packages: %s", exc)
+        # A checkout that never happened leaves nothing to remove.
+        if tree.exists():
+            try:
+                git(target, ["worktree", "remove", "--force", str(tree)], "removing the release's worktree")
+            except HostError as exc:
+                logger.warning("⚠️ packages: %s", exc)
         shutil.rmtree(work, ignore_errors=True)
 
 
-def publish_one(target: Target, release: Release, say: Callable[[str], None] = lambda step: None) -> Dict[str, str]:
+def _read_back(target: Target, release: Release, gitlab_host: str, steps: ItemSteps, state: str,
+               detail: str) -> Tuple[str, str]:
+    """The publisher's word, held against what the host lists now.
+
+    A failed publish has nothing to read, and only a GitLab package registry can be read from here:
+    for any other host the publisher's own read back is the word.
+    """
+    if state in (FAILED, TAG_ONLY) or release.channel != GITLAB_REGISTRY:
+        return state, detail
+    with steps.step(READ_BACK) as end:
+        try:
+            now = read_again(target, release, gitlab_host)
+        except (HostError, glab_cli.GlabError) as exc:
+            end.set(UNKNOWN, clean(str(exc)))
+            return UNKNOWN, f"{detail}; the files could not be read back: {end.reason}"
+        if now.repairable:
+            end.set(UNKNOWN, NO_DIGESTS_SENT)
+            return UNKNOWN, NO_DIGESTS_SENT
+        if now.state != IN_SYNC:
+            end.set(UNKNOWN, f"the host now reads {now.state}: {now.why}")
+            if state == PUBLISHED:
+                return UNKNOWN, f"the publisher said published, but {end.reason}"
+    return state, detail
+
+
+def publish_one(target: Target, release: Release, gitlab_host: str, steps: ItemSteps) -> Dict[str, str]:
     """Send one release; its result, where only ``published`` means the host reports the recorded files."""
     state, detail, sent = UNKNOWN, release.why, ""
     if release.state == DIFFERENT_COMMIT:
@@ -173,28 +220,15 @@ def publish_one(target: Target, release: Release, say: Callable[[str], None] = l
         state, detail = REFUSED, f"{target.remote} has its own tag for this commit; an existing tag is never moved"
     elif release.state in (MISSING_TAG, MISSING_FILES):
         try:
-            sent = _send_tag(target, release, say)
-            state, detail = _send_files(target, release, say)
+            with steps.step(TAG):
+                sent = _send_tag(target, release)
+            state, detail = _send_files(target, release, gitlab_host, steps)
         except HostError as exc:
             state, detail = FAILED, str(exc)
     return _result(target, release, state, sent, detail)
 
 
-def _confirmed(target: Target, release: Release, gitlab_host: str, state: str, detail: str) -> Tuple[str, str]:
-    """The publisher's word on a repair, held against what the host reports now."""
-    try:
-        now = read_again(target, release, gitlab_host)
-    except HostError as exc:
-        return UNKNOWN, f"{detail}; the files could not be read back: {exc}"
-    if now.repairable:
-        return UNKNOWN, NO_DIGESTS_SENT
-    if state == PUBLISHED and now.state != IN_SYNC:
-        return UNKNOWN, f"the publisher said published, but the host now reads {now.state}: {now.why}"
-    return state, detail
-
-
-def repair_one(target: Target, release: Release, gitlab_host: str,
-               say: Callable[[str], None] = lambda step: None) -> Dict[str, str]:
+def repair_one(target: Target, release: Release, gitlab_host: str, steps: ItemSteps) -> Dict[str, str]:
     """Replace one release's digest-less package version; ``published`` only when every digest reads back."""
     package, ver, done = release.package.name, release.version, ""
     problem = repair_problem(target)
@@ -207,19 +241,17 @@ def repair_one(target: Target, release: Release, gitlab_host: str,
 
     def replace() -> None:
         nonlocal done
-        say("deleting the package version without digests")
-        Registry(target, gitlab_host).delete_hashless(package, ver)
+        with steps.step(DELETE):
+            Registry(target, gitlab_host).delete_hashless(package, ver)
         done = "the package version without digests was deleted"
         logger.info("ℹ️ packages: deleted %s %s from the second host, listed there without digests", package, ver)
 
     try:
-        _send_tag(target, release, say)
-        state, detail = _send_files(target, release, say, replace)
+        with steps.step(TAG):
+            _send_tag(target, release)
+        state, detail = _send_files(target, release, gitlab_host, steps, replace)
     except (HostError, glab_cli.GlabError) as exc:
         state, detail = FAILED, clean(str(exc))
-    if done and state != FAILED:
-        say("reading the digests back")
-        state, detail = _confirmed(target, release, gitlab_host, state, detail)
     return _result(target, release, state, done, detail)
 
 
@@ -228,7 +260,7 @@ def _result(target: Target, release: Release, state: str, *detail: str) -> Dict[
             "channel": target.remote, "state": state, "detail": "; ".join(filter(None, detail))}
 
 
-def publish(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str, progress: RunProgress,
+def publish(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str, progress: StepProgress,
             picked: Sequence[str] = (), *, repair: bool = False) -> None:
     """Check every release again and send what is missing of the latest ones, or of the ``picked`` tags.
 
@@ -239,11 +271,13 @@ def publish(target: Target, pinned: Sequence[PinnedRepo], gitlab_host: str, prog
     try:
         todo = [r for r in releases(target, pinned, gitlab_host)
                 if r.state != IN_SYNC and (r.tag in picked if picked else r.latest)]
-        progress.counted(len(todo))
+        labels = {r.tag: step_labels(r, repair=repair) for r in todo}
+        progress.planned([plan_item(r.tag, f"{r.package.name} {r.version}", list(labels[r.tag].items())) for r in todo])
         for release in todo:
             progress.started(release.tag)
-            say = partial(progress.started, release.tag)
-            result = repair_one(target, release, gitlab_host, say) if repair else publish_one(target, release, say)
+            steps = ItemSteps(progress, release.tag, labels[release.tag])
+            result = (repair_one if repair else publish_one)(target, release, gitlab_host, steps)
+            progress.close_item(release.tag)
             logger.info("ℹ️ packages: %s on the second host: %s (%s)", release.tag, result["state"], result["detail"])
             progress.record(result)
     except HostError as exc:

@@ -80,6 +80,7 @@ app-launcher-lite/
 │   ├── desktop/                # the Screen view's PC side: capture, input, cursor, clipboard, the Prevent lock nudge (prevent_lock.py)
 │   ├── jobs/, jobs_kinds/      # Jobs backend: config, scheduling, trigger, queue, reap, history, stats, coverage, webhooks,
 │   │                           #   secrets; per-kind executors (batch / http_check / inline_shell / powershell / python / shell_wsl)
+│   ├── progress/               # a long run a person watches: run_tracker.py counts its items, step_tracker.py keeps each item's steps with their times and reasons
 │   └── ...                     # small single-purpose modules (password, login lockout, build info, boot autostart, runtime files, ...)
 │
 ├── scripts/                    # launcher.py (thin entry point: sys.path shim -> app/cli/main), webapp.bat (webapp without the tray), webapp_tunnel_named.bat (uvicorn + cloudflared), and operator tools

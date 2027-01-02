@@ -208,7 +208,7 @@
 #packageSyncSources { padding-bottom: var(--space-sm); }
 #packageSyncFooter { margin-inline: 14px; padding-bottom: var(--space-sm); }
 .package-sync-state { display: inline-flex; align-items: center; gap: var(--space-xs); color: var(--muted); font-size: var(--font-label); }
-.git-sync-reasons { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: var(--font-caption); }
+.git-sync-reasons { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: var(--font-body-sm); }
 .sync-checks summary { line-height: var(--hit-min); }
 
 /* Team mirrors: the card's toolbar, and the Link and Publish sheets. */
@@ -245,7 +245,7 @@
   font-size: var(--font-label);
 }
 .team-mirror-pr-body { font-family: inherit; resize: vertical; }
-.team-mirror-result { margin: 8px 0 0; font-size: var(--font-label); }
+.team-mirror-result { margin: 8px 0 0; font-size: var(--font-body-sm); }
 /* Publish all: each app's name and step chip, its plan or result on the line under. */
 .team-mirror-all-warn, .team-mirror-origin p { margin: 0 0 8px; font-size: var(--font-label); font-weight: 600; color: var(--attention-text); }
 .team-mirror-scan,

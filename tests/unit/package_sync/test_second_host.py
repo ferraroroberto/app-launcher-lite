@@ -18,7 +18,7 @@ from src.package_sync import second_host, second_host_publish
 from src.package_sync.pins import PACKAGES
 from src.package_sync.repos import PinnedRepo
 from src.package_sync.second_host import TagRef, Target, releases
-from src.progress.run_tracker import RunProgress
+from src.progress.step_tracker import StepProgress, plan_item
 from tests._git_helper import GIT_HEAVY, git
 from tests._package_sync_repos import isolate_git
 
@@ -41,6 +41,11 @@ if mode == "mismatch":
     sys.exit(1)
 if "--dry-run" in argv:
     print(f"PUBLISH=dry-run {line} nothing written")
+elif mode == "refused":
+    print(f"PUBLISH=failed {line} the registry refused the upload")
+    sys.exit(1)
+elif mode == "lost":
+    print(f"PUBLISH=published {line} 2 file(s) with the recorded size and SHA-256")
 elif mode == "unconfirmed":
     print(f"PUBLISH=unknown {line} the host does not report the files")
     sys.exit(3)
@@ -95,7 +100,7 @@ def _state(target: Target) -> str:
 
 
 def _publish(target: Target) -> dict:
-    progress = RunProgress()
+    progress = StepProgress()
     progress.begin()
     second_host_publish.publish(target, [], "", progress)
     snap = progress.snapshot()
@@ -163,21 +168,57 @@ def test_publish_pushes_the_missing_tag_then_runs_the_publisher_dry_first(hosts)
     assert _publish(target)["results"] == [], "a second publish finds nothing to send"
 
 
-def test_a_publish_says_each_phase_with_the_time_it_began(hosts):
+def _steps(snap: dict) -> list:
+    (item,) = snap["items"]
+    return [(step["key"], step["state"]) for step in item["steps"]]
+
+
+def test_a_publish_keeps_each_step_with_its_times(hosts):
     root, target = hosts
-    said: list = []
-    (release,) = releases(target, [], "")
-    assert second_host_publish.publish_one(target, release, said.append)["state"] == "published"
-    assert said == ["pushing the tag", "publisher dry run", "building, uploading and reading the files back"]
-    progress = RunProgress()
+    snap = _publish(target)
+    assert [step["label"] for step in snap["items"][0]["steps"]] == [
+        "Push the tag", "Dry run", "Build and upload", "Read the digests back"]
+    assert snap["items"][0]["name"] == "fleet-ratchets 1.0.0"
+    assert {state for _, state in _steps(snap)} == {"done"}
+    assert all(step["started_at"] <= step["finished_at"] for step in snap["items"][0]["steps"])
+
+
+@pytest.mark.parametrize("mode, states, at, reason", [
+    ("mismatch", ["done", "failed", "not-run", "not-run"], 1, "does not match the digests"),
+    ("refused", ["done", "done", "failed", "not-run"], 2, "the registry refused the upload"),
+    ("unconfirmed", ["done", "done", "unknown", "unknown"], 2, "does not report the files"),
+    ("lost", ["done", "done", "done", "unknown"], 3, "now reads missing-files")])
+def test_a_step_that_fails_in_the_middle_says_why_and_the_later_ones_did_not_run(hosts, mode, states, at, reason):
+    root, target = hosts
+    (root / "mode.txt").write_text(mode, encoding="utf-8")
+    snap = _publish(target)
+    assert [state for _, state in _steps(snap)] == states
+    assert reason in snap["items"][0]["steps"][at]["reason"]
+    assert snap["results"][0]["state"] == ("failed" if "failed" in states else "unknown")
+    never = [step for step in snap["items"][0]["steps"] if step["state"] == "not-run"]
+    assert all(step["started_at"] is None for step in never)
+
+
+def test_a_run_that_stops_leaves_no_step_running():
+    progress = StepProgress()
     progress.begin()
-    progress.started(release.tag, said[0])
+    progress.planned([plan_item("a", "a 1", [("one", "One"), ("two", "Two")])])
+    progress.mark("a", "one", "running")
     first = progress.snapshot()
-    assert first is not None and first["step"] == said[0] and first["step_at"]
+    progress.finish("the disk is full")
+    assert first is not None and _steps(first) == [("one", "running"), ("two", "waiting")], "a reader holds a copy"
+    assert _steps(progress.snapshot()) == [("one", "unknown"), ("two", "not-run")]
+    assert progress.snapshot()["items"][0]["steps"][0]["reason"] == "the disk is full"
+
+
+def test_the_same_step_said_again_keeps_its_start():
+    progress = StepProgress()
+    progress.begin()
+    progress.started("a", "Dry run")
     progress._state["step_at"] = "earlier"  # type: ignore[index]
-    progress.started(release.tag, said[0])
-    assert progress.snapshot()["step_at"] == "earlier", "the same step said again keeps its start"
-    progress.started(release.tag)
+    progress.started("a", "Dry run")
+    assert progress.snapshot()["step_at"] == "earlier"
+    progress.started("a")
     assert "step" not in progress.snapshot() and "step_at" not in progress.snapshot()
 
 
@@ -234,7 +275,7 @@ def test_only_the_latest_release_is_sent_unless_an_older_pin_is_picked(hosts):
     assert [(r.version, r.latest) for r in releases(target, pinned, "")] == [("1.1.0", True), ("1.0.0", False)]
 
     def send(*picked):
-        progress = RunProgress()
+        progress = StepProgress()
         progress.begin()
         second_host_publish.publish(target, pinned, "", progress, picked)
         return [r["tag"] for r in progress.snapshot()["results"]]
@@ -333,7 +374,7 @@ def hashless(hosts, monkeypatch):
 
 
 def _repair(target: Target) -> dict:
-    progress = RunProgress()
+    progress = StepProgress()
     progress.begin()
     second_host_publish.publish(target, [], "", progress, ["ratchets-v1.0.0"], repair=True)
     (result,) = progress.snapshot()["results"]

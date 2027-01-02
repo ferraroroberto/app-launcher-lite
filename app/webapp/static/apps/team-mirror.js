@@ -90,7 +90,7 @@ function rowItem(row) {
     chips: d.chips,
     tail: d.tail,
     label: row.link ? 'Preview the publish of ' + row.project : 'Link ' + row.project + ' to a team repo',
-    onMain: function () { if (row.link) openPreview(row); else openLink(row); },
+    onMain: function () { if (row.link) openRow(row); else openLink(row); },
     trailing: row.link ? refreshVerb(row) : null,
     kebabLabel: row.link ? 'Edit the link of ' + row.project : '',
   });
@@ -456,6 +456,10 @@ function showWhy(text) {
 // The sheet's bottom button: Publish, or Close once its publish has ended, so
 // the next step is where the thumb already is.
 function syncPublishButton() {
+  const intro = document.getElementById('teamMirrorPreviewIntro');
+  intro.textContent = pub.running === pub.opened ? 'Publishing. You can close this sheet; the publish goes on.'
+    : pub.finished ? 'Done.' : '';
+  intro.hidden = !intro.textContent;
   const btn = document.getElementById('teamMirrorPublish');
   const why = pub.finished ? '' : blockedReason();
   const publishing = pub.running === pub.opened;
@@ -560,6 +564,13 @@ function followSteps(row, state, live) {
   }, STEP_POLL_MS, { activeWhile: function () { return live() && sheet.open; } });
 }
 
+// A tap on the row whose publish is still out opens that publish again, never a second preview.
+function openRow(row) {
+  const sheet = document.getElementById('teamMirrorPreviewSheet');
+  if (pub.running !== null && pub.running === pub.opened && pub.row.project === row.project) sheet.showModal();
+  else openPreview(row);
+}
+
 async function openPreview(row) {
   pub.row = row;
   const opened = ++pub.opened;
@@ -645,6 +656,12 @@ async function publishNow() {
   const row = pub.row;
   if (!row) return;
   const opened = pub.opened;
+  // Closed, the toast opens the result, while the sheet still holds this publish.
+  const report = function () {
+    const sheet = document.getElementById('teamMirrorPreviewSheet');
+    const mine = function () { return pub.opened === opened && !sheet.open; };
+    return mine() ? { action: { label: 'Report', onClick: function () { if (mine()) sheet.showModal(); } } } : undefined;
+  };
   pub.running = opened;
   syncPublishButton();
   const body = {
@@ -656,7 +673,7 @@ async function publishNow() {
   try {
     const r = await terminalJsonApi(projectPath(row.project, '/publish'), { method: 'POST', body: body });
     const o = outcome(r);
-    toast(row.project + ': ' + o.text, o.done && !o.warn ? 'ok' : 'warn');
+    toast(row.project + ': ' + o.text, o.done && !o.warn ? 'ok' : 'warn', report());
     if (o.done) load();
     if (pub.opened !== opened) return;
     showResult(o);
@@ -677,7 +694,7 @@ async function publishNow() {
     }
   } catch (exc) {
     if (pub.opened === opened) showResult({ text: exc.message || 'The publish failed.' });
-    apiFailToast('Publish failed', exc);
+    apiFailToast('Publish failed', exc, report());
   } finally {
     if (pub.running === opened) pub.running = null;
     syncPublishButton();

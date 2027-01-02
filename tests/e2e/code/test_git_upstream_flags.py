@@ -120,6 +120,13 @@ def test_behind_chips_pull_first_gate_and_sync_all(authed_page: Page, base_url: 
     expect(state).to_contain_text("Syncing 1 of 4 · alpha-site")
 
     # Closed, the count stays on the page in a toast and follows the run.
+    expect(state).to_contain_text("You can close this sheet; the sync goes on.")
+    expect(sheet.locator("#gitSyncDone")).to_be_disabled()
+    sheet.locator("#gitSyncClose").click()
+    # A tap while it runs opens it again, never a second sync.
+    page.locator("#gitSyncAllBtn").click()
+    expect(sheet).to_be_visible()
+    assert len(sync["held"]) == 1
     sheet.locator("#gitSyncClose").click()
     expect(page.locator("#toast")).to_contain_text("Syncing 1 of 4 · alpha-site")
     sync["progress"] = {**running, "done": 2, "current": "gamma-docs"}
@@ -137,6 +144,7 @@ def test_behind_chips_pull_first_gate_and_sync_all(authed_page: Page, base_url: 
     ]}))
     expect(page.locator("#toast")).to_contain_text("Synced 4: 1 fast-forwarded · 1 current · 1 skipped · 1 failed")
     page.locator("#toast .toast-action").click()
+    expect(state).to_have_text("Done: 4 projects synced.")
     summary = sheet.locator("#gitSyncSummary")
     expect(summary.locator('li[data-summary="pulled"]')).to_contain_text("Fast-forwarded1")
     expect(summary.locator('li[data-summary="current"]')).to_contain_text("Already current1")

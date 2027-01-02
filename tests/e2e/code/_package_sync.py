@@ -14,7 +14,7 @@ from playwright.sync_api import Page, expect
 
 from tests.e2e import _fake_clock
 from tests.e2e._surface import surface
-from tests.e2e.fixtures.waits import wait_until
+from tests.e2e.fixtures.waits import stable_eval, wait_until
 
 _IDLE = {"run": 0, "state": "idle", "done": 0, "total": None, "current": None, "results": [], "error": None,
          "started_at": None, "finished_at": None}
@@ -231,19 +231,109 @@ def _check_source_groups(card) -> None:
     github.locator("summary").click()
 
 
+def _publish_run(over: bool = False) -> dict:
+    """A publish of two releases, in the first one's upload, or over with that upload failed."""
+    def step(key: str, label: str, state: str = "waiting", reason: str = "") -> dict:
+        begun = state in ("done", "running", "failed")
+        return {"key": key, "label": label, "state": state, "reason": reason,
+                "started_at": "2026-01-01T00:00:00Z" if begun else None,
+                "finished_at": "2026-01-01T00:00:03Z" if state in ("done", "failed") else None}
+
+    def item(tag: str, name: str, *states: str) -> dict:
+        labels = ("Push the tag", "Dry run", "Build and upload", "Read the digests back")
+        return {"id": tag, "name": name, "steps": [
+            step(label, label, state, "the registry refused the upload" if state == "failed" else "")
+            for label, state in zip(labels, states)]}
+
+    first = ("done", "done", "failed", "not-run") if over else ("done", "done", "running", "waiting")
+    later = ("not-run",) * 4 if over else ("waiting",) * 4
+    return {**_IDLE, "run": 1, "state": "done" if over else "running", "total": 2, "done": 2 if over else 0,
+            "current": None if over else "ratchets-v1.1.0", "started_at": "2026-01-01T00:00:00Z",
+            "finished_at": "2026-01-01T00:01:12Z" if over else None, "step": "Build and upload",
+            "items": [item("ratchets-v1.1.0", "fleet-ratchets 1.1.0", *first),
+                      item("helpers-v1.1.0", "fleet-helpers 1.1.0", *later)]}
+
+
+_LOOKS = """el => { const s = getComputedStyle(el); return [s.fontSize, s.color]; }"""
+
+
+def _reads_as_the_usage_footnote(page: Page, *lines) -> None:
+    """Every secondary line has the Usage card footnote's size and colour."""
+    want = page.evaluate("""() => {
+        const p = document.body.appendChild(document.createElement('p'));
+        p.className = 'usage-card-footer';
+        const s = getComputedStyle(p);
+        const look = [s.fontSize, s.color];
+        p.remove();
+        return look;
+    }""")
+    for line in lines:
+        assert stable_eval(line.first, _LOOKS) == want
+
+
+def _check_about(page: Page, section) -> None:
+    section.get_by_role("button", name="About releases on second").click()
+    surface(page, "code.package-releases-about")
+    about = page.locator("#packageReleasesAbout")
+    expect(about).to_contain_text("covering every package released from that source")
+    _reads_as_the_usage_footnote(page, about.locator("p"), page.locator("#packageGoLiveHelp"),
+                                 section.locator('[data-part="foot"]'))
+    about.get_by_role("button", name="Close").click()
+    expect(about).to_be_hidden()
+
+
+def _check_publish_sheet(page: Page, section, now: dict, base: dict):
+    """The sheet shows each step; closed, the card counts the run and opens it again."""
+    surface(page, "code.package-publish")
+    sheet = page.locator("#packagePublishSheet")
+    expect(sheet.locator('[data-part="intro"]')).to_contain_text(re.compile(r"Publishing 1 of 2.*You can close this sheet"))
+    expect(sheet.locator(".chip")).to_have_text(
+        ["publishing…", "done", "done", "running…", "waiting", "waiting", "waiting", "waiting", "waiting", "waiting"])
+    expect(sheet.locator("li").nth(1)).to_contain_text("Push the tag3s")
+    expect(sheet.locator('[data-part="done"]')).to_be_disabled()
+    _reads_as_the_usage_footnote(page, sheet.locator('[data-part="intro"]'), sheet.locator("li .package-publish-time"))
+    sheet.locator(".detail-close").click()
+    expect(sheet).to_be_hidden()
+    expect(section.locator('[data-part="now"]')).to_contain_text("fleet-ratchets 1.1.0 · build and upload")
+    section.get_by_role("button", name="View").click()
+    expect(sheet).to_be_visible()
+    sheet.locator(".detail-close").click()
+    section.get_by_role("button", name="Publishing 1 of 2…").click()
+    expect(sheet).to_be_visible()
+    # A reload opens the running publish again, on its own.
+    page.reload(wait_until="domcontentloaded")
+    expect(sheet).to_be_visible()
+    expect(sheet.locator("li").first).to_contain_text("fleet-ratchets 1.1.0")
+    sheet.locator(".detail-close").click()
+    return sheet
+
+
+def _check_publish_report(sheet) -> None:
+    expect(sheet.locator('[data-part="intro"]')).to_contain_text("Done: 2 releases run in 1m 12s, 1 skipped.")
+    expect(sheet.locator('[data-part="totals"] li')).to_have_text(
+        [re.compile("^Published1.*fleet-ratchets"), re.compile("^Skipped1.*fleet-helpers")])
+    failed = sheet.locator('li[data-step="failed"]')
+    expect(failed.locator(".git-sync-reasons")).to_have_text("the registry refused the upload")
+    expect(sheet.locator('li[data-step="not-run"]')).to_have_count(5)
+    # A release no step ran for says why itself.
+    expect(sheet.locator('li[data-id="helpers-v1.1.0"]')).to_contain_text("never moved")
+    sheet.get_by_role("button", name="Close", exact=True).last.click()
+    expect(sheet).to_be_hidden()
+
+
 def _check_releases(page: Page, card, answer) -> None:
     # Each release's state on the second host; Publish asks once, sends, and shows each result.
     def release(package: str, state: str, why: str = "") -> dict:
         return {"package": package, "version": "1.1.0", "tag": f"{package[6:]}-v1.1.0", "state": state, "why": why,
                 "channel": "GitLab package registry", "fix": "do this" if state == "unknown" else ""}
 
-    base = {"configured": True, "remote": "second", "error": None, "checked_at": "t", "run": _IDLE}
+    base = {"configured": True, "remote": "second", "error": None, "checked_at": "2026-01-01T00:00:00Z", "source": "origin",
+            "checkout": "X:/release-source", "checkout_detected": True, "second_detected": True, "run": _IDLE}
     moved = release("fleet-helpers", "different-commit", "the tag on second points at another commit")
     older = {**release("fleet-ratchets", "missing-tag"), "version": "1.0.0", "tag": "ratchets-v1.0.0", "latest": False}
     now = {"body": {**base, "releases": [release("fleet-ratchets", "missing-tag"), older, moved]}}
     page.route(re.compile(r".*/api/package-sync-releases(\?.*)?$"), lambda route: answer(now["body"])(route))
-    busy = {**_IDLE, "run": 1, "state": "running", "total": 2, "current": "ratchets-v1.1.0", "started_at": "s",
-            "step": "publisher dry run", "step_at": "2026-01-01T00:00:00Z"}
+    busy = _publish_run()
     sent = []
 
     def start(route):
@@ -258,23 +348,27 @@ def _check_releases(page: Page, card, answer) -> None:
     expect(section.locator("h3")).to_have_text("Releases on second")
     expect(section.locator(".chip")).to_have_text(["missing tag", "missing tag", "different commit"])
     expect(section.get_by_role("button", name="Publish ratchets-v1.0.0")).to_be_visible()
+    # The button says what it sends, so no row does; what the setting covers is behind the info button.
+    expect(section).not_to_contain_text("Publish sends it")
+    _check_about(page, section)
     # Its heading, buttons and rows start where the card's other heading does.
-    lefts = card.evaluate("""c => ['#packageSyncSourcesHead', '#packageReleases h3', '#packageReleases button',
+    lefts = card.evaluate("""c => ['#packageSyncSourcesHead', '#packageReleases h3', '#packageReleases .card-toolbar button',
         '#packageReleases .action-row-main > *'].map(q => Math.round(c.querySelector(q).getBoundingClientRect().left))""")
     assert len(set(lefts)) == 1, lefts
     expect(section.locator(".action-row-meta-text").nth(2)).to_have_css("white-space", "normal")
-    section.get_by_role("button", name="Publish to second").click()
+    section.get_by_role("button", name="Publish 1 to second").click()
     expect(page.locator("#confirmDialogMessage")).to_contain_text("Sends ratchets-v1.1.0:")
     assert sent == []
     page.locator("#confirmDialogOk").click()
-    expect(section.get_by_role("button", name="Publishing…")).to_be_disabled()
-    expect(section).to_contain_text(re.compile(r"Publishing ratchets-v1\.1\.0, 1 of 2: publisher dry run, \d"))
+    sheet = _check_publish_sheet(page, section, now, base)
     now["body"] = {**base, "releases": [release("fleet-ratchets", "in-sync"), older, moved], "run": {
-        **busy, "state": "done", "current": None, "finished_at": "f", "results": [
+        **_publish_run(over=True), "results": [
             {"tag": "ratchets-v1.1.0", "state": "published", "detail": "2 files"},
             {"tag": "helpers-v1.1.0", "state": "skipped", "detail": "never moved"}]}}
     _fake_clock.jump_interval(page, 2000, "package-sync-releases")
     expect(page.locator("#toast")).to_contain_text("Published 1 of 1 releases to second, skipped 1 at another commit")
+    page.locator("#toast .toast-action").click()
+    _check_publish_report(sheet)
     expect(section.locator(".action-row-meta").first).to_contain_text(
         "in sync · GitLab package registry · last publish: published (2 files)")
     expect(section.locator(".chip")).to_have_text(["missing tag", "different commit"])
@@ -297,10 +391,11 @@ def _check_releases(page: Page, card, answer) -> None:
     section.get_by_role("button", name="Repair on second").click()
     assert len(sent) == 1
     page.locator("#confirmDialogOk").click()
-    expect(section.get_by_role("button", name="Publishing…")).to_be_disabled()
+    expect(page.locator("#packagePublishSheet h2")).to_contain_text("second")
     assert sent[1:] == [{"tags": ["ratchets-v1.1.0"], "repair": True}]
-    now["body"] = {**base, "releases": listed, "run": {**busy, "state": "done", "current": None, "finished_at": "f", "results": []}}
+    now["body"] = {**base, "releases": listed, "run": {**_publish_run(over=True), "items": [], "results": []}}
     _fake_clock.jump_interval(page, 2000, "package-sync-releases")
+    sheet.get_by_role("button", name="Close", exact=True).last.click()
     expect(section.get_by_role("button", name="Repair on second")).to_be_enabled()
     _set_up_releases(page, section, answer, now)
 
@@ -311,7 +406,6 @@ def _set_up_releases(page: Page, section, answer, now) -> None:
                    "error": None, "checked_at": None, "releases": [], "run": _IDLE}
     page.evaluate("document.dispatchEvent(new CustomEvent('launcher:release-settings'))")
     expect(section).to_contain_text("Second git host: unknown, the checkout has no remote besides origin.")
-    expect(section).to_contain_text("covering every package released from that source")
     expect(section.get_by_role("button", name="Check")).to_have_count(0)
     page.route("**/api/package-sync-releases/setup", answer({
         "checkout": "X:/release-source", "source": "origin", "second": "copy", "checkout_detected": True,
