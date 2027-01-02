@@ -78,6 +78,9 @@ export function liveWords(run, now) {
   return { words: words.join(SEP), time: itemTime(run, item, now) };
 }
 
+// A run is kept in the app's memory only, so a restart during one leaves no record of its end.
+export const LOST = 'How the publish ended is unknown: the app restarted. Check reads both hosts again';
+
 // The sheet's line under its title; `time` is drawn inside it, between `words` and `after`.
 export function introWords(run, now) {
   if (isRunning(run)) {
@@ -86,6 +89,7 @@ export function introWords(run, now) {
       after: '. You can close this sheet; the publish goes on.' };
   }
   const items = itemsOf(run);
+  if (!run.finished_at) return { words: LOST + '.', time: '', after: '' };
   if (run.error) return { words: 'The publish stopped: ' + run.error, time: '', after: '' };
   if (!items.length) return { words: 'Nothing to publish: it is already in sync.', time: '', after: '' };
   const t = totals(run).filter(function (x) { return x.state !== 'published'; });

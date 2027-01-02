@@ -19,7 +19,7 @@ import { terminalJsonApi } from '../shell/webauthn.js';
 import { agoText } from '../shared/format.js';
 import { openSettingsAt } from '../tabs.js';
 import { SEP } from './package-sync-sections.js';
-import { countWords, isRunning, itemWord, itemsOf, liveWords } from './package-publish-steps.js';
+import { LOST, countWords, isRunning, itemWord, itemsOf, liveWords } from './package-publish-steps.js';
 import { drawPublish, drawTimed, openAbout, openPublish, publishOpen } from './package-publish-sheet.js';
 
 const PATH = '/api/package-sync-releases';
@@ -189,7 +189,8 @@ function report(text, tone) {
 
 function finished() {
   const results = body.run.results;
-  if (body.run.error) report('The publish stopped: ' + body.run.error, 'error');
+  if (!body.run.finished_at) report(LOST, 'warn');
+  else if (body.run.error) report('The publish stopped: ' + body.run.error, 'error');
   else if (!results.length) report('Nothing to publish: it is already in sync', 'ok');
   else {
     const good = results.filter(function (r) { return r.state === 'published'; }).length;
@@ -220,7 +221,7 @@ async function read(path) {
     localStorage.removeItem(OUT_KEY);
     if (follow) follow.stop();
     follow = null;
-    if (was || (reopened && body.run.finished_at)) finished();
+    if (was || reopened) finished();
   }
   followPublish();
 }

@@ -36,5 +36,7 @@ assert.equal(m.itemReason(skipped, second), 'another commit');
 const stopped = { ...run, finished_at: at(5), error: 'the disk is full', current: null };
 assert.equal(m.itemWord(stopped, second)[0], 'not run');
 assert.equal(m.introWords(stopped, now).words, 'The publish stopped: the disk is full');
+// A restart forgets the run: its end is unknown, never "already in sync".
+assert.match(m.introWords({ started_at: null, finished_at: null, results: [] }, now).words, /unknown: the app restarted/);
 // A state this page does not know reads unknown, never as good.
 assert.equal(m.stepWord('odd')[0], 'unknown');
