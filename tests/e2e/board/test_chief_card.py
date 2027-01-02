@@ -183,7 +183,8 @@ def test_chief_exchange_poll_leaves_the_reader_where_they_are(
     authed_page: Page, base_url: str
 ) -> None:
     """The open chief drawer re-reads its exchange on a poll: a reader partway
-    up a long reply stays there."""
+    up a long reply stays there. Its Quit session asks first, the chief being
+    named by its card, and a dismiss quits nothing."""
     reply = "\n\n".join("Fictional paragraph %02d." % i for i in range(60))
     _fake_clock.install(authed_page)
     # The chief has a card on the Board only while its mail is unread.
@@ -210,25 +211,11 @@ def test_chief_exchange_poll_leaves_the_reader_where_they_are(
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     assert box.evaluate("el => Math.round(el.scrollTop)") == 40
 
-
-def test_the_drawers_quit_session_asks_first_for_the_chief(
-    authed_page: Page, base_url: str
-) -> None:
-    """A worker quits in one tap from the drawer; the chief, named by its card,
-    is asked about first and a dismiss quits nothing."""
-    # The chief has a card on the Board only while its mail is unread.
-    payload = _board_payload(with_chief=True)
-    payload["columns"]["claude_turn"][0]["mailbox_unread_seconds"] = 900
-    _mock_board(authed_page, payload)
     stops: list[str] = []
-
-    def _stop(route):
-        stops.append(route.request.url)
-        route.fulfill(json={"ok": True})
-
-    authed_page.route(re.compile(r".*/api/claude-code/sessions/[^/]+/stop$"), _stop)
-    _open_board(authed_page, base_url)
-    authed_page.locator("li.board-item-chief button.board-card").click()
+    authed_page.route(
+        re.compile(r".*/api/claude-code/sessions/[^/]+/stop$"),
+        lambda route: (stops.append(route.request.url), route.fulfill(json={"ok": True})),
+    )
     authed_page.locator(".board-drawer-kebab").click()
     open_row_menu(authed_page).locator("[data-item=board-stop-btn]").click()
     expect(authed_page.locator("#confirmDialogTitle")).to_have_text("Quit the chief session?")
