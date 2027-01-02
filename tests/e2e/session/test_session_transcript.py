@@ -41,8 +41,8 @@ from tests.e2e._contrast import contrast_ratio
 from tests.e2e._surface import surface
 from tests.e2e.chat._snapshot import check_snapshot_download
 from tests.e2e.fixtures.ui import (
-    open_session_row,
     assert_session_menu_covers,
+    open_session_row,
     session_menu_rows,
     stub_session_mirror,
 )
