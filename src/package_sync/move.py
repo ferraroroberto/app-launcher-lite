@@ -5,6 +5,8 @@ The steps, in order (docs/jobs/package-sync.md has the table of outcomes):
 1. Preflight (:mod:`src.package_sync.preflight`): anything off skips the repo.
 2. Skip a repo whose ``.fleet.toml`` table cannot be read: its gate and base branch would be guesses.
    Fetch ``origin`` and fast-forward a base that is only behind it (:mod:`src.package_sync.origin`).
+   An ``==`` pin carrying a ``--hash`` is skipped, and one fails here when pip has no package
+   index configured for it (:mod:`src.package_sync.index_pin`).
 3. Cut ``package-sync/<package>-v<version>`` off the base, move the one pin line and commit it. A
    branch of that name from an earlier run is cut again only when it holds nothing but that run's
    pin commit, here and, where a merge request carried it, on GitLab.
@@ -42,10 +44,10 @@ from src import runtime_files
 from src.git_utils import run_git_proc
 from src.installer import venv_python
 from src.launching import ps_script
-from src.package_sync import failure, journal, preflight
+from src.package_sync import failure, index_pin, journal, preflight
 from src.package_sync._vendored import bump
 from src.package_sync.origin import base_of, catch_up
-from src.package_sync.pins import bump_kind, pin_spec, repin
+from src.package_sync.pins import bump_kind, is_index_spec, pin_spec, repin
 from src.package_sync.repos import PinnedRepo
 from src.package_sync.superseded import drop_waiting
 from src.safe_files.safe_redact import redact
@@ -495,6 +497,11 @@ def move(row: PinnedRepo, target: str, versions: Sequence[str], ctx: Context) ->
     if level is None:
         return res
     row = level
+    refused = index_pin.refusal(row, lambda cmd, timeout: run_command(cmd, row.path, timeout, None, ctx)) \
+        if is_index_spec(row.spec) else None
+    if refused:
+        res.outcome, res.reason = (FAILED if refused[0] else SKIPPED), refused[1]
+        return res
     argv, gate_env, gate_name = gate_argv(row)
     if not argv:
         res.outcome = SKIPPED

@@ -67,7 +67,7 @@ def test_a_pin_moves_in_its_tag_and_its_wheel_name():
     text = "a\n" + PIN.format(v="1.0.0") + "\nb\n"
     moved = pins.repin(PKG, text, "1.2.3")
     assert moved == "a\n" + PIN.format(v="1.2.3") + "\nb\n"
-    assert pins.pinned(PKG, moved) == "1.2.3" and pins.pinned(PKG, "fleet-ratchets==1.0.0\n") is None
+    assert pins.pinned(PKG, moved) == "1.2.3"
     assert [pins.bump_kind("1.0.0", v) for v in ("1.0.1", "1.1.0", "2.0.0")] == ["patch", "minor", "major"]
     assert pins.bump_kind("1.1.0", "1.0.0") == "minor"
 

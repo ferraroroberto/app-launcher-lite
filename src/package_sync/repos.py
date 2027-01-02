@@ -1,7 +1,8 @@
 """Which project folders pin a package, at which version, and each one's own sync settings.
 
 A repo is found by its pin line: the requirements file (``requirements.txt`` unless the
-package's table says otherwise) holds ``<package> @ ...<tag_prefix><X.Y.Z>...``.
+package's table says otherwise) holds ``<package> @ ...<tag_prefix><X.Y.Z>...`` or
+``<package>==<X.Y.Z>``.
 Its settings come from the same ``.fleet.toml`` table project-scaffolding's update bot reads
 for that package (``[ratchets_update]``, ``[helpers_update]``): ``source``, ``base``, ``gate``
 and ``gate_timeout``. A table that cannot be read leaves the row listed with the reason, never

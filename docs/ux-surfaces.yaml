@@ -780,6 +780,7 @@ surfaces:
       - on a row whose move kept its branch, its failing checks folded when it failed, Copy fix prompt and Send to chief
       - a revert button (Revert to the version a row's last merged move came from), when it has one
       - "a Go live automatically switch: a merged runtime bump in a GitLab repo is pulled, installed and restarted without a tap"
+      - "a registry pin (package==X.Y.Z) has a row like any other; a run says why one with a --hash, or with no package index configured, did not move"
       - "on a runtime row whose app is not live, both releases (installed and pinned), the commit the app serves and the last go-live reason; a fact that cannot be read says live unknown, and a GitHub or Other row says it with a Not live or Live unknown pill"
     does:
       - a group heading folds or unfolds it; only GitLab repos' packages are ever updated or reverted

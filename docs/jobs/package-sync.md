@@ -13,7 +13,7 @@ The **Packages** card, after Team mirrors and closed by default, reads only whil
 
 Under each package, in every group, two lines say where its version comes from and what to do about its state (`src/package_sync/provenance.py`):
 
-- **source**, by one owner rule, the forge of the repo's own `origin`: a repo owned on GitHub installs from the **GitHub release**, one owned on GitLab from the **GitLab package registry**. A second remote that only mirrors the repo changes nothing. Any other origin reads unknown. When the pin line itself names something else, the row says what it names. Then the file and line of the pin with its version, and the version in the repo's `.venv`, or why that could not be read;
+- **source**, by one owner rule, the forge of the repo's own `origin`: a repo owned on GitHub installs from the **GitHub release**, one owned on GitLab from the **GitLab package registry**. A second remote that only mirrors the repo changes nothing. Any other origin reads unknown. When the pin line itself names something else, the row says what it names; an `==` pin names no address, so it agrees with the GitLab package registry and reads **a package index** anywhere else. Then the file and line of the pin with its version, and the version in the repo's `.venv`, or why that could not be read;
 - **To clear:** the next step for the row's state, such as bump the pin, pull this checkout, install the requirements, or restart its app to go live. A row with no such step says **nothing to clear**.
 
 While a checkout's base is behind its `origin` (as last fetched; the card does not fetch), the row shows origin's pin and the one the checkout still has. If origin is already on the latest release the row reads **local checkout behind origin** (**Not pulled** outside the GitLab group) and is not part of an update; **Sync all** on the Projects card pulls it.
@@ -36,7 +36,15 @@ fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/
 
 The release list is the source repo's `ratchets-v<X.Y.Z>` tags, read with `git ls-remote`, so it works against any host or a local folder and needs no forge account. A computer with no route to GitHub sets `source` to a copy of the package source it can reach, and pins from it (a `git+https://...@ratchets-vX.Y.Z` pin line installs from the tag). The list keeps a source's answer for ten minutes; **Refresh** reads it again.
 
-A pin line that names no release tag (a wheel committed in the repo) is not listed. Each repo's settings for a package come from that package's table in its `.fleet.toml`, the table project-scaffolding's update bot reads:
+or a registry pin, an exact version with an optional comment or environment marker:
+
+```
+fleet-ratchets==1.0.0
+```
+
+An `==` pin is installed by version from the package index this computer's pip configures (for the GitLab package registry, an `extra-index-url` in the pip configuration or `PIP_EXTRA_INDEX_URL`). A move of one fails before anything changes when pip has no index configured, and a version the index does not serve fails at the install step. A pin carrying a `--hash` is listed and skipped: moving the version alone would leave the hash wrong, so it is moved in the repo.
+
+A pin line of any other form (a wheel committed in the repo, a version range) is not listed. Each repo's settings for a package come from that package's table in its `.fleet.toml`, the table project-scaffolding's update bot reads:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -79,7 +87,7 @@ The repos run one at a time, in the repo's own checkout:
 
 1. **Preflight.** The checkout is clean (untracked files count), on its base branch, and every live session in it (the session host's list) is idle: its turn ended with nothing running and no question, permission or plan waiting, as the Board reads it. A session mid-turn skips the repo as busy; try again. A check that cannot be made (no session list, an unknown turn state, no process table for a runtime package) skips it too, never passes it. A served app does not skip the repo.
 2. **Settings, origin and earlier branches.** A repo whose settings table cannot be read is skipped. With an `origin`, the base is fetched. When the local base is behind it and origin already pins the target (or, on a move forward, a newer version), the repo is current and no branch is cut. Otherwise a base that is only behind is fast-forwarded (keeping any live file the incoming commits untrack); one with commits of its own, or an `origin` that cannot be fetched, skips the repo. A `package-sync/<package>-v<version>` branch from an earlier run is cut again when it holds only that run's pin commit, here and, on GitLab, at its `origin`; a branch with anything else on it is skipped, never overwritten.
-3. **Pin.** The branch is cut off the base, the one pin line moves (the version in the tag and in the wheel name) and is committed. A commit that is refused (a hook, no git identity) leaves nothing behind: the requirements file is put back and the empty branch is removed.
+3. **Pin.** The branch is cut off the base, the one pin line moves (the version in the tag and in the wheel name, or after `==`) and is committed. A commit that is refused (a hook, no git identity) leaves nothing behind: the requirements file is put back and the empty branch is removed.
 4. **Install.** The pin is installed into the repo's own `.venv`.
 5. **Gate.** Exit 0 passes; exit 3 or a timeout is unknown, never a pass, and runs once more (below); anything else fails, and the result names the first line of the gate's output that reports a failure (`FAIL` or `CONFIG ERROR`) and lists its failing checks (below). The full output is kept in the runtime data root under `package-sync-logs/`.
 6. **Merge.** `merge_decision`, the fleet's one merge rule (the byte copy in `src/package_sync/_vendored/`, the same one the update bot uses), decides: the gate passed and the release's changelog has its entry, majors included. The entry is read from the release's tag; one that cannot be read is unknown and nothing merges. A repo whose `origin` is on GitLab (gitlab.com or the host Settings > GitLab names) pushes the branch and merges through a merge request, read back the way [Team Mirror](../setup/team-mirror.md#where-it-publishes) does; a merge request an earlier run left waiting for the same version is closed and its branch deleted first, never pushed over. Any other repo pushes the branch onto its base at `origin` (never forced) when it has one, then fast-forwards its local base. A checkout that someone moved while the gate ran (another branch or commit) is not merged, and a session mid-turn at merge time leaves the passing branch in place.
