@@ -42,6 +42,7 @@ from tests.e2e._surface import surface
 from tests.e2e.chat._snapshot import check_snapshot_download
 from tests.e2e.fixtures.ui import (
     open_session_row,
+    assert_session_menu_covers,
     session_menu_rows,
     stub_session_mirror,
 )
@@ -258,16 +259,14 @@ def test_row_tap_opens_the_session_and_kebab_tap_does_not(
         (items.nth(i).get_attribute("aria-label") or "").strip()
         for i in range(11)
     ] == [
-        "Open terminal",
-        "Open chat",
+        "Open terminal", "Open chat",
         "Show links",
         "Open in a new window",
         "Rename session",
         "Copy the project path",
         "Copy session link",
         "Restart session",
-        "Compact conversation",
-        "Compact the session, then quit it",
+        "Compact conversation", "Compact the session, then quit it",
         "Quit session",
     ]
     listed = menu.locator(".row-menu-label").all_inner_texts()
@@ -286,13 +285,7 @@ def test_row_tap_opens_the_session_and_kebab_tap_does_not(
     authed_page.wait_for_selector(
         "#terminalOverlay:not([hidden])", timeout=OVERLAY_OPEN_MS
     )
-    # The list's commands are a subset of the session view's, by name; the
-    # three that only open a view of the row are not commands.
-    authed_page.locator("#terminalMenu").click()
-    detail = authed_page.locator(".terminal-menu .row-menu-label")
-    expect(detail.last).to_have_text("Quit session")
-    missing = set(listed) - {"Terminal", "Chat", "Open in new window"} - set(detail.all_inner_texts())
-    assert not missing, f"the row menu names what the session menu does not: {missing}"
+    assert_session_menu_covers(authed_page, listed)
 
 
 def test_detached_reader_less_row_still_reaches_rename_and_stop(
@@ -400,8 +393,7 @@ def _assert_step_group_folds_and_items(authed_page: Page) -> None:
     eye = _menu_item(authed_page, "Hide steps: tool calls and system entries")
     expect(menu.locator(".row-menu-label")).to_have_text(session_menu_rows(
         authed_page,
-        ["Interrupt", "Compact", "Compact and quit", "Restart", "Rename", "Copy link", "Copy path", "Download snapshot",
-         "Changed files", "Show repo diff", "Links", "Hide steps", "Hide automatic", "Quit session"],
+        ["Interrupt", "Compact", "Compact and quit", "Restart", "Rename", "Copy link", "Copy path", "Download snapshot", "Changed files", "Show repo diff", "Links", "Hide steps", "Hide automatic", "Quit session"],
     ))
     eye.click()
     expect(menu).to_be_hidden()

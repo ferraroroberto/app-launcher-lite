@@ -74,6 +74,16 @@ def session_menu_rows(page: Page, labels: list) -> list:
     return labels[:at] + ["Full screen"] + labels[at:]
 
 
+def assert_session_menu_covers(page: Page, listed: list) -> None:
+    """Every command the row menu ``listed`` is in the open session view's menu
+    under the same name; the three that only open a view of the row are not commands."""
+    page.locator("#terminalMenu").click()
+    detail = page.locator(".terminal-menu .row-menu-label")
+    expect(detail.last).to_have_text("Quit session")
+    missing = set(listed) - {"Terminal", "Chat", "Open in new window"} - set(detail.all_inner_texts())
+    assert not missing, f"the row menu names what the session menu does not: {missing}"
+
+
 # --------------------------------------------------- switching tabs
 
 # Records every trusted pointer event the page receives and whether its target
