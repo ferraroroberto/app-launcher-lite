@@ -825,8 +825,7 @@ export function wirePackageSync(host) {
     '<button data-track="package-sync.go-live" type="button" id="packageGoLiveToggle" class="toggle" role="switch" ' +
     'aria-checked="true" aria-label="Go live automatically" aria-describedby="packageGoLiveHelp">' +
     '<span class="knob"></span><span class="toggle-label">ON</span></button></label></div>' +
-    '<p id="packageGoLiveHelp" class="field-help">A merged runtime bump in a GitLab repo is pulled, installed and ' +
-    'restarted on this computer, once the checkout is clean and no session in it is mid-turn.</p>' +
+    '<p id="packageGoLiveHelp" class="usage-card-footer">Installs a merged bump here once the checkout is idle.</p>' +
     '<div id="packageSyncState" class="empty-state" role="status" aria-live="polite" hidden></div>' +
     '<h3 id="packageSyncSourcesHead" class="overline" hidden>Package sources</h3><div id="packageSyncSources"></div>' +
     '<section id="packageReleases" hidden></section>' +

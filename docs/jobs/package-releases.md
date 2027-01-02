@@ -50,12 +50,12 @@ What was found shows as detected, and you can change it. When nothing or more th
 | different commit | the second host's tag points somewhere else |
 | unknown | it could not be established; the row says why |
 
-**Publish** asks once, then checks again. It sends the latest release of each package. An older version that a project pins is shown, and goes only by the **Publish** button on its own row. For each release it sends that is missing something it:
+**Publish** asks once, then checks again. It opens a sheet that shows each release's steps, each with how it stands and how long it took; a step that failed says why. Closing the sheet does not stop the publish: the card shows how far it is and opens the sheet again. It sends the latest release of each package. An older version that a project pins is shown, and goes only by the **Publish** button on its own row. For each release it sends that is missing something it:
 
 1. fetches the tag from the source remote and pushes it where it is missing, never forced;
 2. runs the checkout's own publisher as a dry run, from a temporary copy of that tag;
 3. runs it for real: it rebuilds the files, compares them with the digests the tag records, and uploads what is missing;
-4. reads each file back. Only then does the row say published.
+4. reads the files back from the second host. Only then does the row say published.
 
 **Repair** is for a release that reads unknown because the second host lists its files without digests, so nothing can prove they are the right ones. The host refuses the same version twice, so Repair asks once, then:
 

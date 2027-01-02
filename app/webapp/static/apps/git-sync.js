@@ -11,7 +11,6 @@ import { state } from '../state.js';
 import { apiFailToast, jsonApi, toast } from '../api.js';
 import { chip } from '../widgets/glance.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
-import { setAsyncState } from '../widgets/async-state.js';
 import { plural } from '../shared/format.js';
 import { hideToast } from '../_vendored/surfaces/toast/toast.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
@@ -103,7 +102,7 @@ const OUTCOME_CHIP = {
   pulled: function (r) { return chip('pulled ' + r.commits, 'accent'); },
   'up-to-date': function () { return chip('up to date', 'neutral'); },
   skipped: function (r) { return chip(reasonWord(r.reason), 'attention'); },
-  failed: function (r) { return chip('failed: ' + r.reason, 'danger'); },
+  failed: function () { return chip('failed', 'danger'); },
 };
 
 function renderResults(host, results) {
@@ -116,6 +115,12 @@ function renderResults(host, results) {
     name.textContent = r.name;
     li.appendChild(name);
     li.appendChild((OUTCOME_CHIP[r.outcome] || OUTCOME_CHIP.skipped)(r));
+    if (r.outcome === 'failed') {
+      const why = document.createElement('span');
+      why.className = 'git-sync-reasons';
+      why.textContent = r.reason;
+      li.appendChild(why);
+    }
     offer(r, li);
     host.appendChild(li);
   });
@@ -186,6 +191,14 @@ function summaryText(t, total) {
 }
 
 let syncing = false;
+
+// The sheet's line under its title, and its one button: off while the run is out.
+function say(text) {
+  document.getElementById('gitSyncState').textContent = text + (syncing ? '. You can close this sheet; the sync goes on.' : '');
+  const done = document.getElementById('gitSyncDone');
+  done.textContent = syncing ? 'Syncing…' : 'Close';
+  done.disabled = syncing;
+}
 const POLL_MS = 1000;
 
 // Sync all: fetch every repo and fast-forward the safe ones. The sheet counts
@@ -194,22 +207,25 @@ const POLL_MS = 1000;
 // `onDone` re-reads git status.
 export async function syncAll(onDone) {
   const sheet = document.getElementById('gitSyncSheet');
-  if (!sheet || syncing) return;
-  const status = document.getElementById('gitSyncState');
+  if (!sheet) return;
+  if (syncing) {
+    if (!sheet.open) sheet.showModal();
+    return;
+  }
   const summary = document.getElementById('gitSyncSummary');
   const body = document.getElementById('gitSyncBody');
   syncing = true;
   body.replaceChildren();
   summary.replaceChildren();
   summary.hidden = true;
-  setAsyncState(status, 'loading', { message: progressText(null) });
+  say('Syncing projects');
   toast(progressText(null), '', { icon: 'refresh-cw', ms: 0 });
   if (!sheet.open) sheet.showModal();
   const poll = startPoll(async function () {
     const p = await jsonApi('/api/claude-code/sync-all');
     // Only a run that has started and not ended is this one: the last one, finished, or none yet, says nothing about it.
     if (!syncing || !p.started_at || p.finished_at) return;
-    setAsyncState(status, 'loading', { message: progressText(p) });
+    say(progressText(p).replace(/…$/, ''));
     toast(progressText(p), '', { icon: 'refresh-cw', ms: 0 });
   }, POLL_MS, { activeWhile: function () { return syncing; } });
   try {
@@ -219,10 +235,10 @@ export async function syncAll(onDone) {
     poll.stop();
     const t = tally(results);
     if (!results.length) {
-      setAsyncState(status, 'empty', { message: 'No git repos found.' });
+      say('No git repos found.');
       hideToast();
     } else {
-      setAsyncState(status, 'ready');
+      say('Done: ' + plural(results.length, 'project', 'projects') + ' synced.');
       renderSummary(summary, t);
       renderResults(body, results);
       // Open, the sheet is the report and a toast would sit under it; closed, the
@@ -236,8 +252,10 @@ export async function syncAll(onDone) {
       }
     }
   } catch (exc) {
-    setAsyncState(status, 'error', { message: 'Sync all failed: ' + exc.message });
-    hideToast();
+    syncing = false;
+    say('Sync all failed: ' + exc.message);
+    if (sheet.open) hideToast();
+    else toast('Sync all failed: ' + exc.message, 'error', { action: { label: 'Report', onClick: function () { if (!sheet.open) sheet.showModal(); } } });
   } finally {
     syncing = false;
     poll.stop();
