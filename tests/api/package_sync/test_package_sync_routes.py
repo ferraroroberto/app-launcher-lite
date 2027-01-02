@@ -224,7 +224,7 @@ def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_u
 
     hold, sent = threading.Event(), []
     monkeypatch.setattr(second_host_publish, "publish_one",
-                        lambda target, release, say: hold.wait(30) and sent.append(release.tag) or {"tag": release.tag, "state": "x", "detail": ""})
+                        lambda target, release, gitlab_host, steps: hold.wait(30) and sent.append(release.tag) or {"tag": release.tag, "state": "x", "detail": ""})
     assert sync_env.post("/api/package-sync/publish-releases").json()["state"] == "running"
     refused = sync_env.post("/api/package-sync/run", json={})
     assert (refused.status_code, refused.json()["detail"]) == (409, router_mod.PUBLISHING)
@@ -235,6 +235,8 @@ def test_the_second_hosts_releases_are_off_until_set_and_a_publish_excludes_an_u
             break
         time.sleep(0.1)
     assert sent == ["ratchets-v1.0.1"]
+    (item,) = sync_env.get("/api/package-sync-releases").json()["run"]["items"]
+    assert (item["id"], {step["state"] for step in item["steps"]}) == ("ratchets-v1.0.1", {"not-run"})
 
 
 def test_the_second_host_is_set_from_settings_and_kept(sync_env, tmp_path, monkeypatch):

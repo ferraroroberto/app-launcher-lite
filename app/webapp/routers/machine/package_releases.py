@@ -6,7 +6,9 @@
                                                   repairable}], run}``; ``state`` is ``in-sync``,
                                                   ``missing-tag``, ``missing-files``, ``different-commit`` or
                                                   ``unknown``. A check is kept ten minutes; ``?refresh=1`` reads
-                                                  both hosts again. ``run`` counts the running (or last) publish
+                                                  both hosts again. ``run`` counts the running (or last) publish;
+                                                  its ``items`` hold each release's steps, with their times and
+                                                  reasons (``src.progress.step_tracker``)
 ``GET  /api/package-sync-releases/setup``      -> what Settings offers: the checkout, its remotes and glab's
                                                   sign-in (``src.package_sync.release_setup``)
 ``POST /api/package-sync/publish-releases``    -> checks again, then pushes each missing tag and publishes the
