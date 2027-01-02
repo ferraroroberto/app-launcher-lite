@@ -262,8 +262,8 @@ def _capture_chief_input(
     request's owner-check answers, keys dropped, go to ``answers``; the chief
     message is recorded as the webapp's worker types it, with the owner checks
     not in ``failing`` (refs) under their heading (the worker's own rule,
-    pinned in tests/unit/board/test_answer_jobs.py), and handed to
-    ``on_chief``. Each owner check's key goes to ``keys`` by its ref.
+    pinned in tests/unit/board/test_answer_jobs.py). ``on_chief`` gets the chief
+    message first; ids it returns refuse the send as the route does (409). Each owner check's key goes to ``keys`` by its ref.
     """
     posts: list = []
     refs: dict = {}
@@ -287,6 +287,12 @@ def _capture_chief_input(
         jobs = [{"key": a["key"], "kind": "owner_check", "label": a["ref"]} for a in owner]
         chief = body.get("chief")
         if chief:
+            refused = on_chief(chief) if on_chief else None
+            if refused:
+                route.fulfill(status=409, json={
+                    "detail": "Already answered: nothing was sent", "already_answered": refused,
+                })
+                return
             jobs.append({"key": chief["key"], "kind": "chief_send", "label": "chief"})
             landed = [x["line"] for x in chief["owner_lines"] if refs.get(x["key"]) not in failing]
             parts = ([chief["head"]] if chief["head"] else []) + (
@@ -294,8 +300,6 @@ def _capture_chief_input(
             ) + (["Also: " + chief["also"].strip()] if chief["also"].strip() else [])
             if parts:
                 posts.append({"data": "\n".join(parts), "submit": True})
-            if on_chief:
-                on_chief(chief)
         now = datetime.now(timezone.utc).timestamp()
         route.fulfill(json={"jobs": [
             {**j, "state": "received", "reason": "", "detail": "", "attempts": 0,
@@ -320,9 +324,8 @@ class _SharedPlanServer:
     """The webapp's two plan routes for two pages at once (#1487): the plan
     as the real reader makes of a file, the answered marks in the real
     ``src/chief_answers`` store under ``tmp_path``. Both pages read and write
-    this one state, as two devices on one launcher do; recording follows the
-    route's rule (only while that is still the plan), which
-    tests/unit/chief/test_chief_answers.py pins on the route itself."""
+    this one state, as two devices on one launcher do;
+    tests/unit/chief/test_chief_answers.py pins the routes themselves."""
 
     def __init__(self, tmp_path, waiting: list) -> None:
         self.tmp_path = tmp_path
@@ -336,32 +339,23 @@ class _SharedPlanServer:
         self.plan = _plan_with(self.tmp_path, self.waiting, updated_at)
 
     def _answered(self) -> list:
-        return chief_answers.read_answered(self.plan["updated_at"], self.store)
+        return chief_answers.read_answered(self.plan, self.store)
 
     def _serve_plan(self, route) -> None:
         route.fulfill(json={**self.plan, "answered": self._answered()})
 
-    def _record(self, route) -> None:
-        body = route.request.post_data_json
-        self.records.append(body)
-        recorded = body["updated_at"] == self.plan["updated_at"]
-        if recorded:
-            chief_answers.record_answered(body["updated_at"], body["ids"], self.store)
-        route.fulfill(json={
-            "recorded": recorded, "updated_at": self.plan["updated_at"],
-            "answered": self._answered(),
-        })
-
-    def record_chief(self, chief: dict) -> None:
-        """The webapp marks what a chief message answered once it is typed in."""
+    def record_chief(self, chief: dict) -> list:
+        """The webapp claims what a chief message answers as it accepts it;
+        returns the ids already answered, which refuse the send."""
         body = {"updated_at": chief["plan_updated_at"], "ids": chief["answered_ids"]}
-        self.records.append(body)
-        if body["updated_at"] == self.plan["updated_at"]:
-            chief_answers.record_answered(body["updated_at"], body["ids"], self.store)
+        _claimed, refused = chief_answers.claim(
+            self.plan, body["ids"], body["updated_at"], chief["key"], self.store)
+        if not refused:
+            self.records.append(body)
+        return refused
 
     def route(self, page: Page) -> None:
         page.route(re.compile(r".*/api/board/chief-plan$"), self._serve_plan)
-        page.route(re.compile(r".*/api/board/chief/answered$"), self._record)
 
 
 # A tap just inside the top and bottom edge of the 44px box has to reach the link.

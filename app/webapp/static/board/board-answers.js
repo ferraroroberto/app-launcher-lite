@@ -16,12 +16,11 @@
  * one plain-text message for the chief, which the webapp types in.
  *
  * The app never writes the plan file: the chief removes the items it has
- * taken. Until the plan's `updated_at` moves, the items sent are marked
- * "answered, waiting for the chief" on every device: once the message is
- * typed into the chief, the webapp records them, and the plan the Board
- * polls carries them back as `answered`. This page also remembers what it
- * sent, in memory, so its own marks show at once. The card's "Answer N
- * questions" and the sheet skip answered items.
+ * taken. Until it does, the items sent are gone from every device: the webapp
+ * records them as it accepts the answers, the plan the Board polls carries
+ * them back as `answered`, and a second answer to one is refused. This page
+ * also remembers what it sent, in memory, so its own marks show at once. The
+ * card's rows, its "Answer N questions" and the sheet skip answered items.
  *
  * The sheet is built when it opens and never by the 5 s poll, so a poll
  * can't wipe an answer being typed; the poll only re-gates Done
@@ -601,7 +600,8 @@ export const ANSWERS_PER_REQUEST = 20;
 // POST `body` in requests of ANSWERS_PER_REQUEST, one after another, stopping
 // at the first that fails. Resolves to `{keys, chief, failed}`: the keys the
 // webapp stored, whether the chief message was among them, and the error that
-// stopped the rest (null when all went).
+// stopped the rest (null when all went). A refusal for questions already
+// answered stored nothing and is the caller's to report.
 async function storeAnswers(body) {
   const stored = { keys: [], chief: false, failed: null };
   for (let at = 0; at === 0 || at < body.owner.length; at += ANSWERS_PER_REQUEST) {
@@ -615,11 +615,28 @@ async function storeAnswers(body) {
       stored.chief = stored.chief || (!!part.chief && stored.keys.indexOf(part.chief.key) !== -1);
     } catch (exc) {
       stored.failed = exc;
-      if (!stored.keys.length) apiFailToast('Answers not sent', exc);
+      if (!stored.keys.length && !alreadyAnswered(exc).length) apiFailToast('Answers not sent', exc);
       break;
     }
   }
   return stored;
+}
+
+// The question keys a refused send names as already answered.
+function alreadyAnswered(exc) {
+  return (exc && exc.status === 409 && exc.body && exc.body.already_answered) || [];
+}
+
+// Another device answered first: nothing was sent, so the sheet drops those
+// questions and keeps every other draft for the next tap.
+function dropAnswered(plan, ids) {
+  markSent(plan, ids);
+  renderBoard();
+  toast('Already answered, so nothing was sent. The sheet now asks only what is open.', 'error',
+    { host: els.chiefAnswersToast });
+  const left = sheet.shown.filter(function (i) { return ids.indexOf(itemKey(sheet.items[i], i)) === -1; });
+  sheet.also = alsoText();
+  openSheet(sheet.mode, plan, chiefRun, left, sheet.owner, null, sheet.ownerKind);
 }
 
 async function submitAnswers() {
@@ -650,6 +667,11 @@ async function submitAnswers() {
   const stored = await storeAnswers(answersBody(owner, keys, tell));
   sending = false;
   owner.forEach(function (x) { if (stored.keys.indexOf(x.key) !== -1) delete ownerDrafts[x.item.ref]; });
+  const taken = alreadyAnswered(stored.failed);
+  if (taken.length && plan) {
+    dropAnswered(plan, taken);
+    return;
+  }
   if (!stored.keys.length) {
     // Nothing was stored: the sheet keeps every answer, to send again.
     syncDone();

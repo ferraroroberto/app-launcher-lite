@@ -80,7 +80,7 @@ WEIGHTS = ("heavy", "light")
 # The drain trigger that queued a row; the Board's plan card shows it ("by label", ...).
 TRIGGERS = ("label", "ci", "schedule")
 WAITING_FIELDS = {"text", "ref", "id", "repo", "question", "detail", "recommendation",
-                  "options", "multi", "asked_at"}
+                  "options", "multi", "asked_at", "asked_ts"}
 OPTION_FIELDS = {"label", "description", "recommended"}
 
 _LOCAL_REF = re.compile(r"#[1-9][0-9]*")
@@ -274,6 +274,9 @@ def _check_waiting(errors: List[str], where: str, row: Dict[str, Any], ids: set)
     if "asked_at" in row and not (isinstance(row["asked_at"], str)
                                   and _ISO_DATE.fullmatch(row["asked_at"])):
         errors.append(f"{where}.asked_at: must be YYYY-MM-DD")
+    if "asked_ts" in row and not (isinstance(row["asked_ts"], str)
+                                  and _ISO_Z.fullmatch(row["asked_ts"])):
+        errors.append(f"{where}.asked_ts: must be YYYY-MM-DDTHH:MM:SSZ")
     if "repo" in row:
         _check_repo(errors, f"{where}.repo", row["repo"])
         if ref_match and row["repo"] != ref_match.group(1):
@@ -802,10 +805,12 @@ def add_question(
     (option count, one recommendation unless `multi`, repo/ref agreement,
     unique ids) are `validate()`'s, so they hold for every writer.
     """
-    # `asked_at` is the date the Board's "Waiting for start" shows beside the question.
+    # `asked_at` is the date the Board's "Waiting for start" shows beside the question;
+    # `asked_ts` tells this asking from a later one that reuses its id and words.
+    stamp = _iso_z(_now())
     row: Dict[str, Any] = {"id": item_id or _next_id(doc),
                            "text": short_text(question) if text is None else text,
-                           "asked_at": _iso_z(_now())[:10]}
+                           "asked_at": stamp[:10], "asked_ts": stamp}
     if ref:
         row["repo"] = repo or split_ref(ref)[0]
         row["ref"] = ref.strip()
