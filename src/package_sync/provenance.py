@@ -10,11 +10,13 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from src.package_sync.pins import SPEC_URL
+from src.package_sync.pins import SPEC_URL, is_index_spec
 from src.team_mirror import forge
 
 GITHUB_RELEASE, GITLAB_REGISTRY = "GitHub release", "GitLab package registry"
 UNKNOWN = "unknown"
+#: An ``==`` pin: which index serves it is the machine's pip configuration, not the pin line.
+PACKAGE_INDEX = "a package index"
 
 #: The owner rule: the forge of a repo's ``origin`` to the source its packages install from.
 _SOURCE_OF_OWNER = {forge.GITHUB: GITHUB_RELEASE, forge.GITLAB: GITLAB_REGISTRY}
@@ -34,7 +36,9 @@ def source_host(url: str, gitlab_host: str) -> str:
 
 
 def pinned_from(spec: str, gitlab_host: str) -> str:
-    """What the pin line itself installs from; ``unknown`` when it names no address."""
+    """What the pin line itself installs from; ``unknown`` when it says nothing either way."""
+    if is_index_spec(spec):
+        return PACKAGE_INDEX
     found = SPEC_URL.search(spec)
     if not found:
         return UNKNOWN
@@ -52,7 +56,10 @@ def source_note(owner: str, spec: str, gitlab_host: str) -> str:
     source, actual = source_for(owner), pinned_from(spec, gitlab_host)
     if source == UNKNOWN:
         return f"its origin is on neither GitHub nor GitLab; the pin line names: {actual}"
-    return "" if actual == source else f"but the pin line names: {actual}"
+    # The GitLab registry is a package index, so an ``==`` pin agrees with it.
+    if actual == source or (actual == PACKAGE_INDEX and source == GITLAB_REGISTRY):
+        return ""
+    return f"but the pin line names: {actual}"
 
 
 def _bump(row: Dict[str, Any]) -> str:

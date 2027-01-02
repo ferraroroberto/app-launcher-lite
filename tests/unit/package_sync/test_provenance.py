@@ -20,7 +20,7 @@ REGISTRY = "fleet-helpers @ https://gitlab.com/api/v4/projects/1/packages/pypi/f
     ("https://gitlab.com/grp/app.git", RELEASE, "GitLab package registry", "but the pin line names: GitHub release"),
     ("", RELEASE, "unknown", "its origin is on neither GitHub nor GitLab; the pin line names: GitHub release"),
     ("https://git.other.example/me/app.git", "fleet-helpers==1.0.0", "unknown",
-     "its origin is on neither GitHub nor GitLab; the pin line names: unknown"),
+     "its origin is on neither GitHub nor GitLab; the pin line names: a package index"),
 ])
 def test_the_owner_decides_the_source_and_a_pin_that_differs_is_said(origin, spec, source, note):
     owner = forge.source_of(origin, "gitlab.example.com")

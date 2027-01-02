@@ -3,10 +3,13 @@
 A package is either read only by a repo's gate or imported by its running app (``runtime``); only
 the second kind asks for a restart.
 
+A pin line has one of two forms: ``<package> @ <url>``, where a move changes the tag and the
+wheel name, or ``<package>==<X.Y.Z>``, resolved from the package index the machine's pip
+configures, where a move changes the version.
+
 A release is a ``<tag_prefix><X.Y.Z>`` tag on the package's source repo, read over plain git
 (``git ls-remote``), so reading needs no forge account and works against any host or a local
-folder. The pin is one line of the repo's requirements file; a bump moves the version in it,
-which appears twice (in the tag and in the wheel name). Same rules as project-scaffolding's
+folder. The pin is one line of the repo's requirements file. Same rules as project-scaffolding's
 update bot, so a repo moved here and one moved by the bot end in the same line.
 """
 
@@ -79,38 +82,82 @@ def bump_kind(old: str, new: str) -> str:
     return "major" if a[0] != b[0] else "minor" if a[1] != b[1] else "patch"
 
 
-def _pin_re(package: Package) -> "re.Pattern[str]":
-    name = re.escape(package.name).replace(r"\-", "[-_]")
+def _name_re(package: Package) -> str:
+    return r"^[ \t]*" + re.escape(package.name).replace(r"\-", "[-_]")
+
+
+def _url_pin_re(package: Package) -> "re.Pattern[str]":
     return re.compile(
-        r"^[ \t]*" + name + r"[ \t]*@[ \t]*\S*" + re.escape(package.tag_prefix) + r"(\d+\.\d+\.\d+)\S*",
+        _name_re(package) + r"[ \t]*@[ \t]*\S*" + re.escape(package.tag_prefix) + r"(\d+\.\d+\.\d+)\S*",
         re.MULTILINE | re.IGNORECASE,
     )
 
 
+def _index_pin_re(package: Package) -> "re.Pattern[str]":
+    # An exact version only: a marker, a comment or a line continuation may follow it.
+    return re.compile(
+        _name_re(package) + r"[ \t]*==[ \t]*(\d+\.\d+\.\d+)(?=\s*(?:[;#\\]|$))",
+        re.MULTILINE | re.IGNORECASE,
+    )
+
+
+def _pin_match(package: Package, requirements: str) -> "Optional[re.Match[str]]":
+    """The package's pin line, group 1 its version: a URL pin, else an index pin."""
+    return _url_pin_re(package).search(requirements) or _index_pin_re(package).search(requirements)
+
+
 def pinned(package: Package, requirements: str) -> Optional[str]:
     """The version the requirements text pins, or None when it has no pin line for ``package``."""
-    m = _pin_re(package).search(requirements)
+    m = _pin_match(package, requirements)
     return m[1] if m else None
 
 
+def is_index_spec(spec: str) -> bool:
+    """Whether :func:`pin_spec` gave an index pin, which names a version and no address."""
+    return bool(spec) and not SPEC_URL.search(spec.partition(";")[0])
+
+
 def pin_spec(package: Package, requirements: str) -> Optional[str]:
-    """The pin line itself (``name @ url``), what pip installs; None when there is none."""
-    m = _pin_re(package).search(requirements)
-    return m[0].strip() if m else None
+    """What pip installs: ``name @ url``, or ``name==version`` with its marker; None with no pin line."""
+    m = _pin_match(package, requirements)
+    if not m:
+        return None
+    spec = m[0].strip()
+    if not is_index_spec(spec):
+        return spec
+    # A comment and a continuation are requirements-file syntax, not part of an argument to pip.
+    rest = requirements[m.end():].partition("\n")[0].partition("#")[0].rstrip().rstrip("\\").strip()
+    return f"{spec} {rest.partition(' --')[0].rstrip()}" if rest.startswith(";") else spec
+
+
+def pin_hashed(package: Package, requirements: str) -> bool:
+    """Whether the index pin carries a ``--hash``, on its line or a continuation of it."""
+    m = _index_pin_re(package).search(requirements)
+    if not m:
+        return False
+    for line in requirements[m.start():].split("\n"):
+        code = line.partition("#")[0].rstrip()
+        if "--hash" in code:
+            return True
+        if not code.endswith("\\"):
+            break
+    return False
 
 
 def pin_line(package: Package, requirements: str) -> int:
     """The 1-based line the pin is on; 0 when there is none."""
-    m = _pin_re(package).search(requirements)
+    m = _pin_match(package, requirements)
     return requirements.count("\n", 0, m.start(1)) + 1 if m else 0
 
 
 def repin(package: Package, requirements: str, new: str) -> str:
-    """The requirements text with the pin line moved to ``new`` (tag and wheel name alike)."""
-    m = _pin_re(package).search(requirements)
+    """The requirements text with the pin line moved to ``new`` (a URL pin's tag and wheel name alike)."""
+    m = _pin_match(package, requirements)
     if not m:
         raise ValueError(f"no {package.name} pin line to move")
     old = m[1]
+    if is_index_spec(m[0]):
+        return requirements[: m.start(1)] + new + requirements[m.end(1):]
     moved = m[0].replace(f"{package.tag_prefix}{old}", f"{package.tag_prefix}{new}").replace(
         f"{package.dist}-{old}-", f"{package.dist}-{new}-"
     )
