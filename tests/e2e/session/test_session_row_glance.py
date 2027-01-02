@@ -277,12 +277,12 @@ def _check_marks_swipes_and_hover(authed_page: Page, base_url: str) -> None:
     assert authed_page.evaluate("window.__copied")[0].endswith("?session=m-idle")
     assert stops == []
 
-    # Swipe right stops; the red mark stays for as long as the row does.
+    # Swipe right quits; the red mark stays for as long as the row does.
     row("m-work").evaluate(_SWIPE, 330)
     wait_until(authed_page, lambda: len(stops) == 1, "the stop POST")
     assert stops[0].endswith("/m-work/stop")
     expect(row("m-work").locator('.action-row-status[data-status="stopping"]')).to_have_attribute(
-        "aria-label", "Stopping")
+        "aria-label", "Quitting")
 
     # A pointer device highlights the whole row; a touch screen has no hover.
     if authed_page.evaluate("matchMedia('(hover: hover) and (pointer: fine)').matches"):
