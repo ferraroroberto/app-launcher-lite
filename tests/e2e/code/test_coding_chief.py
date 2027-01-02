@@ -113,7 +113,7 @@ def _restart_worker(page: Page) -> None:
     restart = open_row_menu(page).locator("[data-item=session-restart-btn]")
     expect(restart).to_be_visible()
     restart.click()
-    expect(page.locator("#confirmDialogTitle")).to_have_text("Restart this session?")
+    expect(page.locator("#confirmDialogTitle")).to_have_text("Restart weekly recap?")
     page.locator("#confirmDialogClose").click()
     flush_requests(page)
     assert posts == [], "dismissing the confirm must not restart the session"
@@ -121,14 +121,14 @@ def _restart_worker(page: Page) -> None:
     open_row_menu(page).locator("[data-item=session-restart-btn]").click()
     page.locator("#confirmDialogOk").click()
     wait_until(page, lambda: posts == ["POST"], "the session's restart POST")
-    expect(page.locator("#toast")).to_contain_text("restarted on the same conversation")
+    expect(page.locator("#toast")).to_contain_text("the same conversation resumed")
 
 
 def test_a_running_chiefs_kebab_restarts_it_and_a_worker_has_neither_item(
     authed_page: Page, base_url: str
 ) -> None:
     """A running chief's row carries no Start or Resume; Restart
-    and Chief settings sit in its kebab, before Stop, which stays last (#1434).
+    and Chief settings sit in its kebab, before Quit session, which stays last (#1434).
     Restart is a graceful stop-then-resume of the same conversation, never the
     session-host restart; with nothing resumable it degrades to a fresh spawn
     and the toast says so. The worker's row has neither item."""
@@ -255,7 +255,7 @@ def test_chief_stop_requires_confirm_worker_row_does_not(
     open_session_row(authed_page, chief_row)
     _menu_stop()
     expect(confirm).to_be_visible()
-    expect(authed_page.locator("#confirmDialogTitle")).to_have_text("Kill the chief session?")
+    expect(authed_page.locator("#confirmDialogTitle")).to_have_text("Quit the chief session?")
     authed_page.locator("#confirmDialogClose").click()
     expect(confirm).to_be_hidden()
     flush_requests(authed_page)

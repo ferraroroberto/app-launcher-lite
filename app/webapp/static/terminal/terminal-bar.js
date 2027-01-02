@@ -5,10 +5,12 @@
  * ✕ Kill or ↓ Jump control, so the bar fits a 390px phone without
  * scrolling.
  *
- *   ⋮ menu — Rename · Copy link · Download snapshot · Changed files · Show repo diff · Links ·
- *   Sub-agents (once the chat has seen one) ·
+ *   ⋮ menu — Interrupt (a PTY session) · Compact · Compact and quit (a Copilot session) ·
+ *   Restart · Rename · Copy link · Copy path · Download snapshot · Changed files ·
+ *   Show repo diff · Links · Sub-agents (once the chat has seen one) ·
  *   [Hide/Show steps · Hide/Show automatic, Chat mode only] · Full screen (narrow layout) ·
- *   Compact (a Copilot session, either mode) · Stop (a PTY session) · Stop and kill. Every
+ *   Quit session. Session commands first (mildest to most destructive), view and info next,
+ *   Quit session last; their names come from SESSION_COMMANDS (shared/session-kinds.js). Every
  *   item carries a data-track id, so each tap lands in the usage log. Copy link is the
  *   sessions list's copySessionLink. Built once on the vendored row-menu component
  *   (the same one as the sessions-list gear); the chat-only rows are
@@ -25,13 +27,15 @@
 import { els, state } from '../state.js';
 import { apiFailToast, toast } from '../api.js';
 import {
-  copySessionLink, detachedSendRefused, openSessionRename, sendOutcome,
-  sendSessionMessage, sessionTitle, stopSession,
+  canCompact, compactSession, copyProjectPath, copySessionLink, openSessionRename,
+  restartChief, restartSession, sessionTitle, stopSession,
 } from '../sessions/sessions.js';
+import { canCompactQuit, compactAndQuit, isCompactQuitting } from '../sessions/compact-quit.js';
+import { SESSION_COMMANDS, isChiefSession } from '../shared/session-kinds.js';
 import { openRepoDiff, openSessionChanges } from '../changes/changes-overlay.js';
 import { openLinks } from '../links/links-sheet.js';
 import { openSubagents } from '../subagents/subagents-sheet.js';
-import { hasLinks, hasTranscriptReader, runsCompact } from '../sessions/session-modes.js';
+import { canRestart, hasLinks, hasTranscriptReader } from '../sessions/session-modes.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { createLatestPill } from '../composer/latest-pill.js';
 import { refreshTerminalTitle, setTerminalTitleText } from './terminal-mirror.js';
@@ -83,12 +87,6 @@ function notInChat() {
 // read.
 function readsTranscript(s) {
   return !!s && hasTranscriptReader(s);
-}
-
-// Whether ⋮ Compact applies: an agent known to run /compact, whose input route
-// is open (a detached agent never probed for console input is not).
-function canCompact(s) {
-  return runsCompact(s) && !detachedSendRefused(s);
 }
 
 // Show repo diff: git's view of the whole checkout the session runs in, so it
@@ -154,97 +152,142 @@ const FULLSCREEN_ITEM = {
   onTap: toggleSessionFullscreen,
 };
 
-// Stop: interrupt the agent's current action and keep the session. Ctrl+C
+// One shared session command with this menu's own hook, gate and action.
+function command(name, own) {
+  return Object.assign({}, SESSION_COMMANDS[name], own);
+}
+
+// Interrupt: end the agent's current action and keep the session. Ctrl+C
 // is Copilot CLI's interrupt (its footer says so; Esc does not stop a running
 // tool call, probed on CLI 1.0.129); it goes over the live terminal's input
 // channel, the same route the on-screen keys take. A detached session has no PTY.
-const STOP_ITEM = {
+const INTERRUPT_ITEM = command('interrupt', {
   dataset: { item: 'overlay-stop-action-btn', track: 'terminal.stop-action' },
-  glyph: 'square', label: 'Stop', ariaLabel: 'Stop current action',
   hidden: function () { const s = currentSession(); return !s || s.kind === 'remote'; },
-  onTap: stopCurrentAction,
+  onTap: interruptCurrentSession,
+});
+
+// Compact, in either mode.
+const COMPACT_ITEM = command('compact', {
+  dataset: { item: 'overlay-compact-btn', track: 'session.compact' },
+  hidden: function () { return !canCompact(currentSession()); },
+  onTap: function () { compactSession(currentSession()); },
+});
+
+const COMPACT_QUIT_ITEM = command('compactQuit', {
+  dataset: { item: 'overlay-compact-quit-btn', track: 'terminal.compact-quit' },
+  hidden: function () { return !canCompactQuit(currentSession()); },
+  disabled: function () { const s = currentSession(); return !!s && isCompactQuitting(s); },
+  hint: 'Already compacting',
+  onTap: function () { compactAndQuit(currentSession()); },
+});
+
+// As on the row; a session the list has not named yet (no kind) offers none.
+const RESTART_ITEM = command('restart', {
+  dataset: { item: 'overlay-restart-btn', track: 'terminal.restart' },
+  hidden: function () { const s = currentSession(); return !(s && s.kind && canRestart(s)); },
+  onTap: function () { restartSession(currentSession()); },
+});
+
+// The chief restarts through its own lifecycle, as its row does.
+const CHIEF_RESTART_ITEM = command('restart', {
+  dataset: { item: 'overlay-chief-restart-btn', track: 'terminal.chief-restart' },
+  ariaLabel: 'Restart the chief',
+  hidden: function () { const s = currentSession(); return !isChiefSession(s) || s.alive === false; },
+  onTap: function () { restartChief(els.terminalMenu, currentSession().session_id); },
+});
+
+const RENAME_ITEM = command('rename', {
+  dataset: { track: 'terminal.rename' },
+  onTap: renameCurrentSession,
+});
+
+const COPY_LINK_ITEM = command('copyLink', {
+  dataset: { track: 'terminal.copy-link' },
+  onTap: copyCurrentSessionLink,
+});
+
+const COPY_PATH_ITEM = command('copyPath', {
+  dataset: { item: 'overlay-copy-path-btn', track: 'terminal.copy-path' },
+  hidden: function () { const s = currentSession(); return !s || !s.project_dir; },
+  onTap: function () {
+    const s = currentSession();
+    if (s) copyProjectPath(s.project_dir);
+  },
+});
+
+// Download snapshot: the conversation as one offline HTML file, in both
+// modes (snapshot-export.js). Needs a transcript to read.
+const SNAPSHOT_ITEM = {
+  dataset: { item: 'overlay-snapshot-btn', track: 'session.snapshot' },
+  glyph: 'download', label: 'Download snapshot',
+  hidden: function () { return !readsTranscript(currentSession()); },
+  onTap: function () {
+    const s = currentSession();
+    if (s) downloadSnapshot(s);
+  },
 };
+
+// Changed files: every file this session edited, folded from its transcript
+// into the changes panel. In both modes.
+const CHANGED_FILES_ITEM = {
+  dataset: { track: 'terminal.changed-files' },
+  glyph: 'file-diff', label: 'Changed files',
+  hidden: function () { return !readsTranscript(currentSession()); },
+  onTap: function () {
+    const s = currentSession();
+    if (s) openSessionChanges(s, sessionTitle(s));
+  },
+};
+
+// Chat-only: the transcript bar's 👁 and 🔄 moved here when the
+// transcript became a pane of this overlay. Absent from the DOM in
+// Terminal mode (function-valued `hidden`, the row menu). The step lines
+// show by default, so the item reads "Hide steps" first.
+const HIDE_STEPS_ITEM = {
+  dataset: { track: 'chat.hide-steps' },
+  glyph: function () { return groupsAreHidden() ? 'eye' : 'eye-off'; },
+  label: function () { return groupsAreHidden() ? 'Show steps' : 'Hide steps'; },
+  ariaLabel: function () {
+    return groupsAreHidden()
+      ? 'Show steps: tool calls and system entries'
+      : 'Hide steps: tool calls and system entries';
+  },
+  hidden: notInChat,
+  onTap: toggleGroups,
+};
+
+const QUIT_ITEM = command('quit', {
+  dataset: { item: 'action-stop-close', track: 'terminal.stop-kill' },
+  // stopSession() keeps the chief confirm and closes the overlay
+  // once the session it is showing quits.
+  onTap: function () {
+    const s = currentSession();
+    if (s) stopSession(s);
+  },
+});
+
+function inGroup(group, items) {
+  return items.map(function (item) { return Object.assign({ group: group }, item); });
+}
 
 // The shared ↓ Latest pill (latest-pill.js) over the xterm buffer,
 // created by wireTerminalMenu().
 let latestPill = null;
 
 export function wireTerminalMenu() {
-  const menuEl = terminalMenu.attach('terminal', els.terminalMenu, [
-    {
-      dataset: { track: 'terminal.rename' },
-      glyph: 'pencil', label: 'Rename', ariaLabel: 'Rename session',
-      onTap: renameCurrentSession,
-    },
-    {
-      dataset: { track: 'terminal.copy-link' },
-      glyph: 'link', label: 'Copy link', ariaLabel: 'Copy session link',
-      onTap: copyCurrentSessionLink,
-    },
-    // Download snapshot: the conversation as one offline HTML file, in both
-    // modes (snapshot-export.js). Needs a transcript to read.
-    {
-      dataset: { item: 'overlay-snapshot-btn', track: 'session.snapshot' },
-      glyph: 'download', label: 'Download snapshot',
-      hidden: function () { return !readsTranscript(currentSession()); },
-      onTap: function () {
-        const s = currentSession();
-        if (s) downloadSnapshot(s);
-      },
-    },
-    // Changed files: every file this session edited, folded from
-    // its transcript into the changes panel. In both modes.
-    {
-      dataset: { track: 'terminal.changed-files' },
-      glyph: 'file-diff', label: 'Changed files',
-      hidden: function () { return !readsTranscript(currentSession()); },
-      onTap: function () {
-        const s = currentSession();
-        if (s) openSessionChanges(s, sessionTitle(s));
-      },
-    },
-    REPO_DIFF_ITEM,
-    LINKS_ITEM,
-    SUBAGENTS_ITEM,
-    // Chat-only: the transcript bar's 👁 and 🔄 moved here when the
-    // transcript became a pane of this overlay. Absent from the DOM in
-    // Terminal mode (function-valued `hidden`, the row menu). The step lines
-    // show by default, so the item reads "Hide steps" first.
-    {
-      dataset: { track: 'chat.hide-steps' },
-      glyph: function () { return groupsAreHidden() ? 'eye' : 'eye-off'; },
-      label: function () { return groupsAreHidden() ? 'Show steps' : 'Hide steps'; },
-      ariaLabel: function () {
-        return groupsAreHidden()
-          ? 'Show steps: tool calls and system entries'
-          : 'Hide steps: tool calls and system entries';
-      },
-      hidden: notInChat,
-      onTap: toggleGroups,
-    },
-    HIDE_AUTOMATIC_ITEM,
-    FULLSCREEN_ITEM,
-    // Compact: /compact through the verified /input route Chat's Send uses, in
-    // either mode, so the toast names the host's verdict instead of assuming
-    // the send landed.
-    {
-      dataset: { item: 'overlay-compact-btn', track: 'session.compact' },
-      glyph: 'chevrons-down-up', label: 'Compact', ariaLabel: 'Compact conversation',
-      hidden: function () { return !canCompact(currentSession()); },
-      onTap: compactCurrentSession,
-    },
-    STOP_ITEM,
-    {
-      dataset: { item: 'action-stop-close', track: 'terminal.stop-kill' }, glyph: 'x', danger: true,
-      label: 'Stop and kill', ariaLabel: 'Stop and kill session',
-      // stopSession() keeps the chief confirm and closes the overlay
-      // once the session it is showing stops.
-      onTap: function () {
-        const s = currentSession();
-        if (s) stopSession(s);
-      },
-    },
-  ]);
+  const commands = [
+    INTERRUPT_ITEM, COMPACT_ITEM, COMPACT_QUIT_ITEM, RESTART_ITEM, CHIEF_RESTART_ITEM,
+    RENAME_ITEM, COPY_LINK_ITEM, COPY_PATH_ITEM,
+  ];
+  const views = [
+    SNAPSHOT_ITEM, CHANGED_FILES_ITEM, REPO_DIFF_ITEM, LINKS_ITEM, SUBAGENTS_ITEM,
+    HIDE_STEPS_ITEM, HIDE_AUTOMATIC_ITEM, FULLSCREEN_ITEM,
+  ];
+  // Quit session is danger, so the menu puts it last under its own divider.
+  const menuEl = terminalMenu.attach('terminal', els.terminalMenu,
+    inGroup('commands', commands).concat(inGroup('view', views), [QUIT_ITEM])
+  );
   if (menuEl) menuEl.dataset.surface = 'terminal.session-menu';
 
   latestPill = createLatestPill(els.terminalLatest, {
@@ -283,45 +326,33 @@ function renameCurrentSession() {
   });
 }
 
-// The menu's Compact.
-function compactCurrentSession() {
-  const s = currentSession();
-  if (!canCompact(s)) return;
-  sendSessionMessage(s.session_id, '/compact').then(
-    function (verdict) {
-      const outcome = sendOutcome(verdict);
-      toast('Compact: ' + outcome.text, outcome.kind, { icon: 'chevrons-down-up' });
-    },
-    function (exc) { apiFailToast('Compact failed', exc); }
-  );
-}
-
 // Two Ctrl+C back to back make an idle Copilot exit, which would end the
-// session Stop promises to keep; a second press about 3 s later left it
-// running (probed on CLI 1.0.129). A Stop inside this window sends nothing.
-const STOP_REPEAT_GUARD_MS = 4000;
-let lastStop = { sid: null, at: 0 };
+// session Interrupt promises to keep; a second press about 3 s later left it
+// running (probed on CLI 1.0.129). An Interrupt inside this window sends nothing.
+const INTERRUPT_REPEAT_GUARD_MS = 4000;
+let lastInterrupt = { sid: null, at: 0 };
 
-// The menu's Stop. The toast says what happened to the key: written to the
-// live terminal, held back because a Stop just went in, or not sent because
+// The menu's Interrupt. The toast says what happened to the key: written to the
+// live terminal, held back because an Interrupt just went in, or not sent because
 // no terminal is connected yet (a view opened straight into Chat connects it
 // on the first Terminal tap).
-function stopCurrentAction() {
+function interruptCurrentSession() {
   const s = currentSession();
   if (!s) return;
+  const glyph = { icon: SESSION_COMMANDS.interrupt.glyph };
   const t = liveTerminalFor(s);
   if (!t) {
-    toast('Stop not sent: show Terminal once to connect it', 'error', { icon: 'square' });
+    toast('Interrupt not sent: show Terminal once to connect it', 'error', glyph);
     return;
   }
   const now = Date.now();
-  if (lastStop.sid === s.session_id && now - lastStop.at < STOP_REPEAT_GUARD_MS) {
-    toast('Stop already sent: a second Ctrl+C this soon would close Copilot', '', { icon: 'square' });
+  if (lastInterrupt.sid === s.session_id && now - lastInterrupt.at < INTERRUPT_REPEAT_GUARD_MS) {
+    toast('Interrupt already sent: a second Ctrl+C this soon would close Copilot', '', glyph);
     return;
   }
-  lastStop = { sid: s.session_id, at: now };
+  lastInterrupt = { sid: s.session_id, at: now };
   t.ws.send(JSON.stringify({ type: 'input', data: CTRL_KEY_BYTES.c }));
-  toast('Stop: Ctrl+C sent to the agent, the session stays open', 'good', { icon: 'square' });
+  toast('Interrupt sent: Ctrl+C pressed, the session stays open', 'good', glyph);
 }
 
 // The menu's Copy link: no await before the clipboard write (copySessionLink).

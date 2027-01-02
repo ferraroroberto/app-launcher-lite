@@ -1,4 +1,4 @@
-"""The chief's Board card: its wording, the drawer reply, Stop, the settings sheet and a drawer that survives polling."""
+"""The chief's Board card: its wording, the drawer reply, Quit session, the settings sheet and a drawer that survives polling."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from tests.e2e.board._chief_support import (
     _mock_board,
     _open_board,
 )
-from tests.e2e.fixtures.ui import open_settings_sheet
+from tests.e2e.fixtures.ui import open_row_menu, open_settings_sheet
 from tests.e2e.fixtures.waits import flush_requests, wait_until
 
 pytestmark = pytest.mark.smoke
@@ -183,7 +183,8 @@ def test_chief_exchange_poll_leaves_the_reader_where_they_are(
     authed_page: Page, base_url: str
 ) -> None:
     """The open chief drawer re-reads its exchange on a poll: a reader partway
-    up a long reply stays there."""
+    up a long reply stays there. Its Quit session asks first, the chief being
+    named by its card, and a dismiss quits nothing."""
     reply = "\n\n".join("Fictional paragraph %02d." % i for i in range(60))
     _fake_clock.install(authed_page)
     # The chief has a card on the Board only while its mail is unread.
@@ -209,3 +210,15 @@ def test_chief_exchange_poll_leaves_the_reader_where_they_are(
     authed_page.evaluate(
         "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     assert box.evaluate("el => Math.round(el.scrollTop)") == 40
+
+    stops: list[str] = []
+    authed_page.route(
+        re.compile(r".*/api/claude-code/sessions/[^/]+/stop$"),
+        lambda route: (stops.append(route.request.url), route.fulfill(json={"ok": True})),
+    )
+    authed_page.locator(".board-drawer-kebab").click()
+    open_row_menu(authed_page).locator("[data-item=board-stop-btn]").click()
+    expect(authed_page.locator("#confirmDialogTitle")).to_have_text("Quit the chief session?")
+    authed_page.locator("#confirmDialogClose").click()
+    flush_requests(authed_page)
+    assert stops == [], "dismissing the confirm must not quit the chief"

@@ -21,7 +21,7 @@
  * mode the session was last viewed in wins (remembered per session id in
  * localStorage), defaulting to Chat (Terminal with the Settings switch off). A session that can offer *neither*
  * (detached, no reader) still opens, in Chat, on the reader's reason line
- * — the overlay is the only place its Rename and Stop live.
+ * — the overlay is the only place its Rename and Quit session live.
  *
  * While the view is open, in either mode, it re-reads its session's row and
  * repaints the bar from it (startViewRefresh below).
@@ -245,7 +245,7 @@ export function forgetSessionOrigin() {
   writeOrigin(null);
 }
 
-// The Back button. Every other close (a tab switch, Stop) stays where it is.
+// The Back button. Every other close (a tab switch, Quit session) stays where it is.
 export function backFromSessionOverlay() {
   const origin = readOrigin();
   closeSessionOverlay();
@@ -274,7 +274,7 @@ export function openSessionOverlay(session, wantMode) {
   // A session that can offer neither pane still opens: both segments
   // render aria-disabled and the chat pane shows the reader's own reason
   // line, which beats an unexplained dead row. That shape — detached, agent
-  // with no reader — is the only way Rename and Stop stay reachable for it
+  // with no reader — is the only way Rename and Quit session stay reachable for it
   // now that the row gear is gone, and they live in the bar's ⋮ menu.
   const mode = resolveSessionMode(session, wantMode);
   // The xterm stack costs about a second to fetch and parse on a phone, and

@@ -1,7 +1,7 @@
 /* The Board's drill-down drawer: tapping a live session row opens it on the
  * card, with the last user↔assistant exchange, the shared composer, the steer
  * row (Pause or Continue, Refine, Restart), Chat and Terminal, and Rename and
- * Stop in its kebab.
+ * Quit session in its kebab.
  *
  * board.js draws the rows and owns the render loop; renderBoard() keeps the
  * open drawer's own <li> across a re-render (openDrawerItem) and tells this
@@ -22,7 +22,7 @@ import { openSessionOverlay, openTerminal, withComposer } from '../shell/lazy-vi
 import { chatAvailable, modeReason, terminalAvailable } from '../sessions/session-modes.js';
 import { icon } from '../_vendored/shell/icons/icons.js';
 import { terminalJsonApi } from '../shell/webauthn.js';
-import { CHIEF_KILL_CONFIRM } from '../shared/session-kinds.js';
+import { SESSION_COMMANDS, sessionRestartConfirm } from '../shared/session-kinds.js';
 import { confirmDialog } from '../widgets/confirm-dialog.js';
 import { createRowMenu } from '../_vendored/controls/row-menu/row-menu.js';
 import { startPoll } from '../_vendored/data/poll/poll.js';
@@ -60,7 +60,7 @@ let drawerComposer = null;
 // on the first drawer open, so a drawer dropped before it lands gets none.
 let drawerComposerHost = null;
 
-// The open drawer's kebab menu (Rename, Stop). A kept drawer
+// The open drawer's kebab menu (Rename, Quit session). A kept drawer
 // keeps its menu, open or not; renderBoard() ends it with a drawer it drops.
 // It drops below the drawer's action row, right edges 4px in.
 const drawerMenu = createRowMenu({
@@ -130,6 +130,55 @@ function drawerKebab() {
   return kebab;
 }
 
+// The kebab's items: Rename and Quit session.
+function drawerMenuItems(card) {
+  return [
+    {
+      // Rename: the launcher-native override (no PTY needed). The drawer
+      // stays open across a rename (unlike Chat/Terminal, which navigate
+      // away), so the completion callback patches the card optimistically
+      // rather than waiting for the next poll. A kept drawer can
+      // outlive the payload its `card` came from, so the patch goes to the
+      // card in the current payload.
+      ...SESSION_COMMANDS.rename,
+      dataset: { item: 'board-rename-btn' },
+      onTap: function () {
+        openSessionRename(card, function (title) {
+          noteBoardEdit();
+          card.manual_title = title;
+          const current = boardCard(card.session_id);
+          if (current) current.manual_title = title;
+          renderBoard();
+        });
+      },
+    },
+    {
+      // Quit session: the one path the Code tab's menus use for both kinds (the
+      // agent's own quit, force-fallback server-side), with the same guard. The
+      // chief is named by its card, whose display name need not be "chief".
+      ...SESSION_COMMANDS.quit,
+      dataset: { item: 'board-stop-btn' },
+      onTap: async function () {
+        const target = {
+          session_id: card.session_id, name: sessionLabel(card), kind: card.kind,
+          label: isChiefCard(card) ? 'chief' : card.label,
+        };
+        const quit = await stopSession(target, {
+          // Close the drawer — the session it belongs to is going away.
+          onSend: function () {
+            state.boardExpanded = null;
+            renderBoard();
+          },
+        });
+        if (!quit) return;
+        // The host quits gracefully (quit → force) — give it the same beat
+        // sessions.js gives fetchSessions before reconciling the board.
+        setTimeout(function () { fetchBoard.fresh().catch(function () {}); }, 1500);
+      },
+    },
+  ];
+}
+
 export function buildDrawer(card) {
   const drawer = document.createElement('div');
   drawer.className = 'board-drawer';
@@ -161,7 +210,7 @@ export function buildDrawer(card) {
   if (steer) drawer.appendChild(steer);
 
   // Chat, the one tint primary, with Terminal beside it,
-  // then a kebab holding Rename and Stop.
+  // then a kebab holding Rename and Quit session.
   const actions = document.createElement('div');
   actions.className = 'board-drawer-actions';
   const session = overlaySession(card);
@@ -186,45 +235,7 @@ export function buildDrawer(card) {
   ));
   const kebab = drawerKebab();
   actions.appendChild(kebab);
-  const menuEl = drawerMenu.attach(card.session_id, kebab, [
-    {
-      // Rename: the launcher-native override (no PTY needed). The drawer
-      // stays open across a rename (unlike Chat/Terminal, which navigate
-      // away), so the completion callback patches the card optimistically
-      // rather than waiting for the next poll. A kept drawer can
-      // outlive the payload its `card` came from, so the patch goes to the
-      // card in the current payload.
-      dataset: { item: 'board-rename-btn' }, glyph: 'pencil',
-      label: 'Rename', ariaLabel: 'Rename this session',
-      onTap: function () {
-        openSessionRename(card, function (title) {
-          noteBoardEdit();
-          card.manual_title = title;
-          const current = boardCard(card.session_id);
-          if (current) current.manual_title = title;
-          renderBoard();
-        });
-      },
-    },
-    {
-      // Stop: the unified stop path the Coding tab's row menu uses for both
-      // kinds (the agent's own quit, force-fallback server-side),
-      // always behind the themed confirm.
-      dataset: { item: 'board-stop-btn' }, glyph: 'octagon-x',
-      label: 'Stop', ariaLabel: 'Stop and kill this session',
-      danger: true,
-      onTap: async function () {
-        if (!(await confirmDialog(stopConfirm(card)))) return;
-        // Close the drawer first — the session it belongs to is going away.
-        state.boardExpanded = null;
-        renderBoard();
-        await stopSession({ session_id: card.session_id, name: sessionLabel(card) });
-        // The host stops gracefully (quit → force) — give it the same beat
-        // sessions.js gives fetchSessions before reconciling the board.
-        setTimeout(function () { fetchBoard.fresh().catch(function () {}); }, 1500);
-      },
-    },
-  ]);
+  const menuEl = drawerMenu.attach(card.session_id, kebab, drawerMenuItems(card));
   if (menuEl) menuEl.dataset.surface = 'board.drawer-menu';
   drawer.appendChild(actions);
   return drawer;
@@ -286,7 +297,7 @@ function buildSteerRow(card) {
       'button-surface board-steer-restart', 'rotate-ccw', 'Restart',
       'Quit and resume this conversation in a new session', off || steer.restart,
       async function (btn) {
-        if (!(await confirmDialog(restartConfirm(sessionLabel(card))))) return;
+        if (!(await confirmDialog(sessionRestartConfirm(sessionLabel(card))))) return;
         btn.disabled = true;
         const started = await restartLane(card);
         btn.disabled = false;
@@ -318,17 +329,6 @@ export function refreshSteerRow(item, card) {
   }
 }
 
-
-// Stop asks every time: the chief keeps its own words, any other session
-// gets a plain one.
-function stopConfirm(card) {
-  if (isChiefCard(card)) return CHIEF_KILL_CONFIRM;
-  return {
-    title: 'Stop ' + sessionLabel(card) + '?',
-    message: 'The agent quits and its terminal closes.',
-    action: 'Stop',
-  };
-}
 
 // The Markdown renderer loads with the first drawer that shows an exchange,
 // alongside its read, so the Board's first draw never waits for it.
@@ -533,15 +533,6 @@ async function sendSteer(card, action) {
     steer.pause = null;
   }
   return body;
-}
-
-function restartConfirm(name) {
-  return {
-    title: 'Restart ' + name + '?',
-    message: 'The session quits and a new one resumes the same conversation in the same folder. ' +
-      'The worktree, branch and uncommitted files stay as they are.',
-    action: 'Restart',
-  };
 }
 
 // Quit the lane and resume its conversation; whether the new session started.

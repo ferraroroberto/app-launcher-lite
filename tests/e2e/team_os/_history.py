@@ -120,7 +120,7 @@ def _walk_stop(page: Page, rows: Locator, resumes: List[Any]) -> None:
     _run_again("forecast")
     rows.first.locator(".action-row-kebab").click()
     menu = open_row_menu(page)
-    expect(menu.locator(".row-menu-label").first).to_have_text("Stop")
+    expect(menu.locator(".row-menu-label").first).to_have_text("Quit session")
     expect(menu.locator("[data-item=teamos-history-resume-btn]")).to_have_count(0)
     menu.locator("[data-item=teamos-history-stop-btn]").click()
     wait_until(page, lambda: stops == ["s-run"], "the stop POST")
@@ -133,7 +133,7 @@ def _walk_stop(page: Page, rows: Locator, resumes: List[Any]) -> None:
     page.locator("#teamOsHistoryTitle").click()
 
     _run_again("quarterly")
-    assert page.evaluate(SWIPE, [_HISTORY_ROWS, 0, 330]) == {"side": "leading", "label": "Stop"}
+    assert page.evaluate(SWIPE, [_HISTORY_ROWS, 0, 330]) == {"side": "leading", "label": "Quit"}
     wait_until(page, lambda: stops == ["s-run", "s-run"], "the swiped stop")
     expect(rows.first.locator(".action-row-status")).to_have_count(0)
     assert not resumes, resumes

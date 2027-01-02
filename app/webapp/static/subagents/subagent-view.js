@@ -65,7 +65,7 @@ function barButton(glyph, label) {
 }
 
 // --- the ⋮ menu: the session menu's entries that apply to a sub-agent. The
-// rest (Rename, Compact, Stop, Stop and kill) act on the main agent.
+// rest (Rename, Compact, Interrupt, Quit session) act on the main agent.
 
 function loaded() {
   return !!nested && !!nested.agent;

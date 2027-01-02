@@ -128,7 +128,7 @@ def _live_row_swipes(page: Page, live: dict) -> None:
     assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, -330]) == {"side": "trailing", "label": "Pin"}
     wait_until(page, lambda: pins == [{"file": "trip.md", "pinned": True}], "the swiped pin")
     expect(name).to_have_text("Unpin")
-    assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, 330]) == {"side": "leading", "label": "Stop"}
+    assert page.evaluate(SWIPE, [_LIVE_ROWS, 0, 330]) == {"side": "leading", "label": "Quit"}
     wait_until(page, lambda: stops == ["s-plan"], "the swiped stop")
     # A mouse never swipes: the kebab holds both actions (#1651).
     page.locator("#teamOsRunningList .action-row-kebab").first.click()
