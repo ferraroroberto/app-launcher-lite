@@ -1,9 +1,8 @@
 """Which of the chief's questions the Board already answered.
 
 The answer sheet sends one message to the chief, and the chief removes the
-items it has taken by rewriting its plan. Until it does, every device shows
-the sent items "answered, waiting for the chief" and no second answer to them
-is sent. The marks live here, once per machine.
+items it has taken by rewriting its plan. Until it does, no device shows the
+sent items as open and no second answer to them is sent. The marks live here, once per machine.
 
 Store: ``webapp/chief-answered.json``, gitignored, atomically replaced: the
 launcher's own runtime state, beside :mod:`src.chief.pointer`'s sidecar. The

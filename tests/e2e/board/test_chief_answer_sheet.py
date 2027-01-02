@@ -236,12 +236,11 @@ def _assert_urls_are_tappable_links(page: Page, dialog) -> None:
     page.set_viewport_size(projection)
 
 
-def _assert_chief_plan_rows_marked_answered(page: Page) -> None:
-    """Assert the plan marks the two answered questions and leaves the skipped one."""
+def _assert_only_the_skipped_question_is_left(page: Page) -> None:
+    """The two answered questions have no row; the skipped one keeps its own."""
     rows = page.locator("#boardChiefPlan li.board-plan-waiting")
-    expect(rows.nth(0)).to_contain_text("answered, waiting for the chief")
-    expect(rows.nth(1)).to_contain_text("answered, waiting for the chief")
-    expect(rows.nth(2)).not_to_contain_text("answered")
+    expect(rows).to_have_count(1)
+    expect(rows).to_contain_text("Remember the last tab?")
 
 
 @pytest.mark.iphone
@@ -328,7 +327,7 @@ def test_answer_sheet_renders_questions_and_done_sends_one_message(
         "submit": True,
     }], posts
 
-    _assert_chief_plan_rows_marked_answered(authed_page)
+    _assert_only_the_skipped_question_is_left(authed_page)
     # Answering is a look at the Board: the journal's new entries are now seen.
     journal.assert_a_look_quiets_the_card(authed_page, journal_stamps, stamped)
     journal.assert_a_seen_card_clears_itself(authed_page, base_url, served_journal, journal_stamps)

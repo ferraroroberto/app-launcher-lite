@@ -266,25 +266,23 @@ def test_repo_filter_narrows_the_plan_and_its_questions(
         "submit": True,
     }], posts
 
-    # All projects again: the whole plan, and the answered mark on its row;
-    # the button no longer counts the answered question (#1487).
+    # All projects again: the answered question has no row and is not counted.
     pick("")
-    expect(waiting).to_have_count(4)
+    expect(waiting).to_have_count(3)
     expect(button).to_have_text("Answer 3 questions")
     expect(hidden_note).to_have_count(0)
     # The message just sent leads the card as its own row until it lands.
     expect(headings).to_have_text(["Sent answers (1)", "Questions", "Lanes (2)", "Queue (2)"])
-    expect(waiting.nth(2)).to_contain_text("answered, waiting for the chief")
-    expect(waiting.nth(0)).not_to_contain_text("answered")
+    expect(waiting.filter(has_text="Remember the last tab?")).to_have_count(0)
 
 
 def test_answered_marks_show_on_every_device_through_a_plan_rewrite(
     authed_page: Page, browser, browser_context_args, auth_token: str,
     base_url: str, tmp_path,
 ) -> None:
-    """#1487: what one device answers reads "answered, waiting for the
+    """#1487: what one device answers is gone from the
     chief" on another — polling or reloaded — and neither counts nor asks it
-    again. The marks clear on both when the chief rewrites the plan. Page B
+    again. A question with an id stays gone while the chief rewrites the plan. Page B
     is its own browser context (its own storage), so nothing local can carry
     the marks across; the chief's input is the test's capture, never a real
     PTY."""
@@ -324,18 +322,15 @@ def test_answered_marks_show_on_every_device_through_a_plan_rewrite(
             "updated_at": "2026-09-27T09:00:00Z", "ids": ["q-plans", "2"],
         }], server.records
 
-        def expect_answered(page: Page, marked: list, button: str) -> None:
+        def expect_open(page: Page, titles: list, button: str) -> None:
+            # An answered question has no row.
             rows = page.locator("#boardChiefPlan li.board-plan-waiting")
-            expect(rows).to_have_count(3)
-            for i, on in enumerate(marked):
-                if on:
-                    expect(rows.nth(i)).to_contain_text("answered, waiting for the chief")
-                    expect(rows.nth(i)).to_have_class(re.compile(r"\bis-answered\b"))
-                else:
-                    expect(rows.nth(i)).not_to_contain_text("answered")
+            expect(rows).to_have_count(len(titles))
+            for i, title in enumerate(titles):
+                expect(rows.nth(i)).to_contain_text(title)
             expect(page.locator("#boardChiefPlan .board-plan-answer")).to_have_text(button)
 
-        expect_answered(authed_page, [True, False, True], "Answer 1 question")
+        expect_open(authed_page, ["Which days?"], "Answer 1 question")
         # B's send of the same question is refused: its sheet drops it.
         page_b.locator("#chiefAnswersDone").click()
         expect(page_b.locator("#chiefAnswersToast")).to_contain_text("Already answered")
@@ -343,9 +338,9 @@ def test_answered_marks_show_on_every_device_through_a_plan_rewrite(
         page_b.locator("#chiefAnswersClose").click()
         # Device B on its next poll (↻ runs the poll's fetch), then reloaded.
         page_b.locator("#boardRefresh").click()
-        expect_answered(page_b, [True, False, True], "Answer 1 question")
+        expect_open(page_b, ["Which days?"], "Answer 1 question")
         _open_board(page_b, base_url)
-        expect_answered(page_b, [True, False, True], "Answer 1 question")
+        expect_open(page_b, ["Which days?"], "Answer 1 question")
         # B's sheet asks only what is still open, numbered by its plan place.
         page_b.locator("#boardChiefPlan .board-plan-answer").click()
         expect(sheet_b).to_have_count(1)
@@ -357,7 +352,7 @@ def test_answered_marks_show_on_every_device_through_a_plan_rewrite(
         server.rewrite("2026-09-27T09:10:00Z")
         for page in pages:
             page.locator("#boardRefresh").click()
-            expect_answered(page, [True, False, False], "Answer 2 questions")
+            expect_open(page, ["Which days?", "Remember the last tab?"], "Answer 2 questions")
     finally:
         context_b.close()
 

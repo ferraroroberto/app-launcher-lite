@@ -16,12 +16,11 @@
  * one plain-text message for the chief, which the webapp types in.
  *
  * The app never writes the plan file: the chief removes the items it has
- * taken. Until it does, the items sent are marked "answered, waiting for the
- * chief" on every device: the webapp records them as it accepts the answers,
- * the plan the Board polls carries them back as `answered`, and a second
- * answer to one is refused. This page also remembers what it sent, in memory,
- * so its own marks show at once. The card's "Answer N questions" and the
- * sheet skip answered items.
+ * taken. Until it does, the items sent are gone from every device: the webapp
+ * records them as it accepts the answers, the plan the Board polls carries
+ * them back as `answered`, and a second answer to one is refused. This page
+ * also remembers what it sent, in memory, so its own marks show at once. The
+ * card's rows, its "Answer N questions" and the sheet skip answered items.
  *
  * The sheet is built when it opens and never by the 5 s poll, so a poll
  * can't wipe an answer being typed; the poll only re-gates Done
@@ -634,7 +633,7 @@ function dropAnswered(plan, ids) {
   markSent(plan, ids);
   renderBoard();
   toast('Already answered, so nothing was sent. The sheet now asks only what is open.', 'error',
-    { icon: 'circle-check', host: els.chiefAnswersToast });
+    { host: els.chiefAnswersToast });
   const left = sheet.shown.filter(function (i) { return ids.indexOf(itemKey(sheet.items[i], i)) === -1; });
   sheet.also = alsoText();
   openSheet(sheet.mode, plan, chiefRun, left, sheet.owner, null, sheet.ownerKind);

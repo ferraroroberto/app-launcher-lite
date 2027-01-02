@@ -449,31 +449,28 @@ function pendingQuestions(plan, answered, filter) {
 
 // One waiting question: its one-line text (the sheet asks the full
 // question), its ref as the meta, a chevron; a tap opens the answer sheet on
-// it. One already answered says so and does nothing on tap: the sheet skips
-// it. The phone draws it on one line. The desktop grid puts the meta under the
+// it. An answered question has no row. The phone draws it on one line. The desktop grid puts the meta under the
 // title: sharing a line in a lane, a long title squeezes the issue number out
-// of the ref. On a touch screen a swipe either way removes an unanswered
+// of the ref. On a touch screen a swipe either way removes the
 // question (question-dismiss.js); the sheet's Remove question button is the
 // route for a mouse and for assistive tech.
-function questionRow(plan, run, open, i, answered) {
+function questionRow(plan, run, open, i) {
   const w = plan.waiting_on_owner[i];
-  const sent = answered.indexOf(itemKey(w, i)) !== -1;
   const title = w.text || w.question || w.ref;
   const ref = (w.text || w.question) ? (w.ref || w.repo) : '';
   const openSheet = function () { openChiefAnswers(plan, run, open, i); };
   return actionRow({
-    className: 'board-item board-plan-row board-plan-waiting' + (sent ? ' is-answered' : '')
+    className: 'board-item board-plan-row board-plan-waiting'
       + (w.group_unknown ? ' is-group-unknown' : ''),
     title: title,
-    meta: [ref, sent ? 'answered, waiting for the chief' : ''].filter(Boolean).join(' · '),
+    meta: ref || '',
     chips: groupChips(w),
     tail: shortDate(w.asked_at),
     density: w.group_unknown || onDesktop() ? '' : 'one-line',
     label: 'Answer: ' + title,
     onMain: openSheet,
-    inert: sent,
-    trailing: sent ? null : chevron('chevron-right', openSheet),
-    swipe: !sent && canDismiss(w) ? removeSwipe(w) : null,
+    trailing: chevron('chevron-right', openSheet),
+    swipe: canDismiss(w) ? removeSwipe(w) : null,
   }).li;
 }
 
@@ -563,25 +560,25 @@ export function renderChiefPlan(body, liveRead) {
     nodes.push(planLine('board-plan-age', age), ...groupWhyLines(plan, filter));
     const waiting = plan.waiting_on_owner || [];
     // Positions, not items: an answer's key is its place in the whole list.
-    const shown = [];
-    waiting.forEach(function (w, i) { if (planRowShown(w, filter)) shown.push(i); });
+    // One answered from any device is gone: no row, not counted, not asked again.
+    const open = [];
+    waiting.forEach(function (w, i) {
+      if (answered.indexOf(itemKey(w, i)) === -1) open.push(i);
+    });
+    const shown = open.filter(function (i) { return planRowShown(waiting[i], filter); });
     // Newest asked first, an undated one last; the plan order breaks a tie.
     shown.sort(function (a, b) {
       return newestDateFirst(waiting[a].asked_at, waiting[b].asked_at) || a - b;
     });
-    const hidden = waiting.length - shown.length;
+    const hidden = open.length - shown.length;
     if (shown.length) {
-      // Answered from any device: not counted, not asked again.
-      const open = shown.filter(function (i) {
-        return answered.indexOf(itemKey(waiting[i], i)) === -1;
-      });
-      const rows = shown.map(function (i) { return questionRow(plan, run, open, i, answered); });
+      const rows = shown.map(function (i) { return questionRow(plan, run, shown, i); });
       nodes.push(foldGroup({
         key: 'plan:questions',
         track: 'board.plan-questions-fold',
         heading: 'Questions',
         rows: rows,
-        after: open.length ? [answerButton(plan, run, open)] : [],
+        after: [answerButton(plan, run, shown)],
         cls: 'board-plan-group-waiting',
       }));
     }

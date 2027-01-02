@@ -2738,7 +2738,7 @@ surfaces:
     does:
       - the title and the ✕ stay pinned at the top while the list scrolls; the defaults line and Clear all scroll away
       - Send answers stores every answer at once and the sheet stays open on their rows, asking only what is unanswered
-      - "an answered question stays answered on every device while the chief rewrites its plan; a send of one answered elsewhere sends nothing, says so and drops it from the sheet"
+      - "an answered question is gone from the card and the sheet on every device and stays gone while the chief rewrites its plan; a send of one answered elsewhere sends nothing, says so and drops it from the sheet"
       - Close, once every answer is sent, closes the sheet; delivery stays tracked and a not confirmed answer stays on the Board
       - Retry on a failed row resends that answer alone, never a second time once it landed
       - Dismiss on a not confirmed or failed row drops it and sends nothing
