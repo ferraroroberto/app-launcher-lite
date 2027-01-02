@@ -310,6 +310,7 @@ timeout_s    = 1500
 commands     = [
     ["python", "-m", "compileall", "-q", "app", "src", "tests"],
     ["python", "-m", "fleet_ratchets.comment_ratchet"],
+    ["python", "-m", "scripts.suite_weight_ratchet"],
     ["python", "-m", "fleet_ratchets.static_ratchet"],
     ["python", "-m", "fleet_ratchets.docs_ratchet"],
     ["python", "-m", "fleet_ratchets.structure_ratchet"],
